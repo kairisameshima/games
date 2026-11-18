@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test:animations": "node --test tests/crew-animation.test.mjs",
     "test:navigation": "node --test tests/navigation.test.mjs",
+    "test:roles": "node --test tests/crew-roles.test.mjs",
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {

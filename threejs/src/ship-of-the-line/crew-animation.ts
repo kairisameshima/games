@@ -88,6 +88,12 @@ const TOOL_ELBOW_POLE = new THREE.Vector3(1, -.5, 0);
 const CLIMB_ELBOW_POLE = new THREE.Vector3(.15, -1, 0);
 const CLIMB_HAND_ROTATION = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI));
 const YARD_FREQUENCY = (Math.PI * 2) / 0.8;
+// Above this height a sailor at rest is on a yard rather than a deck.
+const ALOFT_POSE_HEIGHT = 11;
+// Fraction of the task cycle after a musket shot during which the recoil shows.
+const MUSKET_KICK_PROGRESS = .03;
+// Turns the musket from the raised right hand's grip to point level at the target.
+const MUSKET_LEVEL_TILT = 2.7;
 
 const HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
 const UNIFORM_CUFF_SCALE = new THREE.Vector3(.74, 1, .74);
@@ -105,7 +111,8 @@ type ToolKind = "none" | "musket" | "rammer" | "hammer" | "bucket" | "charge";
 
 function selectTool(crew: CrewMember): ToolKind {
   if (crew.carrying) return "charge";
-  if (crew.role === "marine") return "musket";
+  // A marine slings his musket to go hand over hand up the shrouds or along a yard.
+  if (crew.role === "marine") return crew.locomotion === "climb" || crew.locomotion === "yard" ? "none" : "musket";
   if (crew.task === "sponge" || crew.task === "ram") return "rammer";
   if (crew.task === "repair hull") return "hammer";
   if (crew.task === "fight fire") return "bucket";
@@ -879,6 +886,72 @@ export class CrewAnimator {
             setElbowFlexion(rig.armR, 0.6);
             break;
           }
+          case "stand by": {
+            if (crew.position.y > ALOFT_POSE_HEIGHT) {
+              // Holding on along the yard, ready to go out to whatever is shot away.
+              crouch = 0.35;
+              rig.torso.rotation.x = 0.3;
+              rig.armL.hip.rotation.x = -2.0;
+              rig.armR.hip.rotation.x = -2.0;
+              rig.armL.hip.rotation.z = -0.25;
+              rig.armR.hip.rotation.z = 0.25;
+              setElbowFlexion(rig.armL, 0.6);
+              setElbowFlexion(rig.armR, 0.6);
+              break;
+            }
+            crouch = 0.05;
+            rig.neck.rotation.y = Math.sin(state.time * 0.35 + phase) * 0.35;
+            rig.armL.hip.rotation.z = -0.08;
+            rig.armR.hip.rotation.z = 0.08;
+            setElbowFlexion(rig.armL, 0.25);
+            setElbowFlexion(rig.armR, 0.25);
+            break;
+          }
+          case "repair rigging": {
+            // Splicing at the chest, both hands working the strands.
+            const t = Math.sin(state.time * 3 + phase);
+            crouch = 0.45;
+            rig.torso.rotation.x = 0.35;
+            rig.neck.rotation.x = 0.3;
+            rig.armL.hip.rotation.x = -1.25 + t * 0.15;
+            rig.armR.hip.rotation.x = -1.25 - t * 0.15;
+            rig.armL.hip.rotation.z = 0.3;
+            rig.armR.hip.rotation.z = -0.3;
+            setElbowFlexion(rig.armL, 1.35 + t * 0.2);
+            setElbowFlexion(rig.armR, 1.35 - t * 0.2);
+            break;
+          }
+          case "fire musket": {
+            // Musket levelled at the shoulder; each shot kicks the shoulder and torso back.
+            const kick = crew.progress < MUSKET_KICK_PROGRESS ? 1 - crew.progress / MUSKET_KICK_PROGRESS : 0;
+            crouch = 0.1;
+            rig.torso.rotation.x = 0.08 - kick * 0.12;
+            rig.neck.rotation.x = 0.12;
+            rig.armR.hip.rotation.x = -1.2 + kick * 0.15;
+            rig.armR.hip.rotation.z = 0.35;
+            setElbowFlexion(rig.armR, 1.75);
+            rig.armL.hip.rotation.x = -1.35;
+            rig.armL.hip.rotation.z = -0.05;
+            setElbowFlexion(rig.armL, 0.55);
+            rig.gripR.rotation.x = MUSKET_LEVEL_TILT;
+            break;
+          }
+          case "wounded": {
+            // Slumped where the surgeon's mates laid him, one arm held across his body.
+            sit = 1;
+            rig.legL.hip.rotation.x = -1.45;
+            rig.legR.hip.rotation.x = -1.45;
+            rig.legL.mid.rotation.x = 1.5;
+            rig.legR.mid.rotation.x = 1.5;
+            rig.torso.rotation.x = 0.35;
+            rig.neck.rotation.x = 0.35;
+            rig.armR.hip.rotation.x = -0.6;
+            rig.armR.hip.rotation.z = -0.6;
+            setElbowFlexion(rig.armR, 1.6);
+            rig.armL.hip.rotation.x = -0.3;
+            setElbowFlexion(rig.armL, 0.7);
+            break;
+          }
           default:
             break;
         }
@@ -896,7 +969,7 @@ export class CrewAnimator {
       this.ikHandRotation.copy(rig.gripTwo.quaternion).multiply(rod ? ROD_RIGHT_HAND_ROTATION : CHARGE_HAND_ROTATION);
       this.gripWithHand(rig.armR, this.ikContact, this.ikHandRotation);
     }
-    if (tool === "musket" && crew.task !== "aim" && crew.task !== "ready") {
+    if (tool === "musket" && crew.task !== "aim" && crew.task !== "ready" && crew.task !== "fire musket") {
       rig.gripR.rotation.x = -0.3;
       rig.gripR.rotation.z = 0.5;
     }
@@ -908,7 +981,7 @@ export class CrewAnimator {
     );
     rig.root.rotation.set(0, crew.heading, rootRoll);
     const passage=crew.route[crew.routeIndex]?.kind;
-    const grounded=crew.position.y<11&&(crew.locomotion==="walk"||(crew.locomotion==="idle"&&crew.task!=="off watch")||(crew.locomotion==="wait"&&passage!=="climb"&&passage!=="stairs"&&passage!=="yard"));
+    const grounded=crew.position.y<ALOFT_POSE_HEIGHT&&(crew.locomotion==="walk"||(crew.locomotion==="idle"&&crew.task!=="off watch"&&crew.task!=="wounded")||(crew.locomotion==="wait"&&passage!=="climb"&&passage!=="stairs"&&passage!=="yard"));
     if(grounded) this.plantFeet(crew,phase,freq,speedBlend);
     else { this.footPhase[crew.id*2]=-1;this.footPhase[crew.id*2+1]=-1; }
   }

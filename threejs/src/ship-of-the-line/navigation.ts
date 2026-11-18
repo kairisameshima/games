@@ -43,10 +43,19 @@ const LANDING_ARRIVAL_DISTANCE = .3;
 const LANDING_WAIT_RADIUS = 2;
 // Floor each waiting sailor takes up; the waiting area grows to hold everyone already waiting there.
 const LANDING_WAIT_AREA = .5;
+// A walker slower than this, with somewhere to go, is stalled; after this long he steps aside to his right,
+// as two men meeting head-on in a gangway both keep right and pass, then carries on.
+const STALL_SPEED = .1;
+const STALL_SECONDS = 2;
+const SIDESTEP_DISTANCE = .7;
+const SIDESTEP_SECONDS = 1.5;
 // Sailors standing at a station who are pushed this far by passing traffic walk back to it.
 const SETTLE_DISTANCE = .25;
 const SETTLED_DISTANCE = .08;
 const WALKING_SPEED_THRESHOLD = .05;
+// However badly hurt, a man is helped along by his mates at no less than this fraction of his pace; slower,
+// he would hold up everyone behind him in a ladder's single file.
+const LEAST_WOUNDED_PACE = .5;
 const LADDERS_BY_ID = new Map(DECK_LADDERS.map(ladder => [ladder.id, ladder]));
 const NEIGHBOR_X = [1, -1, 0, 0] as const;
 const NEIGHBOR_Z = [0, 0, 1, -1] as const;
@@ -413,6 +422,9 @@ export class CrewNavigation {
   private crewById: (CrewMember | undefined)[] = [];
   private readonly pending = new Map<number, Vec3>();
   private readonly blockedFor = new Float64Array(CREW_COUNT);
+  // How long a walker on deck has made no headway; it wears off at the same rate once he moves again.
+  private readonly stalledFor = new Float64Array(CREW_COUNT);
+  private readonly sidestep = new Map<number, { point: Vec3; until: number }>();
   private readonly retryAt = new Float64Array(CREW_COUNT);
   private previousTrim = Number.NaN;
   private frameTime = 0;
@@ -755,11 +767,15 @@ export class CrewNavigation {
     const direction = Math.sign(toDeck - fromDeck);
     while (currentDeck !== toDeck) {
       let bestLadder: DeckLadder | null = null;
-      let bestLength = Infinity;
+      let bestCost = Infinity;
       for (const ladder of DECK_LADDERS) {
         if ((direction > 0 ? ladder.lowerDeck : ladder.upperDeck) !== currentDeck || !this.ladderAllows(ladder, direction)) continue;
-        const length = this.crowd.pathLength(currentPos, direction > 0 ? ladder.lower : ladder.upper);
-        if (length < bestLength) { bestLength = length; bestLadder = ladder; }
+        // The walk to the ladder, plus how far its far landing still leaves him from where he is going: the
+        // nearest ladder down is no use to a man bound for the far end of the ship.
+        const exit = direction > 0 ? ladder.upper : ladder.lower;
+        const cost = this.crowd.pathLength(currentPos, direction > 0 ? ladder.lower : ladder.upper)
+          + Math.hypot(exit.x - toPos.x, exit.z - toPos.z);
+        if (cost < bestCost) { bestCost = cost; bestLadder = ladder; }
       }
       if (!bestLadder) return null;
       const entry = direction > 0 ? bestLadder.lower : bestLadder.upper;
@@ -847,7 +863,7 @@ export class CrewNavigation {
 
   private walkingSpeed(member: CrewMember, kind: CrewWaypoint["kind"]): number {
     const fatigue = clamp(1 - member.fatigue / 140, .4, 1);
-    const health = clamp(member.health / 100, 0, 1);
+    const health = clamp(member.health / 100, LEAST_WOUNDED_PACE, 1);
     return baseSpeedFor(kind) * fatigue * health * (member.carrying ? .78 : 1);
   }
 
@@ -973,7 +989,27 @@ export class CrewNavigation {
       }
     }
     // Sailors headed for a busy landing stop at the edge of those waiting there instead of crushing in.
-    this.crowd.moveTo(member.id, target, this.walkingSpeed(member, "walk"), following);
+    const speed = this.walkingSpeed(member, "walk");
+    const aside = this.sidestepFor(member, target);
+    if (aside) this.crowd.moveTo(member.id, aside, speed, false);
+    else this.crowd.moveTo(member.id, target, speed, following);
+  }
+
+  // The point a stalled walker steps aside to, or null once he is clear and should walk on.
+  private sidestepFor(member: CrewMember, target: Vec3): Vec3 | null {
+    const current = this.sidestep.get(member.id);
+    if (current && this.frameTime < current.until) return current.point;
+    if (current) {
+      this.sidestep.delete(member.id);
+      this.stalledFor[member.id] = 0;
+    }
+    if (this.stalledFor[member.id] <= STALL_SECONDS) return null;
+    const dx = target.x - member.position.x, dz = target.z - member.position.z;
+    const length = Math.hypot(dx, dz);
+    if (length < 1e-3) return null;
+    const point = { x: member.position.x + dz / length * SIDESTEP_DISTANCE, y: member.position.y, z: member.position.z - dx / length * SIDESTEP_DISTANCE };
+    this.sidestep.set(member.id, { point, until: this.frameTime + SIDESTEP_SECONDS });
+    return point;
   }
 
   // Near a ladder or shroud only the nearest walker heads for its landing; the rest stand where they are,
@@ -1008,10 +1044,12 @@ export class CrewNavigation {
     const alpha = Math.min(1, seconds / .18);
     if (walking) member.heading = lerpAngle(member.heading, Math.atan2(velocity.x, velocity.z), alpha);
     const target = member.route[member.routeIndex];
+    const headway = this.crowd.goal(member.id) !== null && moved < STALL_SPEED * seconds ? seconds : -seconds;
+    this.stalledFor[member.id] = Math.max(0, this.stalledFor[member.id] + headway);
     if (target?.kind === "walk") {
       const next = member.route[member.routeIndex + 1];
       const tolerance = next?.passage !== undefined ? LANDING_ARRIVAL_DISTANCE : ARRIVAL_DISTANCE;
-      const goal = this.crowd.goal(member.id) ?? target;
+      const goal = this.sidestep.has(member.id) ? target : this.crowd.goal(member.id) ?? target;
       if (Math.hypot(position.x - goal.x, position.z - goal.z) < tolerance && (!next || next.kind === "walk" || this.joinFile(member))) {
         member.routeIndex++;
         if (next && next.kind !== "walk") this.crowd.remove(member.id);

@@ -106,13 +106,23 @@ test("a crowd converging on one landing waits apart instead of stacking", () => 
   assert.ok(closest > CREW_RADIUS, `two waiting sailors came within ${closest.toFixed(2)}m`);
 });
 
-test("beating to quarters brings every gun crew to its station without stranding sailors", { timeout: 180_000 }, () => {
+test("beating to quarters brings every man to his post in the quarter bill without stranding sailors", { timeout: 180_000 }, () => {
   const simulation = createSimulation();
   simulation.command({ type: "stations", active: true });
-  const mustered = () => simulation.state.crew.every(member => !member.moving)
-    && simulation.state.guns.every(gun => gun.phase === "ready");
+  // Division officers keep walking their decks at quarters; every other man stops at his post.
+  const settled = member => !member.moving || member.task === "patrol";
+  const mustered = () => simulation.state.crew.every(settled) && simulation.state.guns.every(gun => gun.phase === "ready");
   for (let frame = 0; frame < 30000 && !mustered(); frame++) simulation.update(.1);
-  const stranded = simulation.state.crew.filter(member => member.moving).map(member => member.id);
+  const stranded = simulation.state.crew.filter(member => !settled(member)).map(member => member.id);
   assert.deepEqual(stranded, [], `sailors still moving after ${simulation.state.time.toFixed(0)}s`);
   assert.equal(simulation.state.guns.filter(gun => gun.phase === "ready").length, simulation.state.guns.length);
+  const duties = {};
+  for (const member of simulation.state.crew) duties[member.duty] = (duties[member.duty] ?? 0) + 1;
+  assert.deepEqual(duties, {
+    gun: 296, powder: 37, "brace trimmer": 48, "top party": 48, marine: 36, carpenter: 24,
+    "ready party": 35, surgeon: 4, officer: 11, helm: 1,
+  });
+  const aloft = simulation.state.crew.filter(member => member.duty === "top party" || member.duty === "marine" && member.position.y > 15);
+  assert.equal(aloft.length, 54, "top parties and the marines in the tops are not all aloft");
+  assert.ok(aloft.every(member => member.position.y > 15), "a top-party man is still on deck");
 });

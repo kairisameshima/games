@@ -25,7 +25,24 @@ export type CrewTask =
   | "pump"
   | "fight fire"
   | "steer"
-  | "tend wounded";
+  | "tend wounded"
+  | "stand by"
+  | "repair rigging"
+  | "fire musket"
+  | "wounded";
+// What a man is for: his watch routine, or his post in the quarter bill when the ship is at quarters.
+export type CrewDuty =
+  | "watch"
+  | "gun"
+  | "powder"
+  | "brace trimmer"
+  | "top party"
+  | "marine"
+  | "carpenter"
+  | "ready party"
+  | "surgeon"
+  | "officer"
+  | "helm";
 export type Side = "port" | "starboard";
 export type SailOrder = "full" | "battle" | "reef" | "furl";
 export type Ammo = "round" | "chain" | "grape";
@@ -56,6 +73,7 @@ export interface CrewMember {
   name: string;
   role: CrewRole;
   task: CrewTask;
+  duty: CrewDuty;
   position: Vec3;
   destination: Vec3;
   route: CrewWaypoint[];
@@ -109,6 +127,19 @@ export interface ShipState {
   sailOrder: SailOrder;
   sunk: boolean;
 }
+export type DamageKind = "hole" | "fire" | "rigging";
+// Damage at the place a shot struck, in ship-local coordinates. Holes and fires lie on a walkable deck;
+// rigging damage lies on a yard.
+export interface DamageSite {
+  id: number;
+  kind: DamageKind;
+  position: Vec3;
+  severity: number;
+  belowWaterline: boolean;
+  mast: number;
+  level: number;
+  workers: number[];
+}
 export interface EnemyState extends ShipState {
   name: string;
   active: boolean;
@@ -117,7 +148,7 @@ export interface EnemyState extends ShipState {
 }
 export interface BattleEvent {
   id: number;
-  kind: "shot" | "hit" | "splash" | "order" | "damage";
+  kind: "shot" | "hit" | "splash" | "order" | "damage" | "musket";
   time: number;
   text: string;
   position: Vec3;
@@ -143,6 +174,7 @@ export interface SimulationState {
   log: BattleEvent[];
   shotsFired: number;
   hits: number;
+  damage: DamageSite[];
 }
 export const DECK_HEIGHTS = [1, 3.4, 5.8, 8.2] as const;
 export const MAST_X = [17, -2, -21] as const;
@@ -201,6 +233,8 @@ export interface CrewDebug {
   name: string;
   role: CrewRole;
   task: CrewTask;
+  duty: CrewDuty;
+  damageSite: DamageSite | null;
   locomotion: CrewLocomotion;
   moving: boolean;
   carrying: boolean;

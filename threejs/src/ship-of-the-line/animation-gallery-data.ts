@@ -66,6 +66,11 @@ export const ANIMATION_PREVIEWS: readonly AnimationPreview[] = [
   { id: "marine-walk", label: "Marine · patrol", group: "Duty", description: "Walking with the musket grip and stock visible.", role: "marine", task: "patrol", locomotion: "walk", speed: 1.2 },
   { id: "marine-aim", label: "Marine · aim", group: "Duty", description: "Aiming posture with the musket, distinct from gunner equipment.", role: "marine", task: "aim", locomotion: "idle" },
   { id: "marine-ready", label: "Marine · ready", group: "Duty", description: "Ready posture with the musket rather than the patrol grip rotation.", role: "marine", task: "ready", locomotion: "idle" },
+  { id: "stand-by", label: "Stand by", group: "Duty", description: "Ready stance at a quarter-bill post, weight balanced and head scanning.", role: "sailor", task: "stand by", locomotion: "idle" },
+  { id: "stand-by-aloft", label: "Stand by · aloft", group: "Duty", description: "Top party holding on along a yard until damage aloft needs mending.", role: "topman", task: "stand by", locomotion: "idle", elevation: 12 },
+  { id: "repair-rigging", label: "Repair rigging", group: "Damage control", description: "Splicing shot-away rigging aloft: crouched on the footrope, hands working a knot at the chest.", role: "topman", task: "repair rigging", locomotion: "idle", elevation: 12 },
+  { id: "marine-fire", label: "Marine · fire musket", group: "Duty", description: "Musket shouldered and levelled at the enemy, with a recoil kick after each shot.", role: "marine", task: "fire musket", locomotion: "idle" },
+  { id: "wounded", label: "Wounded · in the cockpit", group: "Damage control", description: "Seated casualty slumped forward with one arm across his body, waiting for the surgeon.", role: "sailor", task: "wounded", locomotion: "idle", health: 35 },
 ];
 
 export const ANIMATION_TASK_COVERAGE: Readonly<Record<CrewTask, string>> = {
@@ -73,6 +78,7 @@ export const ANIMATION_TASK_COVERAGE: Readonly<Record<CrewTask, string>> = {
   muster: "muster", "run out": "run-out", sponge: "sponge", "fetch powder": "fetch-powder",
   load: "load", ram: "ram", aim: "aim", ready: "ready", "repair hull": "repair",
   pump: "pump", "fight fire": "fight-fire", steer: "steer", "tend wounded": "tend-wounded",
+  "stand by": "stand-by", "repair rigging": "repair-rigging", "fire musket": "marine-fire", wounded: "wounded",
 };
 export const ANIMATION_LOCOMOTION_COVERAGE: Readonly<Record<CrewLocomotion, string>> = {
   idle: "idle", walk: "walk", stairs: "stairs-up", climb: "climb-up", yard: "yard-left", wait: "wait-deck",
@@ -80,7 +86,7 @@ export const ANIMATION_LOCOMOTION_COVERAGE: Readonly<Record<CrewLocomotion, stri
 
 export function createAnimationPreviewCrew(preview: AnimationPreview, index: number): CrewMember {
   const crew: CrewMember = {
-    id: index, name: preview.label, role: preview.role, task: preview.task,
+    id: index, name: preview.label, role: preview.role, task: preview.task, duty: "watch",
     position: { x: index * ANIMATION_SPACING, y: preview.elevation ?? 0, z: 0 },
     destination: { x: index * ANIMATION_SPACING, y: preview.elevation ?? 0, z: 0 },
     route: preview.waitingFor ? [{ x: index * ANIMATION_SPACING, y: preview.elevation ?? 0, z: 0, kind: preview.waitingFor }] : [],

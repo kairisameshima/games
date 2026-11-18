@@ -15,6 +15,7 @@ import {
   SAIL_HEIGHTS,
   type BattleEvent,
   type CrewMember,
+  type DamageSite,
   type SimulationState,
   type ViewMode,
 } from "./types";
@@ -85,6 +86,20 @@ const CREW_CAMERA_MIN_DISTANCE = 2.5;
 const CREW_FOCUS_HEIGHT = .95;
 const CREW_CAMERA_OFFSET = new THREE.Vector3(1.3, .65, 3.1);
 const CREW_ORBIT_SPEED = .8;
+// Flames: a cone 1.8 high stands on the deck; a fire of severity 1 burns about twice the base height.
+const FLAME_HALF_HEIGHT = .9;
+const FIRE_BASE_SCALE = .4;
+const FIRE_SEVERITY_SCALE = 1.6;
+const FIRE_MAX_SCALE = 4;
+// Extra flames for the same fire are set around it at this spacing.
+const FLAME_SPREAD = .45;
+const FLAME_SPREAD_ANGLE = 2.4;
+// Musket fire: a small, brief muzzle flash and a puff of smoke that drifts up and thins.
+const MUZZLE_FLASH_SIZE = .14;
+const MUZZLE_FLASH_LIFE = .12;
+const MUSKET_SMOKE_SIZE = .16;
+const MUSKET_SMOKE_GROWTH = .35;
+const MUSKET_SMOKE_LIFE = 2.5;
 
 function bowspritPoint(x: number, jibboom = false): THREE.Vector3 {
   return new THREE.Vector3(x, 7.5 + (x - 25) * BOWSPRIT_RISE + (jibboom ? .46 : 0), 0);
@@ -136,7 +151,7 @@ interface Particle {
   velocity: THREE.Vector3;
   born: number;
   life: number;
-  kind: "smoke" | "flash" | "splash" | "ball";
+  kind: "smoke" | "flash" | "splash" | "ball" | "muzzle" | "puff";
   start: THREE.Vector3;
   end: THREE.Vector3;
 }
@@ -2173,6 +2188,10 @@ export class ShipScene {
     for (const carriage of this.vessel.carriages.values()) carriage.mesh.instanceMatrix.needsUpdate = true;
   }
   private emit(event: BattleEvent, time: number): void {
+    if (event.kind === "musket") {
+      this.emitMusket(event, time);
+      return;
+    }
     if (
       event.kind !== "shot" &&
       event.kind !== "hit" &&
@@ -2262,6 +2281,27 @@ export class ShipScene {
       });
     }
   }
+  // A musket shot: a brief flash at the muzzle and a small puff of powder smoke.
+  private emitMusket(event: BattleEvent, time: number): void {
+    const at = new THREE.Vector3(event.position.x, event.position.y, event.position.z);
+    for (const kind of ["muzzle", "puff"] as const) {
+      const mesh = new THREE.Mesh(
+        this.smokeGeometry,
+        new THREE.MeshBasicMaterial({ color: kind === "muzzle" ? 0xffdc8c : 0xd8d3c2, transparent: true, opacity: .8, depthWrite: false }),
+      );
+      mesh.position.copy(at);
+      this.scene.add(mesh);
+      this.particles.push({
+        mesh,
+        velocity: new THREE.Vector3(0, kind === "puff" ? .35 : 0, 0),
+        born: time,
+        life: kind === "muzzle" ? MUZZLE_FLASH_LIFE : MUSKET_SMOKE_LIFE,
+        kind,
+        start: at,
+        end: at,
+      });
+    }
+  }
   private updateEffects(state: SimulationState, delta: number): void {
     for (const event of state.events)
       if (event.id > this.lastEvent) {
@@ -2291,23 +2331,38 @@ export class ShipScene {
         particle.mesh.scale.setScalar(
           particle.kind === "flash"
             ? 1.6
-            : 0.45 + age * (particle.kind === "smoke" ? 0.65 : 0.2),
+            : particle.kind === "muzzle"
+              ? MUZZLE_FLASH_SIZE
+              : particle.kind === "puff"
+                ? MUSKET_SMOKE_SIZE + age * MUSKET_SMOKE_GROWTH
+                : 0.45 + age * (particle.kind === "smoke" ? 0.65 : 0.2),
         );
         (particle.mesh.material as THREE.MeshBasicMaterial).opacity =
-          (1 - fraction) * (particle.kind === "flash" ? 0.9 : 0.35);
+          (1 - fraction) * (particle.kind === "flash" || particle.kind === "muzzle" ? 0.9 : 0.35);
       }
     }
-    for (const [vessel, ship] of [
-      [this.vessel, state.ship],
-      [this.enemy, state.enemy],
-    ] as const) {
-      vessel.fire.visible = ship.fire > 0.1;
-      vessel.fire.children.forEach((flame, index) => {
-        flame.scale.y =
-          (0.6 + Math.sin(state.time * 10 + index) * 0.3) *
-          Math.min(4, ship.fire);
-      });
-    }
+    this.placeFires(state.damage.filter(site => site.kind === "fire"), state.time);
+    this.enemy.fire.visible = state.enemy.fire > 0.1;
+    this.enemy.fire.children.forEach((flame, index) => {
+      flame.scale.y = (0.6 + Math.sin(state.time * 10 + index) * 0.3) * Math.min(4, state.enemy.fire);
+    });
+  }
+  // Our ship's flames stand where her fires burn, shared out among the fires and sized by each one.
+  private placeFires(fires: readonly DamageSite[], time: number): void {
+    const fire = this.vessel.fire;
+    fire.visible = fires.length > 0;
+    if (!fires.length) return;
+    fire.children.forEach((flame, index) => {
+      const site = fires[index % fires.length];
+      const spread = Math.floor(index / fires.length);
+      const height = (0.6 + Math.sin(time * 10 + index) * 0.3) * Math.min(FIRE_MAX_SCALE, FIRE_BASE_SCALE + site.severity * FIRE_SEVERITY_SCALE);
+      flame.scale.y = height;
+      flame.position.set(
+        site.position.x + Math.cos(spread * FLAME_SPREAD_ANGLE) * spread * FLAME_SPREAD,
+        site.position.y + FLAME_HALF_HEIGHT * height,
+        site.position.z + Math.sin(spread * FLAME_SPREAD_ANGLE) * spread * FLAME_SPREAD,
+      );
+    });
   }
   update(state: SimulationState, delta: number): void {
     if (state.stations !== this.battleStations) {

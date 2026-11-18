@@ -433,7 +433,7 @@ function updateCrewInspector(): void {
   const sailor = simulation.state.crew.find((crew) => crew.id === selectedCrew);
   panel.hidden = !sailor;
   if (!sailor) return;
-  panel.innerHTML = `<div class="panel-title"><span class="eyebrow">SAILOR / ${String(sailor.id + 1).padStart(3, "0")}</span><button class="text-button" data-deselect aria-label="Deselect sailor">×</button></div><h3>${sailor.name}</h3><p class="selected-rating" style="color:${roleColors[sailor.role]}">${sailor.role}</p><div class="crew-assignment"><span>${crewActivity(sailor)}</span><strong>${sailor.health <= 0 ? "Killed in action" : sailor.task}</strong></div><div class="crew-vitals"><span>Health <b>${Math.round(sailor.health)}%</b></span><span>Fatigue <b>${Math.round(sailor.fatigue)}%</b></span></div><p class="footnote">Position ${sailor.position.x.toFixed(1)}, ${sailor.position.y.toFixed(1)}, ${sailor.position.z.toFixed(1)} m<br>Station ${sailor.station >= 0 ? sailor.station + 1 : "watch duty"} · ${sailor.speed.toFixed(1)} m/s<br>Task ${Math.round(sailor.progress * 100)}%</p>${crewDebugHtml(simulation.debugCrew(sailor.id))}`;
+  panel.innerHTML = `<div class="panel-title"><span class="eyebrow">SAILOR / ${String(sailor.id + 1).padStart(3, "0")}</span><button class="text-button" data-deselect aria-label="Deselect sailor">×</button></div><h3>${sailor.name}</h3><p class="selected-rating" style="color:${roleColors[sailor.role]}">${sailor.role}</p><div class="crew-assignment"><span>${crewActivity(sailor)}</span><strong>${sailor.health <= 0 ? "Killed in action" : sailor.task}</strong></div><div class="crew-vitals"><span>Health <b>${Math.round(sailor.health)}%</b></span><span>Fatigue <b>${Math.round(sailor.fatigue)}%</b></span></div><p class="footnote">Position ${sailor.position.x.toFixed(1)}, ${sailor.position.y.toFixed(1)}, ${sailor.position.z.toFixed(1)} m<br>Duty: ${sailor.duty}${sailor.station >= 0 ? ` · gun ${sailor.station + 1}` : ""} · ${sailor.speed.toFixed(1)} m/s<br>Task ${Math.round(sailor.progress * 100)}%</p>${crewDebugHtml(simulation.debugCrew(sailor.id))}`;
 }
 // What navigation is doing with the sailor, and every rule currently holding him back.
 function crewDebugHtml(debug: CrewDebug): string {
@@ -449,6 +449,8 @@ function crewDebugHtml(debug: CrewDebug): string {
     ? `Route ${routeIndex + 1}/${route.length}: ${waypoint.kind}${waypoint.passage !== undefined ? ` onto passage ${waypoint.passage}` : ""}`
     : "Route finished");
   lines.push(`${debug.nearby.length} ${debug.nearby.length === 1 ? "sailor" : "sailors"} nearby${crowd ? ` · ${crowd.neighbours.length} crowd neighbours` : ""}`);
+  if (debug.damageSite)
+    lines.push(`Sent to ${debug.damageSite.kind} #${debug.damageSite.id} · severity ${debug.damageSite.severity.toFixed(2)} · ${debug.damageSite.workers.length} at work`);
   const holds = crewHolds(debug);
   const label = debugCopy && performance.now() - debugCopy.at < DEBUG_COPY_NOTICE_MS
     ? debugCopy.ok ? "Copied debug log" : "Copy failed, see console"
@@ -483,6 +485,7 @@ async function copyCrewDebug(id: number): Promise<void> {
 }
 function crewActivity(crew: CrewMember): string {
   if (crew.health <= 0) return "Killed in action";
+  if (crew.task === "wounded") return crew.moving ? "Going below to the surgeon" : "With the surgeon";
   switch (crew.locomotion) {
     case "wait": return "Waiting for passage";
     case "climb": return "Climbing rigging";
