@@ -125,6 +125,8 @@ function addGround(scene: THREE.Scene): void {
     flatPatch(10, 1.8, "speckle", PATH, -15, -1.3, 0.008),
     flatPatch(1.8, 8.5, "speckle", PATH, -13.8, 2.6, 0.008),
     flatPatch(14, 2.4, "speckle", PATH, -25, 3.5, 0.008),
+    flatPatch(11, 1.8, "speckle", PATH, 28.3, 3.3, 0.008),
+    flatPatch(1.8, 3.2, "speckle", PATH, 26, 5.1, 0.008),
   );
 }
 

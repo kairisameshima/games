@@ -20,7 +20,15 @@ export const ITEM_SHAPES: Record<ItemKind, ItemShape> = {
   "sandwich-crate": { width: 0.5, height: 0.34, depth: 0.4 },
   milk: { width: 0.22, height: 0.36, depth: 0.22 },
   cheese: { width: 0.4, height: 0.15, depth: 0.4 },
+  apple: { width: 0.3, height: 0.3, depth: 0.3 },
+  juice: { width: 0.22, height: 0.36, depth: 0.22 },
+  pie: { width: 0.42, height: 0.14, depth: 0.42 },
+  "juice-crate": { width: 0.5, height: 0.34, depth: 0.4 },
+  "pie-crate": { width: 0.5, height: 0.34, depth: 0.4 },
   sandwich: { width: 0.46, height: 0.24, depth: 0.32 },
+  egg: { width: 0.22, height: 0.28, depth: 0.22 },
+  cake: { width: 0.44, height: 0.24, depth: 0.44 },
+  "cake-crate": { width: 0.5, height: 0.34, depth: 0.4 },
 };
 
 const COLORS = {
@@ -76,6 +84,26 @@ const COLORS = {
   glass: 0x2b3a4a,
   tire: 0x2b2b2b,
   hubcap: 0xd0d4d8,
+  apple: 0xd63a2f,
+  appleLeaf: 0x4e9a3e,
+  juice: 0xf6a531,
+  pieCrust: 0xe0a050,
+  pieLattice: 0xb9773a,
+  ovenStone: 0x9fa6ad,
+  stoneDome: 0xb7bcc2,
+  stallOrange: 0xf08a24,
+  signBoard: 0x8a5a33,
+  egg: 0xf7ecd9,
+  sponge: 0xf3d6a0,
+  icing: 0xf4a6c0,
+  cherry: 0xd6223a,
+  hen: 0xfbfaf5,
+  beak: 0xf2a33a,
+  comb: 0xe0443a,
+  barnRed: 0xb5473a,
+  henRoof: 0x6e4a35,
+  cream: 0xf2e3c9,
+  scooter: 0xe0504a,
   board: 0xe2c08f,
   metal: 0x8c949c,
 } as const;
@@ -126,9 +154,24 @@ const CRATE_TOPS: Record<CrateKind, number> = {
   "bread-crate": 0xd98b3a,
   "cheese-crate": 0xf5c542,
   "sandwich-crate": 0x7cc35a,
+  "juice-crate": 0xf6a531,
+  "pie-crate": 0xe0a050,
+  "cake-crate": 0xf4a6c0,
 };
 const GOLD_BAR = new RoundedBoxGeometry(0.42, 0.09, 0.22, 2, 0.025);
 const GOLD = new THREE.MeshStandardMaterial({ color: 0xf2c230, metalness: 0.6, roughness: 0.35, emissive: 0x3a2a00 });
+const APPLE = new THREE.SphereGeometry(0.14, 12, 9);
+const APPLE_STEM = new THREE.CylinderGeometry(0.015, 0.015, 0.08, 5).translate(0, 0.16, 0);
+const APPLE_LEAF = new THREE.BoxGeometry(0.09, 0.015, 0.05).translate(0.05, 0.17, 0);
+const JUICE_BOTTLE = new THREE.CylinderGeometry(0.1, 0.11, 0.3, 12).translate(0, -0.03, 0);
+const JUICE_CAP = new THREE.CylinderGeometry(0.07, 0.07, 0.06, 12).translate(0, 0.15, 0);
+const PIE_DISH = new THREE.CylinderGeometry(0.21, 0.18, 0.14, 18);
+const PIE_LATTICE = new THREE.BoxGeometry(0.36, 0.02, 0.05);
+const PIE_LATTICE_OFFSETS = [-0.1, 0, 0.1];
+const EGG = new THREE.SphereGeometry(0.1, 12, 9).scale(1, 1.3, 1);
+const CAKE_SPONGE = new THREE.CylinderGeometry(0.2, 0.2, 0.15, 18).translate(0, -0.03, 0);
+const CAKE_ICING = new THREE.CylinderGeometry(0.21, 0.21, 0.05, 18).translate(0, 0.07, 0);
+const CAKE_CHERRY = new THREE.SphereGeometry(0.045, 8, 6).translate(0, 0.12, 0);
 const CHEESE_HOLE_SPOTS: readonly (readonly [number, number])[] = [
   [0.08, 0.05],
   [-0.09, 0.07],
@@ -172,12 +215,36 @@ export function createItemObject(kind: ItemKind): THREE.Group {
         solid(SANDWICH_TOP, paint(COLORS.crust), 0, 0.065, 0),
       );
       break;
+    case "apple":
+      group.add(solid(APPLE, paint(COLORS.apple)), solid(APPLE_STEM, paint(COLORS.darkWood)), solid(APPLE_LEAF, paint(COLORS.appleLeaf)));
+      break;
+    case "juice":
+      group.add(solid(JUICE_BOTTLE, paint(COLORS.juice)), solid(JUICE_CAP, paint(COLORS.appleLeaf)));
+      break;
+    case "pie":
+      group.add(solid(PIE_DISH, paint(COLORS.pieCrust)));
+      for (const offset of PIE_LATTICE_OFFSETS) {
+        group.add(solid(PIE_LATTICE, paint(COLORS.pieLattice), 0, 0.075, offset));
+        const crossing = solid(PIE_LATTICE, paint(COLORS.pieLattice), offset, 0.08, 0);
+        crossing.rotation.y = Math.PI / 2;
+        group.add(crossing);
+      }
+      break;
+    case "egg":
+      group.add(solid(EGG, paint(COLORS.egg)));
+      break;
+    case "cake":
+      group.add(solid(CAKE_SPONGE, paint(COLORS.sponge)), solid(CAKE_ICING, paint(COLORS.icing)), solid(CAKE_CHERRY, paint(COLORS.cherry)));
+      break;
     case "gold":
       group.add(solid(GOLD_BAR, GOLD));
       break;
     case "bread-crate":
     case "cheese-crate":
     case "sandwich-crate":
+    case "juice-crate":
+    case "pie-crate":
+    case "cake-crate":
       group.add(
         solid(CRATE_BODY, paint(COLORS.crate)),
         solid(CRATE_CONTENTS, paint(CRATE_TOPS[kind]), 0, 0.16, 0),
@@ -310,17 +377,26 @@ const FIRE_FLICKER = 0.5;
 const FIRE_RESPONSE = 6;
 const DOME_PULSE = 0.03;
 
-export function createOven(): StationRig {
+interface OvenPalette {
+  readonly base: number;
+  readonly dome: number;
+}
+
+export const BRICK_OVEN: OvenPalette = { base: COLORS.brick, dome: COLORS.clay };
+export const STONE_OVEN: OvenPalette = { base: COLORS.ovenStone, dome: COLORS.stoneDome };
+export const CAKE_OVEN: OvenPalette = { base: COLORS.cream, dome: COLORS.icing };
+
+export function createOven(palette: OvenPalette): StationRig {
   const root = new THREE.Group();
   const fire = new THREE.MeshStandardMaterial({ color: 0x3a1a0a, emissive: 0xff7a1a, emissiveIntensity: FIRE_IDLE_GLOW });
-  const dome = solid(OVEN_DOME, pixelMaterial("speckle", COLORS.clay, 6, 1.5), 0, 0.6, 0);
+  const dome = solid(OVEN_DOME, pixelMaterial("speckle", palette.dome, 6, 1.5), 0, 0.6, 0);
   dome.scale.copy(OVEN_DOME_SCALE);
   root.add(
-    solid(OVEN_BASE, pixelMaterial("bricks", COLORS.brick, 2.1, 0.6), 0, 0.3, 0),
+    solid(OVEN_BASE, pixelMaterial("bricks", palette.base, 2.1, 0.6), 0, 0.3, 0),
     dome,
     solid(OVEN_MOUTH, paint(COLORS.ovenMouth), 0, 0.82, 0.76),
     new THREE.Mesh(OVEN_FIRE, fire).translateY(0.8).translateZ(0.83),
-    solid(OVEN_CHIMNEY, pixelMaterial("bricks", COLORS.brick, 1.07, 0.7), 0.5, 1.6, -0.3),
+    solid(OVEN_CHIMNEY, pixelMaterial("bricks", palette.base, 1.07, 0.7), 0.5, 1.6, -0.3),
   );
   return {
     root,
@@ -341,6 +417,7 @@ const COUNTER_STRIPE = new THREE.BoxGeometry(3.1 / COUNTER_STRIPE_COUNT, 0.5, 0.
 export const BAKERY_STRIPE = COLORS.stripeRed;
 export const DELI_STRIPE = COLORS.milkCap;
 export const CAFE_STRIPE = COLORS.cafeGreen;
+export const STALL_STRIPE = COLORS.stallOrange;
 
 export function createCounter(stripe: number): THREE.Group {
   const root = new THREE.Group();
@@ -651,5 +728,282 @@ export function createTruck(): TruckRig {
       root.add(wheel);
     }
   }
+  return { root, wheels };
+}
+
+export interface AppleTreeRig {
+  readonly root: THREE.Group;
+  readonly apples: THREE.Group;
+}
+
+const APPLE_TRUNK = new THREE.CylinderGeometry(0.16, 0.22, 1.2, 7).translate(0, 0.6, 0);
+const APPLE_CANOPY = new THREE.IcosahedronGeometry(0.95, 1);
+const CANOPY_HEIGHT = 1.75;
+const TREE_APPLE_COUNT = 7;
+
+/** A round fruit tree; `apples` is shown only while the tree is ready to pick. */
+export function createAppleTree(): AppleTreeRig {
+  const root = new THREE.Group();
+  const apples = new THREE.Group();
+  apples.position.y = CANOPY_HEIGHT;
+  for (let index = 0; index < TREE_APPLE_COUNT; index += 1) {
+    // Spread the apples evenly around the canopy, alternating high and low.
+    const angle = (index / TREE_APPLE_COUNT) * Math.PI * 2;
+    const lift = index % 2 === 0 ? 0.25 : -0.25;
+    apples.add(solid(APPLE, paint(COLORS.apple), Math.cos(angle) * 0.88, lift, Math.sin(angle) * 0.88));
+  }
+  root.add(
+    solid(APPLE_TRUNK, paint(COLORS.trunk)),
+    solid(APPLE_CANOPY, paint(COLORS.leavesLight), 0, CANOPY_HEIGHT, 0),
+    apples,
+  );
+  return { root, apples };
+}
+
+const JUICER_BASE = new RoundedBoxGeometry(1.8, 0.8, 1.6, 2, 0.06);
+const JUICER_TANK = new THREE.CylinderGeometry(0.42, 0.42, 0.9, 16);
+const JUICER_LID = new THREE.CylinderGeometry(0.46, 0.46, 0.1, 16);
+const JUICER_BLADE = new THREE.BoxGeometry(0.7, 0.05, 0.08);
+const JUICER_SPIN = 9;
+
+/** A squeezer on a stand with a see-through tank of juice. */
+export function createJuicer(): StationRig {
+  const root = new THREE.Group();
+  const tank = new THREE.MeshStandardMaterial({ color: COLORS.juice, transparent: true, opacity: 0.75, roughness: 0.2 });
+  const rotor = new THREE.Group();
+  rotor.position.y = 1.95;
+  rotor.add(solid(JUICER_BLADE, paint(COLORS.metal)));
+  root.add(
+    solid(JUICER_BASE, pixelMaterial("planks", COLORS.lightWood, 1.8, 0.8), 0, 0.4, 0),
+    new THREE.Mesh(JUICER_TANK, tank).translateY(1.25),
+    solid(JUICER_LID, paint(COLORS.metal), 0, 1.75, 0),
+    rotor,
+  );
+  let spinSpeed = 0;
+  return {
+    root,
+    animate(working, dt) {
+      spinSpeed += ((working ? JUICER_SPIN : 0) - spinSpeed) * (1 - Math.exp(-SPIN_RESPONSE * dt));
+      rotor.rotation.y += spinSpeed * dt;
+    },
+  };
+}
+
+export const SIGN_FACE_WIDTH = 2;
+export const SIGN_FACE_HEIGHT = 1.1;
+export const SIGN_FACE_CENTER_Y = 1.75;
+const SIGN_POST = new THREE.BoxGeometry(0.12, 2.3, 0.12).translate(0, 1.15, 0);
+const SIGN_BACK = new THREE.BoxGeometry(SIGN_FACE_WIDTH + 0.2, SIGN_FACE_HEIGHT + 0.2, 0.08);
+
+/** Two posts and a wooden backing for a notice board that faces +z. */
+export function createSignFrame(): THREE.Group {
+  const frame = new THREE.Group();
+  frame.add(
+    solid(SIGN_POST, paint(COLORS.darkWood), -SIGN_FACE_WIDTH / 2, 0, -0.06),
+    solid(SIGN_POST, paint(COLORS.darkWood), SIGN_FACE_WIDTH / 2, 0, -0.06),
+    solid(SIGN_BACK, pixelMaterial("planks", COLORS.signBoard, SIGN_FACE_WIDTH, SIGN_FACE_HEIGHT), 0, SIGN_FACE_CENTER_Y, -0.06),
+  );
+  return frame;
+}
+
+export interface TrashBinRig {
+  readonly root: THREE.Group;
+  /** Hinged at the back edge; rotate about x to open. */
+  readonly lid: THREE.Group;
+}
+
+const BIN_BODY = new THREE.CylinderGeometry(0.42, 0.36, 0.9, 14).translate(0, 0.45, 0);
+const BIN_BAND = new THREE.CylinderGeometry(0.44, 0.44, 0.06, 14);
+const BIN_LID = new THREE.CylinderGeometry(0.46, 0.46, 0.08, 14).translate(0, 0, 0.46);
+const BIN_HANDLE = new THREE.BoxGeometry(0.22, 0.06, 0.08).translate(0, 0.07, 0.46);
+const BIN_GREEN = 0x4f7f52;
+const BIN_LID_GREEN = 0x3d6640;
+
+export function createTrashBin(): TrashBinRig {
+  const root = new THREE.Group();
+  const lid = new THREE.Group();
+  lid.position.set(0, 0.94, -0.46);
+  lid.add(solid(BIN_LID, paint(BIN_LID_GREEN)), solid(BIN_HANDLE, paint(COLORS.metal)));
+  root.add(
+    solid(BIN_BODY, pixelMaterial("planks", BIN_GREEN, 1, 0.9)),
+    solid(BIN_BAND, paint(COLORS.metal), 0, 0.75, 0),
+    lid,
+  );
+  return { root, lid };
+}
+
+export interface StandSignageRig {
+  readonly root: THREE.Group;
+  /** Sandwich board, banner, bunting, balloons: tier i shows from marketing level i + 2. */
+  readonly tiers: readonly THREE.Group[];
+  /** Each balloon hangs from its group's origin, so rotating the group sways it on its string. */
+  readonly balloons: readonly THREE.Group[];
+}
+
+const BOARD_PANEL = new THREE.BoxGeometry(0.62, 0.82, 0.04);
+const BOARD_HEADER = new THREE.BoxGeometry(0.62, 0.18, 0.05);
+const BOARD_LEAN = 0.24;
+const BANNER_POLE = new THREE.CylinderGeometry(0.05, 0.05, 2.7, 8).translate(0, 1.35, 0);
+const BANNER_CLOTH = new THREE.BoxGeometry(3.3, 0.42, 0.03);
+const BANNER_TRIM = new THREE.BoxGeometry(3.3, 0.05, 0.04);
+const BANNER_POLE_X = 1.75;
+const BANNER_Z = 0.62;
+const BANNER_HEIGHT = 2.25;
+const BUNTING_LINE = new THREE.CylinderGeometry(0.012, 0.012, 3.5, 4).rotateZ(Math.PI / 2);
+const BUNTING_FLAG = new THREE.ConeGeometry(0.11, 0.24, 3).rotateX(Math.PI).scale(1, 1, 0.25);
+const BUNTING_COUNT = 11;
+const BUNTING_HEIGHT = 2.68;
+const BUNTING_SAG = 0.14;
+const POLE_FLAG = new THREE.BoxGeometry(0.36, 0.22, 0.02).translate(0.18, 0, 0);
+const BALLOON = new THREE.SphereGeometry(0.2, 12, 10).scale(1, 1.2, 1).translate(0, 0.7, 0);
+const BALLOON_STRING = new THREE.CylinderGeometry(0.008, 0.008, 0.5, 4).translate(0, 0.25, 0);
+const BALLOON_COLORS = [0xe45d7a, 0xf2c94c, 0x5b8def];
+const BALLOON_ANCHORS: readonly (readonly [number, number, number])[] = [
+  [-BANNER_POLE_X, 2.7, BANNER_Z],
+  [BANNER_POLE_X, 2.7, BANNER_Z],
+  [2.25, 0.82, 0.7],
+];
+const SIGNAGE_CREAM = 0xfff4dc;
+
+/** Marketing dressing for a counter, in counter space: +z is the customers' side. */
+export function createStandSignage(stripe: number): StandSignageRig {
+  const board = new THREE.Group();
+  board.position.set(2.25, 0, 0.7);
+  for (const side of [-1, 1]) {
+    const panel = new THREE.Group();
+    panel.position.z = side * 0.1;
+    // Lean each panel's top in toward the other so the pair forms an A.
+    panel.rotation.x = -side * BOARD_LEAN;
+    panel.add(
+      solid(BOARD_PANEL, pixelMaterial("planks", COLORS.board, 0.62, 0.82), 0, 0.41, 0),
+      solid(BOARD_HEADER, paint(stripe), 0, 0.68, side * 0.01),
+    );
+    board.add(panel);
+  }
+
+  const banner = new THREE.Group();
+  banner.add(
+    solid(BANNER_POLE, paint(COLORS.darkWood), -BANNER_POLE_X, 0, BANNER_Z),
+    solid(BANNER_POLE, paint(COLORS.darkWood), BANNER_POLE_X, 0, BANNER_Z),
+    solid(BANNER_CLOTH, paint(stripe), 0, BANNER_HEIGHT, BANNER_Z),
+    solid(BANNER_TRIM, paint(SIGNAGE_CREAM), 0, BANNER_HEIGHT + 0.2, BANNER_Z + 0.01),
+    solid(BANNER_TRIM, paint(SIGNAGE_CREAM), 0, BANNER_HEIGHT - 0.2, BANNER_Z + 0.01),
+  );
+
+  const bunting = new THREE.Group();
+  bunting.add(solid(BUNTING_LINE, paint(COLORS.darkWood), 0, BUNTING_HEIGHT, BANNER_Z));
+  for (let index = 0; index < BUNTING_COUNT; index += 1) {
+    // Flags hang along a slight sag between the pole tops.
+    const along = index / (BUNTING_COUNT - 1);
+    const x = -BANNER_POLE_X + along * BANNER_POLE_X * 2;
+    const sag = Math.sin(along * Math.PI) * BUNTING_SAG;
+    const color = index % 2 === 0 ? stripe : SIGNAGE_CREAM;
+    bunting.add(solid(BUNTING_FLAG, paint(color), x, BUNTING_HEIGHT - 0.12 - sag, BANNER_Z));
+  }
+  bunting.add(
+    solid(POLE_FLAG, paint(stripe), -BANNER_POLE_X, BUNTING_HEIGHT + 0.12, BANNER_Z),
+    solid(POLE_FLAG, paint(stripe), BANNER_POLE_X, BUNTING_HEIGHT + 0.12, BANNER_Z),
+  );
+
+  const balloonTier = new THREE.Group();
+  const balloons = BALLOON_ANCHORS.map(([x, y, z], index) => {
+    const balloon = new THREE.Group();
+    balloon.position.set(x, y, z);
+    balloon.add(solid(BALLOON_STRING, paint(SIGNAGE_CREAM)), solid(BALLOON, paint(BALLOON_COLORS[index % BALLOON_COLORS.length])));
+    balloonTier.add(balloon);
+    return balloon;
+  });
+
+  const root = new THREE.Group();
+  const tiers = [board, banner, bunting, balloonTier];
+  root.add(...tiers);
+  return { root, tiers, balloons };
+}
+
+export interface HenRig {
+  readonly root: THREE.Group;
+  /** Pivots at the neck so the head can peck. */
+  readonly head: THREE.Group;
+  /** An egg beside the hen, shown while it is ready to collect. */
+  readonly egg: THREE.Mesh;
+}
+
+const HEN_BODY = new THREE.SphereGeometry(0.22, 12, 9).scale(1.25, 1, 1);
+const HEN_TAIL = new THREE.BoxGeometry(0.12, 0.18, 0.2);
+const HEN_HEAD = new THREE.SphereGeometry(0.11, 10, 8).translate(0.06, 0.1, 0);
+const HEN_BEAK = new THREE.ConeGeometry(0.04, 0.1, 6).rotateZ(-Math.PI / 2).translate(0.2, 0.08, 0);
+const HEN_COMB = new THREE.BoxGeometry(0.1, 0.07, 0.03).translate(0.05, 0.22, 0);
+const HEN_LEG = new THREE.CylinderGeometry(0.018, 0.018, 0.16, 5).translate(0, 0.08, 0);
+export const HEN_EGG_SCALE = 1.2;
+
+/** A white hen facing +x. */
+export function createHen(): HenRig {
+  const root = new THREE.Group();
+  const head = new THREE.Group();
+  head.position.set(0.24, 0.42, 0);
+  head.add(solid(HEN_HEAD, paint(COLORS.hen)), solid(HEN_BEAK, paint(COLORS.beak)), solid(HEN_COMB, paint(COLORS.comb)));
+  const egg = solid(EGG, paint(COLORS.egg), -0.05, 0.13, 0.34);
+  egg.scale.setScalar(HEN_EGG_SCALE);
+  root.add(
+    solid(HEN_BODY, paint(COLORS.hen), 0, 0.34, 0),
+    solid(HEN_TAIL, paint(COLORS.hen), -0.27, 0.44, 0),
+    solid(HEN_LEG, paint(COLORS.beak), 0, 0, 0.08),
+    solid(HEN_LEG, paint(COLORS.beak), 0, 0, -0.08),
+    head,
+    egg,
+  );
+  return { root, head, egg };
+}
+
+const HEN_HOUSE_BODY = new THREE.BoxGeometry(2.2, 1, 1.1);
+const HEN_HOUSE_ROOF = new THREE.BoxGeometry(2.4, 0.08, 0.8);
+const HEN_HOUSE_DOOR = new THREE.BoxGeometry(0.4, 0.45, 0.04);
+const HEN_HOUSE_RAMP = new THREE.BoxGeometry(0.36, 0.04, 0.6);
+const ROOF_PITCH = 0.55;
+
+/** A red hen house with a pitched roof; its door and ramp face -z, into the coop. */
+export function createHenHouse(): THREE.Group {
+  const house = new THREE.Group();
+  const frontRoof = solid(HEN_HOUSE_ROOF, paint(COLORS.henRoof), 0, 1.15, -0.3);
+  frontRoof.rotation.x = -ROOF_PITCH;
+  const backRoof = solid(HEN_HOUSE_ROOF, paint(COLORS.henRoof), 0, 1.15, 0.3);
+  backRoof.rotation.x = ROOF_PITCH;
+  const ramp = solid(HEN_HOUSE_RAMP, pixelMaterial("planks", COLORS.lightWood, 0.36, 0.6), 0, 0.12, -0.8);
+  ramp.rotation.x = -0.35;
+  house.add(
+    solid(HEN_HOUSE_BODY, pixelMaterial("planks", COLORS.barnRed, 2.2, 1), 0, 0.5, 0),
+    frontRoof,
+    backRoof,
+    solid(HEN_HOUSE_DOOR, paint(COLORS.ovenMouth), 0, 0.32, -0.56),
+    ramp,
+  );
+  return house;
+}
+
+export interface ScooterRig {
+  readonly root: THREE.Group;
+  readonly wheels: readonly THREE.Mesh[];
+}
+
+export const SCOOTER_DECK_HEIGHT = 0.2;
+export const SCOOTER_WHEEL_RADIUS = 0.12;
+const SCOOTER_DECK = new RoundedBoxGeometry(0.34, 0.06, 1.05, 2, 0.02);
+const SCOOTER_WHEEL = new THREE.CylinderGeometry(SCOOTER_WHEEL_RADIUS, SCOOTER_WHEEL_RADIUS, 0.07, 12).rotateZ(Math.PI / 2);
+const SCOOTER_STEM = new THREE.CylinderGeometry(0.025, 0.025, 1.05, 6).translate(0, 0.52, 0);
+const SCOOTER_BAR = new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6).rotateZ(Math.PI / 2);
+const SCOOTER_WHEEL_Z = 0.44;
+
+/** A kick scooter pointing +z whose deck top sits at SCOOTER_DECK_HEIGHT. */
+export function createScooter(): ScooterRig {
+  const root = new THREE.Group();
+  const wheels = [SCOOTER_WHEEL_Z, -SCOOTER_WHEEL_Z].map((z) => solid(SCOOTER_WHEEL, paint(COLORS.tire), 0, SCOOTER_WHEEL_RADIUS, z));
+  const stem = solid(SCOOTER_STEM, paint(COLORS.metal), 0, SCOOTER_DECK_HEIGHT, 0.48);
+  stem.rotation.x = -0.18;
+  root.add(
+    solid(SCOOTER_DECK, paint(COLORS.scooter), 0, SCOOTER_DECK_HEIGHT - 0.03, 0),
+    stem,
+    solid(SCOOTER_BAR, paint(COLORS.tire), 0, SCOOTER_DECK_HEIGHT + 1.02, 0.29),
+    ...wheels,
+  );
   return { root, wheels };
 }

@@ -11,9 +11,21 @@
     <canvas id="game"></canvas>
     <div class="hud">
       <div id="cash-pill" class="cash"><span class="cash-icon"></span><span id="cash">0</span></div>
+      <div id="order" class="order" hidden></div>
+      <div id="stars" class="stars" hidden></div>
     </div>
     <div id="joystick" class="joystick" hidden><div id="joystick-knob" class="joystick-knob"></div></div>
-    <button id="reset" class="reset" type="button">RESET</button>
+    <div class="corner">
+      <button id="greyscale" class="corner-button" type="button" aria-pressed="false">GREY</button>
+      <button id="reset" class="corner-button" type="button">RESET</button>
+    </div>
+    <div id="welcome" class="modal" hidden>
+      <div class="modal-card">
+        <h2>WELCOME BACK</h2>
+        <p id="welcome-text"></p>
+        <button id="welcome-collect" class="corner-button" type="button">COLLECT</button>
+      </div>
+    </div>
     <p id="hint" class="hint">Drag or use WASD to move</p>
     <script type="module" src="/src/main.ts"></script>
   </body>

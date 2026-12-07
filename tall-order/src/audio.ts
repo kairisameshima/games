@@ -81,6 +81,19 @@ export function createSound(): Sound {
             tone(880, 880, 0.12, "sine", 0.4);
             tone(1320, 1320, 0.2, "sine", 0.35, 0.08);
             break;
+          case "order":
+            if (event.outcome === "missed") tone(300, 150, 0.4, "triangle", 0.35);
+            break;
+          case "vip":
+            if (event.outcome === "arrived") {
+              tone(1046, 1046, 0.14, "sine", 0.35);
+              tone(1568, 1568, 0.22, "sine", 0.3, 0.1);
+            } else {
+              tone(420, 210, 0.45, "triangle", 0.35);
+            }
+            break;
+          case "sell-farm":
+            break;
           case "truck":
             tone(330, 320, 0.18, "sawtooth", 0.25);
             tone(330, 320, 0.28, "sawtooth", 0.25, 0.24);

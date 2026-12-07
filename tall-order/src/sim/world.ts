@@ -3,44 +3,74 @@ import {
   CASH_PADS,
   CASH_TRANSFER_SECONDS,
   CASH_VALUES,
+  COOP_HOUSE,
   COUNTERS,
   COUNTER_FACING,
   CRATES,
   CRATE_PREMIUM,
   CRATE_SIZE,
+  CREW_CAPACITY_PER_LEVEL,
+  CREW_LEVELS_PER_HELPER,
   CUSTOMER_PAY_SECONDS,
   CUSTOMER_SPAWN_SECONDS,
   CUSTOMER_SPEED,
   CUSTOMER_TAKE_SECONDS,
+  GOLD_VALUE,
+  INCOME_WINDOW_SECONDS,
   ITEM_TRANSFER_SECONDS,
   MACHINE_HEIGHT,
+  MAX_ORDER_SIZE,
+  MARKETING_RUSH_CUSTOMERS,
   MAX_QUEUE,
+  MAX_UPGRADE_LEVEL,
+  MIN_ORDER_SIZE,
+  MIN_TRANSFER_SECONDS,
+  ORDER_BONUS,
+  ORDER_GAP_SECONDS,
+  ORDER_PAD,
+  ORDER_SECONDS_BASE,
+  ORDER_SECONDS_PER_ITEM,
+  ORDER_SIGN,
   PADS,
   PEN_FENCES,
   PILE_CAPACITY,
+  PILE_IDS,
   PILE_SITES,
   PLAYER_ACCELERATION,
   PLAYER_RADIUS,
   PLAYER_SPEED,
   PLAYER_START,
+  PRICE_PER_LEVEL,
+  PRODUCT_COUNTERS,
+  PRODUCT_PRICES,
+  PURCHASE_PAYMENT_SECONDS,
+  SELL_FARM_PAD,
+  SELL_HOLD_SECONDS,
   SOURCES,
+  STAR_CASH_UNIT,
+  STAR_PRICE_BONUS,
+  STAR_SPEED_BONUS,
   STARTING_SITES,
+  STATIONS,
+  STATION_SPEED_PER_LEVEL,
+  STOCK_RESERVE,
   TRAFFIC_PER_LEVEL,
+  TRANSFER_SPEEDUP,
   TRUCK_AWAY_SECONDS,
   TRUCK_BAY,
   TRUCK_CAPACITY,
   TRUCK_DRIVE_DISTANCE,
   TRUCK_DRIVE_SECONDS,
   TRUCK_IDLE_SECONDS,
-  STATIONS,
   UNLOCKS,
+  TRASH_BIN,
+  TRASH_HOLD_SECONDS,
+  TRASH_PAD,
   UPGRADES,
-  PURCHASE_PAYMENT_SECONDS,
-  MAX_UPGRADE_LEVEL,
-  PRICE_PER_LEVEL,
-  STATION_SPEED_PER_LEVEL,
-  MIN_TRANSFER_SECONDS,
-  TRANSFER_SPEEDUP,
+  VIP_CHANCE,
+  VIP_ORDER_MULTIPLIER,
+  VIP_PATIENCE_SECONDS,
+  VIP_PRICE_MULTIPLIER,
   WORKERS,
   WORKER_ACTION_SECONDS,
   WORKER_CAPACITY,
@@ -48,6 +78,7 @@ import {
   WORKER_SPEED,
   WORLD_BOUNDS,
   type CounterId,
+  type CounterProduct,
   type CounterSpec,
   type CrateKind,
   type ItemKind,
@@ -59,12 +90,13 @@ import {
   type Rect,
   type SiteId,
   type SourceId,
+  type StationId,
   type StationSpec,
   type UnlockId,
-  type StationId,
   type UnlockSpec,
   type UpgradeId,
   type UpgradeSpec,
+  type WorkerId,
   type WorkerSpec,
 } from "./layout.ts";
 
@@ -73,7 +105,7 @@ export interface Item {
   readonly kind: ItemKind;
 }
 
-/** A wheat plant or a cow: something that yields one item, then needs time before it yields again. */
+/** A wheat plant, a cow or an apple tree: it yields, then needs time before it yields again. */
 export interface Producer {
   readonly source: SourceId;
   readonly position: Readonly<Point>;
@@ -98,6 +130,15 @@ export interface Truck {
   loadedCount: number;
 }
 
+/** A timed request at the order board for a pile of one product, paid in gold when filled. */
+export interface Order {
+  readonly product: ProductKind;
+  readonly quantity: number;
+  readonly rewardBars: number;
+  delivered: number;
+  secondsLeft: number;
+}
+
 export type CustomerState = "queueing" | "paying" | "leaving";
 
 interface Mover {
@@ -108,11 +149,15 @@ interface Mover {
 export interface Customer extends Mover {
   readonly id: number;
   readonly counter: CounterId;
+  readonly product: ProductKind;
   readonly wants: number;
   readonly carried: number[];
   state: CustomerState;
   cashOwed: number;
   cooldown: number;
+  /** A VIP orders big, pays VIP_PRICE_MULTIPLIER times the price and gives up after `patience` seconds in line. */
+  readonly vip: boolean;
+  patience: number;
 }
 
 export type WorkerMode = "collecting" | "delivering";
@@ -136,9 +181,13 @@ export type WorldEvent =
   | { readonly type: "drop" }
   | { readonly type: "cash" }
   | { readonly type: "pay"; readonly at: Readonly<Point> }
-  | { readonly type: "unlock" }
+  | { readonly type: "unlock"; readonly at: Readonly<Point> }
   | { readonly type: "sale" }
-  | { readonly type: "truck" };
+  | { readonly type: "truck" }
+  | { readonly type: "order"; readonly outcome: "filled" | "missed" }
+  | { readonly type: "vip"; readonly outcome: "arrived" | "left" }
+  /** The player has held the sell pad long enough; the page asks before selling the farm for `stars`. */
+  | { readonly type: "sell-farm"; readonly stars: number };
 
 /**
  * Every item lives in exactly one container: the player's stack, a pile, or a customer's or worker's arms.
@@ -166,6 +215,9 @@ export interface World {
   readonly upgradePaid: Record<UpgradeId, number>;
   readonly events: WorldEvent[];
   readonly random: () => number;
+  order: Order | null;
+  /** Seconds until the board posts its next order. */
+  orderCooldown: number;
   wallet: number;
   stackCapacity: number;
   playerSpeed: number;
@@ -177,12 +229,37 @@ export interface World {
   transferStreak: number;
   /** The upgrade whose level was just bought; its pad takes no more cash until the player steps off it. */
   upgradeHold: UpgradeId | null;
+  /** Seconds the player has stood on the trash pad; reset on stepping off. */
+  trashHold: number;
+  /** Seconds the player has stood on the sell-farm pad; reset on stepping off. */
+  sellHold: number;
+  /** Prestige stars kept from every farm sold so far. */
+  stars: number;
+  /** Cash value paid into cash piles this run, the basis for stars when the farm is sold. */
+  runEarnings: number;
+  /** Recent cash earned per second, averaged over about INCOME_WINDOW_SECONDS; drives offline earnings. */
+  incomePerSecond: number;
   nextId: number;
 }
 
 const CUSTOMER_HAND_HEIGHT = 1.1;
 const CUSTOMER_EXIT_HEIGHT = 0.8;
+const ORDER_SIGN_HEIGHT = 1.5;
+const TRASH_BIN_HEIGHT = 0.9;
+// Shoppers sent by a marketing rush arrive this far apart, so the crowd reads as several people.
+const RUSH_SPACING = 1.1;
 const FACING_MIN_SPEED = 0.2;
+
+/** The keys of a static lookup table, typed as its key union. */
+export function idsOf<K extends string>(record: Readonly<Record<K, unknown>>): K[] {
+  return Object.keys(record) as K[];
+}
+
+function recordOf<K extends string>(keys: readonly K[], value: number): Record<K, number> {
+  const record = {} as Record<K, number>;
+  for (const key of keys) record[key] = value;
+  return record;
+}
 
 export function createWorld(seed: number): World {
   const producers: Producer[] = [];
@@ -200,88 +277,29 @@ export function createWorld(seed: number): World {
       }
     }
   }
+  const piles = {} as Record<PileId, number[]>;
+  for (const pileId of PILE_IDS) piles[pileId] = [];
   return {
     player: { position: { ...PLAYER_START }, velocity: { x: 0, z: 0 }, facing: 0 },
     items: new Map(),
     stack: [],
-    piles: {
-      "mill-in": [],
-      "mill-out": [],
-      "oven-in": [],
-      "oven-out": [],
-      "press-in": [],
-      "press-out": [],
-      "kitchen-bread": [],
-      "kitchen-cheese": [],
-      "kitchen-out": [],
-      bakery: [],
-      deli: [],
-      cafe: [],
-      "bakery-cash": [],
-      "deli-cash": [],
-      "cafe-cash": [],
-      "pack-bread": [],
-      "pack-cheese": [],
-      "pack-sandwich": [],
-      "packer-out": [],
-      dock: [],
-      "dock-cash": [],
-    },
+    piles,
     producers,
     stations: Object.values(STATIONS).map((spec) => ({ spec, progress: 0, working: false, nextRecipe: 0 })),
     customers: [],
     workers: [],
-    unlockPaid: {
-      basket: 0,
-      "field-2": 0,
-      farmhand: 0,
-      "fast-machines": 0,
-      miller: 0,
-      "baker-runner": 0,
-      "bread-price": 0,
-      "basket-2": 0,
-      "cow-pen": 0,
-      "cheese-press": 0,
-      milker: 0,
-      "deli-runner": 0,
-      "cheese-price": 0,
-      "strong-helpers": 0,
-      "fast-legs": 0,
-      "sandwich-shop": 0,
-      "bread-courier": 0,
-      "cheese-courier": 0,
-      "chef-runner": 0,
-      "packing-house": 0,
-      loader: 0,
-      "milk-buckets": 0,
-    },
+    unlockPaid: recordOf(idsOf(UNLOCKS), 0),
     openSites: new Set(STARTING_SITES),
-    prices: { bread: COUNTERS.bakery.basePrice, cheese: COUNTERS.deli.basePrice, sandwich: COUNTERS.cafe.basePrice },
-    customerSpawnCooldown: { bakery: 0, deli: 0, cafe: 0 },
-    yields: { "field-1": 1, "field-2": 1, pen: 1 },
+    prices: { ...PRODUCT_PRICES },
+    customerSpawnCooldown: recordOf(idsOf(COUNTERS), 0),
+    yields: recordOf(idsOf(SOURCES), 1),
     truck: { awaySeconds: 0, idleSeconds: 0, loadedCount: 0 },
-    upgradeLevels: {
-      "mill-speed": 1,
-      "oven-speed": 1,
-      "press-speed": 1,
-      "kitchen-speed": 1,
-      "bakery-price": 1,
-      "deli-price": 1,
-      "cafe-price": 1,
-      "pen-speed": 1,
-    },
-    upgradePaid: {
-      "mill-speed": 0,
-      "oven-speed": 0,
-      "press-speed": 0,
-      "kitchen-speed": 0,
-      "bakery-price": 0,
-      "deli-price": 0,
-      "cafe-price": 0,
-      "pen-speed": 0,
-    },
+    upgradeLevels: recordOf(idsOf(UPGRADES), 1),
+    upgradePaid: recordOf(idsOf(UPGRADES), 0),
     events: [],
     random: createRandom(seed),
+    order: null,
+    orderCooldown: 0,
     wallet: 0,
     stackCapacity: BASE_STACK_CAPACITY,
     playerSpeed: PLAYER_SPEED,
@@ -291,11 +309,17 @@ export function createWorld(seed: number): World {
     actionCooldown: 0,
     transferStreak: 0,
     upgradeHold: null,
+    trashHold: 0,
+    sellHold: 0,
+    stars: 0,
+    runEarnings: 0,
+    incomePerSecond: 0,
     nextId: 1,
   };
 }
 
 export function stepWorld(world: World, dt: number, move: Readonly<Point>): void {
+  const earnedBefore = world.runEarnings;
   movePlayer(world, dt, move);
   growProducers(world, dt);
   runStations(world, dt);
@@ -303,7 +327,11 @@ export function stepWorld(world: World, dt: number, move: Readonly<Point>): void
   runLeavingCustomers(world, dt);
   for (const worker of world.workers) runWorker(world, worker, dt);
   runTruck(world, dt);
+  runOrders(world, dt);
   runPlayerAction(world, dt);
+  // An exponential moving average smooths the lumpy payments into a steady rate.
+  const earnedPerSecond = (world.runEarnings - earnedBefore) / dt;
+  world.incomePerSecond += (earnedPerSecond - world.incomePerSecond) * Math.min(1, dt / INCOME_WINDOW_SECONDS);
 }
 
 export function isUnlocked(world: World, id: UnlockId): boolean {
@@ -330,15 +358,7 @@ export function applyUnlock(world: World, spec: UnlockSpec): void {
       world.prices[effect.product] = effect.price;
       return;
     case "hire":
-      world.workers.push({
-        id: world.nextId++,
-        spec: WORKERS[effect.worker],
-        position: { x: spec.pad.x, z: spec.pad.z },
-        facing: 0,
-        carried: [],
-        mode: "collecting",
-        cooldown: 0,
-      });
+      syncCrew(world, effect.worker);
       return;
     case "playerSpeed":
       world.playerSpeed = effect.speed;
@@ -349,7 +369,21 @@ export function applyUnlock(world: World, spec: UnlockSpec): void {
       return;
     case "yield":
       world.yields[effect.source] = effect.count;
+      return;
+    case "scooter":
+      world.playerSpeed = effect.speed;
+      world.stackCapacity = effect.capacity;
   }
+}
+
+/** Speed multiplier every prestige star adds to machines, helpers and the player. */
+function starSpeed(world: World): number {
+  return 1 + world.stars * STAR_SPEED_BONUS;
+}
+
+/** Stars selling the farm right now would add. */
+export function starsForSale(world: World): number {
+  return Math.floor(Math.sqrt(world.runEarnings / STAR_CASH_UNIT));
 }
 
 export function upgradeCostAt(spec: UpgradeSpec, level: number): number {
@@ -357,7 +391,9 @@ export function upgradeCostAt(spec: UpgradeSpec, level: number): number {
 }
 
 export function isUpgradeOffered(world: World, spec: UpgradeSpec): boolean {
-  return world.openSites.has(spec.site) && world.upgradeLevels[spec.id] < MAX_UPGRADE_LEVEL;
+  if (world.upgradeLevels[spec.id] >= MAX_UPGRADE_LEVEL) return false;
+  const { requires } = spec;
+  return requires.type === "site" ? world.openSites.has(requires.site) : isUnlocked(world, requires.unlock);
 }
 
 function upgradeLevelFor(world: World, matches: (spec: UpgradeSpec) => boolean): number {
@@ -368,7 +404,7 @@ function upgradeLevelFor(world: World, matches: (spec: UpgradeSpec) => boolean):
 /** Rate multiplier from the station's speed upgrade level. */
 function stationSpeed(world: World, station: StationId): number {
   const level = upgradeLevelFor(world, (spec) => spec.effect.type === "stationSpeed" && spec.effect.station === station);
-  return 1 + (level - 1) * STATION_SPEED_PER_LEVEL;
+  return (1 + (level - 1) * STATION_SPEED_PER_LEVEL) * starSpeed(world);
 }
 
 /** Regrowth multiplier from the source's feed upgrade level. */
@@ -377,21 +413,60 @@ function sourceSpeed(world: World, source: SourceId): number {
   return 1 + (level - 1) * STATION_SPEED_PER_LEVEL;
 }
 
-function salesLevel(world: World, counter: CounterId): number {
-  return upgradeLevelFor(world, (spec) => spec.effect.type === "counterSales" && spec.effect.counter === counter);
+function priceLevel(world: World, counter: CounterId): number {
+  return upgradeLevelFor(world, (spec) => spec.effect.type === "counterPrice" && spec.effect.counter === counter);
 }
 
-/** What one unit of a counter's product sells for, after its price unlock and sales upgrade level. */
-export function counterPrice(world: World, counter: CounterSpec): number {
-  return Math.round(world.prices[counter.product] * (1 + (salesLevel(world, counter.id) - 1) * PRICE_PER_LEVEL));
+/** How far a counter's signs and advertising have been upgraded; 1 means none. */
+export function marketingLevel(world: World, counter: CounterId): number {
+  return upgradeLevelFor(world, (spec) => spec.effect.type === "counterMarketing" && spec.effect.counter === counter);
+}
+
+/** What one unit of a product sells for, after its price unlock, its counter's price level and prestige stars. */
+export function productPrice(world: World, product: ProductKind): number {
+  const level = priceLevel(world, PRODUCT_COUNTERS[product]);
+  const starBonus = 1 + world.stars * STAR_PRICE_BONUS;
+  return Math.round(world.prices[product] * (1 + (level - 1) * PRICE_PER_LEVEL) * starBonus);
 }
 
 /** Gold bars the truck pays for one crate: a full crate at shop price plus the wholesale premium. */
 export function crateGold(world: World, crate: CrateKind): number {
-  const counter = Object.values(COUNTERS).find((candidate) => CRATES[candidate.product] === crate);
-  if (!counter) throw new Error(`No counter sells the contents of ${crate}`);
-  const value = CRATE_SIZE * counterPrice(world, counter) * CRATE_PREMIUM;
-  return Math.ceil(value / (CASH_VALUES.gold ?? 1));
+  const product = idsOf(CRATES).find((candidate) => CRATES[candidate] === crate);
+  if (!product) throw new Error(`No product packs into ${crate}`);
+  return Math.ceil((CRATE_SIZE * productPrice(world, product) * CRATE_PREMIUM) / GOLD_VALUE);
+}
+
+function crewLevel(world: World, worker: WorkerId): number {
+  return world.upgradeLevels[`${worker}-crew`];
+}
+
+/** Carrying capacity of one helper: the shared base plus its route's crew bonus. */
+export function workerCapacity(world: World, worker: Worker): number {
+  return world.workerCapacity + (crewLevel(world, worker.spec.id) - 1) * CREW_CAPACITY_PER_LEVEL;
+}
+
+/** Hires helpers on a route until it has as many as its crew level calls for. */
+function syncCrew(world: World, worker: WorkerId): void {
+  if (!isUnlocked(world, worker)) return;
+  const wanted = 1 + Math.floor((crewLevel(world, worker) - 1) / CREW_LEVELS_PER_HELPER);
+  const pad = UNLOCKS[worker].pad;
+  let hired = world.workers.filter((candidate) => candidate.spec.id === worker).length;
+  for (; hired < wanted; hired += 1) {
+    world.workers.push({
+      id: world.nextId++,
+      spec: WORKERS[worker],
+      position: { x: pad.x, z: pad.z },
+      facing: 0,
+      carried: [],
+      mode: "collecting",
+      cooldown: 0,
+    });
+  }
+}
+
+/** Brings every route's helper count in line with its crew level, as after loading a save. */
+export function syncCrews(world: World): void {
+  for (const worker of idsOf(WORKERS)) syncCrew(world, worker);
 }
 
 export function createItem(world: World, kind: ItemKind): number {
@@ -433,7 +508,8 @@ function isHarvestable(world: World, producer: Producer): boolean {
 function movePlayer(world: World, dt: number, move: Readonly<Point>): void {
   const { player } = world;
   const moveLength = Math.hypot(move.x, move.z);
-  const moveScale = moveLength > 1 ? world.playerSpeed / moveLength : world.playerSpeed;
+  const speed = world.playerSpeed * starSpeed(world);
+  const moveScale = moveLength > 1 ? speed / moveLength : speed;
   const deltaX = move.x * moveScale - player.velocity.x;
   const deltaZ = move.z * moveScale - player.velocity.z;
   const deltaLength = Math.hypot(deltaX, deltaZ);
@@ -455,6 +531,7 @@ function movePlayer(world: World, dt: number, move: Readonly<Point>): void {
   if (world.openSites.has("pen")) {
     for (const fence of PEN_FENCES) pushOutOfRect(player.position, fence, PLAYER_RADIUS);
   }
+  if (world.openSites.has("coop")) pushOutOfRect(player.position, COOP_HOUSE, PLAYER_RADIUS);
   if (world.openSites.has("dock") && world.truck.awaySeconds === 0) {
     pushOutOfRect(player.position, TRUCK_BAY, PLAYER_RADIUS);
   }
@@ -583,6 +660,10 @@ function runStations(world: World, dt: number): void {
   }
 }
 
+function sellableProducts(world: World, counter: CounterSpec): readonly CounterProduct[] {
+  return counter.products.filter((offer) => world.openSites.has(offer.site));
+}
+
 function runCounter(world: World, counter: CounterSpec, dt: number): void {
   if (!world.openSites.has(counter.id)) return;
   const waiting = world.customers.filter((customer) => customer.counter === counter.id && customer.state !== "leaving");
@@ -591,8 +672,11 @@ function runCounter(world: World, counter: CounterSpec, dt: number): void {
     if (world.customerSpawnCooldown[counter.id] <= 0) {
       spawnCustomer(world, counter);
       world.customerSpawnCooldown[counter.id] =
-        CUSTOMER_SPAWN_SECONDS / (1 + (salesLevel(world, counter.id) - 1) * TRAFFIC_PER_LEVEL);
+        CUSTOMER_SPAWN_SECONDS / (1 + (marketingLevel(world, counter.id) - 1) * TRAFFIC_PER_LEVEL);
     }
+  }
+  for (const customer of waiting) {
+    if (customer.vip && customer.state === "queueing") runOutOfPatience(world, customer, dt);
   }
   waiting.forEach((customer, slot) => {
     const target = counter.queue[Math.min(slot, counter.queue.length - 1)];
@@ -602,42 +686,83 @@ function runCounter(world: World, counter: CounterSpec, dt: number): void {
   });
 }
 
-/** Higher sales levels raise the most a customer orders by one per level, and the least by one per two. */
-function spawnCustomer(world: World, counter: CounterSpec): void {
-  const bonus = salesLevel(world, counter.id) - 1;
+/** A VIP kept waiting too long pays the plain price for what is already in hand, or walks off with nothing. */
+function runOutOfPatience(world: World, customer: Customer, dt: number): void {
+  customer.patience -= dt;
+  if (customer.patience > 0) return;
+  world.events.push({ type: "vip", outcome: "left" });
+  if (customer.carried.length === 0) {
+    customer.state = "leaving";
+    return;
+  }
+  customer.state = "paying";
+  customer.cashOwed = customer.carried.length * productPrice(world, customer.product);
+}
+
+/**
+ * A customer wants one of the counter's products on sale. Higher marketing levels raise the most they
+ * order by one per level, and the least by one per two. Now and then the customer is a VIP with a bigger order.
+ */
+function spawnCustomer(world: World, counter: CounterSpec, start: Readonly<Point> = counter.entrance): void {
+  const offers = sellableProducts(world, counter);
+  const offer = offers[Math.floor(world.random() * offers.length)];
+  if (!offer) return;
+  const bonus = marketingLevel(world, counter.id) - 1;
   const minWanted = counter.minWanted + Math.floor(bonus / 2);
   const maxWanted = counter.maxWanted + bonus;
+  const wants = minWanted + Math.floor(world.random() * (maxWanted - minWanted + 1));
+  const vip = world.random() < VIP_CHANCE;
+  if (vip) world.events.push({ type: "vip", outcome: "arrived" });
   world.customers.push({
     id: world.nextId++,
     counter: counter.id,
-    position: { ...counter.entrance },
-    wants: minWanted + Math.floor(world.random() * (maxWanted - minWanted + 1)),
+    product: offer.product,
+    position: { ...start },
+    wants: vip ? maxWanted * VIP_ORDER_MULTIPLIER : wants,
     carried: [],
     facing: 0,
     state: "queueing",
     cashOwed: 0,
     cooldown: 0,
+    vip,
+    patience: VIP_PATIENCE_SECONDS,
   });
+}
+
+/** A new marketing level sends a crowd at once, lined up behind the entrance, as far as the queue has room. */
+function marketingRush(world: World, counter: CounterSpec): void {
+  const waiting = world.customers.filter((customer) => customer.counter === counter.id && customer.state !== "leaving").length;
+  const arrivals = Math.min(MARKETING_RUSH_CUSTOMERS, MAX_QUEUE - waiting);
+  const [front] = counter.queue;
+  const away = Math.hypot(counter.entrance.x - front.x, counter.entrance.z - front.z);
+  for (let index = 0; index < arrivals; index += 1) {
+    const behind = (index * RUSH_SPACING) / away;
+    spawnCustomer(world, counter, {
+      x: counter.entrance.x + (counter.entrance.x - front.x) * behind,
+      z: counter.entrance.z + (counter.entrance.z - front.z) * behind,
+    });
+  }
 }
 
 function serveCustomer(world: World, counter: CounterSpec, customer: Customer, dt: number): void {
   customer.cooldown -= dt;
   if (customer.cooldown > 0) return;
   if (customer.state === "queueing") {
-    const productId = world.piles[counter.pile].pop();
+    const offer = counter.products.find((candidate) => candidate.product === customer.product);
+    const productId = offer ? world.piles[offer.pile].pop() : undefined;
     if (productId === undefined) return;
     customer.carried.push(productId);
     customer.cooldown = CUSTOMER_TAKE_SECONDS;
     if (customer.carried.length === customer.wants) {
       customer.state = "paying";
-      customer.cashOwed = customer.wants * counterPrice(world, counter);
+      const priceMultiplier = customer.vip ? VIP_PRICE_MULTIPLIER : 1;
+      customer.cashOwed = customer.wants * productPrice(world, customer.product) * priceMultiplier;
       world.events.push({ type: "sale" });
     }
     return;
   }
   // Big bills pay in gold bars first, so large orders do not bury the counter in singles.
-  const goldValue = CASH_VALUES.gold ?? 1;
-  const kind = customer.cashOwed >= goldValue ? "gold" : "cash";
+  const kind = customer.cashOwed >= GOLD_VALUE ? "gold" : "cash";
   const cashId = createItem(world, kind);
   world.piles[counter.cashPile].push(cashId);
   world.events.push({
@@ -645,7 +770,9 @@ function serveCustomer(world: World, counter: CounterSpec, customer: Customer, d
     itemId: cashId,
     from: { x: customer.position.x, y: CUSTOMER_HAND_HEIGHT, z: customer.position.z },
   });
-  customer.cashOwed -= kind === "gold" ? goldValue : 1;
+  const value = kind === "gold" ? GOLD_VALUE : 1;
+  customer.cashOwed -= value;
+  world.runEarnings += value;
   customer.cooldown = CUSTOMER_PAY_SECONDS;
   if (customer.cashOwed === 0) customer.state = "leaving";
 }
@@ -668,13 +795,14 @@ function runWorker(world: World, worker: Worker, dt: number): void {
     deliverFromWorker(world, worker, dt);
     return;
   }
-  if (worker.carried.length >= world.workerCapacity) {
+  if (worker.carried.length >= workerCapacity(world, worker)) {
     worker.mode = "delivering";
     return;
   }
   const { collect } = worker.spec;
   if (collect.type === "harvest") harvestForWorker(world, worker, collect.item, dt);
-  else collectPileForWorker(world, worker, collect.pile, dt);
+  else if (collect.type === "pile") collectPileForWorker(world, worker, collect.pile, dt);
+  else collectSurplusForWorker(world, worker, dt);
 }
 
 function harvestForWorker(world: World, worker: Worker, item: ItemKind, dt: number): void {
@@ -684,13 +812,13 @@ function harvestForWorker(world: World, worker: Worker, item: ItemKind, dt: numb
     if (worker.carried.length > 0) worker.mode = "delivering";
     return;
   }
-  if (!walkToward(worker, target.position, world.workerSpeed, dt, WORKER_REACH) || worker.cooldown > 0) return;
-  harvestInto(world, target, worker.carried, world.workerCapacity - worker.carried.length);
+  if (!walkToward(worker, target.position, helperSpeed(world), dt, WORKER_REACH) || worker.cooldown > 0) return;
+  harvestInto(world, target, worker.carried, workerCapacity(world, worker) - worker.carried.length);
   worker.cooldown = WORKER_ACTION_SECONDS;
 }
 
 function collectPileForWorker(world: World, worker: Worker, pileId: PadPileId, dt: number): void {
-  if (!walkToward(worker, PADS[pileId].rect, world.workerSpeed, dt)) return;
+  if (!walkToward(worker, PADS[pileId].rect, helperSpeed(world), dt)) return;
   const pile = world.piles[pileId];
   if (pile.length === 0) {
     if (worker.carried.length > 0) worker.mode = "delivering";
@@ -701,14 +829,79 @@ function collectPileForWorker(world: World, worker: Worker, pileId: PadPileId, d
   worker.cooldown = WORKER_ACTION_SECONDS;
 }
 
-function deliverFromWorker(world: World, worker: Worker, dt: number): void {
-  const pileId = worker.spec.deliver;
-  if (!walkToward(worker, PADS[pileId].rect, world.workerSpeed, dt)) return;
+/** The stand table a product is sold from, or null for items no stand sells. */
+function standPileFor(kind: ItemKind): PadPileId | null {
+  for (const counter of Object.values(COUNTERS)) {
+    const offer = counter.products.find((candidate) => candidate.product === kind);
+    if (offer) return offer.pile;
+  }
+  return null;
+}
+
+/** The packer intake for a kind of item, or null when the packer does not crate it. */
+function packerPileFor(kind: ItemKind): PadPileId | null {
+  const input = STATIONS.packer.recipes.flatMap((recipe) => recipe.inputs).find((candidate) => candidate.item === kind);
+  return input?.pile ?? null;
+}
+
+/** The open stand table holding the most stock beyond the reserve that the open packer can crate. */
+function fullestSurplusPile(world: World): PadPileId | null {
+  let fullest: PadPileId | null = null;
+  let fullestSurplus = 0;
+  for (const counter of Object.values(COUNTERS)) {
+    for (const offer of counter.products) {
+      const packerPile = packerPileFor(offer.product);
+      if (!packerPile || !world.openSites.has(PILE_SITES[packerPile]) || !world.openSites.has(PILE_SITES[offer.pile])) continue;
+      const surplus = world.piles[offer.pile].length - STOCK_RESERVE;
+      if (surplus <= fullestSurplus) continue;
+      fullest = offer.pile;
+      fullestSurplus = surplus;
+    }
+  }
+  return fullest;
+}
+
+/**
+ * Takes unsold stock beyond the reserve from one stand table per trip: the fullest one when empty-handed,
+ * otherwise the table the carried stock came from, so a load never mixes products.
+ */
+function collectSurplusForWorker(world: World, worker: Worker, dt: number): void {
+  const carriedId = worker.carried.at(-1);
+  const carriedKind = carriedId === undefined ? undefined : world.items.get(carriedId)?.kind;
+  const pileId = carriedKind ? standPileFor(carriedKind) : fullestSurplusPile(world);
+  if (!pileId) return;
+  if (!walkToward(worker, PADS[pileId].rect, helperSpeed(world), dt)) return;
   const pile = world.piles[pileId];
+  if (pile.length <= STOCK_RESERVE) {
+    if (worker.carried.length > 0) worker.mode = "delivering";
+    return;
+  }
+  if (worker.cooldown > 0) return;
+  worker.carried.push(...pile.splice(-1, 1));
+  worker.cooldown = WORKER_ACTION_SECONDS;
+}
+
+function deliveryPileFor(world: World, worker: Worker): PadPileId {
+  const { deliver } = worker.spec;
+  if (deliver.type === "pile") return deliver.pile;
+  const carriedId = worker.carried.at(-1);
+  const kind = carriedId === undefined ? undefined : world.items.get(carriedId)?.kind;
+  const pileId = kind ? packerPileFor(kind) : null;
+  if (!pileId) throw new Error(`${worker.spec.id} carries ${kind ?? "nothing"}, which the packer does not crate`);
+  return pileId;
+}
+
+function deliverFromWorker(world: World, worker: Worker, dt: number): void {
+  const pileId = deliveryPileFor(world, worker);
+  if (!walkToward(worker, PADS[pileId].rect, helperSpeed(world), dt)) return;
   if (worker.cooldown > 0 || pileRoom(world, pileId) <= 0) return;
-  pile.push(...worker.carried.splice(-1, 1));
+  world.piles[pileId].push(...worker.carried.splice(-1, 1));
   worker.cooldown = WORKER_ACTION_SECONDS;
   if (worker.carried.length === 0) worker.mode = "collecting";
+}
+
+function helperSpeed(world: World): number {
+  return world.workerSpeed * starSpeed(world);
 }
 
 /**
@@ -724,10 +917,10 @@ function runTruck(world: World, dt: number): void {
     truck.awaySeconds = Math.max(0, truck.awaySeconds - dt);
     const outOfView = TRUCK_AWAY_SECONDS - TRUCK_DRIVE_SECONDS;
     if (before > outOfView && truck.awaySeconds <= outOfView) {
+      // The truck is out of view by now, so its crates vanish further down the road.
+      const farAway = { x: TRUCK_BAY.x - TRUCK_DRIVE_DISTANCE * 2, y: 1, z: TRUCK_BAY.z };
       for (const crateId of load.splice(0)) {
         world.items.delete(crateId);
-        // The truck is out of view by now, so its crates vanish further down the road.
-        const farAway = { x: TRUCK_BAY.x - TRUCK_DRIVE_DISTANCE * 2, y: 1, z: TRUCK_BAY.z };
         world.events.push({ type: "remove", itemId: crateId, toward: farAway });
       }
     }
@@ -743,24 +936,66 @@ function runTruck(world: World, dt: number): void {
   let bars = 0;
   for (const crateId of load) {
     const kind = world.items.get(crateId)?.kind;
-    if (kind === "bread-crate" || kind === "cheese-crate" || kind === "sandwich-crate") bars += crateGold(world, kind);
+    const crate = Object.values(CRATES).find((candidate) => candidate === kind);
+    if (crate) bars += crateGold(world, crate);
   }
-  for (let index = 0; index < bars; index += 1) {
-    const barId = createItem(world, "gold");
-    world.piles["dock-cash"].push(barId);
-    world.events.push({ type: "spawn", itemId: barId, from: { x: PADS.dock.rect.x, y: 1, z: PADS.dock.rect.z } });
-  }
+  spawnGold(world, "dock-cash", bars, { x: PADS.dock.rect.x, y: 1, z: PADS.dock.rect.z });
   truck.awaySeconds = TRUCK_AWAY_SECONDS;
   truck.idleSeconds = 0;
   world.events.push({ type: "truck" });
 }
 
+function spawnGold(world: World, pileId: PileId, bars: number, from: Point3): void {
+  for (let index = 0; index < bars; index += 1) {
+    const barId = createItem(world, "gold");
+    world.piles[pileId].push(barId);
+    world.events.push({ type: "spawn", itemId: barId, from });
+  }
+  world.runEarnings += bars * GOLD_VALUE;
+}
+
+/** Posts a new order after a gap, and drops the current one when its clock runs out. */
+function runOrders(world: World, dt: number): void {
+  if (!world.openSites.has("board")) return;
+  if (world.order) {
+    world.order.secondsLeft -= dt;
+    if (world.order.secondsLeft > 0) return;
+    world.order = null;
+    world.orderCooldown = ORDER_GAP_SECONDS;
+    world.events.push({ type: "order", outcome: "missed" });
+    return;
+  }
+  world.orderCooldown -= dt;
+  if (world.orderCooldown > 0) return;
+  const products = Object.values(COUNTERS)
+    .filter((counter) => world.openSites.has(counter.id))
+    .flatMap((counter) => sellableProducts(world, counter).map((offer) => offer.product));
+  const product = products[Math.floor(world.random() * products.length)];
+  if (!product) return;
+  const quantity = MIN_ORDER_SIZE + Math.floor(world.random() * (MAX_ORDER_SIZE - MIN_ORDER_SIZE + 1));
+  world.order = {
+    product,
+    quantity,
+    rewardBars: Math.ceil((quantity * productPrice(world, product) * ORDER_BONUS) / GOLD_VALUE),
+    delivered: 0,
+    secondsLeft: ORDER_SECONDS_BASE + quantity * ORDER_SECONDS_PER_ITEM,
+  };
+}
+
 function runPlayerAction(world: World, dt: number): void {
   world.actionCooldown -= dt;
+  world.trashHold = rectContains(TRASH_PAD, world.player.position) ? world.trashHold + dt : 0;
+  offerFarmSale(world, dt);
   // A fast streak can owe several transfers within one tick; take them all.
   while (world.actionCooldown <= 0) {
     const cooldown =
-      collectCash(world) ?? payForUnlock(world) ?? payForUpgrade(world) ?? transferAtPad(world) ?? harvestForPlayer(world);
+      collectCash(world) ??
+      payForUnlock(world) ??
+      payForUpgrade(world) ??
+      deliverOrder(world) ??
+      dumpStack(world) ??
+      transferAtPad(world) ??
+      harvestForPlayer(world);
     if (cooldown === null) {
       world.actionCooldown = 0;
       world.transferStreak = 0;
@@ -768,6 +1003,15 @@ function runPlayerAction(world: World, dt: number): void {
     }
     world.actionCooldown += cooldown;
   }
+}
+
+/** Asks once per visit, when the player has stood on the sell pad long enough and a sale would earn a star. */
+function offerFarmSale(world: World, dt: number): void {
+  const before = world.sellHold;
+  world.sellHold = rectContains(SELL_FARM_PAD, world.player.position) ? world.sellHold + dt : 0;
+  const stars = starsForSale(world);
+  if (stars < 1 || before >= SELL_HOLD_SECONDS || world.sellHold < SELL_HOLD_SECONDS) return;
+  world.events.push({ type: "sell-farm", stars });
 }
 
 /** Pile transfers speed up exponentially over a streak, so emptying a big pile takes little longer than a small one. */
@@ -811,7 +1055,7 @@ function payForUnlock(world: World): number | null {
   world.events.push({ type: "pay", at: spec.pad });
   if (isUnlocked(world, spec.id)) {
     applyUnlock(world, spec);
-    world.events.push({ type: "unlock" });
+    world.events.push({ type: "unlock", at: spec.pad });
   }
   return CASH_TRANSFER_SECONDS;
 }
@@ -828,10 +1072,47 @@ function payForUpgrade(world: World): number | null {
   if (world.upgradePaid[spec.id] >= cost) {
     world.upgradeLevels[spec.id] += 1;
     world.upgradePaid[spec.id] = 0;
-    world.events.push({ type: "unlock" });
+    if (spec.effect.type === "crew") syncCrew(world, spec.effect.worker);
+    if (spec.effect.type === "counterMarketing") marketingRush(world, COUNTERS[spec.effect.counter]);
+    world.events.push({ type: "unlock", at: spec.pad });
     world.upgradeHold = spec.id;
   }
   return CASH_TRANSFER_SECONDS;
+}
+
+/** Hands one item of the ordered product to the board; the last one pays the reward. */
+function deliverOrder(world: World): number | null {
+  const { order } = world;
+  if (!order || !world.openSites.has("board") || !rectContains(ORDER_PAD, world.player.position)) return null;
+  const index = lastIndexOfKinds(world, [order.product]);
+  if (index === -1) return null;
+  const sign = { x: ORDER_SIGN.x, y: ORDER_SIGN_HEIGHT, z: ORDER_SIGN.z };
+  for (const itemId of world.stack.splice(index, 1)) {
+    world.items.delete(itemId);
+    world.events.push({ type: "remove", itemId, toward: sign });
+  }
+  order.delivered += 1;
+  world.events.push({ type: "drop" });
+  if (order.delivered >= order.quantity) {
+    spawnGold(world, "board-cash", order.rewardBars, sign);
+    world.order = null;
+    world.orderCooldown = ORDER_GAP_SECONDS;
+    world.events.push({ type: "unlock", at: ORDER_PAD }, { type: "order", outcome: "filled" });
+  }
+  return streakSeconds(world, ITEM_TRANSFER_SECONDS);
+}
+
+/** Throws the top item of the stack into the bin once the player has stood on the trash pad long enough. */
+function dumpStack(world: World): number | null {
+  if (world.trashHold < TRASH_HOLD_SECONDS) return null;
+  const itemId = world.stack.pop();
+  if (itemId === undefined) return null;
+  world.items.delete(itemId);
+  world.events.push(
+    { type: "remove", itemId, toward: { x: TRASH_BIN.x, y: TRASH_BIN_HEIGHT, z: TRASH_BIN.z } },
+    { type: "drop" },
+  );
+  return streakSeconds(world, ITEM_TRANSFER_SECONDS);
 }
 
 function transferAtPad(world: World): number | null {

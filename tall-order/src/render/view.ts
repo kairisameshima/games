@@ -1,11 +1,20 @@
 import * as THREE from "three";
 import {
   CASH_PADS,
+  COOP_AREA,
+  COOP_HOUSE,
   COUNTERS,
+  ORDER_PAD,
+  ORDER_SIGN,
+  TRASH_BIN,
+  TRASH_HOLD_SECONDS,
+  TRASH_PAD,
   PADS,
   PEN_AREA,
   PEN_FENCES,
   PILE_SITES,
+  SELL_FARM_PAD,
+  SELL_HOLD_SECONDS,
   PILE_SPOTS,
   SOURCES,
   STATIONS,
@@ -26,23 +35,54 @@ import {
 } from "../sim/layout.ts";
 import {
   guideTarget,
+  isUnlocked,
   isUnlockOffered,
   isUpgradeOffered,
+  marketingLevel,
+  starsForSale,
   upgradeCostAt,
   type Producer,
   type World,
 } from "../sim/world.ts";
+import { createEffects } from "./effects.ts";
 import { createItemLayer, type CarrierAnchor } from "./items.ts";
-import { createBadge, createPad, drawPad, type PadArt, type PadLabel } from "./labels.ts";
+import {
+  createBadge,
+  createPad,
+  createSignFace,
+  drawPad,
+  drawSign,
+  type PadArt,
+  type PadLabel,
+  type SignText,
+} from "./labels.ts";
 import { lerpAngle } from "./math.ts";
 import {
   BAKERY_STRIPE,
+  BRICK_OVEN,
+  CAKE_OVEN,
   CARRY_BASE_LOCAL,
   CAFE_STRIPE,
   DELI_STRIPE,
   EAR_GROWING,
   EAR_RIPE,
+  HEN_EGG_SCALE,
+  SCOOTER_DECK_HEIGHT,
+  SCOOTER_WHEEL_RADIUS,
+  SIGN_FACE_CENTER_Y,
+  SIGN_FACE_HEIGHT,
+  SIGN_FACE_WIDTH,
   STACK_BASE_LOCAL,
+  STALL_STRIPE,
+  STONE_OVEN,
+  createAppleTree,
+  createHen,
+  createHenHouse,
+  createScooter,
+  createJuicer,
+  createSignFrame,
+  createStandSignage,
+  createTrashBin,
   createCharacter,
   createCounter,
   COW_MARKER_HEIGHT,
@@ -60,7 +100,10 @@ import {
   createSoil,
   type CharacterRig,
   type CowRig,
+  type AppleTreeRig,
+  type HenRig,
   type PlantRig,
+  type StandSignageRig,
   type StationRig,
 } from "./models.ts";
 import { pixelMaterial } from "./textures.ts";
@@ -93,6 +136,28 @@ interface CowVisual {
   readonly phase: number;
   /** Seconds since the cow became ready to milk, or -1 while it refills. */
   readyFor: number;
+}
+
+interface TreeVisual {
+  readonly producer: Producer;
+  readonly rig: AppleTreeRig;
+  /** Seconds since the tree filled with apples, or -1 while it regrows. */
+  readyFor: number;
+}
+
+interface HenVisual {
+  readonly producer: Producer;
+  readonly rig: HenRig;
+  readonly phase: number;
+  /** Seconds since the hen laid, or -1 while it has no egg. */
+  readyFor: number;
+}
+
+interface SignageVisual {
+  readonly counter: CounterId;
+  readonly rig: StandSignageRig;
+  /** Seconds each tier has been showing, 0 while hidden; drives the pop when a level is bought. */
+  readonly tierAges: number[];
 }
 
 /** Everything that appears together when an unlock opens a site, popping in from nothing. */
@@ -128,8 +193,19 @@ const WORKER_SHIRTS: Record<WorkerId, number> = {
   "cheese-courier": 0xe0c040,
   "chef-runner": 0xf2f2f2,
   loader: 0x8d6e63,
+  picker: 0xc0392b,
+  "juice-runner": 0xf39c12,
+  "pie-runner": 0xa0522d,
+  "stock-runner": 0x607d8b,
+  "egg-collector": 0xf5e6c8,
+  "cake-runner": 0xf4a6c0,
 };
-const COUNTER_STRIPES: Record<CounterId, number> = { bakery: BAKERY_STRIPE, deli: DELI_STRIPE, cafe: CAFE_STRIPE };
+const COUNTER_STRIPES: Record<CounterId, number> = {
+  bakery: BAKERY_STRIPE,
+  deli: DELI_STRIPE,
+  cafe: CAFE_STRIPE,
+  stall: STALL_STRIPE,
+};
 const KIND_TITLES: Record<ItemKind, string> = {
   wheat: "WHEAT",
   flour: "FLOUR",
@@ -137,9 +213,17 @@ const KIND_TITLES: Record<ItemKind, string> = {
   milk: "MILK",
   cheese: "CHEESE",
   sandwich: "SANDWICH",
+  apple: "APPLES",
+  juice: "JUICE",
+  pie: "PIE",
+  egg: "EGGS",
+  cake: "CAKE",
   "bread-crate": "BREAD CRATE",
   "cheese-crate": "CHEESE CRATE",
   "sandwich-crate": "SANDWICH CRATE",
+  "juice-crate": "JUICE CRATE",
+  "pie-crate": "PIE CRATE",
+  "cake-crate": "CAKE CRATE",
   cash: "CASH",
   gold: "GOLD",
 };
@@ -150,15 +234,30 @@ const KIND_ACCENTS: Record<ItemKind, string> = {
   milk: "#9fc3e8",
   cheese: "#f5c542",
   sandwich: "#8cc152",
+  apple: "#d63a2f",
+  juice: "#f6a531",
+  pie: "#e0a050",
+  egg: "#e8d9b8",
+  cake: "#f4a6c0",
   "bread-crate": "#c79a5e",
   "cheese-crate": "#c79a5e",
   "sandwich-crate": "#c79a5e",
+  "juice-crate": "#c79a5e",
+  "pie-crate": "#c79a5e",
+  "cake-crate": "#c79a5e",
   cash: "#4caf50",
   gold: "#f2c230",
 };
 const UNLOCK_ACCENT = "#f3b958";
 const UPGRADE_ACCENT = "#7fd3f0";
 const PEN_GROUND = 0xc9a26b;
+const COOP_GROUND = 0xd9bf78;
+const SELL_ACCENT = "#b47ee5";
+const VIP_SHIRT = 0xf2c230;
+const VIP_BADGE_COLOR = "#c9971c";
+const VIP_BADGE_HEIGHT = 2.35;
+// Below this much patience a VIP's badge pulses hard, warning that the bonus is about to walk off.
+const VIP_URGENT_SECONDS = 10;
 
 const CAMERA_OFFSET = new THREE.Vector3(0, 13, 9.5);
 const PORTRAIT_CAMERA_SCALE = 1.45;
@@ -181,6 +280,7 @@ const RIPEN_POP_AMOUNT = 0.22;
 const RIPE_SWAY = 0.07;
 const COW_HEAD_BOB = 0.12;
 const COW_MARKER_BOB = 0.12;
+const HEN_PECK = 0.6;
 const SITE_POP_SECONDS = 0.7;
 // easeOutBack overshoot, so opened sites spring slightly past full size and settle.
 const SITE_POP_OVERSHOOT = 1.70158;
@@ -191,6 +291,24 @@ const GUIDE_BOB = 0.22;
 const GUIDE_FOLLOW_RATE = 8;
 const BADGE_SIZE = new THREE.Vector2(1.1, 0.55);
 const BADGE_LIFT = 0.55;
+// Walking kicks up a puff of dust every this many units, and coin glints are spaced at least this far apart.
+const DUST_STEP = 0.8;
+const SPARKLE_GAP_SECONDS = 0.06;
+const CONFETTI_HEIGHT = 0.8;
+const TRASH_ACCENT = "#e0504a";
+const BIN_LID_OPEN = -1.1;
+const BIN_LID_RATE = 12;
+const BALLOON_SWAY = 0.14;
+const BALLOON_SWAY_RATE = 1.7;
+const SCOOTER_LEG_SPREAD = 0.15;
+
+function trashArt(holdSeconds: number): PadArt {
+  return { title: "HOLD TO", value: "TRASH", accent: TRASH_ACCENT, progress: Math.min(1, holdSeconds / TRASH_HOLD_SECONDS) };
+}
+
+function sellArt(stars: number, holdSeconds: number): PadArt {
+  return { title: "SELL FARM", value: `+${stars} ★`, accent: SELL_ACCENT, progress: Math.min(1, holdSeconds / SELL_HOLD_SECONDS) };
+}
 
 function createWalker(rig: CharacterRig, carryLocal: THREE.Vector3, position: Readonly<Point>, yaw: number): Walker {
   rig.root.position.set(position.x, 0, position.z);
@@ -277,14 +395,34 @@ function createStationRig(id: StationId): StationRig {
     case "mill":
       return createMill();
     case "oven":
-      return createOven();
+      return createOven(BRICK_OVEN);
     case "press":
       return createPress();
     case "kitchen":
       return createKitchen();
     case "packer":
       return createPacker();
+    case "juicer":
+      return createJuicer();
+    case "pie-oven":
+      return createOven(STONE_OVEN);
+    case "cake-oven":
+      return createOven(CAKE_OVEN);
   }
+}
+
+/** What the order board shows: the current order and its clock, or the wait for the next one. */
+function orderSignText(world: World): SignText {
+  const { order } = world;
+  if (!order) {
+    return { heading: "ORDER BOARD", body: "NEXT ORDER", footer: `IN ${Math.max(0, Math.ceil(world.orderCooldown))}s`, progress: 0 };
+  }
+  return {
+    heading: `ORDER: ${KIND_TITLES[order.product]}`,
+    body: `${order.delivered} / ${order.quantity}`,
+    footer: `${Math.ceil(order.secondsLeft)}s  ·  PAYS $${order.rewardBars * 10}`,
+    progress: order.delivered / order.quantity,
+  };
 }
 
 export function createView(stage: Stage, world: World): View {
@@ -327,16 +465,45 @@ export function createView(stage: Stage, world: World): View {
   penGround.receiveShadow = true;
   addToSite("pen", penGround);
   addToSite("pen", createFence(PEN_FENCES));
+  const coopGround = new THREE.Mesh(
+    new THREE.PlaneGeometry(COOP_AREA.halfWidth * 2, COOP_AREA.halfDepth * 2).rotateX(-Math.PI / 2),
+    pixelMaterial("speckle", COOP_GROUND, COOP_AREA.halfWidth * 2, COOP_AREA.halfDepth * 2),
+  );
+  coopGround.position.set(COOP_AREA.x, 0.012, COOP_AREA.z);
+  coopGround.receiveShadow = true;
+  addToSite("coop", coopGround);
+  const henHouse = createHenHouse();
+  henHouse.position.set(COOP_HOUSE.x, 0, COOP_HOUSE.z);
+  addToSite("coop", henHouse);
 
   const plants: PlantVisual[] = [];
   const cows: CowVisual[] = [];
+  const trees: TreeVisual[] = [];
+  const hens: HenVisual[] = [];
   world.producers.forEach((producer, index) => {
-    if (SOURCES[producer.source].kind === "pen") {
+    const kind = SOURCES[producer.source].kind;
+    if (kind === "pen") {
       const rig = createCow();
       rig.root.position.set(producer.position.x, 0, producer.position.z);
       rig.root.rotation.y = index * 1.9;
       addToSite(producer.source, rig.root);
       cows.push({ producer, rig, phase: index * 1.3, readyFor: SITE_POP_SECONDS });
+      return;
+    }
+    if (kind === "orchard") {
+      const rig = createAppleTree();
+      rig.root.position.set(producer.position.x, 0, producer.position.z);
+      rig.root.rotation.y = index * 1.3;
+      addToSite(producer.source, rig.root);
+      trees.push({ producer, rig, readyFor: SITE_POP_SECONDS });
+      return;
+    }
+    if (kind === "coop") {
+      const rig = createHen();
+      rig.root.position.set(producer.position.x, 0, producer.position.z);
+      rig.root.rotation.y = index * 2.3;
+      addToSite(producer.source, rig.root);
+      hens.push({ producer, rig, phase: index * 0.9, readyFor: SITE_POP_SECONDS });
       return;
     }
     const rig = createPlant();
@@ -359,10 +526,16 @@ export function createView(stage: Stage, world: World): View {
     return rig;
   });
 
+  const signage: SignageVisual[] = [];
   for (const counter of Object.values(COUNTERS)) {
     const root = createCounter(COUNTER_STRIPES[counter.id]);
     root.position.set(counter.body.x, 0, counter.body.z);
     addToSite(counter.id, root);
+    const rig = createStandSignage(COUNTER_STRIPES[counter.id]);
+    rig.root.position.set(counter.body.x, 0, counter.body.z);
+    addToSite(counter.id, rig.root);
+    // Tiers already bought in a restored save start fully grown instead of popping in.
+    signage.push({ counter: counter.id, rig, tierAges: rig.tiers.map(() => SITE_POP_SECONDS) });
   }
   for (const cashPad of CASH_PADS) {
     addToSite(cashPad.site, createPad(cashPad.rect, { title: "COLLECT", value: "CASH", accent: KIND_ACCENTS.cash, progress: 0 }).mesh);
@@ -374,6 +547,27 @@ export function createView(stage: Stage, world: World): View {
   truck.root.position.set(truckBay.x, 0, truckBay.z);
   addToSite("dock", truck.root);
   let truckOffsetX = 0;
+
+  const signFrame = createSignFrame();
+  signFrame.position.set(ORDER_SIGN.x, 0, ORDER_SIGN.z);
+  addToSite("board", signFrame);
+  const signFace = createSignFace(SIGN_FACE_WIDTH, SIGN_FACE_HEIGHT);
+  signFace.mesh.position.set(ORDER_SIGN.x, SIGN_FACE_CENTER_Y, ORDER_SIGN.z);
+  addToSite("board", signFace.mesh);
+  addToSite("board", createPad(ORDER_PAD, { title: "HAND IN", value: "ORDERS", accent: UNLOCK_ACCENT, progress: 0 }).mesh);
+  let shownSign = "";
+
+  const trashBin = createTrashBin();
+  trashBin.root.position.set(TRASH_BIN.x, 0, TRASH_BIN.z);
+  scene.add(trashBin.root);
+  const trashPad = createPad(TRASH_PAD, trashArt(0));
+  scene.add(trashPad.mesh);
+  let shownTrashProgress = 0;
+
+  const effects = createEffects(scene);
+  const lastDustAt = new THREE.Vector3(world.player.position.x, 0, world.player.position.z);
+  const effectPoint = new THREE.Vector3();
+  let lastSparkleAt = 0;
 
   const unlockPads: UnlockPad[] = Object.values(UNLOCKS).map((spec) => {
     const label = createPad(spec.pad, unlockArt(spec, 0));
@@ -403,6 +597,19 @@ export function createView(stage: Stage, world: World): View {
   const payTarget = new THREE.Vector3();
   let elapsed = 0;
 
+  const sellPad = createPad(SELL_FARM_PAD, sellArt(0, 0));
+  sellPad.mesh.visible = false;
+  scene.add(sellPad.mesh);
+  let shownSell = "";
+
+  const scooter = createScooter();
+  scooter.root.position.y = -SCOOTER_DECK_HEIGHT;
+  scooter.root.visible = false;
+  player.rig.root.add(scooter.root);
+
+  const vipBadges = new Map<number, THREE.Sprite>();
+  const badgedVips = new Set<number>();
+
   function walkerFor(id: number, shirt: number, gear: { hat: boolean; basket: boolean }, position: Readonly<Point>): Walker {
     let walker = walkers.get(id);
     if (!walker) {
@@ -416,7 +623,7 @@ export function createView(stage: Stage, world: World): View {
   function updateCarriers(dt: number): void {
     carrierAnchors.clear();
     for (const customer of world.customers) {
-      const shirt = CUSTOMER_SHIRTS[customer.id % CUSTOMER_SHIRTS.length];
+      const shirt = customer.vip ? VIP_SHIRT : CUSTOMER_SHIRTS[customer.id % CUSTOMER_SHIRTS.length];
       const walker = walkerFor(customer.id, shirt, { hat: false, basket: false }, customer.position);
       animateWalker(walker, customer.position, customer.facing, dt);
       if (customer.carried.length > 0) {
@@ -434,6 +641,70 @@ export function createView(stage: Stage, world: World): View {
       if (carrierAnchors.has(id)) continue;
       scene.remove(walker.rig.root);
       walkers.delete(id);
+    }
+  }
+
+  /** A floating VIP tag over each VIP still waiting, pulsing harder as patience runs out. */
+  function updateVipBadges(): void {
+    badgedVips.clear();
+    for (const customer of world.customers) {
+      const walker = walkers.get(customer.id);
+      if (!customer.vip || customer.state === "leaving" || !walker) continue;
+      let badge = vipBadges.get(customer.id);
+      if (!badge) {
+        badge = createBadge("VIP", VIP_BADGE_COLOR);
+        scene.add(badge);
+        vipBadges.set(customer.id, badge);
+      }
+      const urgent = customer.state === "queueing" && customer.patience < VIP_URGENT_SECONDS;
+      const pulse = urgent ? 1 + 0.18 * Math.sin(elapsed * 14) : 1 + 0.05 * Math.sin(elapsed * 4);
+      badge.position.copy(walker.rig.root.position).setY(VIP_BADGE_HEIGHT);
+      badge.scale.set(BADGE_SIZE.x * pulse, BADGE_SIZE.y * pulse, 1);
+      badgedVips.add(customer.id);
+    }
+    for (const [id, badge] of vipBadges) {
+      if (badgedVips.has(id)) continue;
+      scene.remove(badge);
+      vipBadges.delete(id);
+    }
+  }
+
+  /** Stands the player on the scooter: lifted onto the deck, feet planted, hands on the bar, wheels rolling. */
+  function rideScooter(dt: number): void {
+    const riding = isUnlocked(world, "scooter");
+    scooter.root.visible = riding;
+    if (!riding) return;
+    const { rig } = player;
+    rig.root.position.y = SCOOTER_DECK_HEIGHT;
+    rig.body.position.y = 0;
+    rig.leftLeg.rotation.x = SCOOTER_LEG_SPREAD;
+    rig.rightLeg.rotation.x = -SCOOTER_LEG_SPREAD;
+    rig.leftArm.rotation.x = HOLDING_ARM_ANGLE;
+    rig.rightArm.rotation.x = HOLDING_ARM_ANGLE;
+    player.carry.base.y += SCOOTER_DECK_HEIGHT;
+    const rolled = Math.hypot(world.player.velocity.x, world.player.velocity.z) * dt;
+    for (const wheel of scooter.wheels) wheel.rotation.x += rolled / SCOOTER_WHEEL_RADIUS;
+  }
+
+  function updateSellPad(): void {
+    const stars = starsForSale(world);
+    sellPad.mesh.visible = stars >= 1;
+    if (stars < 1) return;
+    const art = sellArt(stars, world.sellHold);
+    const key = `${stars}:${art.progress.toFixed(2)}`;
+    if (key === shownSell) return;
+    drawPad(sellPad, art);
+    shownSell = key;
+  }
+
+  function updateHens(dt: number): void {
+    for (const hen of hens) {
+      const ready = hen.producer.growth >= 1;
+      hen.readyFor = ready ? Math.max(0, hen.readyFor) + dt : -1;
+      // Only the downward half of the wave pecks, so the hen pauses with its head up between pecks.
+      hen.rig.head.rotation.z = -Math.max(0, Math.sin(elapsed * 3 + hen.phase)) * HEN_PECK;
+      hen.rig.egg.visible = ready;
+      if (ready) hen.rig.egg.scale.setScalar(HEN_EGG_SCALE * (1 + popAmount(hen.readyFor, RIPEN_POP_SECONDS, 0.5)));
     }
   }
 
@@ -495,6 +766,67 @@ export function createView(stage: Stage, world: World): View {
     }
   }
 
+  function updateSignage(dt: number): void {
+    for (const sign of signage) {
+      const level = marketingLevel(world, sign.counter);
+      sign.rig.tiers.forEach((tier, index) => {
+        const shown = level >= index + 2;
+        tier.visible = shown;
+        sign.tierAges[index] = shown ? sign.tierAges[index] + dt : 0;
+        if (shown) tier.scale.setScalar(sitePopScale(sign.tierAges[index]));
+      });
+      sign.rig.balloons.forEach((balloon, index) => {
+        balloon.rotation.z = Math.sin(elapsed * BALLOON_SWAY_RATE + index * 2.1) * BALLOON_SWAY;
+        balloon.rotation.x = Math.cos(elapsed * BALLOON_SWAY_RATE * 0.7 + index) * BALLOON_SWAY * 0.6;
+      });
+    }
+  }
+
+  function updateTrash(dt: number): void {
+    const art = trashArt(world.trashHold);
+    if (art.progress !== shownTrashProgress) {
+      drawPad(trashPad, art);
+      shownTrashProgress = art.progress;
+    }
+    const lidTarget = art.progress >= 1 && world.stack.length > 0 ? BIN_LID_OPEN : 0;
+    trashBin.lid.rotation.x += (lidTarget - trashBin.lid.rotation.x) * (1 - Math.exp(-BIN_LID_RATE * dt));
+  }
+
+  function updateTrees(dt: number): void {
+    for (const tree of trees) {
+      const ready = tree.producer.growth >= 1;
+      tree.readyFor = ready ? Math.max(0, tree.readyFor) + dt : -1;
+      tree.rig.apples.visible = ready;
+      if (ready) tree.rig.apples.scale.setScalar(1 + popAmount(tree.readyFor, RIPEN_POP_SECONDS, 0.4));
+    }
+  }
+
+  function updateOrderSign(): void {
+    if (!world.openSites.has("board")) return;
+    const text = orderSignText(world);
+    const key = `${text.heading}|${text.body}|${text.footer}`;
+    if (key === shownSign) return;
+    drawSign(signFace, text);
+    shownSign = key;
+  }
+
+  function updateEffects(dt: number): void {
+    for (const event of world.events) {
+      if (event.type === "unlock") {
+        effects.confetti(effectPoint.set(event.at.x, CONFETTI_HEIGHT, event.at.z));
+      } else if (event.type === "cash" && elapsed - lastSparkleAt >= SPARKLE_GAP_SECONDS) {
+        lastSparkleAt = elapsed;
+        effects.sparkle(playerCenter);
+      }
+    }
+    const feet = player.rig.root.position;
+    if (feet.distanceTo(lastDustAt) >= DUST_STEP) {
+      lastDustAt.copy(feet);
+      effects.dust(effectPoint.set(feet.x, 0.12, feet.z));
+    }
+    effects.update(dt);
+  }
+
   function updatePurchasePads(): void {
     for (const pad of unlockPads) {
       const offered = isUnlockOffered(world, pad.spec);
@@ -549,11 +881,20 @@ export function createView(stage: Stage, world: World): View {
     update(dt) {
       elapsed += dt;
       animateWalker(player, world.player.position, world.player.facing, dt);
+      rideScooter(dt);
       playerCenter.copy(player.rig.root.position).setY(PLAYER_CENTER_HEIGHT);
       updateCarriers(dt);
+      updateVipBadges();
       updateSites(dt);
       updatePlants(dt);
       updateCows(dt);
+      updateHens(dt);
+      updateTrees(dt);
+      updateSellPad();
+      updateTrash(dt);
+      updateSignage(dt);
+      updateOrderSign();
+      updateEffects(dt);
       world.stations.forEach((station, index) => stationRigs[index].animate(station.working, dt, elapsed));
       const nextTruckOffset = truckOffset(world.truck.awaySeconds);
       for (const wheel of truck.wheels) wheel.rotation.z -= (nextTruckOffset - truckOffsetX) / TRUCK_WHEEL_RADIUS;

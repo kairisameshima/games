@@ -115,3 +115,52 @@ export function createBadge(text: string, background: string): THREE.Sprite {
   sprite.renderOrder = 10;
   return sprite;
 }
+
+export interface SignFace {
+  readonly mesh: THREE.Mesh;
+  readonly context: CanvasRenderingContext2D;
+  readonly texture: THREE.CanvasTexture;
+}
+
+export interface SignText {
+  readonly heading: string;
+  readonly body: string;
+  readonly footer: string;
+  /** 0..1 share of the progress bar filled. */
+  readonly progress: number;
+}
+
+const SIGN_PIXELS_PER_UNIT = 220;
+const SIGN_INK = "#fff7e0";
+const SIGN_BAR = "#f3b958";
+
+/** A flat painted notice of the given world size, facing +z. */
+export function createSignFace(width: number, height: number): SignFace {
+  const context = createCanvasContext(Math.round(width * SIGN_PIXELS_PER_UNIT), Math.round(height * SIGN_PIXELS_PER_UNIT));
+  const texture = new THREE.CanvasTexture(context.canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map: texture }));
+  return { mesh, context, texture };
+}
+
+export function drawSign(face: SignFace, text: SignText): void {
+  const { context } = face;
+  const { width, height } = context.canvas;
+  context.fillStyle = "#3d2a1c";
+  context.fillRect(0, 0, width, height);
+  context.fillStyle = SIGN_INK;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  fitFont(context, text.heading, width * 0.9, height * 0.16);
+  context.fillText(text.heading, width / 2, height * 0.16);
+  fitFont(context, text.body, width * 0.9, height * 0.26);
+  context.fillText(text.body, width / 2, height * 0.43);
+  fitFont(context, text.footer, width * 0.9, height * 0.15);
+  context.fillText(text.footer, width / 2, height * 0.66);
+  const barInset = width * 0.08;
+  context.fillStyle = "rgba(255, 255, 255, 0.18)";
+  context.fillRect(barInset, height * 0.8, width - barInset * 2, height * 0.09);
+  context.fillStyle = SIGN_BAR;
+  context.fillRect(barInset, height * 0.8, (width - barInset * 2) * text.progress, height * 0.09);
+  face.texture.needsUpdate = true;
+}

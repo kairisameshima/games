@@ -6,19 +6,41 @@ import {
   COUNTERS,
   CUSTOMER_SPAWN_SECONDS,
   DOCK_CASH_PAD,
+  OFFLINE_CAP_SECONDS,
+  OFFLINE_EFFICIENCY,
+  ORDER_PAD,
+  SELL_FARM_PAD,
+  SELL_HOLD_SECONDS,
+  STOCK_RESERVE,
+  TRASH_HOLD_SECONDS,
+  TRASH_PAD,
   PADS,
+  PRODUCT_PRICES,
   SOURCES,
   PLAYER_START,
   TICK_SECONDS,
   UNLOCKS,
   UPGRADES,
+  VIP_PRICE_MULTIPLIER,
   WORKER_CAPACITY,
   type ItemKind,
   type Point,
   type UnlockId,
+  type WorkerId,
 } from "../src/sim/layout.ts";
-import { parseSave, restoreWorld, snapshotWorld } from "../src/sim/save.ts";
-import { applyUnlock, counterPrice, crateGold, createWorld, stepWorld, type World } from "../src/sim/world.ts";
+import { offlineEarnings, parseSave, restoreWorld, snapshotWorld, soldFarmSave } from "../src/sim/save.ts";
+import {
+  applyUnlock,
+  crateGold,
+  createWorld,
+  productPrice,
+  stepWorld,
+  syncCrews,
+  starsForSale,
+  workerCapacity,
+  type Customer,
+  type World,
+} from "../src/sim/world.ts";
 
 const STAND_STILL: Point = { x: 0, z: 0 };
 const SEED = 1;
@@ -42,6 +64,10 @@ function addItems(world: World, target: number[], kinds: readonly ItemKind[]): v
 
 function kindsOf(world: World, ids: readonly number[]): (ItemKind | undefined)[] {
   return ids.map((id) => world.items.get(id)?.kind);
+}
+
+function workersOf(world: World, id: WorkerId): World["workers"] {
+  return world.workers.filter((worker) => worker.spec.id === id);
 }
 
 /** Marks unlocks as bought and applies their effects, as paying for them would. */
@@ -100,7 +126,7 @@ test("customers buy bread at the bakery and the player collects their cash", () 
 
   const paid = world.piles["bakery-cash"].reduce((total, id) => total + (CASH_VALUES[world.items.get(id)?.kind ?? "cash"] ?? 0), 0);
   assert.ok(paid > 0, "no customer paid");
-  assert.equal(paid % COUNTERS.bakery.basePrice, 0, "a customer paid for part of a loaf");
+  assert.equal(paid % PRODUCT_PRICES.bread, 0, "a customer paid for part of a loaf");
 
   standAt(world, COUNTERS.bakery.cashPad);
   run(world, 3);
@@ -175,7 +201,7 @@ test("a save restores cash, unlocks, workers and carried items", () => {
   addItems(world, world.stack, ["wheat", "flour"]);
   addItems(world, world.piles["mill-out"], ["flour", "flour"]);
 
-  const save = parseSave(JSON.parse(JSON.stringify(snapshotWorld(world))));
+  const save = parseSave(JSON.parse(JSON.stringify(snapshotWorld(world, 0))));
   assert.ok(save);
   const restored = createWorld(SEED);
   restoreWorld(restored, save);
@@ -257,7 +283,7 @@ test("upgrade levels cost more each time, wait for the player to step off, and s
   assert.ok(fast.piles["mill-out"].length >= 3, "a level 5 mill is not about three times as fast");
 
   world.upgradeLevels["bakery-price"] = 3;
-  assert.equal(counterPrice(world, COUNTERS.bakery), COUNTERS.bakery.basePrice * 1.5);
+  assert.equal(productPrice(world, "bread"), PRODUCT_PRICES.bread * 1.5);
 });
 
 test("taking from a big pile speeds up the longer the streak runs", () => {
@@ -285,7 +311,7 @@ test("the packer boxes six loaves into a crate and the truck pays gold for a ful
   assert.ok(world.truck.awaySeconds > 0, "a full truck did not leave");
   const bars = 12 * crateGold(world, "bread-crate");
   assert.equal(world.piles["dock-cash"].length, bars);
-  assert.ok(bars * 10 > 12 * 6 * COUNTERS.bakery.basePrice, "crates pay no more than selling the bread singly");
+  assert.ok(bars * 10 > 12 * 6 * PRODUCT_PRICES.bread, "crates pay no more than selling the bread singly");
 
   standAt(world, DOCK_CASH_PAD);
   run(world, 3);
@@ -306,16 +332,37 @@ test("a part-loaded truck leaves once loading pauses", () => {
   assert.ok(world.truck.awaySeconds > 0);
 });
 
-test("sales levels bring customers faster and make them order more", () => {
+test("marketing levels bring customers faster and make them order more, without raising prices", () => {
   const quiet = createWorld(SEED);
   const busy = createWorld(SEED);
-  busy.upgradeLevels["bakery-price"] = 5;
+  busy.upgradeLevels["bakery-marketing"] = 5;
   run(quiet, CUSTOMER_SPAWN_SECONDS + 0.5);
   run(busy, CUSTOMER_SPAWN_SECONDS + 0.5);
   assert.equal(quiet.customers.length, 2);
   assert.ok(busy.customers.length >= 3, "a level 5 bakery drew no more customers");
   assert.ok(busy.customers.every((customer) => customer.wants >= COUNTERS.bakery.minWanted + 2));
-  assert.equal(counterPrice(busy, COUNTERS.bakery), COUNTERS.bakery.basePrice * 2);
+  assert.equal(productPrice(busy, "bread"), PRODUCT_PRICES.bread);
+
+  const pricey = createWorld(SEED);
+  pricey.upgradeLevels["bakery-price"] = 5;
+  run(pricey, CUSTOMER_SPAWN_SECONDS + 0.5);
+  assert.equal(pricey.customers.length, 2, "a price level drew more customers");
+  assert.equal(productPrice(pricey, "bread"), PRODUCT_PRICES.bread * 2);
+});
+
+test("buying a marketing level sends a crowd of shoppers at once", () => {
+  const world = createWorld(SEED);
+  run(world, 0.1);
+  const before = world.customers.length;
+  world.wallet = 10_000;
+  standAt(world, UPGRADES["bakery-marketing"].pad);
+
+  run(world, 3);
+
+  assert.equal(world.upgradeLevels["bakery-marketing"], 2);
+  assert.ok(world.customers.length >= before + 3, "no crowd arrived with the new level");
+  const starts = new Set(world.customers.map((customer) => `${customer.position.x.toFixed(1)},${customer.position.z.toFixed(1)}`));
+  assert.equal(starts.size, world.customers.length, "rush shoppers walk on top of each other");
 });
 
 test("big buckets double each milking and cow feed makes cows refill faster", () => {
@@ -332,4 +379,239 @@ test("big buckets double each milking and cow feed makes cows refill faster", ()
   // At level 5 a cow refills three times as fast, in 2 seconds instead of 6.
   run(world, 2.2);
   assert.equal(world.stack.length, 4);
+});
+
+test("orchard apples become juice that sells at the stall", () => {
+  const world = createWorld(SEED);
+  grant(world, ["orchard"]);
+  const tree = world.producers.find((producer) => SOURCES[producer.source].kind === "orchard");
+  assert.ok(tree);
+  standAt(world, tree.position);
+  run(world, 0.5);
+  assert.ok(kindsOf(world, world.stack).includes("apple"), "picking a ripe tree gave no apple");
+
+  standAt(world, PADS["juicer-in"].rect);
+  run(world, 6);
+  assert.ok(world.piles["juicer-out"].length > 0, "the juicer made no juice");
+
+  addItems(world, world.piles.stall, Array<ItemKind>(8).fill("juice"));
+  run(world, 30);
+  const paid = world.piles["stall-cash"].reduce((total, id) => total + (CASH_VALUES[world.items.get(id)?.kind ?? "cash"] ?? 0), 0);
+  assert.ok(paid > 0, "no customer bought juice");
+  assert.equal(paid % PRODUCT_PRICES.juice, 0);
+});
+
+test("the pie oven needs both an apple and flour, and pies sell at the bakery", () => {
+  const world = createWorld(SEED);
+  grant(world, ["orchard", "pie-oven"]);
+  addItems(world, world.piles["pie-apple"], ["apple", "apple"]);
+  run(world, 5);
+  assert.equal(world.piles["pie-out"].length, 0, "a pie was baked without flour");
+
+  addItems(world, world.piles["pie-flour"], ["flour", "flour"]);
+  run(world, 5);
+  assert.deepEqual(kindsOf(world, world.piles["pie-out"]), ["pie", "pie"]);
+
+  addItems(world, world.piles["bakery-pie"], Array<ItemKind>(6).fill("pie"));
+  addItems(world, world.piles.bakery, Array<ItemKind>(12).fill("bread"));
+  run(world, 60);
+  assert.ok(world.piles["bakery-pie"].length < 6, "no bakery customer bought pie");
+});
+
+test("filling an order pays its gold reward", () => {
+  const world = createWorld(SEED);
+  grant(world, ["order-board"]);
+  world.orderCooldown = 0;
+  run(world, 0.1);
+  const order = world.order;
+  assert.ok(order, "no order was posted");
+  assert.equal(order.product, "bread", "only bread sells before other counters open");
+  addItems(world, world.stack, Array<ItemKind>(order.quantity).fill(order.product));
+  standAt(world, ORDER_PAD);
+
+  run(world, 6);
+
+  assert.equal(world.stack.length, 0);
+  assert.equal(world.piles["board-cash"].length, order.rewardBars);
+  assert.ok(order.rewardBars * 10 > order.quantity * PRODUCT_PRICES.bread, "an order pays no bonus");
+  assert.ok(world.events.some((event) => event.type === "order" && event.outcome === "filled"));
+});
+
+test("an order that runs out of time is dropped", () => {
+  const world = createWorld(SEED);
+  grant(world, ["order-board"]);
+  world.orderCooldown = 0;
+  run(world, 0.1);
+  assert.ok(world.order);
+  run(world, world.order.secondsLeft + 0.5);
+  assert.equal(world.order, null);
+  assert.ok(world.events.some((event) => event.type === "order" && event.outcome === "missed"));
+});
+
+test("crew levels add helpers and capacity, and a save keeps them", () => {
+  const world = createWorld(SEED);
+  grant(world, ["orchard", "picker"]);
+  assert.equal(workersOf(world, "picker").length, 1);
+
+  world.wallet = 10_000;
+  standAt(world, UPGRADES["picker-crew"].pad);
+  run(world, 4);
+  assert.equal(world.upgradeLevels["picker-crew"], 2, "standing on a crew pad bought more than one level");
+  assert.equal(workersOf(world, "picker").length, 1);
+
+  world.upgradeLevels["picker-crew"] = 5;
+  syncCrews(world);
+  assert.equal(workersOf(world, "picker").length, 3);
+  const [first] = workersOf(world, "picker");
+  assert.ok(first);
+  assert.equal(workerCapacity(world, first), world.workerCapacity + 8);
+
+  const save = parseSave(JSON.parse(JSON.stringify(snapshotWorld(world, 0))));
+  assert.ok(save);
+  const restored = createWorld(SEED);
+  restoreWorld(restored, save);
+  assert.equal(workersOf(restored, "picker").length, 3);
+});
+
+test("standing on the trash pad empties the stack, but walking across it does not", () => {
+  const world = createWorld(SEED);
+  addItems(world, world.stack, ["wheat", "flour", "bread", "milk"]);
+  standAt(world, TRASH_PAD);
+
+  run(world, TRASH_HOLD_SECONDS * 0.8);
+  assert.equal(world.stack.length, 4, "a brief step on the pad threw items away");
+
+  run(world, 3);
+  assert.equal(world.stack.length, 0);
+  assert.equal(world.items.size, 0, "trashed items were left in the world");
+});
+
+test("the stock runner packs only the stand stock beyond the reserve", () => {
+  const world = createWorld(SEED);
+  // No loader, so finished crates stay on the packer's output pile where they can be counted.
+  grant(world, ["packing-house", "stock-runner"]);
+  const stocked = STOCK_RESERVE + 6;
+  addItems(world, world.piles.bakery, Array<ItemKind>(stocked).fill("bread"));
+
+  run(world, 20);
+
+  const breadInCrates = kindsOf(world, world.piles["packer-out"]).filter((kind) => kind === "bread-crate").length * 6;
+  const packed = world.piles["pack-bread"].length + breadInCrates;
+  assert.ok(packed > 0, "no unsold bread reached the packer");
+  assert.ok(packed <= stocked - STOCK_RESERVE, "the runner took bread from the reserve");
+  assert.ok(world.piles.bakery.length <= STOCK_RESERVE);
+});
+
+/** A VIP already at the front of the bakery line. */
+function addVip(world: World, wants: number, patience: number): Customer {
+  const [front] = COUNTERS.bakery.queue;
+  const vip: Customer = {
+    id: world.nextId++,
+    counter: "bakery",
+    product: "bread",
+    position: { ...front },
+    wants,
+    carried: [],
+    facing: 0,
+    state: "queueing",
+    cashOwed: 0,
+    cooldown: 0,
+    vip: true,
+    patience,
+  };
+  world.customers.push(vip);
+  return vip;
+}
+
+function cashIn(world: World, pileId: "bakery-cash" | "cafe-cash"): number {
+  return world.piles[pileId].reduce((total, id) => total + (CASH_VALUES[world.items.get(id)?.kind ?? "cash"] ?? 0), 0);
+}
+
+test("hens lay eggs, and the cake oven needs an egg, flour and milk for each cake sold at the cafe", () => {
+  const world = createWorld(SEED);
+  grant(world, ["sandwich-shop", "chicken-coop"]);
+  const hen = world.producers.find((producer) => producer.source === "coop");
+  assert.ok(hen);
+  standAt(world, hen.position);
+  run(world, 0.2);
+  assert.ok(kindsOf(world, world.stack).includes("egg"), "a ready hen gave no egg");
+
+  addItems(world, world.piles["cake-egg"], ["egg", "egg"]);
+  addItems(world, world.piles["cake-flour"], ["flour", "flour"]);
+  run(world, 5);
+  assert.equal(world.piles["cake-out"].length, 0, "a cake was baked without milk");
+  addItems(world, world.piles["cake-milk"], ["milk", "milk"]);
+  run(world, 5);
+  assert.deepEqual(kindsOf(world, world.piles["cake-out"]), ["cake", "cake"]);
+
+  addItems(world, world.piles["cafe-cake"], Array<ItemKind>(6).fill("cake"));
+  addItems(world, world.piles.cafe, Array<ItemKind>(12).fill("sandwich"));
+  run(world, 60);
+  assert.ok(world.piles["cafe-cake"].length < 6, "no cafe customer bought cake");
+});
+
+test("a VIP pays triple for a full order, and one kept waiting pays plain price for what it holds", () => {
+  const world = createWorld(SEED);
+  addVip(world, 2, 40);
+  addItems(world, world.piles.bakery, ["bread", "bread"]);
+  run(world, 3);
+  assert.equal(cashIn(world, "bakery-cash"), 2 * PRODUCT_PRICES.bread * VIP_PRICE_MULTIPLIER);
+  assert.ok(world.runEarnings >= 2 * PRODUCT_PRICES.bread * VIP_PRICE_MULTIPLIER, "the sale was not counted as earnings");
+  assert.ok(world.incomePerSecond > 0);
+
+  const impatient = createWorld(SEED);
+  const vip = addVip(impatient, 6, 1);
+  addItems(impatient, impatient.piles.bakery, ["bread"]);
+  run(impatient, 2);
+  assert.notEqual(vip.state, "queueing", "the VIP kept waiting past its patience");
+  assert.ok(impatient.events.some((event) => event.type === "vip" && event.outcome === "left"));
+  assert.equal(cashIn(impatient, "bakery-cash"), PRODUCT_PRICES.bread);
+});
+
+test("helpers earn half the recent income rate while the game is closed, capped at two hours", () => {
+  const world = createWorld(SEED);
+  grant(world, ["basket", "farmhand"]);
+  world.incomePerSecond = 2;
+  const hour = 60 * 60 * 1000;
+  const save = parseSave(JSON.parse(JSON.stringify(snapshotWorld(world, 10 * hour))));
+  assert.ok(save);
+
+  assert.deepEqual(offlineEarnings(save, 11 * hour), { seconds: 3600, cash: 2 * OFFLINE_EFFICIENCY * 3600 });
+  assert.equal(offlineEarnings(save, 15 * hour)?.cash, 2 * OFFLINE_EFFICIENCY * OFFLINE_CAP_SECONDS);
+  assert.equal(offlineEarnings(save, 10 * hour + 30_000), null, "a short absence paid out");
+
+  const noHelpers = parseSave(JSON.parse(JSON.stringify(snapshotWorld(createWorld(SEED), 10 * hour))));
+  assert.ok(noHelpers);
+  assert.equal(offlineEarnings(noHelpers, 11 * hour), null, "a farm without helpers earned offline");
+});
+
+test("selling the farm keeps its stars, which raise prices on the fresh farm", () => {
+  const world = createWorld(SEED);
+  grant(world, ["basket", "farmhand"]);
+  world.runEarnings = 20_000;
+  assert.equal(starsForSale(world), 2);
+
+  standAt(world, SELL_FARM_PAD);
+  run(world, SELL_HOLD_SECONDS + 1);
+  assert.equal(world.events.filter((event) => event.type === "sell-farm").length, 1, "the sale was not offered exactly once");
+
+  const save = parseSave(JSON.parse(JSON.stringify(soldFarmSave(world, 0))));
+  assert.ok(save);
+  const fresh = createWorld(SEED);
+  restoreWorld(fresh, save);
+  assert.equal(fresh.stars, 2);
+  assert.equal(fresh.workers.length, 0);
+  assert.equal(fresh.wallet, 0);
+  assert.equal(starsForSale(fresh), 0);
+  assert.equal(productPrice(fresh, "cheese"), Math.round(PRODUCT_PRICES.cheese * 1.2));
+});
+
+test("the scooter makes the player faster and lets them carry more", () => {
+  const world = createWorld(SEED);
+  grant(world, ["basket", "field-2", "fast-machines", "basket-2", "fast-legs", "scooter"]);
+  assert.equal(world.stackCapacity, 60);
+  standAt(world, PLAYER_START);
+  for (let elapsed = 0; elapsed < 1; elapsed += TICK_SECONDS) stepWorld(world, TICK_SECONDS, { x: 1, z: 0 });
+  // Running shoes top out at 7.5 units a second, so covering 8 in the first second needs the scooter.
+  assert.ok(world.player.position.x - PLAYER_START.x > 8, "the scooter is no faster than running shoes");
 });

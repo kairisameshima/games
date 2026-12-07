@@ -4,7 +4,7 @@ import { createInput } from "./input.ts";
 import { createStage } from "./render/scene.ts";
 import { createView } from "./render/view.ts";
 import { TICK_SECONDS } from "./sim/layout.ts";
-import { parseSave, restoreWorld, snapshotWorld } from "./sim/save.ts";
+import { offlineEarnings, parseSave, restoreWorld, snapshotWorld, soldFarmSave, type OfflineEarnings } from "./sim/save.ts";
 import { createWorld, stepWorld } from "./sim/world.ts";
 
 // A long pause (tab hidden, debugger) resumes from where it was instead of fast-forwarding.
@@ -13,6 +13,8 @@ const CASH_BUMP_KEYFRAMES: Keyframe[] = [{ transform: "scale(1.15)" }, { transfo
 const CASH_BUMP_MILLISECONDS = 180;
 const SAVE_KEY = "tall-order-save";
 const SAVE_INTERVAL_MILLISECONDS = 2000;
+const ORDER_NOTICE_SECONDS = 2.5;
+const GREYSCALE_KEY = "tall-order-greyscale";
 
 function requireElement(id: string): HTMLElement {
   const element = document.getElementById(id);
@@ -38,17 +40,66 @@ const cashLabel = requireElement("cash");
 const cashPill = requireElement("cash-pill");
 const hint = requireElement("hint");
 const resetButton = requireElement("reset");
+const orderChip = requireElement("order");
+const greyscaleButton = requireElement("greyscale");
+const starsChip = requireElement("stars");
+const welcome = requireElement("welcome");
+const welcomeText = requireElement("welcome-text");
+const welcomeCollect = requireElement("welcome-collect");
+
+/** Drains the colour from the whole page, game and HUD alike, and labels the button with the mode it switches to. */
+function applyGreyscale(enabled: boolean): void {
+  document.documentElement.classList.toggle("greyscale", enabled);
+  greyscaleButton.textContent = enabled ? "COLOR" : "GREY";
+  greyscaleButton.setAttribute("aria-pressed", String(enabled));
+}
+
+applyGreyscale(localStorage.getItem(GREYSCALE_KEY) === "on");
+greyscaleButton.addEventListener("click", () => {
+  const enabled = !document.documentElement.classList.contains("greyscale");
+  applyGreyscale(enabled);
+  localStorage.setItem(GREYSCALE_KEY, enabled ? "on" : "off");
+});
 
 const world = createWorld(Date.now() >>> 0);
 const save = parseSave(readSavedJson());
 if (save) restoreWorld(world, save);
+
+if (world.stars > 0) {
+  starsChip.textContent = `★ ${world.stars}`;
+  starsChip.hidden = false;
+}
+
+function formatAway(seconds: number): string {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+}
+
+/** Shows what the helpers earned while the game was closed; the cash lands in the wallet on COLLECT. */
+function showWelcome(earnings: OfflineEarnings): void {
+  welcomeText.textContent = `Your helpers earned $${earnings.cash} in the ${formatAway(earnings.seconds)} you were away.`;
+  welcome.hidden = false;
+  welcomeCollect.addEventListener(
+    "click",
+    () => {
+      world.wallet += earnings.cash;
+      world.runEarnings += earnings.cash;
+      welcome.hidden = true;
+    },
+    { once: true },
+  );
+}
+
+const awayEarnings = save ? offlineEarnings(save, Date.now()) : null;
+if (awayEarnings) showWelcome(awayEarnings);
 
 // Turned off by a reset, so the page unload that follows cannot write the old world back.
 let savingEnabled = true;
 
 function writeSave(): void {
   if (!savingEnabled) return;
-  localStorage.setItem(SAVE_KEY, JSON.stringify(snapshotWorld(world)));
+  localStorage.setItem(SAVE_KEY, JSON.stringify(snapshotWorld(world, Date.now())));
 }
 
 window.setInterval(writeSave, SAVE_INTERVAL_MILLISECONDS);
@@ -63,6 +114,16 @@ resetButton.addEventListener("click", () => {
   window.location.reload();
 });
 
+/** Asks before selling; a sale writes a fresh farm that keeps the stars, then reloads into it. */
+function confirmFarmSale(stars: number): void {
+  const plural = stars === 1 ? "star" : "stars";
+  const question = `Sell the farm for ${stars} ${plural}?\n\nEverything resets, but every star raises prices by 10% and speed by 5% for good.`;
+  if (!window.confirm(question)) return;
+  savingEnabled = false;
+  localStorage.setItem(SAVE_KEY, JSON.stringify(soldFarmSave(world, Date.now())));
+  window.location.reload();
+}
+
 const stage = createStage(canvas);
 const view = createView(stage, world);
 const sound = createSound();
@@ -75,8 +136,19 @@ stage.resize();
 window.addEventListener("resize", () => stage.resize());
 
 let shownWallet = 0;
+let shownOrder = "";
+let hudNotice = "";
+let hudNoticeSeconds = 0;
 let accumulator = 0;
 let lastFrameAt = performance.now();
+
+/** The chip under the cash shows the running order, or briefly news about an order or a VIP. */
+function orderChipText(): string {
+  if (hudNoticeSeconds > 0) return hudNotice;
+  const { order } = world;
+  if (!order) return "";
+  return `ORDER ${order.delivered}/${order.quantity} ${order.product.toUpperCase()} · ${Math.ceil(order.secondsLeft)}s`;
+}
 
 function frame(now: number): void {
   const frameSeconds = Math.min((now - lastFrameAt) / 1000, MAX_FRAME_SECONDS);
@@ -88,8 +160,29 @@ function frame(now: number): void {
     accumulator -= TICK_SECONDS;
   }
   sound.play(world.events);
+  let saleStars = 0;
+  for (const event of world.events) {
+    if (event.type === "order") {
+      hudNotice = event.outcome === "filled" ? "ORDER FILLED!" : "ORDER MISSED";
+      hudNoticeSeconds = ORDER_NOTICE_SECONDS;
+    } else if (event.type === "vip") {
+      hudNotice = event.outcome === "arrived" ? "A VIP IS SHOPPING!" : "A VIP GAVE UP";
+      hudNoticeSeconds = ORDER_NOTICE_SECONDS;
+    } else if (event.type === "sell-farm") {
+      saleStars = event.stars;
+    }
+  }
   view.update(frameSeconds);
   world.events.length = 0;
+  if (saleStars > 0) confirmFarmSale(saleStars);
+
+  hudNoticeSeconds = Math.max(0, hudNoticeSeconds - frameSeconds);
+  const orderText = orderChipText();
+  if (orderText !== shownOrder) {
+    shownOrder = orderText;
+    orderChip.textContent = orderText;
+    orderChip.hidden = orderText === "";
+  }
 
   if (world.wallet !== shownWallet) {
     if (world.wallet > shownWallet) cashPill.animate(CASH_BUMP_KEYFRAMES, { duration: CASH_BUMP_MILLISECONDS, easing: "ease-out" });
