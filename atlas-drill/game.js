@@ -536,7 +536,7 @@ function selectMode(modeId) {
 }
 
 function renderTabs() {
-  elements.mapTabs.innerHTML = MAPS.map((map) => `<button type="button" data-map="${map.id}" aria-pressed="${map.id === app.map.id}">${escapeHtml(map.title)}</button>`).join('');
+  elements.mapTabs.innerHTML = MAPS.map((map) => `<button type="button" data-map="${map.id}" aria-pressed="${map.id === app.map.id}" title="${escapeHtml(map.title)}">${escapeHtml(map.shortTitle)}</button>`).join('');
   elements.modeTabs.innerHTML = MODES.map((mode) => `<button type="button" data-mode="${mode.id}" aria-pressed="${mode.id === app.mode}">${mode.title}</button>`).join('');
 }
 

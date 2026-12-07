@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { feature, merge, neighbors } from 'topojson-client';
 import { topology } from 'topojson-server';
 import { presimplify, simplify, quantile, filter, filterWeight } from 'topojson-simplify';
-import { geoPath, geoAzimuthalEqualArea, geoIdentity } from 'd3-geo';
+import { geoPath, geoAzimuthalEqualArea, geoIdentity, geoMercator, geoNaturalEarth1, geoCircle } from 'd3-geo';
 import { geoProject } from 'd3-geo-projection';
 import polylabel from 'polylabel';
 
@@ -49,24 +49,75 @@ const JAPAN_PREFECTURE_NAMES = [
 ];
 const JAPAN_KANJI_SUFFIXES = ['都', '府', '県'];
 
-// Source name -> display name and accepted alternatives. Cyprus also absorbs the separate "N. Cyprus" polygon.
-const EUROPE_COUNTRIES = {
-  Albania: [], Andorra: [], Austria: [], Belarus: [], Belgium: [],
-  'Bosnia and Herz.': ['Bosnia and Herzegovina', 'Bosnia'], Bulgaria: [], Croatia: [], Cyprus: [],
-  Czechia: ['Czech Republic'], Denmark: [], Estonia: [], Finland: [], France: [], Germany: [],
-  Greece: ['Hellas'], Hungary: [], Iceland: [], Ireland: ['Republic of Ireland', 'Eire'], Italy: [],
-  Kosovo: [], Latvia: [], Liechtenstein: [], Lithuania: [], Luxembourg: [],
-  Macedonia: ['North Macedonia', 'Macedonia'], Malta: [], Moldova: [], Monaco: [], Montenegro: [],
-  Netherlands: ['Netherlands', 'Holland', 'The Netherlands'], Norway: [], Poland: [], Portugal: [],
-  Romania: [], Russia: ['Russian Federation'], 'San Marino': [], Serbia: [], Slovakia: [],
-  Slovenia: [], Spain: [], Sweden: [], Switzerland: [], Ukraine: [],
-  'United Kingdom': ['United Kingdom', 'UK', 'Britain', 'Great Britain'],
-  Vatican: ['Vatican City', 'Vatican', 'Holy See'],
+// world-atlas source name -> display name and accepted alternatives. Unlisted countries keep their source name.
+const COUNTRY_NAMES = {
+  'Antigua and Barb.': { name: 'Antigua and Barbuda' },
+  'Bosnia and Herz.': { name: 'Bosnia and Herzegovina', aliases: ['Bosnia'] },
+  Brunei: { aliases: ['Brunei Darussalam'] },
+  'Cabo Verde': { aliases: ['Cape Verde'] },
+  'Central African Rep.': { name: 'Central African Republic', aliases: ['CAR'] },
+  Congo: { name: 'Republic of the Congo', aliases: ['Congo', 'Congo-Brazzaville'] },
+  "Côte d'Ivoire": { aliases: ['Ivory Coast'] },
+  Czechia: { aliases: ['Czech Republic'] },
+  'Dem. Rep. Congo': { name: 'Democratic Republic of the Congo', aliases: ['DRC', 'DR Congo', 'Congo-Kinshasa'] },
+  'Dominican Rep.': { name: 'Dominican Republic' },
+  'Eq. Guinea': { name: 'Equatorial Guinea' },
+  eSwatini: { name: 'Eswatini', aliases: ['Swaziland'] },
+  Greece: { aliases: ['Hellas'] },
+  Ireland: { aliases: ['Republic of Ireland', 'Eire'] },
+  Laos: { aliases: ['Lao PDR'] },
+  Macedonia: { name: 'North Macedonia', aliases: ['Macedonia'] },
+  'Marshall Is.': { name: 'Marshall Islands' },
+  Micronesia: { aliases: ['Federated States of Micronesia'] },
+  Myanmar: { aliases: ['Burma'] },
+  Netherlands: { aliases: ['Holland'] },
+  'North Korea': { aliases: ['DPRK'] },
+  Russia: { aliases: ['Russian Federation'] },
+  'S. Sudan': { name: 'South Sudan' },
+  'São Tomé and Principe': { name: 'São Tomé and Príncipe' },
+  'Solomon Is.': { name: 'Solomon Islands' },
+  'St. Kitts and Nevis': { name: 'Saint Kitts and Nevis' },
+  'St. Vin. and Gren.': { name: 'Saint Vincent and the Grenadines' },
+  'Timor-Leste': { aliases: ['East Timor'] },
+  Turkey: { aliases: ['Türkiye'] },
+  'United Arab Emirates': { aliases: ['UAE'] },
+  'United Kingdom': { aliases: ['UK', 'Britain', 'Great Britain'] },
+  'United States of America': { name: 'United States', aliases: ['USA', 'US', 'America', 'United States of America'] },
+  Vatican: { name: 'Vatican City', aliases: ['Vatican', 'Holy See'] },
+  Vietnam: { aliases: ['Viet Nam'] },
 };
-const EUROPE_DISPLAY_NAMES = {
-  'Bosnia and Herz.': 'Bosnia and Herzegovina', Macedonia: 'North Macedonia', Vatican: 'Vatican City',
-};
-const EUROPE_CONTEXT_EXCLUDED = new Set(['N. Cyprus']);
+// Separately drawn areas that belong to an internationally recognised country.
+const MERGED_INTO = { 'N. Cyprus': 'Cyprus', Somaliland: 'Somalia' };
+
+const EUROPE_COUNTRIES = [
+  'Albania', 'Andorra', 'Austria', 'Belarus', 'Belgium', 'Bosnia and Herz.', 'Bulgaria', 'Croatia', 'Cyprus',
+  'Czechia', 'Denmark', 'Estonia', 'Finland', 'France', 'Germany', 'Greece', 'Hungary', 'Iceland', 'Ireland',
+  'Italy', 'Kosovo', 'Latvia', 'Liechtenstein', 'Lithuania', 'Luxembourg', 'Macedonia', 'Malta', 'Moldova',
+  'Monaco', 'Montenegro', 'Netherlands', 'Norway', 'Poland', 'Portugal', 'Romania', 'Russia', 'San Marino',
+  'Serbia', 'Slovakia', 'Slovenia', 'Spain', 'Sweden', 'Switzerland', 'Ukraine', 'United Kingdom', 'Vatican',
+];
+const SOUTHEAST_ASIA_COUNTRIES = [
+  'Brunei', 'Cambodia', 'Indonesia', 'Laos', 'Malaysia', 'Myanmar', 'Philippines', 'Singapore', 'Thailand',
+  'Timor-Leste', 'Vietnam',
+];
+// Dependencies, disputed areas and Antarctica are drawn for context but not asked.
+const WORLD_NON_COUNTRIES = new Set([
+  'American Samoa', 'Anguilla', 'Antarctica', 'Aruba', 'Ashmore and Cartier Is.', 'Bermuda', 'Br. Indian Ocean Ter.',
+  'British Virgin Is.', 'Cayman Is.', 'Cook Is.', 'Curaçao', 'Faeroe Is.', 'Falkland Is.', 'Fr. Polynesia',
+  'Fr. S. Antarctic Lands', 'Greenland', 'Guam', 'Guernsey', 'Heard I. and McDonald Is.', 'Hong Kong',
+  'Indian Ocean Ter.', 'Isle of Man', 'Jersey', 'Macao', 'Montserrat', 'N. Cyprus', 'N. Mariana Is.', 'New Caledonia',
+  'Niue', 'Norfolk Island', 'Pitcairn Is.', 'Puerto Rico', 'S. Geo. and the Is.', 'Saint Helena', 'Siachen Glacier',
+  'Sint Maarten', 'Somaliland', 'St-Barthélemy', 'St-Martin', 'St. Pierre and Miquelon', 'Turks and Caicos Is.',
+  'U.S. Virgin Is.', 'W. Sahara', 'Wallis and Futuna Is.', 'Åland',
+]);
+// 193 UN members plus Kosovo, Palestine, Taiwan and Vatican City.
+const WORLD_COUNTRY_COUNT = 197;
+// Natural Earth 50m has no Tuvalu, so it is added as a small disc at Funafuti; at world scale it is only a marker.
+const TUVALU = { name: 'Tuvalu', geometry: geoCircle().center([179.2, -8.5]).radius(0.1)() };
+const WORLD_FIT_EXCLUDED = new Set(['Antarctica', 'Fr. S. Antarctic Lands', 'Heard I. and McDonald Is.']);
+// Fraction of world outline points kept, most important first; the world map never needs full 50m detail.
+const WORLD_SIMPLIFY_QUANTILE = 0.2;
+const WORLD_SMALL_REGION_AREA = 30;
 
 async function loadSource(key) {
   await mkdir(CACHE_DIR, { recursive: true });
@@ -100,7 +151,7 @@ function polygonsOf(geometry) {
 
 // Planar geometry is already in viewBox units. Labels and markers come from the part inside the viewBox,
 // while the drawn outline may extend past it so clip edges stay off screen.
-function describeShape(name, visibleGeometry, drawnGeometry = visibleGeometry) {
+function describeShape(name, visibleGeometry, { drawnGeometry = visibleGeometry, smallArea = SMALL_REGION_AREA } = {}) {
   const planarPath = geoPath(null).digits(PATH_DIGITS);
   const polygons = polygonsOf(visibleGeometry).filter((polygon) => polygon.length && polygon[0].length > 3);
   if (!polygons.length) throw new Error(`${name} has no visible polygon; widen the map extent`);
@@ -111,7 +162,7 @@ function describeShape(name, visibleGeometry, drawnGeometry = visibleGeometry) {
     d: planarPath(drawnGeometry),
     x: round(labelPoint[0]),
     y: round(labelPoint[1]),
-    small: area < SMALL_REGION_AREA,
+    small: area < smallArea,
   };
 }
 
@@ -129,6 +180,7 @@ function neighborNames(geometries, namesByIndex) {
 
 function finishMap(map) {
   map.regions.sort((first, second) => first.name.localeCompare(second.name));
+  if (!map.regions.some((region) => region.id === map.startId)) throw new Error(`${map.id}: start region ${map.startId} does not exist`);
   const knownNames = new Set(map.regions.map((region) => region.name));
   for (const region of map.regions) {
     region.borders = [...new Set(region.borders)].filter((name) => knownNames.has(name) && name !== region.name).sort();
@@ -149,47 +201,109 @@ async function buildUnitedStates() {
     regions.push({ id: slugify(name), name, aliases: [US_POSTAL_CODES[name]], borders: borders[index], ...shape });
   });
   return finishMap({
-    id: 'us', title: 'United States', noun: 'state', nounPlural: 'states', startId: 'washington',
+    id: 'us', title: 'United States', shortTitle: 'US States', noun: 'state', nounPlural: 'states', startId: 'washington',
     width: 975, height: 610, context: [], insets: [], regions,
   });
 }
 
-async function buildEurope() {
-  const source = await loadSource('world');
-  const width = 1000;
-  // Slightly beyond the outermost coasts, so no country touches the frame.
-  const anchors = { type: 'MultiPoint', coordinates: [[-26, 63.3], [-10.5, 35.2], [14.4, 34.9], [24.5, 34.1], [35.5, 34.2], [48, 44], [55, 68.5], [28, 72], [-8, 70.5]] };
-  const createProjection = () => geoAzimuthalEqualArea().rotate([-14, -53]).fitWidth(width, anchors);
-  const height = Math.ceil(geoPath(createProjection()).bounds(anchors)[1][1]);
-  const visibleProjection = createProjection().clipExtent([[0, 0], [width, height]]);
-  const drawProjection = createProjection().clipExtent([[-OVERDRAW, -OVERDRAW], [width + OVERDRAW, height + OVERDRAW]]);
+function countryDisplayName(sourceName) {
+  return COUNTRY_NAMES[sourceName]?.name ?? sourceName;
+}
 
+function countryOwner(sourceName) {
+  return MERGED_INTO[sourceName] ?? sourceName;
+}
+
+// Every world-atlas country outside `countries` is drawn as dashed context.
+async function buildCountryMap({ id, title, shortTitle, startId, countries, createProjection, fitTo, simplifyQuantile = 0, smallArea = SMALL_REGION_AREA, extraRegions = [] }) {
+  let source = await loadSource('world');
+  if (simplifyQuantile) {
+    source = presimplify(source);
+    source = simplify(source, quantile(source, simplifyQuantile));
+  }
   const geometries = source.objects.countries.geometries;
-  const names = geometries.map((geometry) => (geometry.properties.name in EUROPE_COUNTRIES ? geometry.properties.name : null));
-  const displayName = (sourceName) => EUROPE_DISPLAY_NAMES[sourceName] ?? sourceName;
-  const borders = neighborNames(geometries, names.map((name) => name && displayName(name)));
+  const sourceNames = new Set(geometries.map((geometry) => geometry.properties.name));
+  const missing = countries.filter((name) => !sourceNames.has(name));
+  if (missing.length) throw new Error(`${id}: not in world-atlas: ${missing.join(', ')}`);
+  const asked = new Set(countries);
 
-  const regions = [];
-  const context = [];
-  const contextPath = geoPath(drawProjection).digits(PATH_DIGITS);
-  geometries.forEach((geometry, index) => {
-    const sourceName = geometry.properties.name;
-    if (!names[index]) {
-      if (EUROPE_CONTEXT_EXCLUDED.has(sourceName)) return;
-      const d = contextPath(feature(source, geometry));
-      if (d) context.push(d);
-      return;
+  const width = 1000;
+  const fitObject = typeof fitTo === 'function' ? fitTo(source) : fitTo;
+  const fittedProjection = () => createProjection().fitWidth(width, fitObject);
+  const height = Math.ceil(geoPath(fittedProjection()).bounds(fitObject)[1][1]);
+  const visibleProjection = fittedProjection().clipExtent([[0, 0], [width, height]]);
+  const drawProjection = fittedProjection().clipExtent([[-OVERDRAW, -OVERDRAW], [width + OVERDRAW, height + OVERDRAW]]);
+
+  const owners = geometries.map((geometry) => countryOwner(geometry.properties.name));
+  const bordersByOwner = new Map(countries.map((name) => [name, new Set()]));
+  neighbors(geometries).forEach((neighborIndexes, index) => {
+    if (!asked.has(owners[index])) return;
+    for (const neighborIndex of neighborIndexes) {
+      if (asked.has(owners[neighborIndex])) bordersByOwner.get(owners[index]).add(countryDisplayName(owners[neighborIndex]));
     }
-    const sphericalGeometry = sourceName === 'Cyprus'
-      ? merge(source, geometries.filter((candidate) => ['Cyprus', 'N. Cyprus'].includes(candidate.properties.name)))
-      : feature(source, geometry).geometry;
-    const shape = describeShape(sourceName, project(sphericalGeometry, visibleProjection), project(sphericalGeometry, drawProjection));
-    const name = displayName(sourceName);
-    regions.push({ id: slugify(name), name, aliases: EUROPE_COUNTRIES[sourceName], borders: borders[index], ...shape });
   });
+
+  const contextPath = geoPath(drawProjection).digits(PATH_DIGITS);
+  const context = geometries
+    .filter((_, index) => !asked.has(owners[index]))
+    .map((geometry) => contextPath(feature(source, geometry)))
+    .filter(Boolean);
+  const describe = (name, sphericalGeometry) => describeShape(name, project(sphericalGeometry, visibleProjection), {
+    drawnGeometry: project(sphericalGeometry, drawProjection), smallArea,
+  });
+  const regions = countries.map((sourceName) => {
+    const parts = geometries.filter((_, index) => owners[index] === sourceName);
+    const sphericalGeometry = parts.length > 1 ? merge(source, parts) : feature(source, parts[0]).geometry;
+    const name = countryDisplayName(sourceName);
+    return {
+      id: slugify(name), name, aliases: COUNTRY_NAMES[sourceName]?.aliases ?? [],
+      borders: [...bordersByOwner.get(sourceName)], ...describe(name, sphericalGeometry),
+    };
+  });
+  for (const extra of extraRegions) {
+    regions.push({ id: slugify(extra.name), name: extra.name, aliases: [], borders: [], ...describe(extra.name, extra.geometry) });
+  }
   return finishMap({
-    id: 'eu', title: 'Europe', noun: 'country', nounPlural: 'countries', startId: 'iceland',
+    id, title, shortTitle, noun: 'country', nounPlural: 'countries', startId,
     width, height, context, insets: [], regions,
+  });
+}
+
+function buildEurope() {
+  return buildCountryMap({
+    id: 'eu', title: 'Europe', shortTitle: 'Europe', startId: 'iceland', countries: EUROPE_COUNTRIES,
+    createProjection: () => geoAzimuthalEqualArea().rotate([-14, -53]),
+    // Slightly beyond the outermost coasts, so no country touches the frame.
+    fitTo: { type: 'MultiPoint', coordinates: [[-26, 63.3], [-10.5, 35.2], [14.4, 34.9], [24.5, 34.1], [35.5, 34.2], [48, 44], [55, 68.5], [28, 72], [-8, 70.5]] },
+  });
+}
+
+function buildSoutheastAsia() {
+  return buildCountryMap({
+    id: 'sea', title: 'Southeast Asia', shortTitle: 'SE Asia', startId: 'myanmar', countries: SOUTHEAST_ASIA_COUNTRIES,
+    createProjection: () => geoMercator(),
+    fitTo: { type: 'MultiPoint', coordinates: [[91, 29], [142, 29], [91, -12], [142, -12]] },
+  });
+}
+
+async function buildWorld() {
+  const source = await loadSource('world');
+  const countries = source.objects.countries.geometries.map((geometry) => geometry.properties.name).filter((name) => !WORLD_NON_COUNTRIES.has(name));
+  if (countries.length + 1 !== WORLD_COUNTRY_COUNT) throw new Error(`world: expected ${WORLD_COUNTRY_COUNT} countries, found ${countries.length + 1}`);
+  return buildCountryMap({
+    id: 'world', title: 'World', shortTitle: 'World', startId: 'united-states', countries,
+    // Centred on 11°E so the map edge runs through the Bering Strait instead of splitting Russia.
+    // Resampling is off: it would put back the points simplification removed.
+    createProjection: () => geoNaturalEarth1().rotate([-11, 0]).precision(0),
+    fitTo: (simplifiedSource) => ({
+      type: 'FeatureCollection',
+      features: simplifiedSource.objects.countries.geometries
+        .filter((geometry) => !WORLD_FIT_EXCLUDED.has(geometry.properties.name))
+        .map((geometry) => feature(simplifiedSource, geometry)),
+    }),
+    simplifyQuantile: WORLD_SIMPLIFY_QUANTILE,
+    smallArea: WORLD_SMALL_REGION_AREA,
+    extraRegions: [TUVALU],
   });
 }
 
@@ -233,15 +347,15 @@ async function buildJapan() {
     });
   });
   return finishMap({
-    id: 'jp', title: 'Japan', noun: 'prefecture', nounPlural: 'prefectures', startId: 'hokkaido',
+    id: 'jp', title: 'Japan', shortTitle: 'Japan', noun: 'prefecture', nounPlural: 'prefectures', startId: 'hokkaido',
     width, height, context: [], insets: [insetBox], regions,
   });
 }
 
-const maps = [await buildUnitedStates(), await buildJapan(), await buildEurope()];
+const maps = [await buildUnitedStates(), await buildJapan(), await buildEurope(), await buildSoutheastAsia(), await buildWorld()];
 for (const map of maps) {
   const smallNames = map.regions.filter((region) => region.small).map((region) => region.name);
-  console.log(`${map.id}: ${map.regions.length} regions, ${map.width}x${map.height}, markers: ${smallNames.join(', ') || 'none'}`);
+  console.log(`${map.id}: ${map.regions.length} regions, ${map.width}x${map.height}, ${smallNames.length} markers: ${smallNames.join(', ') || 'none'}`);
 }
 const output = `window.ATLAS_MAPS = ${JSON.stringify(maps)};\n`;
 await writeFile(OUTPUT_FILE, output);
