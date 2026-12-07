@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Atlas Drill</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 class="brand">Atlas Drill</h1>
+    <nav class="tabs" id="map-tabs" aria-label="Map"></nav>
+    <nav class="tabs" id="mode-tabs" aria-label="Mode"></nav>
+  </header>
+  <main class="layout">
+    <section class="map-frame" id="map-frame">
+      <div class="map-host" id="map-host"></div>
+      <div class="zoom-controls">
+        <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
+        <button type="button" data-zoom="out" aria-label="Zoom out">&minus;</button>
+        <button type="button" data-zoom="fit" aria-label="Fit map">Fit</button>
+      </div>
+      <div class="tooltip" id="tooltip" hidden></div>
+    </section>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+  </main>
+  <script src="data/maps.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
