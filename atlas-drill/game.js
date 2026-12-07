@@ -1,6 +1,7 @@
 'use strict';
 
-const MAPS = window.ATLAS_MAPS;
+const MAP_INDEX = window.ATLAS_MAP_INDEX;
+const MAP_DATA = window.ATLAS_MAP_DATA;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const STORAGE_PREFIX = 'atlas-drill:v1:';
 const LAST_SESSION_KEY = `${STORAGE_PREFIX}last`;
@@ -356,6 +357,7 @@ const elements = {
 
 const app = {
   map: null,
+  requestedMapId: null,
   regionsById: new Map(),
   tourOrder: [],
   nearestById: new Map(),
@@ -505,9 +507,43 @@ function judgeTypedAnswer(text, targetId) {
   return { verdict: isClose ? 'close' : 'wrong', matchedId: null };
 }
 
-function selectMap(mapId) {
+const mapDataLoads = new Map();
+
+// Each map's outlines live in their own script so only the chosen map is downloaded.
+function loadMapData(mapId) {
+  if (!mapDataLoads.has(mapId)) {
+    mapDataLoads.set(mapId, new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = `data/map-${mapId}.js`;
+      script.onload = () => resolve(MAP_DATA[mapId]);
+      script.onerror = () => {
+        mapDataLoads.delete(mapId);
+        script.remove();
+        reject(new Error(`Could not download data/map-${mapId}.js`));
+      };
+      document.head.append(script);
+    }));
+  }
+  return mapDataLoads.get(mapId);
+}
+
+async function selectMap(mapId) {
   cancelScheduled();
-  const map = MAPS.find((candidate) => candidate.id === mapId) ?? MAPS[0];
+  const entry = MAP_INDEX.find((candidate) => candidate.id === mapId) ?? MAP_INDEX[0];
+  app.requestedMapId = entry.id;
+  renderTabs();
+  if (!MAP_DATA[entry.id]) elements.panel.innerHTML = `<p class="note">Loading ${escapeHtml(entry.title)}…</p>`;
+  let map;
+  try {
+    map = await loadMapData(entry.id);
+  } catch (error) {
+    if (app.requestedMapId === entry.id) {
+      elements.panel.innerHTML = `<p class="feedback is-bad">${escapeHtml(error.message)}. Check your connection and pick the map again.</p>`;
+    }
+    return;
+  }
+  // A later tab click wins if the player switched maps while this one downloaded.
+  if (app.requestedMapId !== entry.id) return;
   app.map = map;
   app.regionsById = new Map(map.regions.map((region) => [region.id, region]));
   app.tourOrder = buildTourOrder(map);
@@ -536,7 +572,7 @@ function selectMode(modeId) {
 }
 
 function renderTabs() {
-  elements.mapTabs.innerHTML = MAPS.map((map) => `<button type="button" data-map="${map.id}" aria-pressed="${map.id === app.map.id}" title="${escapeHtml(map.title)}">${escapeHtml(map.shortTitle)}</button>`).join('');
+  elements.mapTabs.innerHTML = MAP_INDEX.map((map) => `<button type="button" data-map="${map.id}" aria-pressed="${map.id === app.requestedMapId}" title="${escapeHtml(map.title)}">${escapeHtml(map.shortTitle)}</button>`).join('');
   elements.modeTabs.innerHTML = MODES.map((mode) => `<button type="button" data-mode="${mode.id}" aria-pressed="${mode.id === app.mode}">${mode.title}</button>`).join('');
 }
 
@@ -1122,12 +1158,12 @@ elements.panel.addEventListener('submit', (event) => {
 
 elements.mapTabs.addEventListener('click', (event) => {
   const button = event.target.closest('[data-map]');
-  if (button && button.dataset.map !== app.map.id) selectMap(button.dataset.map);
+  if (button && button.dataset.map !== app.requestedMapId) selectMap(button.dataset.map);
 });
 
 elements.modeTabs.addEventListener('click', (event) => {
   const button = event.target.closest('[data-mode]');
-  if (button) selectMode(button.dataset.mode);
+  if (button && app.map) selectMode(button.dataset.mode);
 });
 
 document.querySelector('.zoom-controls').addEventListener('click', (event) => {
@@ -1152,4 +1188,4 @@ document.addEventListener('keydown', (event) => {
 
 const lastSession = JSON.parse(localStorage.getItem(LAST_SESSION_KEY) ?? 'null');
 app.mode = MODES.some((mode) => mode.id === lastSession?.mode) ? lastSession.mode : 'study';
-selectMap(lastSession?.mapId ?? MAPS[0].id);
+selectMap(lastSession?.mapId ?? MAP_INDEX[0].id);

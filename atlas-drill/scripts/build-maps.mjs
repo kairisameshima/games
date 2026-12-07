@@ -5,18 +5,18 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { feature, merge, neighbors } from 'topojson-client';
 import { topology } from 'topojson-server';
-import { presimplify, simplify, quantile, filter, filterWeight } from 'topojson-simplify';
-import { geoPath, geoAzimuthalEqualArea, geoIdentity, geoMercator, geoNaturalEarth1, geoCircle } from 'd3-geo';
+import { presimplify, simplify, quantile, filter, filterWeight, sphericalTriangleArea } from 'topojson-simplify';
+import { geoArea, geoPath, geoAzimuthalEqualArea, geoIdentity, geoMercator, geoNaturalEarth1 } from 'd3-geo';
 import { geoProject } from 'd3-geo-projection';
 import polylabel from 'polylabel';
 
 const SOURCES = {
   us: 'https://cdn.jsdelivr.net/npm/us-atlas@3/states-albers-10m.json',
-  world: 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json',
+  countries: 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries.geojson',
   japan: 'https://raw.githubusercontent.com/dataofjapan/land/master/japan.geojson',
 };
 const CACHE_DIR = join(tmpdir(), 'atlas-drill-sources');
-const OUTPUT_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', 'data', 'maps.js');
+const OUTPUT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
 
 const PATH_DIGITS = 1;
 // Regions smaller than this (square viewBox units) get a clickable marker so they can be found and tapped.
@@ -66,7 +66,7 @@ const COUNTRY_NAMES = {
   Greece: { aliases: ['Hellas'] },
   Ireland: { aliases: ['Republic of Ireland', 'Eire'] },
   Laos: { aliases: ['Lao PDR'] },
-  Macedonia: { name: 'North Macedonia', aliases: ['Macedonia'] },
+  'North Macedonia': { aliases: ['Macedonia'] },
   'Marshall Is.': { name: 'Marshall Islands' },
   Micronesia: { aliases: ['Federated States of Micronesia'] },
   Myanmar: { aliases: ['Burma'] },
@@ -87,12 +87,15 @@ const COUNTRY_NAMES = {
   Vietnam: { aliases: ['Viet Nam'] },
 };
 // Separately drawn areas that belong to an internationally recognised country.
-const MERGED_INTO = { 'N. Cyprus': 'Cyprus', Somaliland: 'Somalia' };
+const MERGED_INTO = {
+  'N. Cyprus': 'Cyprus', 'Cyprus U.N. Buffer Zone': 'Cyprus', Somaliland: 'Somalia', Baikonur: 'Kazakhstan',
+  'USNB Guantanamo Bay': 'Cuba',
+};
 
 const EUROPE_COUNTRIES = [
   'Albania', 'Andorra', 'Austria', 'Belarus', 'Belgium', 'Bosnia and Herz.', 'Bulgaria', 'Croatia', 'Cyprus',
   'Czechia', 'Denmark', 'Estonia', 'Finland', 'France', 'Germany', 'Greece', 'Hungary', 'Iceland', 'Ireland',
-  'Italy', 'Kosovo', 'Latvia', 'Liechtenstein', 'Lithuania', 'Luxembourg', 'Macedonia', 'Malta', 'Moldova',
+  'Italy', 'Kosovo', 'Latvia', 'Liechtenstein', 'Lithuania', 'Luxembourg', 'North Macedonia', 'Malta', 'Moldova',
   'Monaco', 'Montenegro', 'Netherlands', 'Norway', 'Poland', 'Portugal', 'Romania', 'Russia', 'San Marino',
   'Serbia', 'Slovakia', 'Slovenia', 'Spain', 'Sweden', 'Switzerland', 'Ukraine', 'United Kingdom', 'Vatican',
 ];
@@ -102,22 +105,25 @@ const SOUTHEAST_ASIA_COUNTRIES = [
 ];
 // Dependencies, disputed areas and Antarctica are drawn for context but not asked.
 const WORLD_NON_COUNTRIES = new Set([
-  'American Samoa', 'Anguilla', 'Antarctica', 'Aruba', 'Ashmore and Cartier Is.', 'Bermuda', 'Br. Indian Ocean Ter.',
-  'British Virgin Is.', 'Cayman Is.', 'Cook Is.', 'Curaçao', 'Faeroe Is.', 'Falkland Is.', 'Fr. Polynesia',
-  'Fr. S. Antarctic Lands', 'Greenland', 'Guam', 'Guernsey', 'Heard I. and McDonald Is.', 'Hong Kong',
-  'Indian Ocean Ter.', 'Isle of Man', 'Jersey', 'Macao', 'Montserrat', 'N. Cyprus', 'N. Mariana Is.', 'New Caledonia',
-  'Niue', 'Norfolk Island', 'Pitcairn Is.', 'Puerto Rico', 'S. Geo. and the Is.', 'Saint Helena', 'Siachen Glacier',
-  'Sint Maarten', 'Somaliland', 'St-Barthélemy', 'St-Martin', 'St. Pierre and Miquelon', 'Turks and Caicos Is.',
+  'Akrotiri', 'American Samoa', 'Anguilla', 'Antarctica', 'Aruba', 'Ashmore and Cartier Is.', 'Bajo Nuevo Bank',
+  'Bermuda', 'Bir Tawil', 'Br. Indian Ocean Ter.', 'Brazilian I.', 'British Virgin Is.', 'Cayman Is.', 'Clipperton I.',
+  'Cook Is.', 'Coral Sea Is.', 'Curaçao', 'Dhekelia', 'Faeroe Is.', 'Falkland Is.', 'Fr. Polynesia',
+  'Fr. S. Antarctic Lands', 'Gibraltar', 'Greenland', 'Guam', 'Guernsey', 'Heard I. and McDonald Is.', 'Hong Kong',
+  'Indian Ocean Ter.', 'Isle of Man', 'Jersey', 'Macao', 'Montserrat', 'N. Mariana Is.', 'New Caledonia', 'Niue',
+  'Norfolk Island', 'Pitcairn Is.', 'Puerto Rico', 'S. Geo. and the Is.', 'Saint Helena', 'Scarborough Reef',
+  'Serranilla Bank', 'Siachen Glacier', 'Sint Maarten', 'Southern Patagonian Ice Field', 'Spratly Is.',
+  'St-Barthélemy', 'St-Martin', 'St. Pierre and Miquelon', 'Turks and Caicos Is.', 'U.S. Minor Outlying Is.',
   'U.S. Virgin Is.', 'W. Sahara', 'Wallis and Futuna Is.', 'Åland',
 ]);
 // 193 UN members plus Kosovo, Palestine, Taiwan and Vatican City.
 const WORLD_COUNTRY_COUNT = 197;
-// Natural Earth 50m has no Tuvalu, so it is added as a small disc at Funafuti; at world scale it is only a marker.
-const TUVALU = { name: 'Tuvalu', geometry: geoCircle().center([179.2, -8.5]).radius(0.1)() };
 const WORLD_FIT_EXCLUDED = new Set(['Antarctica', 'Fr. S. Antarctic Lands', 'Heard I. and McDonald Is.']);
-// Fraction of world outline points kept, most important first; the world map never needs full 50m detail.
-const WORLD_SIMPLIFY_QUANTILE = 0.2;
 const WORLD_SMALL_REGION_AREA = 30;
+// Outline points are dropped when their triangle would cover less than this many screen pixels
+// at the map's detail zoom, so each map keeps the detail it can show and no more.
+const SIMPLIFY_AREA_PX = 0.5;
+const WORLD_DETAIL_ZOOM = 8;
+const REGION_DETAIL_ZOOM = 6;
 
 async function loadSource(key) {
   await mkdir(CACHE_DIR, { recursive: true });
@@ -128,6 +134,19 @@ async function loadSource(key) {
     await writeFile(cachedFile, Buffer.from(await response.arrayBuffer()));
   }
   return JSON.parse(await readFile(cachedFile, 'utf8'));
+}
+
+let countryTopologyPromise = null;
+
+// One shared, presimplified topology for every country map; each map then simplifies it to its own scale.
+function loadCountryTopology() {
+  countryTopologyPromise ??= loadSource('countries').then((collection) => presimplify(topology({
+    countries: {
+      type: 'FeatureCollection',
+      features: collection.features.map((country) => ({ type: 'Feature', geometry: country.geometry, properties: { name: country.properties.NAME } })),
+    },
+  }, 1e6), sphericalTriangleArea));
+  return countryTopologyPromise;
 }
 
 function slugify(name) {
@@ -147,6 +166,24 @@ function polygonsOf(geometry) {
   if (geometry.type === 'Polygon') return [geometry.coordinates];
   if (geometry.type === 'MultiPolygon') return geometry.coordinates;
   return [];
+}
+
+// A closed ring repeats its first point, so four points is the smallest real polygon (a triangle).
+const MIN_RING_POINTS = 4;
+// A simplified country whose area moved by more than this fraction lost its shape and keeps its full outline instead.
+const MAX_SIMPLIFIED_AREA_CHANGE = 0.25;
+
+// Simplification can shrink a tiny island to a ring of fewer than four points, which d3 may read as
+// covering the whole globe. Those rings are removed; null means nothing drawable is left.
+function dropCollapsedRings(geometry) {
+  const polygons = polygonsOf(geometry)
+    .filter((polygon) => polygon[0].length >= MIN_RING_POINTS)
+    .map((polygon) => polygon.filter((ring) => ring.length >= MIN_RING_POINTS));
+  return polygons.length ? { type: 'MultiPolygon', coordinates: polygons } : null;
+}
+
+function topologyGeometry(sourceTopology, parts) {
+  return parts.length > 1 ? merge(sourceTopology, parts) : feature(sourceTopology, parts[0]).geometry;
 }
 
 // Planar geometry is already in viewBox units. Labels and markers come from the part inside the viewBox,
@@ -214,25 +251,25 @@ function countryOwner(sourceName) {
   return MERGED_INTO[sourceName] ?? sourceName;
 }
 
-// Every world-atlas country outside `countries` is drawn as dashed context.
-async function buildCountryMap({ id, title, shortTitle, startId, countries, createProjection, fitTo, simplifyQuantile = 0, smallArea = SMALL_REGION_AREA, extraRegions = [] }) {
-  let source = await loadSource('world');
-  if (simplifyQuantile) {
-    source = presimplify(source);
-    source = simplify(source, quantile(source, simplifyQuantile));
-  }
-  const geometries = source.objects.countries.geometries;
-  const sourceNames = new Set(geometries.map((geometry) => geometry.properties.name));
+// Every Natural Earth country outside `countries` is drawn as dashed context.
+async function buildCountryMap({ id, title, shortTitle, startId, countries, createProjection, fitTo, detailZoom, smallArea = SMALL_REGION_AREA }) {
+  const fullTopology = await loadCountryTopology();
+  const sourceNames = new Set(fullTopology.objects.countries.geometries.map((geometry) => geometry.properties.name));
   const missing = countries.filter((name) => !sourceNames.has(name));
-  if (missing.length) throw new Error(`${id}: not in world-atlas: ${missing.join(', ')}`);
+  if (missing.length) throw new Error(`${id}: not in Natural Earth: ${missing.join(', ')}`);
   const asked = new Set(countries);
 
   const width = 1000;
-  const fitObject = typeof fitTo === 'function' ? fitTo(source) : fitTo;
-  const fittedProjection = () => createProjection().fitWidth(width, fitObject);
+  const fitObject = typeof fitTo === 'function' ? fitTo(fullTopology) : fitTo;
+  // Resampling is off: the source is already dense, and resampling would put back points simplification removed.
+  const fittedProjection = () => createProjection().precision(0).fitWidth(width, fitObject);
   const height = Math.ceil(geoPath(fittedProjection()).bounds(fitObject)[1][1]);
   const visibleProjection = fittedProjection().clipExtent([[0, 0], [width, height]]);
   const drawProjection = fittedProjection().clipExtent([[-OVERDRAW, -OVERDRAW], [width + OVERDRAW, height + OVERDRAW]]);
+  // Projection scale is pixels per radian, so this converts the screen-pixel threshold into steradians.
+  const pixelsPerRadian = visibleProjection.scale() * detailZoom;
+  const source = simplify(fullTopology, SIMPLIFY_AREA_PX / (pixelsPerRadian * pixelsPerRadian));
+  const geometries = source.objects.countries.geometries;
 
   const owners = geometries.map((geometry) => countryOwner(geometry.properties.name));
   const bordersByOwner = new Map(countries.map((name) => [name, new Set()]));
@@ -246,23 +283,27 @@ async function buildCountryMap({ id, title, shortTitle, startId, countries, crea
   const contextPath = geoPath(drawProjection).digits(PATH_DIGITS);
   const context = geometries
     .filter((_, index) => !asked.has(owners[index]))
-    .map((geometry) => contextPath(feature(source, geometry)))
+    .map((geometry) => dropCollapsedRings(feature(source, geometry).geometry))
+    .filter(Boolean)
+    .map((geometry) => contextPath(geometry))
     .filter(Boolean);
   const describe = (name, sphericalGeometry) => describeShape(name, project(sphericalGeometry, visibleProjection), {
     drawnGeometry: project(sphericalGeometry, drawProjection), smallArea,
   });
   const regions = countries.map((sourceName) => {
     const parts = geometries.filter((_, index) => owners[index] === sourceName);
-    const sphericalGeometry = parts.length > 1 ? merge(source, parts) : feature(source, parts[0]).geometry;
+    // A country too small to survive simplification, such as Vatican City, keeps its full outline.
+    const fullGeometry = topologyGeometry(fullTopology, parts);
+    const simplifiedGeometry = dropCollapsedRings(topologyGeometry(source, parts));
+    const keepsShape = simplifiedGeometry && Math.abs(geoArea(simplifiedGeometry) / geoArea(fullGeometry) - 1) < MAX_SIMPLIFIED_AREA_CHANGE;
+    const sphericalGeometry = keepsShape ? simplifiedGeometry : fullGeometry;
     const name = countryDisplayName(sourceName);
+    if (!keepsShape) console.log(`${id}: ${name} kept at full detail`);
     return {
       id: slugify(name), name, aliases: COUNTRY_NAMES[sourceName]?.aliases ?? [],
       borders: [...bordersByOwner.get(sourceName)], ...describe(name, sphericalGeometry),
     };
   });
-  for (const extra of extraRegions) {
-    regions.push({ id: slugify(extra.name), name: extra.name, aliases: [], borders: [], ...describe(extra.name, extra.geometry) });
-  }
   return finishMap({
     id, title, shortTitle, noun: 'country', nounPlural: 'countries', startId,
     width, height, context, insets: [], regions,
@@ -275,6 +316,7 @@ function buildEurope() {
     createProjection: () => geoAzimuthalEqualArea().rotate([-14, -53]),
     // Slightly beyond the outermost coasts, so no country touches the frame.
     fitTo: { type: 'MultiPoint', coordinates: [[-26, 63.3], [-10.5, 35.2], [14.4, 34.9], [24.5, 34.1], [35.5, 34.2], [48, 44], [55, 68.5], [28, 72], [-8, 70.5]] },
+    detailZoom: REGION_DETAIL_ZOOM,
   });
 }
 
@@ -283,27 +325,28 @@ function buildSoutheastAsia() {
     id: 'sea', title: 'Southeast Asia', shortTitle: 'SE Asia', startId: 'myanmar', countries: SOUTHEAST_ASIA_COUNTRIES,
     createProjection: () => geoMercator(),
     fitTo: { type: 'MultiPoint', coordinates: [[91, 29], [142, 29], [91, -12], [142, -12]] },
+    detailZoom: REGION_DETAIL_ZOOM,
   });
 }
 
 async function buildWorld() {
-  const source = await loadSource('world');
-  const countries = source.objects.countries.geometries.map((geometry) => geometry.properties.name).filter((name) => !WORLD_NON_COUNTRIES.has(name));
-  if (countries.length + 1 !== WORLD_COUNTRY_COUNT) throw new Error(`world: expected ${WORLD_COUNTRY_COUNT} countries, found ${countries.length + 1}`);
+  const fullTopology = await loadCountryTopology();
+  const countries = fullTopology.objects.countries.geometries
+    .map((geometry) => geometry.properties.name)
+    .filter((name) => !WORLD_NON_COUNTRIES.has(name) && !(name in MERGED_INTO));
+  if (countries.length !== WORLD_COUNTRY_COUNT) throw new Error(`world: expected ${WORLD_COUNTRY_COUNT} countries, found ${countries.length}`);
   return buildCountryMap({
     id: 'world', title: 'World', shortTitle: 'World', startId: 'united-states', countries,
     // Centred on 11°E so the map edge runs through the Bering Strait instead of splitting Russia.
-    // Resampling is off: it would put back the points simplification removed.
-    createProjection: () => geoNaturalEarth1().rotate([-11, 0]).precision(0),
-    fitTo: (simplifiedSource) => ({
+    createProjection: () => geoNaturalEarth1().rotate([-11, 0]),
+    fitTo: (countryTopology) => ({
       type: 'FeatureCollection',
-      features: simplifiedSource.objects.countries.geometries
+      features: countryTopology.objects.countries.geometries
         .filter((geometry) => !WORLD_FIT_EXCLUDED.has(geometry.properties.name))
-        .map((geometry) => feature(simplifiedSource, geometry)),
+        .map((geometry) => feature(countryTopology, geometry)),
     }),
-    simplifyQuantile: WORLD_SIMPLIFY_QUANTILE,
+    detailZoom: WORLD_DETAIL_ZOOM,
     smallArea: WORLD_SMALL_REGION_AREA,
-    extraRegions: [TUVALU],
   });
 }
 
@@ -357,6 +400,11 @@ for (const map of maps) {
   const smallNames = map.regions.filter((region) => region.small).map((region) => region.name);
   console.log(`${map.id}: ${map.regions.length} regions, ${map.width}x${map.height}, ${smallNames.length} markers: ${smallNames.join(', ') || 'none'}`);
 }
-const output = `window.ATLAS_MAPS = ${JSON.stringify(maps)};\n`;
-await writeFile(OUTPUT_FILE, output);
-console.log(`wrote ${OUTPUT_FILE} (${(output.length / 1024).toFixed(0)} KB)`);
+// A small index lists the maps; each map's outlines sit in their own file so the game only downloads the map in use.
+const mapIndex = maps.map(({ id, title, shortTitle }) => ({ id, title, shortTitle }));
+await writeFile(join(OUTPUT_DIR, 'maps.js'), `window.ATLAS_MAP_INDEX = ${JSON.stringify(mapIndex)};\nwindow.ATLAS_MAP_DATA = {};\n`);
+for (const map of maps) {
+  const output = `window.ATLAS_MAP_DATA[${JSON.stringify(map.id)}] = ${JSON.stringify(map)};\n`;
+  await writeFile(join(OUTPUT_DIR, `map-${map.id}.js`), output);
+  console.log(`wrote data/map-${map.id}.js (${(output.length / 1024).toFixed(0)} KB)`);
+}
