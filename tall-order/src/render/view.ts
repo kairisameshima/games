@@ -1,0 +1,479 @@
+import * as THREE from "three";
+import {
+  COUNTERS,
+  PADS,
+  PEN_AREA,
+  PEN_FENCES,
+  PILE_SITES,
+  SOURCES,
+  STATIONS,
+  UNLOCKS,
+  type CounterId,
+  type ItemKind,
+  type Point,
+  type SiteId,
+  type StationId,
+  type UnlockSpec,
+  type WorkerId,
+} from "../sim/layout.ts";
+import { guideTarget, isUnlockOffered, type Producer, type World } from "../sim/world.ts";
+import { createItemLayer, type CarrierAnchor } from "./items.ts";
+import { createBadge, createPad, drawPad, type PadArt, type PadLabel } from "./labels.ts";
+import { lerpAngle } from "./math.ts";
+import {
+  BAKERY_STRIPE,
+  CARRY_BASE_LOCAL,
+  DELI_STRIPE,
+  EAR_GROWING,
+  EAR_RIPE,
+  STACK_BASE_LOCAL,
+  createCharacter,
+  createCounter,
+  COW_MARKER_HEIGHT,
+  COW_MARKER_SCALE,
+  createCow,
+  createFence,
+  createMill,
+  createOven,
+  createPlant,
+  createPress,
+  createSoil,
+  type CharacterRig,
+  type CowRig,
+  type PlantRig,
+  type StationRig,
+} from "./models.ts";
+import type { Stage } from "./scene.ts";
+
+export interface View {
+  update(dt: number): void;
+}
+
+interface Walker {
+  readonly rig: CharacterRig;
+  readonly carry: CarrierAnchor;
+  readonly carryLocal: THREE.Vector3;
+  readonly lastPosition: THREE.Vector3;
+  phase: number;
+}
+
+interface PlantVisual {
+  readonly producer: Producer;
+  readonly rig: PlantRig;
+  readonly swayPhase: number;
+  shown: boolean;
+  /** Seconds since the plant last ripened, or -1 while it grows. Drives the ripening pop. */
+  ripeFor: number;
+}
+
+interface CowVisual {
+  readonly producer: Producer;
+  readonly rig: CowRig;
+  readonly phase: number;
+  /** Seconds since the cow became ready to milk, or -1 while it refills. */
+  readyFor: number;
+}
+
+/** Everything that appears together when an unlock opens a site, popping in from nothing. */
+interface SiteVisual {
+  readonly objects: THREE.Object3D[];
+  /** Seconds since the site opened, or -1 while closed. */
+  shownFor: number;
+}
+
+interface UnlockPad {
+  readonly spec: UnlockSpec;
+  readonly label: PadLabel;
+  shownPaid: number;
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+const PLAYER_SHIRT = 0xf08a3c;
+const CUSTOMER_SHIRTS = [0x5b8def, 0xe45d7a, 0x7bc96f, 0xb47ee5, 0xf2c14e, 0x4fc1c6];
+const WORKER_SHIRTS: Record<WorkerId, number> = {
+  farmhand: 0x5aa469,
+  miller: 0x8a6fd1,
+  "baker-runner": 0xe8a33d,
+  milker: 0x4aa3c9,
+  "deli-runner": 0xd9608a,
+};
+const COUNTER_STRIPES: Record<CounterId, number> = { bakery: BAKERY_STRIPE, deli: DELI_STRIPE };
+const KIND_TITLES: Record<ItemKind, string> = {
+  wheat: "WHEAT",
+  flour: "FLOUR",
+  bread: "BREAD",
+  milk: "MILK",
+  cheese: "CHEESE",
+  cash: "CASH",
+};
+const KIND_ACCENTS: Record<ItemKind, string> = {
+  wheat: "#f2c94c",
+  flour: "#6aa7d8",
+  bread: "#d98b3a",
+  milk: "#9fc3e8",
+  cheese: "#f5c542",
+  cash: "#4caf50",
+};
+const UNLOCK_ACCENT = "#f3b958";
+const PEN_GROUND = 0xc9a26b;
+
+const CAMERA_OFFSET = new THREE.Vector3(0, 13, 9.5);
+const PORTRAIT_CAMERA_SCALE = 1.45;
+const CAMERA_FOLLOW_RATE = 5;
+const CAMERA_LOOK_HEIGHT = 0.6;
+const SUN_OFFSET = new THREE.Vector3(6, 14, 8);
+
+const TURN_RATE = 14;
+const STRIDE_RADIANS_PER_UNIT = 4.5;
+const FULL_STRIDE_SPEED = 3;
+const LEG_SWING = 0.7;
+const ARM_SWING = 0.55;
+const BODY_BOB = 0.06;
+const HOLDING_ARM_ANGLE = -1.25;
+const PLAYER_CENTER_HEIGHT = 1;
+
+const GROWING_MIN_SCALE = 0.25;
+const RIPEN_POP_SECONDS = 0.6;
+const RIPEN_POP_AMOUNT = 0.22;
+const RIPE_SWAY = 0.07;
+const COW_HEAD_BOB = 0.12;
+const COW_MARKER_BOB = 0.12;
+const SITE_POP_SECONDS = 0.7;
+// easeOutBack overshoot, so opened sites spring slightly past full size and settle.
+const SITE_POP_OVERSHOOT = 1.70158;
+
+const PAD_PULSE = 0.035;
+const GUIDE_HEIGHT = 1.5;
+const GUIDE_BOB = 0.22;
+const GUIDE_FOLLOW_RATE = 8;
+const BADGE_SIZE = new THREE.Vector2(1.1, 0.55);
+const BADGE_LIFT = 0.55;
+
+function createWalker(rig: CharacterRig, carryLocal: THREE.Vector3, position: Readonly<Point>, yaw: number): Walker {
+  rig.root.position.set(position.x, 0, position.z);
+  rig.root.rotation.y = yaw;
+  return {
+    rig,
+    carry: { base: new THREE.Vector3(), yaw },
+    carryLocal,
+    lastPosition: new THREE.Vector3(position.x, 0, position.z),
+    phase: 0,
+  };
+}
+
+/** Places a character, turns it smoothly toward `facing`, swings its limbs in step with distance walked. */
+function animateWalker(walker: Walker, position: Readonly<Point>, facing: number, dt: number): void {
+  const { rig } = walker;
+  const distance = Math.hypot(position.x - walker.lastPosition.x, position.z - walker.lastPosition.z);
+  walker.lastPosition.set(position.x, 0, position.z);
+  walker.phase += distance * STRIDE_RADIANS_PER_UNIT;
+  const stride = Math.min(1, distance / Math.max(dt, 1e-4) / FULL_STRIDE_SPEED);
+  const swing = Math.sin(walker.phase) * stride;
+  rig.root.position.set(position.x, 0, position.z);
+  rig.root.rotation.y = lerpAngle(rig.root.rotation.y, facing, 1 - Math.exp(-TURN_RATE * dt));
+  rig.leftLeg.rotation.x = swing * LEG_SWING;
+  rig.rightLeg.rotation.x = -swing * LEG_SWING;
+  rig.leftArm.rotation.x = -swing * ARM_SWING;
+  rig.rightArm.rotation.x = swing * ARM_SWING;
+  rig.body.position.y = Math.abs(Math.sin(walker.phase)) * BODY_BOB * stride;
+  walker.carry.yaw = rig.root.rotation.y;
+  walker.carry.base.copy(walker.carryLocal).applyAxisAngle(UP, walker.carry.yaw).add(rig.root.position);
+}
+
+/** Damped wobble used for things that just appeared or ripened. */
+function popAmount(seconds: number, duration: number, amount: number): number {
+  return seconds < duration ? Math.exp(-7 * seconds) * Math.sin(16 * seconds) * amount : 0;
+}
+
+function sitePopScale(seconds: number): number {
+  if (seconds >= SITE_POP_SECONDS) return 1;
+  const progress = seconds / SITE_POP_SECONDS - 1;
+  return Math.max(0.001, 1 + (SITE_POP_OVERSHOOT + 1) * progress ** 3 + SITE_POP_OVERSHOOT * progress ** 2);
+}
+
+function stationPadArt(mode: "deposit" | "collect", kind: ItemKind): PadArt {
+  return { title: mode === "deposit" ? "DROP" : "TAKE", value: KIND_TITLES[kind], accent: KIND_ACCENTS[kind], progress: 0 };
+}
+
+function unlockArt(spec: UnlockSpec, paid: number): PadArt {
+  return { title: spec.label, value: `$${spec.cost - paid}`, accent: UNLOCK_ACCENT, progress: paid / spec.cost };
+}
+
+function createStationRig(id: StationId): StationRig {
+  switch (id) {
+    case "mill":
+      return createMill();
+    case "oven":
+      return createOven();
+    case "press":
+      return createPress();
+  }
+}
+
+export function createView(stage: Stage, world: World): View {
+  const { scene, camera, sun } = stage;
+  const items = createItemLayer(scene);
+  const sites = new Map<SiteId, SiteVisual>();
+
+  function addToSite(site: SiteId, object: THREE.Object3D): void {
+    scene.add(object);
+    let visual = sites.get(site);
+    if (!visual) {
+      visual = { objects: [], shownFor: world.openSites.has(site) ? SITE_POP_SECONDS : -1 };
+      sites.set(site, visual);
+    }
+    visual.objects.push(object);
+  }
+
+  const player = createWalker(
+    createCharacter(PLAYER_SHIRT, { hat: true, basket: true }),
+    STACK_BASE_LOCAL,
+    world.player.position,
+    world.player.facing,
+  );
+  scene.add(player.rig.root);
+  const playerCenter = new THREE.Vector3();
+  const walkers = new Map<number, Walker>();
+  const carrierAnchors = new Map<number, CarrierAnchor>();
+
+  for (const source of Object.values(SOURCES)) {
+    if (source.kind !== "field") continue;
+    const soil = createSoil(source.columns * source.spacing, source.rows * source.spacing);
+    soil.position.set(source.center.x, 0, source.center.z);
+    addToSite(source.id, soil);
+  }
+  const penGround = new THREE.Mesh(
+    new THREE.PlaneGeometry(PEN_AREA.halfWidth * 2, PEN_AREA.halfDepth * 2).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: PEN_GROUND, roughness: 1 }),
+  );
+  penGround.position.set(PEN_AREA.x, 0.012, PEN_AREA.z);
+  penGround.receiveShadow = true;
+  addToSite("pen", penGround);
+  addToSite("pen", createFence(PEN_FENCES));
+
+  const plants: PlantVisual[] = [];
+  const cows: CowVisual[] = [];
+  world.producers.forEach((producer, index) => {
+    if (SOURCES[producer.source].kind === "pen") {
+      const rig = createCow();
+      rig.root.position.set(producer.position.x, 0, producer.position.z);
+      rig.root.rotation.y = index * 1.9;
+      addToSite(producer.source, rig.root);
+      cows.push({ producer, rig, phase: index * 1.3, readyFor: SITE_POP_SECONDS });
+      return;
+    }
+    const rig = createPlant();
+    rig.root.position.set(producer.position.x, 0, producer.position.z);
+    rig.root.rotation.y = index * 2.4;
+    scene.add(rig.root);
+    plants.push({
+      producer,
+      rig,
+      swayPhase: index * 0.7,
+      shown: world.openSites.has(producer.source),
+      ripeFor: RIPEN_POP_SECONDS,
+    });
+  });
+
+  const stationRigs: StationRig[] = world.stations.map((station) => {
+    const rig = createStationRig(station.spec.id);
+    rig.root.position.set(station.spec.body.x, 0, station.spec.body.z);
+    addToSite(station.spec.id, rig.root);
+    return rig;
+  });
+
+  for (const counter of Object.values(COUNTERS)) {
+    const root = createCounter(COUNTER_STRIPES[counter.id]);
+    root.position.set(counter.body.x, 0, counter.body.z);
+    addToSite(counter.id, root);
+    addToSite(counter.id, createPad(counter.cashPad, { title: "COLLECT", value: "CASH", accent: KIND_ACCENTS.cash, progress: 0 }).mesh);
+  }
+
+  for (const pad of Object.values(PADS)) {
+    const kind =
+      pad.mode === "deposit"
+        ? pad.accepts
+        : Object.values(STATIONS).find((station) => station.outputPile === pad.pile)?.output;
+    if (!kind) throw new Error(`No station fills pile ${pad.pile}`);
+    addToSite(PILE_SITES[pad.pile], createPad(pad.rect, stationPadArt(pad.mode, kind)).mesh);
+  }
+
+  const unlockPads: UnlockPad[] = Object.values(UNLOCKS).map((spec) => {
+    const label = createPad(spec.pad, unlockArt(spec, 0));
+    scene.add(label.mesh);
+    return { spec, label, shownPaid: 0 };
+  });
+
+  const guide = new THREE.Mesh(
+    new THREE.ConeGeometry(0.32, 0.7, 4).rotateX(Math.PI),
+    new THREE.MeshStandardMaterial({ color: 0xff9a2e, emissive: 0xff7a00, emissiveIntensity: 0.5 }),
+  );
+  guide.visible = false;
+  scene.add(guide);
+
+  const fullBadge = createBadge("MAX", "#e0504a");
+  fullBadge.visible = false;
+  scene.add(fullBadge);
+
+  const cameraFocus = new THREE.Vector3(world.player.position.x, 0, world.player.position.z);
+  const lookTarget = new THREE.Vector3();
+  const payTarget = new THREE.Vector3();
+  let elapsed = 0;
+
+  function walkerFor(id: number, shirt: number, gear: { hat: boolean; basket: boolean }, position: Readonly<Point>): Walker {
+    let walker = walkers.get(id);
+    if (!walker) {
+      walker = createWalker(createCharacter(shirt, gear), gear.basket ? STACK_BASE_LOCAL : CARRY_BASE_LOCAL, position, 0);
+      scene.add(walker.rig.root);
+      walkers.set(id, walker);
+    }
+    return walker;
+  }
+
+  function updateCarriers(dt: number): void {
+    carrierAnchors.clear();
+    for (const customer of world.customers) {
+      const shirt = CUSTOMER_SHIRTS[customer.id % CUSTOMER_SHIRTS.length];
+      const walker = walkerFor(customer.id, shirt, { hat: false, basket: false }, customer.position);
+      animateWalker(walker, customer.position, customer.facing, dt);
+      if (customer.carried.length > 0) {
+        walker.rig.leftArm.rotation.x = HOLDING_ARM_ANGLE;
+        walker.rig.rightArm.rotation.x = HOLDING_ARM_ANGLE;
+      }
+      carrierAnchors.set(customer.id, walker.carry);
+    }
+    for (const worker of world.workers) {
+      const walker = walkerFor(worker.id, WORKER_SHIRTS[worker.spec.id], { hat: true, basket: true }, worker.position);
+      animateWalker(walker, worker.position, worker.facing, dt);
+      carrierAnchors.set(worker.id, walker.carry);
+    }
+    for (const [id, walker] of walkers) {
+      if (carrierAnchors.has(id)) continue;
+      scene.remove(walker.rig.root);
+      walkers.delete(id);
+    }
+  }
+
+  function updateSites(dt: number): void {
+    for (const [site, visual] of sites) {
+      const open = world.openSites.has(site);
+      if (open) visual.shownFor = Math.max(0, visual.shownFor) + dt;
+      const scale = sitePopScale(visual.shownFor);
+      for (const object of visual.objects) {
+        object.visible = open;
+        object.scale.setScalar(scale);
+      }
+    }
+  }
+
+  function updatePlants(dt: number): void {
+    for (const visual of plants) {
+      const { producer, rig } = visual;
+      const open = world.openSites.has(producer.source);
+      rig.root.visible = open;
+      if (!open) continue;
+      if (!visual.shown) {
+        visual.shown = true;
+        visual.ripeFor = 0;
+      }
+      const ripe = producer.growth >= 1;
+      if (ripe && visual.ripeFor < 0) {
+        visual.ripeFor = 0;
+        for (const ear of rig.ears) ear.material = EAR_RIPE;
+      } else if (!ripe && visual.ripeFor >= 0) {
+        visual.ripeFor = -1;
+        for (const ear of rig.ears) ear.material = EAR_GROWING;
+      }
+      if (!ripe) {
+        const size = GROWING_MIN_SCALE + (1 - GROWING_MIN_SCALE) * producer.growth * 0.8;
+        rig.root.scale.setScalar(size);
+        rig.root.rotation.z = 0;
+        continue;
+      }
+      visual.ripeFor += dt;
+      const pop = popAmount(visual.ripeFor, RIPEN_POP_SECONDS, RIPEN_POP_AMOUNT);
+      rig.root.scale.set(1 + pop * 0.5, 1 + pop, 1 + pop * 0.5);
+      rig.root.rotation.z = Math.sin(elapsed * 1.8 + visual.swayPhase) * RIPE_SWAY;
+    }
+  }
+
+  function updateCows(dt: number): void {
+    for (const cow of cows) {
+      const ready = cow.producer.growth >= 1;
+      cow.readyFor = ready ? Math.max(0, cow.readyFor) + dt : -1;
+      cow.rig.head.rotation.z = Math.sin(elapsed * 1.3 + cow.phase) * COW_HEAD_BOB - COW_HEAD_BOB;
+      const marker = cow.rig.milkMarker;
+      marker.visible = ready;
+      if (!ready) continue;
+      marker.position.y = COW_MARKER_HEIGHT + Math.sin(elapsed * 3 + cow.phase) * COW_MARKER_BOB;
+      marker.rotation.y += dt * 2;
+      const pop = popAmount(cow.readyFor, RIPEN_POP_SECONDS, 0.5);
+      marker.scale.setScalar(COW_MARKER_SCALE * (1 + pop));
+    }
+  }
+
+  function updateUnlockPads(): void {
+    for (const pad of unlockPads) {
+      const offered = isUnlockOffered(world, pad.spec);
+      pad.label.mesh.visible = offered;
+      if (!offered) continue;
+      const paid = world.unlockPaid[pad.spec.id];
+      if (paid !== pad.shownPaid) {
+        drawPad(pad.label, unlockArt(pad.spec, paid));
+        pad.shownPaid = paid;
+      }
+      pad.label.mesh.scale.setScalar(1 + PAD_PULSE * Math.sin(elapsed * 4));
+    }
+    for (const event of world.events) {
+      if (event.type !== "pay") continue;
+      const pad = UNLOCKS[event.unlock].pad;
+      items.launch("cash", playerCenter, payTarget.set(pad.x, 0.1, pad.z));
+    }
+  }
+
+  function updateGuide(dt: number): void {
+    const target = guideTarget(world);
+    guide.visible = target !== null;
+    if (!target) return;
+    const follow = 1 - Math.exp(-GUIDE_FOLLOW_RATE * dt);
+    guide.position.x += (target.x - guide.position.x) * follow;
+    guide.position.z += (target.z - guide.position.z) * follow;
+    guide.position.y = GUIDE_HEIGHT + Math.sin(elapsed * 5) * GUIDE_BOB;
+    guide.rotation.y += dt * 2;
+  }
+
+  function updateCamera(dt: number): void {
+    const follow = 1 - Math.exp(-CAMERA_FOLLOW_RATE * dt);
+    cameraFocus.x += (world.player.position.x - cameraFocus.x) * follow;
+    cameraFocus.z += (world.player.position.z - cameraFocus.z) * follow;
+    const distanceScale = camera.aspect < 1 ? PORTRAIT_CAMERA_SCALE : 1;
+    camera.position.copy(cameraFocus).addScaledVector(CAMERA_OFFSET, distanceScale);
+    camera.lookAt(lookTarget.copy(cameraFocus).setY(CAMERA_LOOK_HEIGHT));
+    sun.position.copy(cameraFocus).add(SUN_OFFSET);
+    sun.target.position.copy(cameraFocus);
+  }
+
+  return {
+    update(dt) {
+      elapsed += dt;
+      animateWalker(player, world.player.position, world.player.facing, dt);
+      playerCenter.copy(player.rig.root.position).setY(PLAYER_CENTER_HEIGHT);
+      updateCarriers(dt);
+      updateSites(dt);
+      updatePlants(dt);
+      updateCows(dt);
+      world.stations.forEach((station, index) => stationRigs[index].animate(station.working, dt, elapsed));
+      updateUnlockPads();
+      items.update(world, { stack: player.carry, playerCenter, carriers: carrierAnchors }, dt);
+
+      fullBadge.visible = world.stack.length >= world.stackCapacity;
+      if (fullBadge.visible) {
+        const pulse = 1 + 0.08 * Math.sin(elapsed * 10);
+        fullBadge.position.copy(items.stackTop).setY(items.stackTop.y + BADGE_LIFT);
+        fullBadge.scale.set(BADGE_SIZE.x * pulse, BADGE_SIZE.y * pulse, 1);
+      }
+      updateGuide(dt);
+      updateCamera(dt);
+    },
+  };
+}
