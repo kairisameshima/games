@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import type { ItemKind, Rect } from "../sim/layout.ts";
+import type { CrateKind, ItemKind, Rect } from "../sim/layout.ts";
 import { pixelMaterial } from "./textures.ts";
 
 export interface ItemShape {
@@ -14,8 +14,13 @@ export const ITEM_SHAPES: Record<ItemKind, ItemShape> = {
   flour: { width: 0.46, height: 0.24, depth: 0.34 },
   bread: { width: 0.46, height: 0.2, depth: 0.28 },
   cash: { width: 0.42, height: 0.09, depth: 0.22 },
+  gold: { width: 0.42, height: 0.09, depth: 0.22 },
+  "bread-crate": { width: 0.5, height: 0.34, depth: 0.4 },
+  "cheese-crate": { width: 0.5, height: 0.34, depth: 0.4 },
+  "sandwich-crate": { width: 0.5, height: 0.34, depth: 0.4 },
   milk: { width: 0.22, height: 0.36, depth: 0.22 },
   cheese: { width: 0.4, height: 0.15, depth: 0.4 },
+  sandwich: { width: 0.46, height: 0.24, depth: 0.32 },
 };
 
 const COLORS = {
@@ -61,6 +66,17 @@ const COLORS = {
   fence: 0xd2a46e,
   pressWood: 0x9c6a3c,
   vat: 0xc99560,
+  lettuce: 0x7cc35a,
+  cafeGreen: 0x5aa469,
+  crate: 0xc79a5e,
+  crateSlat: 0x9c7442,
+  cardboard: 0xc9a06a,
+  belt: 0x3b3f45,
+  truckRed: 0xd8483b,
+  glass: 0x2b3a4a,
+  tire: 0x2b2b2b,
+  hubcap: 0xd0d4d8,
+  board: 0xe2c08f,
   metal: 0x8c949c,
 } as const;
 
@@ -97,6 +113,22 @@ const MILK_BOTTLE = new THREE.CylinderGeometry(0.1, 0.11, 0.3, 12).translate(0, 
 const MILK_CAP = new THREE.CylinderGeometry(0.07, 0.07, 0.06, 12).translate(0, 0.15, 0);
 const CHEESE_WHEEL = new THREE.CylinderGeometry(0.2, 0.2, 0.15, 18);
 const CHEESE_HOLE = new THREE.SphereGeometry(0.035, 8, 6);
+const SANDWICH_BUN = new RoundedBoxGeometry(0.44, 0.08, 0.3, 2, 0.035);
+const SANDWICH_TOP = new RoundedBoxGeometry(0.44, 0.09, 0.3, 2, 0.04);
+const SANDWICH_LETTUCE = new THREE.BoxGeometry(0.46, 0.025, 0.32);
+const SANDWICH_CHEESE = new THREE.BoxGeometry(0.45, 0.035, 0.31);
+const CRATE_BODY = new THREE.BoxGeometry(0.5, 0.34, 0.4);
+const CRATE_SLAT = new THREE.BoxGeometry(0.51, 0.05, 0.41);
+const CRATE_SLAT_HEIGHTS = [-0.1, 0.06];
+// Each crate shows its contents through the open top.
+const CRATE_CONTENTS = new THREE.BoxGeometry(0.44, 0.03, 0.34);
+const CRATE_TOPS: Record<CrateKind, number> = {
+  "bread-crate": 0xd98b3a,
+  "cheese-crate": 0xf5c542,
+  "sandwich-crate": 0x7cc35a,
+};
+const GOLD_BAR = new RoundedBoxGeometry(0.42, 0.09, 0.22, 2, 0.025);
+const GOLD = new THREE.MeshStandardMaterial({ color: 0xf2c230, metalness: 0.6, roughness: 0.35, emissive: 0x3a2a00 });
 const CHEESE_HOLE_SPOTS: readonly (readonly [number, number])[] = [
   [0.08, 0.05],
   [-0.09, 0.07],
@@ -131,6 +163,26 @@ export function createItemObject(kind: ItemKind): THREE.Group {
       for (const [x, z] of CHEESE_HOLE_SPOTS) {
         group.add(solid(CHEESE_HOLE, paint(COLORS.cheeseHole), x, ITEM_SHAPES.cheese.height / 2, z));
       }
+      break;
+    case "sandwich":
+      group.add(
+        solid(SANDWICH_BUN, paint(COLORS.crust), 0, -0.08, 0),
+        solid(SANDWICH_LETTUCE, paint(COLORS.lettuce), 0, -0.03, 0),
+        solid(SANDWICH_CHEESE, paint(COLORS.cheese), 0, 0, 0),
+        solid(SANDWICH_TOP, paint(COLORS.crust), 0, 0.065, 0),
+      );
+      break;
+    case "gold":
+      group.add(solid(GOLD_BAR, GOLD));
+      break;
+    case "bread-crate":
+    case "cheese-crate":
+    case "sandwich-crate":
+      group.add(
+        solid(CRATE_BODY, paint(COLORS.crate)),
+        solid(CRATE_CONTENTS, paint(CRATE_TOPS[kind]), 0, 0.16, 0),
+        ...CRATE_SLAT_HEIGHTS.map((y) => solid(CRATE_SLAT, paint(COLORS.crateSlat), 0, y, 0)),
+      );
       break;
   }
   return group;
@@ -288,6 +340,7 @@ const COUNTER_STRIPE = new THREE.BoxGeometry(3.1 / COUNTER_STRIPE_COUNT, 0.5, 0.
 
 export const BAKERY_STRIPE = COLORS.stripeRed;
 export const DELI_STRIPE = COLORS.milkCap;
+export const CAFE_STRIPE = COLORS.cafeGreen;
 
 export function createCounter(stripe: number): THREE.Group {
   const root = new THREE.Group();
@@ -479,4 +532,124 @@ export function createPress(): StationRig {
       ram.position.y = working ? PRESS_STROKE * (Math.sin(elapsed * PRESS_STROKE_RATE) - 1) : ram.position.y * Math.exp(-6 * dt);
     },
   };
+}
+
+const KITCHEN_TABLE = new RoundedBoxGeometry(2.2, 0.9, 1.6, 2, 0.05);
+const KITCHEN_BOARD = new RoundedBoxGeometry(1.0, 0.06, 0.7, 2, 0.02);
+const KITCHEN_POST = new THREE.BoxGeometry(0.1, 2.1, 0.1);
+const KITCHEN_STRIPE_COUNT = 5;
+const KITCHEN_STRIPE = new THREE.BoxGeometry(2.4 / KITCHEN_STRIPE_COUNT, 0.08, 0.9);
+const KNIFE_BLADE = new THREE.BoxGeometry(0.06, 0.035, 0.42).translate(0, 0, 0.26);
+const KNIFE_HANDLE = new THREE.BoxGeometry(0.07, 0.06, 0.14);
+const CHOP_RATE = 12;
+const CHOP_ANGLE = 0.9;
+const CANOPY_TILT = 0.25;
+
+/** A prep table under a striped awning, with a knife that chops while a sandwich is being made. */
+export function createKitchen(): StationRig {
+  const root = new THREE.Group();
+  const knife = new THREE.Group();
+  knife.position.set(0.25, 0.98, -0.1);
+  knife.add(solid(KNIFE_BLADE, paint(COLORS.metal)), solid(KNIFE_HANDLE, paint(COLORS.darkWood)));
+  const canopy = new THREE.Group();
+  canopy.position.set(0, 2.1, -0.4);
+  canopy.rotation.x = CANOPY_TILT;
+  for (let index = 0; index < KITCHEN_STRIPE_COUNT; index += 1) {
+    const color = index % 2 === 0 ? COLORS.cafeGreen : COLORS.stripeWhite;
+    const x = (index - (KITCHEN_STRIPE_COUNT - 1) / 2) * (2.4 / KITCHEN_STRIPE_COUNT);
+    canopy.add(solid(KITCHEN_STRIPE, paint(color), x, 0, 0));
+  }
+  root.add(
+    solid(KITCHEN_TABLE, pixelMaterial("planks", COLORS.lightWood, 2.2, 0.9), 0, 0.45, 0),
+    solid(KITCHEN_BOARD, pixelMaterial("planks", COLORS.board, 1, 0.7), 0, 0.93, 0),
+    solid(KITCHEN_POST, pixelMaterial("planks", COLORS.wood, 0.1, 2.1), -1.05, 1.05, -0.75),
+    solid(KITCHEN_POST, pixelMaterial("planks", COLORS.wood, 0.1, 2.1), 1.05, 1.05, -0.75),
+    canopy,
+    knife,
+  );
+  return {
+    root,
+    animate(working, _dt, elapsed) {
+      knife.rotation.x = working ? -Math.abs(Math.sin(elapsed * CHOP_RATE)) * CHOP_ANGLE : 0;
+    },
+  };
+}
+
+const PACKER_TABLE = new RoundedBoxGeometry(4.4, 0.9, 1.4, 2, 0.05);
+const PACKER_BELT = new THREE.BoxGeometry(4.0, 0.06, 0.7);
+const PACKER_POST = new THREE.BoxGeometry(0.1, 0.8, 0.1);
+const PACKER_BEAM = new THREE.BoxGeometry(0.1, 0.1, 0.9);
+const PACKER_BOX = new THREE.BoxGeometry(0.5, 0.34, 0.4);
+const PACKER_FLAT_BOX = new THREE.BoxGeometry(0.7, 0.04, 0.55);
+const PACKER_FLAT_BOX_COUNT = 5;
+const BELT_TRAVEL = 3.4;
+const BELT_SPEED = 1.2;
+
+/** A long table with a conveyor belt that carries a box through a taping arch while it packs. */
+export function createPacker(): StationRig {
+  const root = new THREE.Group();
+  const box = solid(PACKER_BOX, paint(COLORS.cardboard), 0, 1.13, 0);
+  box.visible = false;
+  root.add(
+    solid(PACKER_TABLE, pixelMaterial("planks", COLORS.lightWood, 4.4, 0.9), 0, 0.45, 0),
+    solid(PACKER_BELT, paint(COLORS.belt), 0, 0.93, 0),
+    solid(PACKER_POST, paint(COLORS.metal), 0, 1.3, -0.45),
+    solid(PACKER_POST, paint(COLORS.metal), 0, 1.3, 0.45),
+    solid(PACKER_BEAM, paint(COLORS.metal), 0, 1.7, 0),
+    box,
+  );
+  for (let index = 0; index < PACKER_FLAT_BOX_COUNT; index += 1) {
+    root.add(solid(PACKER_FLAT_BOX, paint(COLORS.cardboard), -1.7, 0.94 + index * 0.045, 0.1));
+  }
+  return {
+    root,
+    animate(working, _dt, elapsed) {
+      box.visible = working;
+      box.position.x = -BELT_TRAVEL / 2 + ((elapsed * BELT_SPEED) % 1) * BELT_TRAVEL;
+    },
+  };
+}
+
+export interface TruckRig {
+  readonly root: THREE.Group;
+  readonly wheels: readonly THREE.Mesh[];
+}
+
+// The bed's top surface; crates stack from here.
+export const TRUCK_BED_HEIGHT = 1;
+export const TRUCK_WHEEL_RADIUS = 0.38;
+const TRUCK_BED = new RoundedBoxGeometry(3.4, 0.16, 1.7, 2, 0.04);
+const TRUCK_BED_RAIL = new THREE.BoxGeometry(3.4, 0.18, 0.06);
+const TRUCK_CHASSIS = new THREE.BoxGeometry(4.8, 0.3, 1.2);
+const TRUCK_CAB = new RoundedBoxGeometry(1.3, 1.3, 1.7, 2, 0.12);
+const TRUCK_WINDSHIELD = new THREE.BoxGeometry(0.06, 0.5, 1.4);
+const TRUCK_SIDE_WINDOW = new THREE.BoxGeometry(0.6, 0.45, 0.02);
+const TRUCK_WHEEL = new THREE.CylinderGeometry(TRUCK_WHEEL_RADIUS, TRUCK_WHEEL_RADIUS, 0.28, 14).rotateX(Math.PI / 2);
+const TRUCK_HUBCAP = new THREE.CylinderGeometry(0.14, 0.14, 0.3, 10).rotateX(Math.PI / 2);
+const TRUCK_WHEEL_XS = [-2.3, -0.2, 1.1];
+const TRUCK_WHEEL_Z = 0.82;
+
+/** A flatbed truck facing -x, with its bed centered on the origin. */
+export function createTruck(): TruckRig {
+  const root = new THREE.Group();
+  const wheels: THREE.Mesh[] = [];
+  root.add(
+    solid(TRUCK_CHASSIS, paint(COLORS.tire), -0.6, 0.62, 0),
+    solid(TRUCK_BED, pixelMaterial("planks", COLORS.wood, 3.4, 1.7), 0, TRUCK_BED_HEIGHT - 0.08, 0),
+    solid(TRUCK_BED_RAIL, paint(COLORS.truckRed), 0, TRUCK_BED_HEIGHT + 0.09, 0.82),
+    solid(TRUCK_BED_RAIL, paint(COLORS.truckRed), 0, TRUCK_BED_HEIGHT + 0.09, -0.82),
+    solid(TRUCK_CAB, paint(COLORS.truckRed), -2.35, 1.35, 0),
+    solid(TRUCK_WINDSHIELD, paint(COLORS.glass), -3.01, 1.62, 0),
+    solid(TRUCK_SIDE_WINDOW, paint(COLORS.glass), -2.35, 1.62, 0.86),
+    solid(TRUCK_SIDE_WINDOW, paint(COLORS.glass), -2.35, 1.62, -0.86),
+  );
+  for (const x of TRUCK_WHEEL_XS) {
+    for (const z of [TRUCK_WHEEL_Z, -TRUCK_WHEEL_Z]) {
+      const wheel = solid(TRUCK_WHEEL, paint(COLORS.tire), x, TRUCK_WHEEL_RADIUS, z);
+      wheel.add(solid(TRUCK_HUBCAP, paint(COLORS.hubcap)));
+      wheels.push(wheel);
+      root.add(wheel);
+    }
+  }
+  return { root, wheels };
 }

@@ -1,28 +1,44 @@
 import * as THREE from "three";
 import {
+  CASH_PADS,
   COUNTERS,
   PADS,
   PEN_AREA,
   PEN_FENCES,
   PILE_SITES,
+  PILE_SPOTS,
   SOURCES,
   STATIONS,
+  TRUCK_AWAY_SECONDS,
+  TRUCK_DRIVE_DISTANCE,
+  TRUCK_DRIVE_SECONDS,
   UNLOCKS,
+  UPGRADES,
   type CounterId,
   type ItemKind,
+  type PadSpec,
   type Point,
   type SiteId,
   type StationId,
   type UnlockSpec,
+  type UpgradeSpec,
   type WorkerId,
 } from "../sim/layout.ts";
-import { guideTarget, isUnlockOffered, type Producer, type World } from "../sim/world.ts";
+import {
+  guideTarget,
+  isUnlockOffered,
+  isUpgradeOffered,
+  upgradeCostAt,
+  type Producer,
+  type World,
+} from "../sim/world.ts";
 import { createItemLayer, type CarrierAnchor } from "./items.ts";
 import { createBadge, createPad, drawPad, type PadArt, type PadLabel } from "./labels.ts";
 import { lerpAngle } from "./math.ts";
 import {
   BAKERY_STRIPE,
   CARRY_BASE_LOCAL,
+  CAFE_STRIPE,
   DELI_STRIPE,
   EAR_GROWING,
   EAR_RIPE,
@@ -32,10 +48,14 @@ import {
   COW_MARKER_HEIGHT,
   COW_MARKER_SCALE,
   createCow,
+  createPacker,
+  createTruck,
+  TRUCK_WHEEL_RADIUS,
   createFence,
   createMill,
   createOven,
   createPlant,
+  createKitchen,
   createPress,
   createSoil,
   type CharacterRig,
@@ -88,6 +108,13 @@ interface UnlockPad {
   shownPaid: number;
 }
 
+interface UpgradePad {
+  readonly spec: UpgradeSpec;
+  readonly label: PadLabel;
+  /** Level and paid amount last drawn, so the canvas only redraws when they change. */
+  shownState: string;
+}
+
 const UP = new THREE.Vector3(0, 1, 0);
 const PLAYER_SHIRT = 0xf08a3c;
 const CUSTOMER_SHIRTS = [0x5b8def, 0xe45d7a, 0x7bc96f, 0xb47ee5, 0xf2c14e, 0x4fc1c6];
@@ -97,15 +124,24 @@ const WORKER_SHIRTS: Record<WorkerId, number> = {
   "baker-runner": 0xe8a33d,
   milker: 0x4aa3c9,
   "deli-runner": 0xd9608a,
+  "bread-courier": 0xc98a4b,
+  "cheese-courier": 0xe0c040,
+  "chef-runner": 0xf2f2f2,
+  loader: 0x8d6e63,
 };
-const COUNTER_STRIPES: Record<CounterId, number> = { bakery: BAKERY_STRIPE, deli: DELI_STRIPE };
+const COUNTER_STRIPES: Record<CounterId, number> = { bakery: BAKERY_STRIPE, deli: DELI_STRIPE, cafe: CAFE_STRIPE };
 const KIND_TITLES: Record<ItemKind, string> = {
   wheat: "WHEAT",
   flour: "FLOUR",
   bread: "BREAD",
   milk: "MILK",
   cheese: "CHEESE",
+  sandwich: "SANDWICH",
+  "bread-crate": "BREAD CRATE",
+  "cheese-crate": "CHEESE CRATE",
+  "sandwich-crate": "SANDWICH CRATE",
   cash: "CASH",
+  gold: "GOLD",
 };
 const KIND_ACCENTS: Record<ItemKind, string> = {
   wheat: "#f2c94c",
@@ -113,9 +149,15 @@ const KIND_ACCENTS: Record<ItemKind, string> = {
   bread: "#d98b3a",
   milk: "#9fc3e8",
   cheese: "#f5c542",
+  sandwich: "#8cc152",
+  "bread-crate": "#c79a5e",
+  "cheese-crate": "#c79a5e",
+  "sandwich-crate": "#c79a5e",
   cash: "#4caf50",
+  gold: "#f2c230",
 };
 const UNLOCK_ACCENT = "#f3b958";
+const UPGRADE_ACCENT = "#7fd3f0";
 const PEN_GROUND = 0xc9a26b;
 
 const CAMERA_OFFSET = new THREE.Vector3(0, 13, 9.5);
@@ -192,12 +234,42 @@ function sitePopScale(seconds: number): number {
   return Math.max(0.001, 1 + (SITE_POP_OVERSHOOT + 1) * progress ** 3 + SITE_POP_OVERSHOOT * progress ** 2);
 }
 
-function stationPadArt(mode: "deposit" | "collect", kind: ItemKind): PadArt {
-  return { title: mode === "deposit" ? "DROP" : "TAKE", value: KIND_TITLES[kind], accent: KIND_ACCENTS[kind], progress: 0 };
+/** "DROP" or "TAKE" and what moves through the pad; pads that handle several crate kinds just say CRATES. */
+function padArt(pad: PadSpec): PadArt {
+  const kinds: readonly ItemKind[] =
+    pad.mode === "deposit"
+      ? pad.accepts
+      : Object.values(STATIONS)
+          .filter((station) => station.outputPile === pad.pile)
+          .flatMap((station) => station.recipes.map((recipe) => recipe.output));
+  const [first] = kinds;
+  if (first === undefined) throw new Error(`Nothing moves through pile ${pad.pile}`);
+  return {
+    title: pad.mode === "deposit" ? "DROP" : "TAKE",
+    value: kinds.length === 1 ? KIND_TITLES[first] : "CRATES",
+    accent: KIND_ACCENTS[first],
+    progress: 0,
+  };
+}
+
+/** How far west of its bay the truck is: it eases out, stays out of view, then backs in and slows to a stop. */
+function truckOffset(awaySeconds: number): number {
+  if (awaySeconds <= 0) return 0;
+  const sinceLeaving = TRUCK_AWAY_SECONDS - awaySeconds;
+  if (sinceLeaving < TRUCK_DRIVE_SECONDS) return -TRUCK_DRIVE_DISTANCE * (sinceLeaving / TRUCK_DRIVE_SECONDS) ** 2;
+  if (awaySeconds < TRUCK_DRIVE_SECONDS) return -TRUCK_DRIVE_DISTANCE * (awaySeconds / TRUCK_DRIVE_SECONDS) ** 2;
+  return -TRUCK_DRIVE_DISTANCE;
 }
 
 function unlockArt(spec: UnlockSpec, paid: number): PadArt {
   return { title: spec.label, value: `$${spec.cost - paid}`, accent: UNLOCK_ACCENT, progress: paid / spec.cost };
+}
+
+function upgradeArt(world: World, spec: UpgradeSpec): PadArt {
+  const level = world.upgradeLevels[spec.id];
+  const cost = upgradeCostAt(spec, level);
+  const paid = world.upgradePaid[spec.id];
+  return { title: `${spec.label} LV${level + 1}`, value: `$${cost - paid}`, accent: UPGRADE_ACCENT, progress: paid / cost };
 }
 
 function createStationRig(id: StationId): StationRig {
@@ -208,6 +280,10 @@ function createStationRig(id: StationId): StationRig {
       return createOven();
     case "press":
       return createPress();
+    case "kitchen":
+      return createKitchen();
+    case "packer":
+      return createPacker();
   }
 }
 
@@ -287,22 +363,28 @@ export function createView(stage: Stage, world: World): View {
     const root = createCounter(COUNTER_STRIPES[counter.id]);
     root.position.set(counter.body.x, 0, counter.body.z);
     addToSite(counter.id, root);
-    addToSite(counter.id, createPad(counter.cashPad, { title: "COLLECT", value: "CASH", accent: KIND_ACCENTS.cash, progress: 0 }).mesh);
   }
+  for (const cashPad of CASH_PADS) {
+    addToSite(cashPad.site, createPad(cashPad.rect, { title: "COLLECT", value: "CASH", accent: KIND_ACCENTS.cash, progress: 0 }).mesh);
+  }
+  for (const pad of Object.values(PADS)) addToSite(PILE_SITES[pad.pile], createPad(pad.rect, padArt(pad)).mesh);
 
-  for (const pad of Object.values(PADS)) {
-    const kind =
-      pad.mode === "deposit"
-        ? pad.accepts
-        : Object.values(STATIONS).find((station) => station.outputPile === pad.pile)?.output;
-    if (!kind) throw new Error(`No station fills pile ${pad.pile}`);
-    addToSite(PILE_SITES[pad.pile], createPad(pad.rect, stationPadArt(pad.mode, kind)).mesh);
-  }
+  const truck = createTruck();
+  const truckBay = PILE_SPOTS.dock;
+  truck.root.position.set(truckBay.x, 0, truckBay.z);
+  addToSite("dock", truck.root);
+  let truckOffsetX = 0;
 
   const unlockPads: UnlockPad[] = Object.values(UNLOCKS).map((spec) => {
     const label = createPad(spec.pad, unlockArt(spec, 0));
     scene.add(label.mesh);
     return { spec, label, shownPaid: 0 };
+  });
+
+  const upgradePads: UpgradePad[] = Object.values(UPGRADES).map((spec) => {
+    const label = createPad(spec.pad, upgradeArt(world, spec));
+    scene.add(label.mesh);
+    return { spec, label, shownState: "" };
   });
 
   const guide = new THREE.Mesh(
@@ -413,7 +495,7 @@ export function createView(stage: Stage, world: World): View {
     }
   }
 
-  function updateUnlockPads(): void {
+  function updatePurchasePads(): void {
     for (const pad of unlockPads) {
       const offered = isUnlockOffered(world, pad.spec);
       pad.label.mesh.visible = offered;
@@ -425,10 +507,19 @@ export function createView(stage: Stage, world: World): View {
       }
       pad.label.mesh.scale.setScalar(1 + PAD_PULSE * Math.sin(elapsed * 4));
     }
+    for (const pad of upgradePads) {
+      const offered = isUpgradeOffered(world, pad.spec);
+      pad.label.mesh.visible = offered;
+      if (!offered) continue;
+      const state = `${world.upgradeLevels[pad.spec.id]}:${world.upgradePaid[pad.spec.id]}`;
+      if (state !== pad.shownState) {
+        drawPad(pad.label, upgradeArt(world, pad.spec));
+        pad.shownState = state;
+      }
+    }
     for (const event of world.events) {
       if (event.type !== "pay") continue;
-      const pad = UNLOCKS[event.unlock].pad;
-      items.launch("cash", playerCenter, payTarget.set(pad.x, 0.1, pad.z));
+      items.launch("cash", playerCenter, payTarget.set(event.at.x, 0.1, event.at.z));
     }
   }
 
@@ -464,8 +555,12 @@ export function createView(stage: Stage, world: World): View {
       updatePlants(dt);
       updateCows(dt);
       world.stations.forEach((station, index) => stationRigs[index].animate(station.working, dt, elapsed));
-      updateUnlockPads();
-      items.update(world, { stack: player.carry, playerCenter, carriers: carrierAnchors }, dt);
+      const nextTruckOffset = truckOffset(world.truck.awaySeconds);
+      for (const wheel of truck.wheels) wheel.rotation.z -= (nextTruckOffset - truckOffsetX) / TRUCK_WHEEL_RADIUS;
+      truckOffsetX = nextTruckOffset;
+      truck.root.position.x = truckBay.x + truckOffsetX;
+      updatePurchasePads();
+      items.update(world, { stack: player.carry, playerCenter, carriers: carrierAnchors, truckOffsetX }, dt);
 
       fullBadge.visible = world.stack.length >= world.stackCapacity;
       if (fullBadge.visible) {

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { PILE_IDS, PILE_SPOTS, type ItemKind, type PileId, type Point3 } from "../sim/layout.ts";
 import type { World } from "../sim/world.ts";
 import { lerpAngle } from "./math.ts";
-import { COUNTER_TOP_Y, ITEM_SHAPES, createItemObject } from "./models.ts";
+import { COUNTER_TOP_Y, ITEM_SHAPES, TRUCK_BED_HEIGHT, createItemObject } from "./models.ts";
 
 export interface CarrierAnchor {
   readonly base: THREE.Vector3;
@@ -15,6 +15,8 @@ export interface ItemAnchors {
   readonly playerCenter: THREE.Vector3;
   /** Customers and workers, keyed by their id, holding their own straight stacks. */
   readonly carriers: ReadonlyMap<number, CarrierAnchor>;
+  /** How far the truck has driven from its bay; the dock pile rides on its bed. */
+  readonly truckOffsetX: number;
 }
 
 export interface ItemLayer {
@@ -70,10 +72,21 @@ const PILE_GRIDS: Record<PileId, PileGrid> = {
   "oven-out": { columns: 2, rows: 2, baseY: 0 },
   "press-in": { columns: 3, rows: 2, baseY: 0 },
   "press-out": { columns: 2, rows: 2, baseY: 0 },
+  "kitchen-bread": { columns: 2, rows: 2, baseY: 0 },
+  "kitchen-cheese": { columns: 2, rows: 2, baseY: 0 },
+  "kitchen-out": { columns: 2, rows: 2, baseY: 0 },
   bakery: { columns: 3, rows: 2, baseY: COUNTER_TOP_Y },
   deli: { columns: 3, rows: 2, baseY: COUNTER_TOP_Y },
+  cafe: { columns: 3, rows: 2, baseY: COUNTER_TOP_Y },
+  "pack-bread": { columns: 2, rows: 2, baseY: 0 },
+  "pack-cheese": { columns: 2, rows: 2, baseY: 0 },
+  "pack-sandwich": { columns: 2, rows: 2, baseY: 0 },
+  "packer-out": { columns: 2, rows: 2, baseY: 0 },
+  dock: { columns: 6, rows: 2, baseY: TRUCK_BED_HEIGHT },
   "bakery-cash": { columns: 3, rows: 3, baseY: 0.02 },
   "deli-cash": { columns: 3, rows: 3, baseY: 0.02 },
+  "cafe-cash": { columns: 3, rows: 3, baseY: 0.02 },
+  "dock-cash": { columns: 3, rows: 3, baseY: 0.02 },
 };
 const PILE_GAP = 0.04;
 
@@ -313,9 +326,10 @@ export function createItemLayer(scene: THREE.Scene): ItemLayer {
     stackTop.set(belowX, height, belowZ);
   }
 
-  function updatePiles(world: World, dt: number): void {
+  function updatePiles(world: World, anchors: ItemAnchors, dt: number): void {
     for (const pileId of PILE_IDS) {
       const spot = PILE_SPOTS[pileId];
+      const shiftX = pileId === "dock" ? anchors.truckOffsetX : 0;
       const grid = PILE_GRIDS[pileId];
       const perLayer = grid.columns * grid.rows;
       world.piles[pileId].forEach((id, index) => {
@@ -327,7 +341,7 @@ export function createItemLayer(scene: THREE.Scene): ItemLayer {
         const column = cell % grid.columns;
         const row = Math.floor(cell / grid.columns);
         pileTarget.set(
-          spot.x + (column - (grid.columns - 1) / 2) * (shape.width + PILE_GAP),
+          spot.x + shiftX + (column - (grid.columns - 1) / 2) * (shape.width + PILE_GAP),
           grid.baseY + (layer + 0.5) * shape.height,
           spot.z + (row - (grid.rows - 1) / 2) * (shape.depth + PILE_GAP),
         );
@@ -387,7 +401,7 @@ export function createItemLayer(scene: THREE.Scene): ItemLayer {
       handleEvents(world);
       updateBounce(step);
       updateStack(world, anchors.stack, step);
-      updatePiles(world, step);
+      updatePiles(world, anchors, step);
       updateCarried(world, anchors, step);
       updateDeparting(anchors, step);
     },

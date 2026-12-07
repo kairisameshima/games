@@ -1,10 +1,11 @@
-export type ItemKind = "wheat" | "flour" | "bread" | "milk" | "cheese" | "cash";
-export type ProductKind = "bread" | "cheese";
+export type ProductKind = "bread" | "cheese" | "sandwich";
+export type CrateKind = "bread-crate" | "cheese-crate" | "sandwich-crate";
+export type ItemKind = "wheat" | "flour" | "milk" | ProductKind | CrateKind | "cash" | "gold";
 export type SourceId = "field-1" | "field-2" | "pen";
-export type StationId = "mill" | "oven" | "press";
-export type CounterId = "bakery" | "deli";
-/** Anything an unlock can open: a source, a station, or a counter. Closed sites are hidden and inert. */
-export type SiteId = SourceId | StationId | CounterId;
+export type StationId = "mill" | "oven" | "press" | "kitchen" | "packer";
+export type CounterId = "bakery" | "deli" | "cafe";
+/** Anything an unlock can open: a source, a station, a counter, or the truck dock. Closed sites are hidden and inert. */
+export type SiteId = SourceId | StationId | CounterId | "dock";
 export type PileId =
   | "mill-in"
   | "mill-out"
@@ -12,12 +13,33 @@ export type PileId =
   | "oven-out"
   | "press-in"
   | "press-out"
+  | "kitchen-bread"
+  | "kitchen-cheese"
+  | "kitchen-out"
   | "bakery"
   | "deli"
+  | "cafe"
+  | "pack-bread"
+  | "pack-cheese"
+  | "pack-sandwich"
+  | "packer-out"
+  | "dock"
   | "bakery-cash"
-  | "deli-cash";
-export type PadPileId = Exclude<PileId, "bakery-cash" | "deli-cash">;
-export type WorkerId = "farmhand" | "miller" | "baker-runner" | "milker" | "deli-runner";
+  | "deli-cash"
+  | "cafe-cash"
+  | "dock-cash";
+export type CashPileId = "bakery-cash" | "deli-cash" | "cafe-cash" | "dock-cash";
+export type PadPileId = Exclude<PileId, CashPileId>;
+export type WorkerId =
+  | "farmhand"
+  | "miller"
+  | "baker-runner"
+  | "milker"
+  | "deli-runner"
+  | "bread-courier"
+  | "cheese-courier"
+  | "chef-runner"
+  | "loader";
 export type UnlockId =
   | "basket"
   | "field-2"
@@ -33,7 +55,23 @@ export type UnlockId =
   | "deli-runner"
   | "cheese-price"
   | "strong-helpers"
-  | "fast-legs";
+  | "fast-legs"
+  | "sandwich-shop"
+  | "bread-courier"
+  | "cheese-courier"
+  | "chef-runner"
+  | "packing-house"
+  | "loader"
+  | "milk-buckets";
+export type UpgradeId =
+  | "mill-speed"
+  | "oven-speed"
+  | "press-speed"
+  | "kitchen-speed"
+  | "bakery-price"
+  | "deli-price"
+  | "cafe-price"
+  | "pen-speed";
 
 export interface Point {
   x: number;
@@ -67,12 +105,25 @@ export interface SourceSpec {
   readonly yieldHeight: number;
 }
 
+export interface StationInput {
+  readonly item: ItemKind;
+  readonly pile: PadPileId;
+  readonly count: number;
+}
+
+export interface Recipe {
+  readonly inputs: readonly StationInput[];
+  readonly output: ItemKind;
+}
+
+/**
+ * A machine that makes one output item from `count` items of every input of a recipe. A station with
+ * several recipes takes turns between the ones it can currently make.
+ */
 export interface StationSpec {
   readonly id: StationId;
-  readonly input: ItemKind;
-  readonly output: ItemKind;
+  readonly recipes: readonly Recipe[];
   readonly body: Rect;
-  readonly inputPile: PadPileId;
   readonly outputPile: PadPileId;
   readonly secondsPerItem: number;
 }
@@ -82,7 +133,7 @@ export interface CounterSpec {
   readonly product: ProductKind;
   readonly body: Rect;
   readonly pile: PadPileId;
-  readonly cashPile: PileId;
+  readonly cashPile: CashPileId;
   readonly cashPad: Rect;
   readonly queue: readonly Readonly<Point>[];
   readonly entrance: Readonly<Point>;
@@ -93,7 +144,7 @@ export interface CounterSpec {
 }
 
 export type PadSpec =
-  | { readonly mode: "deposit"; readonly pile: PadPileId; readonly accepts: ItemKind; readonly rect: Rect }
+  | { readonly mode: "deposit"; readonly pile: PadPileId; readonly accepts: readonly ItemKind[]; readonly rect: Rect }
   | { readonly mode: "collect"; readonly pile: PadPileId; readonly rect: Rect };
 
 export type WorkerCollect =
@@ -114,7 +165,8 @@ export type UnlockEffect =
   | { readonly type: "price"; readonly product: ProductKind; readonly price: number }
   | { readonly type: "hire"; readonly worker: WorkerId }
   | { readonly type: "playerSpeed"; readonly speed: number }
-  | { readonly type: "helperBoost"; readonly capacity: number; readonly speed: number };
+  | { readonly type: "helperBoost"; readonly capacity: number; readonly speed: number }
+  | { readonly type: "yield"; readonly source: SourceId; readonly count: number };
 
 export interface UnlockSpec {
   readonly id: UnlockId;
@@ -125,7 +177,50 @@ export interface UnlockSpec {
   readonly effect: UnlockEffect;
 }
 
-export const ITEM_KINDS: readonly ItemKind[] = ["wheat", "flour", "bread", "milk", "cheese", "cash"];
+export type UpgradeEffect =
+  | { readonly type: "stationSpeed"; readonly station: StationId }
+  | { readonly type: "counterSales"; readonly counter: CounterId }
+  | { readonly type: "sourceSpeed"; readonly source: SourceId };
+
+/**
+ * A repeatable purchase: each level costs `baseCost * costGrowth^(level - 1)` and strengthens one site.
+ * Its pad is offered while the site is open and the level is below the maximum.
+ */
+export interface UpgradeSpec {
+  readonly id: UpgradeId;
+  readonly label: string;
+  readonly site: SiteId;
+  readonly baseCost: number;
+  readonly costGrowth: number;
+  readonly pad: Rect;
+  readonly effect: UpgradeEffect;
+}
+
+export const ITEM_KINDS: readonly ItemKind[] = [
+  "wheat",
+  "flour",
+  "bread",
+  "milk",
+  "cheese",
+  "sandwich",
+  "bread-crate",
+  "cheese-crate",
+  "sandwich-crate",
+  "cash",
+  "gold",
+];
+
+/** Wallet value of one collected bill or bar. */
+export const CASH_VALUES: Partial<Record<ItemKind, number>> = { cash: 1, gold: 10 };
+
+export const CRATES: Record<ProductKind, CrateKind> = {
+  bread: "bread-crate",
+  cheese: "cheese-crate",
+  sandwich: "sandwich-crate",
+};
+export const CRATE_SIZE = 6;
+// The truck pays this multiple of shop prices, rounded up to whole gold bars, so packing beats selling singly.
+export const CRATE_PREMIUM = 1.5;
 
 export const TICK_SECONDS = 1 / 60;
 
@@ -138,11 +233,32 @@ export const BASE_STACK_CAPACITY = 10;
 // Items move one at a time so the player sees each pop, never a batch teleport.
 export const ITEM_TRANSFER_SECONDS = 0.07;
 export const CASH_TRANSFER_SECONDS = 0.025;
-// Any unlock takes about this long to pay off, whatever its price.
-export const UNLOCK_PAYMENT_SECONDS = 1.2;
+// Each transfer in an unbroken streak at one pad takes this fraction of the previous one's time, down to
+// a floor. Twenty items in, a transfer is about 13 times faster than the first.
+export const TRANSFER_SPEEDUP = 0.88;
+export const MIN_TRANSFER_SECONDS = 0.008;
+// Any purchase takes about this long to pay off, whatever its price.
+export const PURCHASE_PAYMENT_SECONDS = 1.2;
 
 export const PILE_CAPACITY = 16;
+export const TRUCK_CAPACITY = 12;
+// The truck leaves when full, or once this long has passed since the last crate went on.
+export const TRUCK_IDLE_SECONDS = 6;
+export const TRUCK_AWAY_SECONDS = 7;
+// How long the truck takes to drive out of view or back into its bay.
+export const TRUCK_DRIVE_SECONDS = 2;
+// How far west the truck drives to leave the view.
+export const TRUCK_DRIVE_DISTANCE = 22;
 export const MACHINE_HEIGHT = 1.3;
+
+export const MAX_UPGRADE_LEVEL = 5;
+// At level n a station works 1 + (n - 1) * STATION_SPEED_PER_LEVEL times as fast, a source regrows that
+// much faster too, and a counter charges 1 + (n - 1) * PRICE_PER_LEVEL times its price.
+export const STATION_SPEED_PER_LEVEL = 0.5;
+export const PRICE_PER_LEVEL = 0.25;
+// Each sales level also brings customers 1 + (n - 1) * TRAFFIC_PER_LEVEL times as often, each wanting
+// up to (n - 1) more items.
+export const TRAFFIC_PER_LEVEL = 0.4;
 
 export const WORKER_SPEED = 3.6;
 export const WORKER_CAPACITY = 6;
@@ -158,7 +274,7 @@ export const MAX_QUEUE = 4;
 // Customers in a queue look at their counter, which is toward -z.
 export const COUNTER_FACING = Math.PI;
 
-export const WORLD_BOUNDS: Rect = { x: 5, z: 0, halfWidth: 17, halfDepth: 8.6 };
+export const WORLD_BOUNDS: Rect = { x: 0, z: 2.7, halfWidth: 22, halfDepth: 11.3 };
 
 export const SOURCES: Record<SourceId, SourceSpec> = {
   "field-1": {
@@ -208,39 +324,63 @@ export const PEN_FENCES: readonly Rect[] = [
   { x: PEN_AREA.x + PEN_AREA.halfWidth, z: PEN_AREA.z, halfWidth: FENCE_THICKNESS, halfDepth: PEN_AREA.halfDepth },
 ];
 
+function singleRecipe(item: ItemKind, pile: PadPileId, output: ItemKind): readonly Recipe[] {
+  return [{ inputs: [{ item, pile, count: 1 }], output }];
+}
+
 export const STATIONS: Record<StationId, StationSpec> = {
   mill: {
     id: "mill",
-    input: "wheat",
-    output: "flour",
+    recipes: singleRecipe("wheat", "mill-in", "flour"),
     body: { x: -1, z: -6, halfWidth: 1.1, halfDepth: 0.9 },
-    inputPile: "mill-in",
     outputPile: "mill-out",
     secondsPerItem: 0.9,
   },
   oven: {
     id: "oven",
-    input: "flour",
-    output: "bread",
+    recipes: singleRecipe("flour", "oven-in", "bread"),
     body: { x: 6, z: -6, halfWidth: 1.1, halfDepth: 0.9 },
-    inputPile: "oven-in",
     outputPile: "oven-out",
     secondsPerItem: 1.1,
   },
   press: {
     id: "press",
-    input: "milk",
-    output: "cheese",
+    recipes: singleRecipe("milk", "press-in", "cheese"),
     body: { x: 17, z: 0.5, halfWidth: 1, halfDepth: 0.8 },
-    inputPile: "press-in",
     outputPile: "press-out",
     secondsPerItem: 1.3,
   },
+  kitchen: {
+    id: "kitchen",
+    recipes: [
+      {
+        inputs: [
+          { item: "bread", pile: "kitchen-bread", count: 1 },
+          { item: "cheese", pile: "kitchen-cheese", count: 1 },
+        ],
+        output: "sandwich",
+      },
+    ],
+    body: { x: -2, z: 10.5, halfWidth: 1.1, halfDepth: 0.8 },
+    outputPile: "kitchen-out",
+    secondsPerItem: 1.6,
+  },
+  packer: {
+    id: "packer",
+    recipes: [
+      { inputs: [{ item: "bread", pile: "pack-bread", count: CRATE_SIZE }], output: CRATES.bread },
+      { inputs: [{ item: "cheese", pile: "pack-cheese", count: CRATE_SIZE }], output: CRATES.cheese },
+      { inputs: [{ item: "sandwich", pile: "pack-sandwich", count: CRATE_SIZE }], output: CRATES.sandwich },
+    ],
+    body: { x: -15, z: -4, halfWidth: 2.2, halfDepth: 0.7 },
+    outputPile: "packer-out",
+    secondsPerItem: 1.5,
+  },
 };
 
-function queueAlong(x: number, firstZ: number): readonly Readonly<Point>[] {
-  return Array.from({ length: MAX_QUEUE }, (_, index) => ({ x, z: firstZ + index * 1.2 }));
-}
+/** The truck parks across this bay; it blocks the player only while parked. */
+export const TRUCK_BAY: Rect = { x: -17.6, z: 3.5, halfWidth: 2.8, halfDepth: 0.9 };
+export const DOCK_CASH_PAD: Rect = { x: -13.8, z: 6, halfWidth: 0.9, halfDepth: 0.9 };
 
 export const COUNTERS: Record<CounterId, CounterSpec> = {
   bakery: {
@@ -250,9 +390,15 @@ export const COUNTERS: Record<CounterId, CounterSpec> = {
     pile: "bakery",
     cashPile: "bakery-cash",
     cashPad: { x: 9.3, z: 3, halfWidth: 0.9, halfDepth: 0.9 },
-    queue: queueAlong(6, 4.3),
-    entrance: { x: 12, z: 11 },
-    exit: { x: 1, z: 12 },
+    queue: [
+      { x: 6, z: 4.3 },
+      { x: 6, z: 5.5 },
+      { x: 6, z: 6.7 },
+      { x: 6, z: 7.9 },
+    ],
+    // Bakery customers come and go along the west edge, clear of the kitchen and the field.
+    entrance: { x: -26, z: 9 },
+    exit: { x: -26, z: 9.5 },
     basePrice: 4,
     minWanted: 2,
     maxWanted: 4,
@@ -264,31 +410,70 @@ export const COUNTERS: Record<CounterId, CounterSpec> = {
     pile: "deli",
     cashPile: "deli-cash",
     cashPad: { x: 20.3, z: 6, halfWidth: 0.9, halfDepth: 0.9 },
-    queue: queueAlong(17, 7.3),
+    queue: [
+      { x: 17, z: 7.3 },
+      { x: 17, z: 8.5 },
+      { x: 17, z: 9.7 },
+      { x: 17, z: 10.9 },
+    ],
     entrance: { x: 24, z: 12 },
-    exit: { x: 12, z: 13 },
+    exit: { x: 24, z: 9 },
     basePrice: 7,
     minWanted: 1,
     maxWanted: 3,
   },
+  cafe: {
+    id: "cafe",
+    product: "sandwich",
+    body: { x: 8, z: 11.5, halfWidth: 1.65, halfDepth: 0.55 },
+    pile: "cafe",
+    cashPile: "cafe-cash",
+    cashPad: { x: 4.7, z: 11.5, halfWidth: 0.9, halfDepth: 0.9 },
+    // The cafe sits near the south edge, so its line runs sideways along the counter.
+    queue: [
+      { x: 8, z: 12.9 },
+      { x: 9.3, z: 13.1 },
+      { x: 10.6, z: 13.3 },
+      { x: 11.9, z: 13.5 },
+    ],
+    entrance: { x: 24, z: 15 },
+    exit: { x: 24, z: 15.5 },
+    basePrice: 16,
+    minWanted: 1,
+    maxWanted: 2,
+  },
 };
 
 const PAD_HALF_SIZE = 0.75;
-const UNLOCK_PAD_HALF_SIZE = 0.9;
+const PURCHASE_PAD_HALF_SIZE = 0.9;
 
 function padRect(x: number, z: number, halfSize = PAD_HALF_SIZE): Rect {
   return { x, z, halfWidth: halfSize, halfDepth: halfSize };
 }
 
 export const PADS: Record<PadPileId, PadSpec> = {
-  "mill-in": { mode: "deposit", pile: "mill-in", accepts: "wheat", rect: padRect(-2.2, -3.6) },
+  "mill-in": { mode: "deposit", pile: "mill-in", accepts: ["wheat"], rect: padRect(-2.2, -3.6) },
   "mill-out": { mode: "collect", pile: "mill-out", rect: padRect(0.2, -3.6) },
-  "oven-in": { mode: "deposit", pile: "oven-in", accepts: "flour", rect: padRect(4.8, -3.6) },
+  "oven-in": { mode: "deposit", pile: "oven-in", accepts: ["flour"], rect: padRect(4.8, -3.6) },
   "oven-out": { mode: "collect", pile: "oven-out", rect: padRect(7.2, -3.6) },
-  "press-in": { mode: "deposit", pile: "press-in", accepts: "milk", rect: padRect(15.8, 2.6) },
+  "press-in": { mode: "deposit", pile: "press-in", accepts: ["milk"], rect: padRect(15.8, 2.6) },
   "press-out": { mode: "collect", pile: "press-out", rect: padRect(18.2, 2.6) },
-  bakery: { mode: "deposit", pile: "bakery", accepts: "bread", rect: padRect(6, 1.4) },
-  deli: { mode: "deposit", pile: "deli", accepts: "cheese", rect: padRect(17, 4.4) },
+  "kitchen-bread": { mode: "deposit", pile: "kitchen-bread", accepts: ["bread"], rect: padRect(-3.4, 12.6) },
+  "kitchen-cheese": { mode: "deposit", pile: "kitchen-cheese", accepts: ["cheese"], rect: padRect(-1, 12.6) },
+  "kitchen-out": { mode: "collect", pile: "kitchen-out", rect: padRect(1.4, 12.6) },
+  bakery: { mode: "deposit", pile: "bakery", accepts: ["bread"], rect: padRect(6, 1.4) },
+  deli: { mode: "deposit", pile: "deli", accepts: ["cheese"], rect: padRect(17, 4.4) },
+  cafe: { mode: "deposit", pile: "cafe", accepts: ["sandwich"], rect: padRect(8, 9.9) },
+  "pack-bread": { mode: "deposit", pile: "pack-bread", accepts: ["bread"], rect: padRect(-16.6, -1.3) },
+  "pack-cheese": { mode: "deposit", pile: "pack-cheese", accepts: ["cheese"], rect: padRect(-15, -1.3) },
+  "pack-sandwich": { mode: "deposit", pile: "pack-sandwich", accepts: ["sandwich"], rect: padRect(-13.4, -1.3) },
+  "packer-out": { mode: "collect", pile: "packer-out", rect: padRect(-11.4, -1.3) },
+  dock: {
+    mode: "deposit",
+    pile: "dock",
+    accepts: [CRATES.bread, CRATES.cheese, CRATES.sandwich],
+    rect: padRect(-13.8, 3.5),
+  },
 };
 
 export const PILE_IDS: readonly PileId[] = [
@@ -298,10 +483,21 @@ export const PILE_IDS: readonly PileId[] = [
   "oven-out",
   "press-in",
   "press-out",
+  "kitchen-bread",
+  "kitchen-cheese",
+  "kitchen-out",
   "bakery",
   "deli",
+  "cafe",
+  "pack-bread",
+  "pack-cheese",
+  "pack-sandwich",
+  "packer-out",
+  "dock",
   "bakery-cash",
   "deli-cash",
+  "cafe-cash",
+  "dock-cash",
 ];
 
 /** The site each pile belongs to. A pile's pad only works while its site is open. */
@@ -312,10 +508,21 @@ export const PILE_SITES: Record<PileId, SiteId> = {
   "oven-out": "oven",
   "press-in": "press",
   "press-out": "press",
+  "kitchen-bread": "kitchen",
+  "kitchen-cheese": "kitchen",
+  "kitchen-out": "kitchen",
   bakery: "bakery",
   deli: "deli",
+  cafe: "cafe",
+  "pack-bread": "packer",
+  "pack-cheese": "packer",
+  "pack-sandwich": "packer",
+  "packer-out": "packer",
+  dock: "dock",
   "bakery-cash": "bakery",
   "deli-cash": "deli",
+  "cafe-cash": "cafe",
+  "dock-cash": "dock",
 };
 
 // Where each pile's items sit. Station piles flank the machine body; counter piles sit on the table top.
@@ -326,11 +533,29 @@ export const PILE_SPOTS: Record<PileId, Readonly<Point>> = {
   "oven-out": { x: 7.85, z: -5.5 },
   "press-in": { x: 15.35, z: 0.8 },
   "press-out": { x: 18.65, z: 0.8 },
+  "kitchen-bread": { x: -3.85, z: 10.8 },
+  "kitchen-cheese": { x: -0.15, z: 10.8 },
+  "kitchen-out": { x: 1.4, z: 10.8 },
   bakery: { x: COUNTERS.bakery.body.x, z: COUNTERS.bakery.body.z },
   deli: { x: COUNTERS.deli.body.x, z: COUNTERS.deli.body.z },
+  cafe: { x: COUNTERS.cafe.body.x, z: COUNTERS.cafe.body.z },
+  "pack-bread": { x: -16.6, z: -2.75 },
+  "pack-cheese": { x: -15, z: -2.75 },
+  "pack-sandwich": { x: -13.4, z: -2.75 },
+  "packer-out": { x: -11.9, z: -4 },
+  // The truck bed, while the truck is parked.
+  dock: { x: -16.9, z: TRUCK_BAY.z },
   "bakery-cash": { x: COUNTERS.bakery.cashPad.x, z: COUNTERS.bakery.cashPad.z },
   "deli-cash": { x: COUNTERS.deli.cashPad.x, z: COUNTERS.deli.cashPad.z },
+  "cafe-cash": { x: COUNTERS.cafe.cashPad.x, z: COUNTERS.cafe.cashPad.z },
+  "dock-cash": { x: DOCK_CASH_PAD.x, z: DOCK_CASH_PAD.z },
 };
+
+/** Where collected money waits: one pad and pile per counter, plus the dock where the truck pays. */
+export const CASH_PADS: readonly { readonly site: SiteId; readonly pile: CashPileId; readonly rect: Rect }[] = [
+  ...Object.values(COUNTERS).map((counter) => ({ site: counter.id, pile: counter.cashPile, rect: counter.cashPad })),
+  { site: "dock", pile: "dock-cash", rect: DOCK_CASH_PAD },
+];
 
 export const STARTING_SITES: readonly SiteId[] = ["field-1", "mill", "oven", "bakery"];
 
@@ -340,6 +565,10 @@ export const WORKERS: Record<WorkerId, WorkerSpec> = {
   "baker-runner": { id: "baker-runner", collect: { type: "pile", pile: "oven-out" }, deliver: "bakery" },
   milker: { id: "milker", collect: { type: "harvest", item: "milk" }, deliver: "press-in" },
   "deli-runner": { id: "deli-runner", collect: { type: "pile", pile: "press-out" }, deliver: "deli" },
+  "bread-courier": { id: "bread-courier", collect: { type: "pile", pile: "oven-out" }, deliver: "kitchen-bread" },
+  "cheese-courier": { id: "cheese-courier", collect: { type: "pile", pile: "press-out" }, deliver: "kitchen-cheese" },
+  "chef-runner": { id: "chef-runner", collect: { type: "pile", pile: "kitchen-out" }, deliver: "cafe" },
+  loader: { id: "loader", collect: { type: "pile", pile: "packer-out" }, deliver: "dock" },
 };
 
 // Each unlock becomes available once the one it requires is bought, so the track always offers a next step.
@@ -349,7 +578,7 @@ export const UNLOCKS: Record<UnlockId, UnlockSpec> = {
     id: "basket",
     label: "BIG BASKET",
     cost: 30,
-    pad: padRect(2.5, 1.5, UNLOCK_PAD_HALF_SIZE),
+    pad: padRect(2.5, 1.5, PURCHASE_PAD_HALF_SIZE),
     requires: null,
     effect: { type: "stackCapacity", capacity: 24 },
   },
@@ -365,7 +594,7 @@ export const UNLOCKS: Record<UnlockId, UnlockSpec> = {
     id: "farmhand",
     label: "HIRE FARMHAND",
     cost: 80,
-    pad: padRect(-7, -7.2, UNLOCK_PAD_HALF_SIZE),
+    pad: padRect(-7, -7.2, PURCHASE_PAD_HALF_SIZE),
     requires: "basket",
     effect: { type: "hire", worker: "farmhand" },
   },
@@ -381,7 +610,7 @@ export const UNLOCKS: Record<UnlockId, UnlockSpec> = {
     id: "miller",
     label: "HIRE MILLER",
     cost: 100,
-    pad: padRect(2.5, -6.4, UNLOCK_PAD_HALF_SIZE),
+    pad: padRect(2.5, -6.4, PURCHASE_PAD_HALF_SIZE),
     requires: "farmhand",
     effect: { type: "hire", worker: "miller" },
   },
@@ -389,7 +618,7 @@ export const UNLOCKS: Record<UnlockId, UnlockSpec> = {
     id: "baker-runner",
     label: "HIRE RUNNER",
     cost: 100,
-    pad: padRect(9.6, -1.2, UNLOCK_PAD_HALF_SIZE),
+    pad: padRect(9.6, -1.2, PURCHASE_PAD_HALF_SIZE),
     requires: "farmhand",
     effect: { type: "hire", worker: "baker-runner" },
   },
@@ -397,7 +626,7 @@ export const UNLOCKS: Record<UnlockId, UnlockSpec> = {
     id: "bread-price",
     label: "FANCY BREAD",
     cost: 150,
-    pad: padRect(3.2, 4.6, UNLOCK_PAD_HALF_SIZE),
+    pad: padRect(3.2, 4.6, PURCHASE_PAD_HALF_SIZE),
     requires: "fast-machines",
     effect: { type: "price", product: "bread", price: 6 },
   },
@@ -405,7 +634,7 @@ export const UNLOCKS: Record<UnlockId, UnlockSpec> = {
     id: "basket-2",
     label: "HUGE BASKET",
     cost: 200,
-    pad: padRect(2.5, 1.5, UNLOCK_PAD_HALF_SIZE),
+    pad: padRect(2.5, 1.5, PURCHASE_PAD_HALF_SIZE),
     requires: "fast-machines",
     effect: { type: "stackCapacity", capacity: 40 },
   },
@@ -429,7 +658,7 @@ export const UNLOCKS: Record<UnlockId, UnlockSpec> = {
     id: "milker",
     label: "HIRE MILKER",
     cost: 150,
-    pad: padRect(12.5, -5, UNLOCK_PAD_HALF_SIZE),
+    pad: padRect(12.5, -5, PURCHASE_PAD_HALF_SIZE),
     requires: "cheese-press",
     effect: { type: "hire", worker: "milker" },
   },
@@ -437,7 +666,7 @@ export const UNLOCKS: Record<UnlockId, UnlockSpec> = {
     id: "deli-runner",
     label: "HIRE CHEESE RUNNER",
     cost: 150,
-    pad: padRect(21, 2.6, UNLOCK_PAD_HALF_SIZE),
+    pad: padRect(21, 2.6, PURCHASE_PAD_HALF_SIZE),
     requires: "cheese-press",
     effect: { type: "hire", worker: "deli-runner" },
   },
@@ -445,7 +674,7 @@ export const UNLOCKS: Record<UnlockId, UnlockSpec> = {
     id: "cheese-price",
     label: "AGED CHEESE",
     cost: 250,
-    pad: padRect(13.2, 5.5, UNLOCK_PAD_HALF_SIZE),
+    pad: padRect(13.2, 5.5, PURCHASE_PAD_HALF_SIZE),
     requires: "cheese-press",
     effect: { type: "price", product: "cheese", price: 10 },
   },
@@ -453,7 +682,7 @@ export const UNLOCKS: Record<UnlockId, UnlockSpec> = {
     id: "strong-helpers",
     label: "STRONG HELPERS",
     cost: 250,
-    pad: padRect(12.6, 1.2, UNLOCK_PAD_HALF_SIZE),
+    pad: padRect(12.6, 1.2, PURCHASE_PAD_HALF_SIZE),
     requires: "baker-runner",
     effect: { type: "helperBoost", capacity: 12, speed: 4.8 },
   },
@@ -461,8 +690,139 @@ export const UNLOCKS: Record<UnlockId, UnlockSpec> = {
     id: "fast-legs",
     label: "RUNNING SHOES",
     cost: 150,
-    pad: padRect(0, 6.5, UNLOCK_PAD_HALF_SIZE),
+    pad: padRect(0, 6.5, PURCHASE_PAD_HALF_SIZE),
     requires: "basket-2",
     effect: { type: "playerSpeed", speed: 7.5 },
+  },
+  "sandwich-shop": {
+    id: "sandwich-shop",
+    label: "SANDWICH SHOP",
+    cost: 400,
+    pad: padRect(-2, 10.5, 1.2),
+    requires: "cheese-press",
+    effect: { type: "open", sites: ["kitchen", "cafe"] },
+  },
+  "bread-courier": {
+    id: "bread-courier",
+    label: "HIRE BREAD COURIER",
+    cost: 300,
+    pad: padRect(-5.5, 12.8, PURCHASE_PAD_HALF_SIZE),
+    requires: "sandwich-shop",
+    effect: { type: "hire", worker: "bread-courier" },
+  },
+  "cheese-courier": {
+    id: "cheese-courier",
+    label: "HIRE CHEESE COURIER",
+    cost: 300,
+    pad: padRect(14, 10.5, PURCHASE_PAD_HALF_SIZE),
+    requires: "sandwich-shop",
+    effect: { type: "hire", worker: "cheese-courier" },
+  },
+  "chef-runner": {
+    id: "chef-runner",
+    label: "HIRE CAFE RUNNER",
+    cost: 300,
+    pad: padRect(3.6, 13.4, PURCHASE_PAD_HALF_SIZE),
+    requires: "sandwich-shop",
+    effect: { type: "hire", worker: "chef-runner" },
+  },
+  "milk-buckets": {
+    id: "milk-buckets",
+    label: "BIG BUCKETS",
+    cost: 300,
+    pad: padRect(21, -2, PURCHASE_PAD_HALF_SIZE),
+    requires: "cheese-press",
+    effect: { type: "yield", source: "pen", count: 2 },
+  },
+  "packing-house": {
+    id: "packing-house",
+    label: "PACKING HOUSE",
+    cost: 500,
+    pad: padRect(-15, -4, 1.2),
+    requires: "cheese-press",
+    effect: { type: "open", sites: ["packer", "dock"] },
+  },
+  loader: {
+    id: "loader",
+    label: "HIRE LOADER",
+    cost: 400,
+    pad: padRect(-18.8, -1.3, PURCHASE_PAD_HALF_SIZE),
+    requires: "packing-house",
+    effect: { type: "hire", worker: "loader" },
+  },
+};
+
+export const UPGRADES: Record<UpgradeId, UpgradeSpec> = {
+  "mill-speed": {
+    id: "mill-speed",
+    label: "MILL",
+    site: "mill",
+    baseCost: 80,
+    costGrowth: 1.8,
+    pad: padRect(-4.4, -7.2),
+    effect: { type: "stationSpeed", station: "mill" },
+  },
+  "oven-speed": {
+    id: "oven-speed",
+    label: "OVEN",
+    site: "oven",
+    baseCost: 100,
+    costGrowth: 1.8,
+    pad: padRect(9.8, -6),
+    effect: { type: "stationSpeed", station: "oven" },
+  },
+  "press-speed": {
+    id: "press-speed",
+    label: "PRESS",
+    site: "press",
+    baseCost: 150,
+    costGrowth: 1.8,
+    pad: padRect(20.6, 0.5),
+    effect: { type: "stationSpeed", station: "press" },
+  },
+  "kitchen-speed": {
+    id: "kitchen-speed",
+    label: "KITCHEN",
+    site: "kitchen",
+    baseCost: 250,
+    costGrowth: 1.8,
+    pad: padRect(-5.2, 10.5),
+    effect: { type: "stationSpeed", station: "kitchen" },
+  },
+  "bakery-price": {
+    id: "bakery-price",
+    label: "BAKERY SALES",
+    site: "bakery",
+    baseCost: 120,
+    costGrowth: 2,
+    pad: padRect(9.3, 5.2),
+    effect: { type: "counterSales", counter: "bakery" },
+  },
+  "deli-price": {
+    id: "deli-price",
+    label: "DELI SALES",
+    site: "deli",
+    baseCost: 200,
+    costGrowth: 2,
+    pad: padRect(20.3, 8.2),
+    effect: { type: "counterSales", counter: "deli" },
+  },
+  "cafe-price": {
+    id: "cafe-price",
+    label: "CAFE SALES",
+    site: "cafe",
+    baseCost: 350,
+    costGrowth: 2,
+    pad: padRect(4.7, 9.6),
+    effect: { type: "counterSales", counter: "cafe" },
+  },
+  "pen-speed": {
+    id: "pen-speed",
+    label: "COW FEED",
+    site: "pen",
+    baseCost: 150,
+    costGrowth: 1.8,
+    pad: padRect(13.2, -2.4),
+    effect: { type: "sourceSpeed", source: "pen" },
   },
 };

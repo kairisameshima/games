@@ -10,7 +10,8 @@ const MASTER_VOLUME = 0.22;
 const PICKUP_BASE_HZ = 330;
 // Each pickup plays one semitone higher than the last, so a long run sounds like it is building.
 const PICKUP_MAX_SEMITONES = 24;
-const COIN_MIN_GAP_SECONDS = 0.045;
+// Fast streaks move dozens of items or bills a second; playing every one turns into a buzz.
+const MIN_GAP_SECONDS = 0.045;
 const UNLOCK_NOTES_HZ = [523.25, 659.25, 783.99, 1046.5];
 const UNLOCK_NOTE_GAP_SECONDS = 0.08;
 const SILENT_GAIN = 0.0001;
@@ -18,7 +19,7 @@ const SILENT_GAIN = 0.0001;
 export function createSound(): Sound {
   let context: AudioContext | null = null;
   let master: GainNode | null = null;
-  let lastCoinAt = 0;
+  const lastPlayedAt = { coin: 0, transfer: 0 };
 
   function tone(startHz: number, endHz: number, seconds: number, wave: OscillatorType, volume: number, delay = 0): void {
     if (!context || !master) return;
@@ -35,11 +36,17 @@ export function createSound(): Sound {
     oscillator.stop(startAt + seconds + 0.02);
   }
 
-  /** Coins arrive every few frames; playing all of them turns into a buzz. */
-  function coinTone(startHz: number, endHz: number, volume: number): void {
-    if (!context || context.currentTime - lastCoinAt < COIN_MIN_GAP_SECONDS) return;
-    lastCoinAt = context.currentTime;
-    tone(startHz, endHz, 0.05, "square", volume);
+  function throttledTone(
+    channel: keyof typeof lastPlayedAt,
+    startHz: number,
+    endHz: number,
+    seconds: number,
+    wave: OscillatorType,
+    volume: number,
+  ): void {
+    if (!context || context.currentTime - lastPlayedAt[channel] < MIN_GAP_SECONDS) return;
+    lastPlayedAt[channel] = context.currentTime;
+    tone(startHz, endHz, seconds, wave, volume);
   }
 
   return {
@@ -58,21 +65,25 @@ export function createSound(): Sound {
         switch (event.type) {
           case "pickup": {
             const hz = PICKUP_BASE_HZ * 2 ** (Math.min(event.stackSize, PICKUP_MAX_SEMITONES) / 12);
-            tone(hz, hz * 1.5, 0.09, "triangle", 0.5);
+            throttledTone("transfer", hz, hz * 1.5, 0.09, "triangle", 0.5);
             break;
           }
           case "drop":
-            tone(520, 300, 0.08, "triangle", 0.4);
+            throttledTone("transfer", 520, 300, 0.08, "triangle", 0.4);
             break;
           case "cash":
-            coinTone(1600, 2100, 0.08);
+            throttledTone("coin", 1600, 2100, 0.05, "square", 0.08);
             break;
           case "pay":
-            coinTone(900, 700, 0.07);
+            throttledTone("coin", 900, 700, 0.05, "square", 0.07);
             break;
           case "sale":
             tone(880, 880, 0.12, "sine", 0.4);
             tone(1320, 1320, 0.2, "sine", 0.35, 0.08);
+            break;
+          case "truck":
+            tone(330, 320, 0.18, "sawtooth", 0.25);
+            tone(330, 320, 0.28, "sawtooth", 0.25, 0.24);
             break;
           case "unlock":
             UNLOCK_NOTES_HZ.forEach((hz, index) => tone(hz, hz, 0.22, "triangle", 0.45, index * UNLOCK_NOTE_GAP_SECONDS));
