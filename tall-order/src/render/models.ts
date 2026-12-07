@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { ItemKind, Rect } from "../sim/layout.ts";
+import { pixelMaterial } from "./textures.ts";
 
 export interface ItemShape {
   readonly width: number;
@@ -230,9 +231,9 @@ export function createMill(): StationRig {
     blades.add(blade);
   }
   root.add(
-    solid(MILL_WALLS, paint(COLORS.stone), 0, 0.75, 0),
-    solid(MILL_ROOF, paint(COLORS.roof), 0, 2.0, 0),
-    solid(MILL_DOOR, paint(COLORS.darkWood), 0, 0.375, 0.81),
+    solid(MILL_WALLS, pixelMaterial("bricks", COLORS.stone, 2, 1.5), 0, 0.75, 0),
+    solid(MILL_ROOF, pixelMaterial("shingles", COLORS.roof, 8.8, 1.5), 0, 2.0, 0),
+    solid(MILL_DOOR, pixelMaterial("planks", COLORS.darkWood, 0.5, 0.75), 0, 0.375, 0.81),
     blades,
   );
   let spinSpeed = 0;
@@ -260,14 +261,14 @@ const DOME_PULSE = 0.03;
 export function createOven(): StationRig {
   const root = new THREE.Group();
   const fire = new THREE.MeshStandardMaterial({ color: 0x3a1a0a, emissive: 0xff7a1a, emissiveIntensity: FIRE_IDLE_GLOW });
-  const dome = solid(OVEN_DOME, paint(COLORS.clay), 0, 0.6, 0);
+  const dome = solid(OVEN_DOME, pixelMaterial("speckle", COLORS.clay, 6, 1.5), 0, 0.6, 0);
   dome.scale.copy(OVEN_DOME_SCALE);
   root.add(
-    solid(OVEN_BASE, paint(COLORS.brick), 0, 0.3, 0),
+    solid(OVEN_BASE, pixelMaterial("bricks", COLORS.brick, 2.1, 0.6), 0, 0.3, 0),
     dome,
     solid(OVEN_MOUTH, paint(COLORS.ovenMouth), 0, 0.82, 0.76),
     new THREE.Mesh(OVEN_FIRE, fire).translateY(0.8).translateZ(0.83),
-    solid(OVEN_CHIMNEY, paint(COLORS.brick), 0.5, 1.6, -0.3),
+    solid(OVEN_CHIMNEY, pixelMaterial("bricks", COLORS.brick, 1.07, 0.7), 0.5, 1.6, -0.3),
   );
   return {
     root,
@@ -290,7 +291,10 @@ export const DELI_STRIPE = COLORS.milkCap;
 
 export function createCounter(stripe: number): THREE.Group {
   const root = new THREE.Group();
-  root.add(solid(COUNTER_BODY, paint(COLORS.lightWood), 0, 0.42, 0), solid(COUNTER_TOP, paint(COLORS.wood), 0, 0.9, 0));
+  root.add(
+    solid(COUNTER_BODY, pixelMaterial("planks", COLORS.lightWood, 3.1, 0.84), 0, 0.42, 0),
+    solid(COUNTER_TOP, pixelMaterial("planks", COLORS.wood, 3.3, 1.1), 0, 0.9, 0),
+  );
   for (let index = 0; index < COUNTER_STRIPE_COUNT; index += 1) {
     const color = index % 2 === 0 ? stripe : COLORS.stripeWhite;
     const x = (index - (COUNTER_STRIPE_COUNT - 1) / 2) * (3.1 / COUNTER_STRIPE_COUNT);
@@ -338,7 +342,7 @@ const SOIL_HEIGHT = 0.08;
 export function createSoil(width: number, depth: number): THREE.Mesh {
   const soil = solid(
     new RoundedBoxGeometry(width + SOIL_MARGIN, SOIL_HEIGHT, depth + SOIL_MARGIN, 2, 0.03),
-    paint(COLORS.soil),
+    pixelMaterial("furrows", COLORS.soil, width + SOIL_MARGIN, depth + SOIL_MARGIN),
     0,
     SOIL_HEIGHT / 2,
     0,
@@ -430,12 +434,14 @@ export function createFence(sides: readonly Rect[]): THREE.Group {
     const posts = Math.ceil((halfLength * 2) / FENCE_POST_SPACING);
     for (let index = 0; index <= posts; index += 1) {
       const offset = -halfLength + (index * halfLength * 2) / posts;
-      fence.add(solid(FENCE_POST, paint(COLORS.fence), side.x + (alongX ? offset : 0), 0, side.z + (alongX ? 0 : offset)));
+      const post = pixelMaterial("planks", COLORS.fence, 0.12, FENCE_POST_HEIGHT);
+      fence.add(solid(FENCE_POST, post, side.x + (alongX ? offset : 0), 0, side.z + (alongX ? 0 : offset)));
     }
     const rail = alongX
       ? new THREE.BoxGeometry(halfLength * 2, FENCE_RAIL_THICKNESS, FENCE_RAIL_THICKNESS)
       : new THREE.BoxGeometry(FENCE_RAIL_THICKNESS, FENCE_RAIL_THICKNESS, halfLength * 2);
-    for (const height of FENCE_RAIL_HEIGHTS) fence.add(solid(rail, paint(COLORS.fence), side.x, height, side.z));
+    const railMaterial = pixelMaterial("planks", COLORS.fence, halfLength * 2, FENCE_RAIL_THICKNESS);
+    for (const height of FENCE_RAIL_HEIGHTS) fence.add(solid(rail, railMaterial, side.x, height, side.z));
   }
   return fence;
 }
@@ -457,11 +463,11 @@ export function createPress(): StationRig {
   const wheel = solid(PRESS_WHEEL, paint(COLORS.metal), 0, 2.45, 0);
   ram.add(solid(PRESS_PLATE, paint(COLORS.pressWood), 0, 1.2, 0), solid(PRESS_SCREW, paint(COLORS.metal), 0, 1.7, 0), wheel);
   root.add(
-    solid(PRESS_BASE, paint(COLORS.pressWood), 0, 0.35, 0),
-    solid(PRESS_VAT, paint(COLORS.vat), 0, 0.9, 0),
-    solid(PRESS_POST, paint(COLORS.pressWood), -0.8, 1.45, 0),
-    solid(PRESS_POST, paint(COLORS.pressWood), 0.8, 1.45, 0),
-    solid(PRESS_BEAM, paint(COLORS.pressWood), 0, 2.2, 0),
+    solid(PRESS_BASE, pixelMaterial("planks", COLORS.pressWood, 1.9, 0.7), 0, 0.35, 0),
+    solid(PRESS_VAT, pixelMaterial("planks", COLORS.vat, 3.46, 0.4), 0, 0.9, 0),
+    solid(PRESS_POST, pixelMaterial("planks", COLORS.pressWood, 0.14, 1.5), -0.8, 1.45, 0),
+    solid(PRESS_POST, pixelMaterial("planks", COLORS.pressWood, 0.14, 1.5), 0.8, 1.45, 0),
+    solid(PRESS_BEAM, pixelMaterial("planks", COLORS.pressWood, 1.75, 0.16), 0, 2.2, 0),
     ram,
   );
   let spinSpeed = 0;

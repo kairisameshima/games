@@ -97,7 +97,7 @@ function frame(now: number): void {
     cashLabel.textContent = `${shownWallet}`;
   }
 
-  stage.renderer.render(stage.scene, stage.camera);
+  stage.render();
   requestAnimationFrame(frame);
 }
 

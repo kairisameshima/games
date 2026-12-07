@@ -43,6 +43,7 @@ import {
   type PlantRig,
   type StationRig,
 } from "./models.ts";
+import { pixelMaterial } from "./textures.ts";
 import type { Stage } from "./scene.ts";
 
 export interface View {
@@ -244,7 +245,7 @@ export function createView(stage: Stage, world: World): View {
   }
   const penGround = new THREE.Mesh(
     new THREE.PlaneGeometry(PEN_AREA.halfWidth * 2, PEN_AREA.halfDepth * 2).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: PEN_GROUND, roughness: 1 }),
+    pixelMaterial("speckle", PEN_GROUND, PEN_AREA.halfWidth * 2, PEN_AREA.halfDepth * 2),
   );
   penGround.position.set(PEN_AREA.x, 0.012, PEN_AREA.z);
   penGround.receiveShadow = true;

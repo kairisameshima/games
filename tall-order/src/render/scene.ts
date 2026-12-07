@@ -1,6 +1,12 @@
 import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { WORLD_BOUNDS } from "../sim/layout.ts";
 import { createTree } from "./models.ts";
+import { pixelMaterial, type PixelPattern } from "./textures.ts";
+import { TiltShiftShader } from "./tiltShift.ts";
 
 export interface Stage {
   readonly renderer: THREE.WebGLRenderer;
@@ -8,6 +14,7 @@ export interface Stage {
   readonly camera: THREE.PerspectiveCamera;
   readonly sun: THREE.DirectionalLight;
   resize(): void;
+  render(): void;
 }
 
 const SKY = 0xa8dcf0;
@@ -23,6 +30,11 @@ const SHADOW_MAP_SIZE = 2048;
 const TREE_MARGIN = 2.5;
 const TREE_SPACING = 2.4;
 const TREE_JITTER = 0.8;
+// Tilt-shift: screen pixels between blur taps at the top and bottom edges, and the sharp band's
+// half-height around the screen center, where the camera keeps the player.
+const TILT_BLUR_PIXELS = 1.8;
+const TILT_FOCUS_BAND = 0.2;
+const RENDER_SAMPLES = 4;
 
 export function createStage(canvas: HTMLCanvasElement): Stage {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -52,6 +64,19 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   addGround(scene);
   addTrees(scene);
 
+  // The composer renders into its own multisampled target, so antialiasing survives post-processing.
+  const composer = new EffectComposer(
+    renderer,
+    new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: RENDER_SAMPLES }),
+  );
+  const horizontalBlur = new ShaderPass(TiltShiftShader);
+  const verticalBlur = new ShaderPass(TiltShiftShader);
+  for (const blur of [horizontalBlur, verticalBlur]) blur.uniforms.band.value = TILT_FOCUS_BAND;
+  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(horizontalBlur);
+  composer.addPass(verticalBlur);
+  composer.addPass(new OutputPass());
+
   return {
     renderer,
     scene,
@@ -61,16 +86,23 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       renderer.setSize(width, height, false);
+      composer.setPixelRatio(renderer.getPixelRatio());
+      composer.setSize(width, height);
+      horizontalBlur.uniforms.step.value.set(TILT_BLUR_PIXELS / width, 0);
+      verticalBlur.uniforms.step.value.set(0, TILT_BLUR_PIXELS / height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+    },
+    render() {
+      composer.render();
     },
   };
 }
 
-function flatPatch(width: number, depth: number, color: number, x: number, z: number, lift: number): THREE.Mesh {
+function flatPatch(width: number, depth: number, pattern: PixelPattern, color: number, x: number, z: number, lift: number): THREE.Mesh {
   const patch = new THREE.Mesh(
     new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color, roughness: 1 }),
+    pixelMaterial(pattern, color, width, depth),
   );
   patch.position.set(x, lift, z);
   patch.receiveShadow = true;
@@ -78,14 +110,16 @@ function flatPatch(width: number, depth: number, color: number, x: number, z: nu
 }
 
 function addGround(scene: THREE.Scene): void {
+  const yardWidth = WORLD_BOUNDS.halfWidth * 2 + 2;
+  const yardDepth = WORLD_BOUNDS.halfDepth * 2 + 2;
   scene.add(
-    flatPatch(GROUND_SIZE, GROUND_SIZE, GRASS, 0, 0, 0),
-    flatPatch(WORLD_BOUNDS.halfWidth * 2 + 2, WORLD_BOUNDS.halfDepth * 2 + 2, YARD, WORLD_BOUNDS.x, WORLD_BOUNDS.z, 0.004),
-    flatPatch(13, 2.2, PATH, 2.5, -3.6, 0.008),
-    flatPatch(1.8, 4.6, PATH, 6, -0.6, 0.008),
-    flatPatch(4.6, 1.8, PATH, -2.3, 0, 0.008),
-    flatPatch(10.5, 1.8, PATH, 15.4, 2.6, 0.008),
-    flatPatch(1.8, 7.2, PATH, 17, -0.4, 0.008),
+    flatPatch(GROUND_SIZE, GROUND_SIZE, "grass", GRASS, 0, 0, 0),
+    flatPatch(yardWidth, yardDepth, "grass", YARD, WORLD_BOUNDS.x, WORLD_BOUNDS.z, 0.004),
+    flatPatch(13, 2.2, "speckle", PATH, 2.5, -3.6, 0.008),
+    flatPatch(1.8, 4.6, "speckle", PATH, 6, -0.6, 0.008),
+    flatPatch(4.6, 1.8, "speckle", PATH, -2.3, 0, 0.008),
+    flatPatch(10.5, 1.8, "speckle", PATH, 15.4, 2.6, 0.008),
+    flatPatch(1.8, 7.2, "speckle", PATH, 17, -0.4, 0.008),
   );
 }
 
