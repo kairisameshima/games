@@ -20,7 +20,12 @@ const NEAREST_LIST_SIZE = 10;
 const QUIZ_MAX_WRONG_CLICKS = 3;
 const ANSWER_SUFFIXES = ['prefecture', 'ken', 'fu', 'to', 'state'];
 
-const CORRECT_ADVANCE_MS = 650;
+// Long enough for the correct-answer fill to finish sweeping before Learn moves on.
+const CORRECT_ADVANCE_MS = 950;
+const SWEEP_MS = 700;
+// Lifts text for a small region above its marker circle, in marker radii.
+const MARKER_TEXT_LIFT = 2.2;
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
 const TYPO_ADVANCE_MS = 1800;
 const WRONG_FLASH_MS = 900;
 const TIMER_TICK_MS = 1000;
@@ -85,13 +90,18 @@ class MapView {
     this.handlers = handlers;
     this.pointers = new Map();
     this.gesture = null;
+    this.sweepTimers = new Set();
+    this.sweepCount = 0;
     window.addEventListener('resize', () => this.applyTransform());
   }
 
   load(map) {
+    this.clearSweeps();
     this.map = map;
     this.view = { x: 0, y: 0, k: 1 };
     this.elementsById = new Map();
+    this.labelsById = new Map();
+    this.smallLabels = [];
     this.hoveredId = null;
     const svg = svgElement('svg', {
       viewBox: `0 0 ${map.width} ${map.height}`, class: 'map-svg', role: 'img', 'aria-label': `Map of ${map.title}`,
@@ -107,6 +117,8 @@ class MapView {
     for (const inset of map.insets) {
       regionLayer.append(svgElement('rect', { x: inset.x, y: inset.y, width: inset.w, height: inset.h, class: 'inset', 'data-id': inset.regionId }));
     }
+    // Correct answers are painted here, above the regions, while their fill sweeps in.
+    this.sweepLayer = svgElement('g', { 'clip-path': 'url(#map-clip)' });
     const markerLayer = svgElement('g');
     const labelLayer = svgElement('g', { class: 'label-layer' });
     this.markers = [];
@@ -119,13 +131,15 @@ class MapView {
         elements.push(marker);
         this.markers.push(marker);
       }
-      const label = svgElement('text', { x: region.x, y: region.y, class: 'label' });
+      const label = svgElement('text', { x: region.x, y: region.y, class: 'label', 'data-y': region.y });
       label.textContent = region.name;
       labelLayer.append(label);
+      this.labelsById.set(region.id, label);
+      if (region.small) this.smallLabels.push(label);
       this.elementsById.set(region.id, elements);
     }
     this.calloutLayer = svgElement('g', { class: 'callout-layer' });
-    this.viewport.append(water, contextLayer, regionLayer, markerLayer, labelLayer, this.calloutLayer, frame);
+    this.viewport.append(water, contextLayer, regionLayer, this.sweepLayer, markerLayer, labelLayer, this.calloutLayer, frame);
     svg.append(this.viewport);
     this.svg = svg;
     this.host.replaceChildren(svg);
@@ -289,7 +303,7 @@ class MapView {
     this.svg.style.setProperty('--halo', `${HALO_PX * screenScale}px`);
     for (const marker of this.markers) marker.setAttribute('r', MARKER_RADIUS_PX * screenScale);
     for (const pattern of this.patterns) pattern.setAttribute('patternTransform', `scale(${screenScale})`);
-    this.positionCallouts();
+    this.positionTexts();
   }
 
   setState(id, className, enabled) {
@@ -320,12 +334,53 @@ class MapView {
     this.svg.classList.toggle('show-labels', visible);
   }
 
+  pinLabel(id) {
+    this.labelsById.get(id).classList.add('is-pinned');
+  }
+
+  clearPinnedLabels() {
+    for (const label of this.labelsById.values()) label.classList.remove('is-pinned');
+  }
+
+  // Paints the fill across a region from left to right, then leaves the region in that state.
+  sweepIn(id, className) {
+    if (REDUCED_MOTION.matches) {
+      this.setState(id, className, true);
+      return;
+    }
+    const [path] = this.elementsById.get(id);
+    const box = path.getBBox();
+    this.sweepCount += 1;
+    const clipId = `sweep-${this.sweepCount}`;
+    const clip = svgElement('clipPath', { id: clipId });
+    const reveal = svgElement('rect', { x: box.x, y: box.y, width: 0, height: box.height });
+    const grow = svgElement('animate', { attributeName: 'width', from: 0, to: box.width, dur: `${SWEEP_MS}ms`, fill: 'freeze', begin: 'indefinite' });
+    reveal.append(grow);
+    clip.append(reveal);
+    const overlay = svgElement('path', { d: path.getAttribute('d'), class: `sweep ${className}`, 'clip-path': `url(#${clipId})` });
+    this.sweepLayer.append(clip, overlay);
+    grow.beginElement();
+    const timer = setTimeout(() => {
+      this.sweepTimers.delete(timer);
+      clip.remove();
+      overlay.remove();
+      this.setState(id, className, true);
+    }, SWEEP_MS);
+    this.sweepTimers.add(timer);
+  }
+
+  clearSweeps() {
+    for (const timer of this.sweepTimers) clearTimeout(timer);
+    this.sweepTimers.clear();
+    this.sweepLayer?.replaceChildren();
+  }
+
   showCallout(id, text) {
     const region = this.map.regions.find((candidate) => candidate.id === id);
-    const callout = svgElement('text', { class: 'callout', 'data-x': region.x, 'data-y': region.y, 'data-small': region.small ? 1 : 0 });
+    const callout = svgElement('text', { class: 'callout', x: region.x, 'data-y': region.y, 'data-small': region.small ? 1 : 0 });
     callout.textContent = text;
     this.calloutLayer.append(callout);
-    this.positionCallouts();
+    this.positionTexts();
     return callout;
   }
 
@@ -337,13 +392,13 @@ class MapView {
     this.calloutLayer?.replaceChildren();
   }
 
-  // Callouts sit above their region so they never cover a small marker.
-  positionCallouts() {
+  // Text for a small region sits above its marker so it never covers the circle.
+  positionTexts() {
+    const lift = MARKER_RADIUS_PX * MARKER_TEXT_LIFT * this.screenScale;
     for (const callout of this.calloutLayer.children) {
-      const lift = (Number(callout.dataset.small) ? MARKER_RADIUS_PX * 2.2 : 0) * this.screenScale;
-      callout.setAttribute('x', callout.dataset.x);
-      callout.setAttribute('y', Number(callout.dataset.y) - lift);
+      callout.setAttribute('y', Number(callout.dataset.y) - (callout.dataset.small === '1' ? lift : 0));
     }
+    for (const label of this.smallLabels) label.setAttribute('y', Number(label.dataset.y) - lift);
   }
 }
 
@@ -559,6 +614,8 @@ function selectMode(modeId) {
   app.mode = modeId;
   localStorage.setItem(LAST_SESSION_KEY, JSON.stringify({ mapId: app.map.id, mode: modeId }));
   mapView.clearState('is-target', 'is-correct', 'is-missed', 'is-wrong', 'is-reveal', 'is-selected');
+  mapView.clearSweeps();
+  mapView.clearPinnedLabels();
   mapView.clearCallouts();
   mapView.setLabelsVisible(modeId === 'study' && app.study.labelsVisible);
   mapView.setLevels(null);
@@ -678,7 +735,14 @@ function pickNextLearnStep(lastId) {
 
 function resetLearnMap() {
   mapView.clearState('is-target', 'is-correct', 'is-wrong', 'is-reveal');
+  mapView.clearSweeps();
   mapView.clearCallouts();
+}
+
+function showLearnCorrect(id) {
+  mapView.setState(id, 'is-target', false);
+  mapView.sweepIn(id, 'is-correct');
+  mapView.showCallout(id, regionName(id));
 }
 
 function startLearnStep() {
@@ -791,7 +855,7 @@ function answerLearnChoice(pickedId) {
   if (learn.phase !== 'ask') return;
   learn.pickedId = pickedId;
   if (pickedId === learn.id) {
-    mapView.showCallout(learn.id, regionName(learn.id));
+    showLearnCorrect(learn.id);
     finishLearnQuestion(true, 'Correct.');
     return;
   }
@@ -805,15 +869,17 @@ function answerLearnTyped(text) {
   learn.typed = text;
   const { verdict, matchedId } = judgeTypedAnswer(text, learn.id);
   const name = escapeHtml(regionName(learn.id));
-  mapView.showCallout(learn.id, regionName(learn.id));
   if (verdict === 'exact') {
+    showLearnCorrect(learn.id);
     finishLearnQuestion(true, 'Correct.');
     return;
   }
   if (verdict === 'close') {
+    showLearnCorrect(learn.id);
     finishLearnQuestion(true, `Correct. It is spelled ${name}.`, { delay: TYPO_ADVANCE_MS });
     return;
   }
+  mapView.showCallout(learn.id, regionName(learn.id));
   const mixup = matchedId ? ` ${escapeHtml(regionName(matchedId))} is also labeled on the map.` : '';
   if (matchedId) {
     mapView.flash(matchedId, 'is-wrong', WRONG_FLASH_MS);
@@ -830,8 +896,7 @@ function answerLearnFind(clickedId) {
   }
   if (learn.phase !== 'ask') return;
   if (clickedId === learn.id) {
-    mapView.flash(clickedId, 'is-correct', CORRECT_ADVANCE_MS);
-    mapView.showCallout(clickedId, regionName(clickedId));
+    showLearnCorrect(clickedId);
     finishLearnQuestion(true, 'Correct.');
     return;
   }
@@ -861,6 +926,8 @@ function enterQuizSetup() {
 function startQuiz() {
   cancelScheduled();
   mapView.clearState('is-target', 'is-correct', 'is-missed', 'is-wrong', 'is-reveal');
+  mapView.clearSweeps();
+  mapView.clearPinnedLabels();
   mapView.clearCallouts();
   const quiz = app.quiz;
   Object.assign(quiz, {
@@ -900,7 +967,13 @@ function recordQuizAnswer(id, correct) {
   saveProgress();
   quiz.doneIds.add(id);
   (correct ? quiz.correctIds : quiz.missedIds).push(id);
-  mapView.setState(id, correct ? 'is-correct' : 'is-missed', true);
+  if (correct) {
+    mapView.setState(id, 'is-target', false);
+    mapView.sweepIn(id, 'is-correct');
+    mapView.pinLabel(id);
+  } else {
+    mapView.setState(id, 'is-missed', true);
+  }
 }
 
 function advanceQuiz() {
@@ -965,7 +1038,6 @@ function answerQuizTyped(text) {
       quiz.phase = 'feedback';
       quiz.feedback = `Accepted. It is spelled ${escapeHtml(regionName(targetId))}.`;
       quiz.feedbackTone = 'is-good';
-      mapView.showCallout(targetId, regionName(targetId));
       renderQuiz();
       schedule(advanceQuiz, TYPO_ADVANCE_MS);
       return;

@@ -135,6 +135,14 @@ button.link:hover:not(:disabled) { background: none; color: var(--ink); text-dec
 .region.is-target, .region.is-selected { fill: var(--ink); stroke: var(--land-0); }
 .region.is-wrong { fill: var(--land-wrong); animation: shake 0.3s linear; }
 .region.is-reveal { animation: blink 0.55s steps(1) infinite; }
+.sweep {
+  stroke: var(--ink);
+  stroke-width: 0.8px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.sweep.is-correct { fill: var(--land-2); }
 
 @keyframes blink {
   0% { fill: var(--ink); }
@@ -156,7 +164,7 @@ button.link:hover:not(:disabled) { background: none; color: var(--ink); text-dec
   pointer-events: none;
 }
 .label { display: none; font-family: var(--mono); font-size: var(--label-size); }
-.show-labels .label { display: block; }
+.show-labels .label, .label.is-pinned { display: block; }
 .callout { font-family: var(--serif); font-size: var(--callout-size); font-weight: 700; }
 
 .zoom-controls {
