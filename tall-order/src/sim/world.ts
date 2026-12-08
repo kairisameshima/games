@@ -368,7 +368,9 @@ export function applyUnlock(world: World, spec: UnlockSpec): void {
       world.workerSpeed = effect.speed;
       return;
     case "yield":
-      world.yields[effect.source] = effect.count;
+      for (const source of Object.values(SOURCES)) {
+        if (source.produce === effect.item) world.yields[source.id] = effect.count;
+      }
       return;
     case "scooter":
       world.playerSpeed = effect.speed;
@@ -407,9 +409,10 @@ function stationSpeed(world: World, station: StationId): number {
   return (1 + (level - 1) * STATION_SPEED_PER_LEVEL) * starSpeed(world);
 }
 
-/** Regrowth multiplier from the source's feed upgrade level. */
+/** Regrowth multiplier from the feed upgrade level for what the source produces. */
 function sourceSpeed(world: World, source: SourceId): number {
-  const level = upgradeLevelFor(world, (spec) => spec.effect.type === "sourceSpeed" && spec.effect.source === source);
+  const { produce } = SOURCES[source];
+  const level = upgradeLevelFor(world, (spec) => spec.effect.type === "sourceSpeed" && spec.effect.item === produce);
   return 1 + (level - 1) * STATION_SPEED_PER_LEVEL;
 }
 
@@ -528,8 +531,9 @@ function movePlayer(world: World, dt: number, move: Readonly<Point>): void {
   for (const counter of Object.values(COUNTERS)) {
     if (world.openSites.has(counter.id)) pushOutOfRect(player.position, counter.body, PLAYER_RADIUS);
   }
-  if (world.openSites.has("pen")) {
-    for (const fence of PEN_FENCES) pushOutOfRect(player.position, fence, PLAYER_RADIUS);
+  for (const pen of idsOf(PEN_FENCES)) {
+    if (!world.openSites.has(pen)) continue;
+    for (const fence of PEN_FENCES[pen]) pushOutOfRect(player.position, fence, PLAYER_RADIUS);
   }
   if (world.openSites.has("coop")) pushOutOfRect(player.position, COOP_HOUSE, PLAYER_RADIUS);
   if (world.openSites.has("dock") && world.truck.awaySeconds === 0) {

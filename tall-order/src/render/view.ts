@@ -10,7 +10,7 @@ import {
   TRASH_HOLD_SECONDS,
   TRASH_PAD,
   PADS,
-  PEN_AREA,
+  PEN_AREAS,
   PEN_FENCES,
   PILE_SITES,
   SELL_FARM_PAD,
@@ -35,6 +35,7 @@ import {
 } from "../sim/layout.ts";
 import {
   guideTarget,
+  idsOf,
   isUnlocked,
   isUnlockOffered,
   isUpgradeOffered,
@@ -461,14 +462,17 @@ export function createView(stage: Stage, world: World): View {
     soil.position.set(source.center.x, 0, source.center.z);
     addToSite(source.id, soil);
   }
-  const penGround = new THREE.Mesh(
-    new THREE.PlaneGeometry(PEN_AREA.halfWidth * 2, PEN_AREA.halfDepth * 2).rotateX(-Math.PI / 2),
-    pixelMaterial("speckle", PEN_GROUND, PEN_AREA.halfWidth * 2, PEN_AREA.halfDepth * 2),
-  );
-  penGround.position.set(PEN_AREA.x, 0.012, PEN_AREA.z);
-  penGround.receiveShadow = true;
-  addToSite("pen", penGround);
-  addToSite("pen", createFence(PEN_FENCES));
+  for (const pen of idsOf(PEN_AREAS)) {
+    const area = PEN_AREAS[pen];
+    const penGround = new THREE.Mesh(
+      new THREE.PlaneGeometry(area.halfWidth * 2, area.halfDepth * 2).rotateX(-Math.PI / 2),
+      pixelMaterial("speckle", PEN_GROUND, area.halfWidth * 2, area.halfDepth * 2),
+    );
+    penGround.position.set(area.x, 0.012, area.z);
+    penGround.receiveShadow = true;
+    addToSite(pen, penGround);
+    addToSite(pen, createFence(PEN_FENCES[pen]));
+  }
   const coopGround = new THREE.Mesh(
     new THREE.PlaneGeometry(COOP_AREA.halfWidth * 2, COOP_AREA.halfDepth * 2).rotateX(-Math.PI / 2),
     pixelMaterial("speckle", COOP_GROUND, COOP_AREA.halfWidth * 2, COOP_AREA.halfDepth * 2),

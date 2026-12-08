@@ -1,7 +1,8 @@
 export type ProductKind = "bread" | "cheese" | "sandwich" | "juice" | "pie" | "cake";
 export type CrateKind = "bread-crate" | "cheese-crate" | "sandwich-crate" | "juice-crate" | "pie-crate" | "cake-crate";
 export type ItemKind = "wheat" | "flour" | "milk" | "apple" | "egg" | ProductKind | CrateKind | "cash" | "gold";
-export type SourceId = "field-1" | "field-2" | "pen" | "orchard" | "coop";
+export type SourceId = "field-1" | "field-2" | "pen" | "pen-2" | "orchard" | "coop";
+export type PenId = "pen" | "pen-2";
 export type StationId = "mill" | "oven" | "press" | "kitchen" | "packer" | "juicer" | "pie-oven" | "cake-oven";
 export type CounterId = "bakery" | "deli" | "cafe" | "stall";
 /** Anything an unlock can open. Closed sites are hidden and inert. */
@@ -81,7 +82,8 @@ export type UnlockId =
   | "orchard"
   | "pie-oven"
   | "chicken-coop"
-  | "scooter";
+  | "scooter"
+  | "cow-pen-2";
 export type CrewUpgradeId = `${WorkerId}-crew`;
 export type MarketingUpgradeId = `${CounterId}-marketing`;
 export type UpgradeId =
@@ -208,7 +210,8 @@ export type UnlockEffect =
   | { readonly type: "hire"; readonly worker: WorkerId }
   | { readonly type: "playerSpeed"; readonly speed: number }
   | { readonly type: "helperBoost"; readonly capacity: number; readonly speed: number }
-  | { readonly type: "yield"; readonly source: SourceId; readonly count: number }
+  /** Every source that produces `item` yields `count` per harvest. */
+  | { readonly type: "yield"; readonly item: ItemKind; readonly count: number }
   | { readonly type: "scooter"; readonly speed: number; readonly capacity: number };
 
 export interface UnlockSpec {
@@ -224,7 +227,8 @@ export type UpgradeEffect =
   | { readonly type: "stationSpeed"; readonly station: StationId }
   | { readonly type: "counterPrice"; readonly counter: CounterId }
   | { readonly type: "counterMarketing"; readonly counter: CounterId }
-  | { readonly type: "sourceSpeed"; readonly source: SourceId }
+  /** Speeds up regrowth at every source that produces `item`, so one feed upgrade covers all pastures. */
+  | { readonly type: "sourceSpeed"; readonly item: ItemKind }
   | { readonly type: "crew"; readonly worker: WorkerId };
 
 export type UpgradeRequirement = { readonly type: "site"; readonly site: SiteId } | { readonly type: "unlock"; readonly unlock: UnlockId };
@@ -413,6 +417,18 @@ export const SOURCES: Record<SourceId, SourceSpec> = {
     harvestRadius: 1.5,
     yieldHeight: 1,
   },
+  "pen-2": {
+    id: "pen-2",
+    kind: "pen",
+    produce: "milk",
+    center: { x: 11.6, z: -7.4 },
+    columns: 2,
+    rows: 1,
+    spacing: 2.2,
+    regrowSeconds: 6,
+    harvestRadius: 1.5,
+    yieldHeight: 1,
+  },
   orchard: {
     id: "orchard",
     kind: "orchard",
@@ -443,14 +459,25 @@ export const SOURCES: Record<SourceId, SourceSpec> = {
 export const COOP_AREA: Rect = { x: -17.3, z: 11.6, halfWidth: 2.6, halfDepth: 2 };
 export const COOP_HOUSE: Rect = { x: -17.3, z: 13, halfWidth: 1.1, halfDepth: 0.55 };
 
-export const PEN_AREA: Rect = { x: 17, z: -5, halfWidth: 2.6, halfDepth: 2.1 };
+export const PEN_AREAS: Record<PenId, Rect> = {
+  pen: { x: 17, z: -5, halfWidth: 2.6, halfDepth: 2.1 },
+  "pen-2": { x: 11.6, z: -7.4, halfWidth: 2.2, halfDepth: 1.2 },
+};
 const FENCE_THICKNESS = 0.08;
-// The pen is fenced on three sides and open to the south, toward the press.
-export const PEN_FENCES: readonly Rect[] = [
-  { x: PEN_AREA.x, z: PEN_AREA.z - PEN_AREA.halfDepth, halfWidth: PEN_AREA.halfWidth, halfDepth: FENCE_THICKNESS },
-  { x: PEN_AREA.x - PEN_AREA.halfWidth, z: PEN_AREA.z, halfWidth: FENCE_THICKNESS, halfDepth: PEN_AREA.halfDepth },
-  { x: PEN_AREA.x + PEN_AREA.halfWidth, z: PEN_AREA.z, halfWidth: FENCE_THICKNESS, halfDepth: PEN_AREA.halfDepth },
-];
+
+// Pens are fenced on three sides and open to the south, toward the press.
+function southOpenFences(area: Rect): readonly Rect[] {
+  return [
+    { x: area.x, z: area.z - area.halfDepth, halfWidth: area.halfWidth, halfDepth: FENCE_THICKNESS },
+    { x: area.x - area.halfWidth, z: area.z, halfWidth: FENCE_THICKNESS, halfDepth: area.halfDepth },
+    { x: area.x + area.halfWidth, z: area.z, halfWidth: FENCE_THICKNESS, halfDepth: area.halfDepth },
+  ];
+}
+
+export const PEN_FENCES: Record<PenId, readonly Rect[]> = {
+  pen: southOpenFences(PEN_AREAS.pen),
+  "pen-2": southOpenFences(PEN_AREAS["pen-2"]),
+};
 
 function singleRecipe(item: ItemKind, pile: PadPileId, output: ItemKind): readonly Recipe[] {
   return [{ inputs: [{ item, pile, count: 1 }], output }];
@@ -1062,7 +1089,15 @@ export const UNLOCKS: Record<UnlockId, UnlockSpec> = {
     cost: 300,
     pad: padRect(21, -2, PURCHASE_PAD_HALF_SIZE),
     requires: "cheese-press",
-    effect: { type: "yield", source: "pen", count: 2 },
+    effect: { type: "yield", item: "milk", count: 2 },
+  },
+  "cow-pen-2": {
+    id: "cow-pen-2",
+    label: "NEW PASTURE",
+    cost: 500,
+    pad: padRect(PEN_AREAS["pen-2"].x, PEN_AREAS["pen-2"].z, 1.2),
+    requires: "milk-buckets",
+    effect: { type: "open", sites: ["pen-2"] },
   },
   "packing-house": {
     id: "packing-house",
@@ -1138,7 +1173,8 @@ function marketingUpgrade(counter: CounterId, label: string, baseCost: number, p
 }
 
 function feedUpgrade(id: UpgradeId, label: string, source: SourceId, baseCost: number, pad: Rect): UpgradeSpec {
-  return { id, label, requires: { type: "site", site: source }, baseCost, costGrowth: 1.8, pad, effect: { type: "sourceSpeed", source } };
+  const effect: UpgradeEffect = { type: "sourceSpeed", item: SOURCES[source].produce };
+  return { id, label, requires: { type: "site", site: source }, baseCost, costGrowth: 1.8, pad, effect };
 }
 
 const CREW_BASE_COST = 200;
@@ -1158,7 +1194,7 @@ function crewUpgrade(worker: WorkerId): UpgradeSpec {
 
 export const UPGRADES: Record<UpgradeId, UpgradeSpec> = {
   "mill-speed": stationUpgrade("mill-speed", "MILL", "mill", 80, padRect(-4.4, -7.2)),
-  "oven-speed": stationUpgrade("oven-speed", "OVEN", "oven", 100, padRect(9.8, -6)),
+  "oven-speed": stationUpgrade("oven-speed", "OVEN", "oven", 100, padRect(9.8, -3.6)),
   "press-speed": stationUpgrade("press-speed", "PRESS", "press", 150, padRect(20.6, 0.5)),
   "kitchen-speed": stationUpgrade("kitchen-speed", "KITCHEN", "kitchen", 250, padRect(-5.2, 10.5)),
   "cake-speed": stationUpgrade("cake-speed", "CAKE OVEN", "cake-oven", 400, padRect(-14, 8.4)),

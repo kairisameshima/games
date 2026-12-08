@@ -381,6 +381,21 @@ test("big buckets double each milking and cow feed makes cows refill faster", ()
   assert.equal(world.stack.length, 4);
 });
 
+test("the new pasture's cows share big buckets and cow feed with the first pen", () => {
+  const world = createWorld(SEED);
+  grant(world, ["basket", "field-2", "cow-pen", "cheese-press", "milk-buckets", "cow-pen-2"]);
+  world.upgradeLevels["pen-speed"] = 5;
+  const cow = world.producers.find((producer) => producer.source === "pen-2");
+  assert.ok(cow);
+  standAt(world, cow.position);
+
+  run(world, 0.2);
+  assert.deepEqual(kindsOf(world, world.stack), ["milk", "milk"]);
+
+  run(world, 2.2);
+  assert.equal(world.stack.length, 4, "cow feed did not speed up the new pasture");
+});
+
 test("orchard apples become juice that sells at the stall", () => {
   const world = createWorld(SEED);
   grant(world, ["orchard"]);
