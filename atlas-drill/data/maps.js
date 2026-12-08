@@ -1,2 +1,2 @@
-window.ATLAS_MAP_INDEX = [{"id":"us","title":"United States","shortTitle":"US States"},{"id":"jp","title":"Japan","shortTitle":"Japan"},{"id":"eu","title":"Europe","shortTitle":"Europe"},{"id":"sea","title":"Southeast Asia","shortTitle":"SE Asia"},{"id":"world","title":"World","shortTitle":"World"}];
+window.ATLAS_MAP_INDEX = [{"id":"us","title":"United States","shortTitle":"US States","version":"ac82880474"},{"id":"jp","title":"Japan","shortTitle":"Japan","version":"33b052f64f"},{"id":"eu","title":"Europe","shortTitle":"Europe","version":"69b327cc81"},{"id":"sea","title":"Southeast Asia","shortTitle":"SE Asia","version":"9bbc7f050c"},{"id":"world","title":"World","shortTitle":"World","version":"130ad3e76d"}];
 window.ATLAS_MAP_DATA = {};

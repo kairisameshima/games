@@ -275,6 +275,24 @@ button.link:hover:not(:disabled) { background: none; color: var(--ink); text-dec
   padding-bottom: 8px;
 }
 
+.facts { border-top: var(--rule); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.facts ol { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.4; }
+/* Words that would give the answer away stay blurred until the place is answered.
+   Transparent text with a soft shadow blurs inline text in every browser, unlike filter on inline spans. */
+.hidden-word {
+  color: transparent;
+  text-shadow: 0 0 7px var(--ink);
+  user-select: none;
+  border-radius: 2px;
+  transition: color 0.7s ease, text-shadow 0.7s ease, background-color 0.7s ease;
+}
+.facts.is-revealed .hidden-word {
+  color: var(--ink);
+  text-shadow: 0 0 0 transparent;
+  user-select: auto;
+  background-color: var(--land-1);
+}
+
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
   border: var(--rule);
@@ -333,4 +351,5 @@ button.link:hover:not(:disabled) { background: none; color: var(--ink); text-dec
 @media (prefers-reduced-motion: reduce) {
   .region.is-wrong { animation: none; }
   .region.is-reveal { animation-duration: 1.2s; }
+  .hidden-word { transition: none; }
 }

@@ -1,4 +1,5 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -9,6 +10,7 @@ import { presimplify, simplify, quantile, filter, filterWeight, sphericalTriangl
 import { geoArea, geoPath, geoAzimuthalEqualArea, geoIdentity, geoMercator, geoNaturalEarth1 } from 'd3-geo';
 import { geoProject } from 'd3-geo-projection';
 import polylabel from 'polylabel';
+import { loadFacts, validateFacts } from './facts.mjs';
 
 const SOURCES = {
   us: 'https://cdn.jsdelivr.net/npm/us-atlas@3/states-albers-10m.json',
@@ -23,6 +25,7 @@ const PATH_DIGITS = 1;
 const SMALL_REGION_AREA = 200;
 // Outlines are drawn a little past the viewBox and the game clips them at its edge, which hides the clip seams.
 const OVERDRAW = 20;
+const CONTENT_HASH_LENGTH = 10;
 const LABEL_PRECISION = 0.5;
 
 const US_POSTAL_CODES = {
@@ -396,15 +399,22 @@ async function buildJapan() {
 }
 
 const maps = [await buildUnitedStates(), await buildJapan(), await buildEurope(), await buildSoutheastAsia(), await buildWorld()];
+const SHARED_COUNTRY_FACT_MAPS = new Set(['eu', 'sea']);
 for (const map of maps) {
   const smallNames = map.regions.filter((region) => region.small).map((region) => region.name);
   console.log(`${map.id}: ${map.regions.length} regions, ${map.width}x${map.height}, ${smallNames.length} markers: ${smallNames.join(', ') || 'none'}`);
+  const factsById = await loadFacts(map.id);
+  const problems = validateFacts(map.regions, factsById, { requireAll: true, allowOtherPlaces: SHARED_COUNTRY_FACT_MAPS.has(map.id) });
+  if (problems.length) throw new Error(`${map.id} fun facts:\n${problems.join('\n')}`);
+  for (const region of map.regions) region.facts = factsById[region.id];
 }
 // A small index lists the maps; each map's outlines sit in their own file so the game only downloads the map in use.
-const mapIndex = maps.map(({ id, title, shortTitle }) => ({ id, title, shortTitle }));
-await writeFile(join(OUTPUT_DIR, 'maps.js'), `window.ATLAS_MAP_INDEX = ${JSON.stringify(mapIndex)};\nwindow.ATLAS_MAP_DATA = {};\n`);
+// Each file's content hash goes in the index, so a browser never pairs a new game with a cached old map file.
+const mapIndex = [];
 for (const map of maps) {
   const output = `window.ATLAS_MAP_DATA[${JSON.stringify(map.id)}] = ${JSON.stringify(map)};\n`;
   await writeFile(join(OUTPUT_DIR, `map-${map.id}.js`), output);
+  mapIndex.push({ id: map.id, title: map.title, shortTitle: map.shortTitle, version: createHash('sha256').update(output).digest('hex').slice(0, CONTENT_HASH_LENGTH) });
   console.log(`wrote data/map-${map.id}.js (${(output.length / 1024).toFixed(0)} KB)`);
 }
+await writeFile(join(OUTPUT_DIR, 'maps.js'), `window.ATLAS_MAP_INDEX = ${JSON.stringify(mapIndex)};\nwindow.ATLAS_MAP_DATA = {};\n`);

@@ -563,11 +563,12 @@ function judgeTypedAnswer(text, targetId) {
 const mapDataLoads = new Map();
 
 // Each map's outlines live in their own script so only the chosen map is downloaded.
-function loadMapData(mapId) {
+function loadMapData(entry) {
+  const mapId = entry.id;
   if (!mapDataLoads.has(mapId)) {
     mapDataLoads.set(mapId, new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = `data/map-${mapId}.js`;
+      script.src = `data/map-${mapId}.js?v=${entry.version}`;
       script.onload = () => resolve(MAP_DATA[mapId]);
       script.onerror = () => {
         mapDataLoads.delete(mapId);
@@ -588,7 +589,7 @@ async function selectMap(mapId) {
   if (!MAP_DATA[entry.id]) elements.panel.innerHTML = `<p class="note">Loading ${escapeHtml(entry.title)}…</p>`;
   let map;
   try {
-    map = await loadMapData(entry.id);
+    map = await loadMapData(entry);
   } catch (error) {
     if (app.requestedMapId === entry.id) {
       elements.panel.innerHTML = `<p class="feedback is-bad">${escapeHtml(error.message)}. Check your connection and pick the map again.</p>`;
@@ -931,8 +932,9 @@ function startQuiz() {
   mapView.clearCallouts();
   const quiz = app.quiz;
   Object.assign(quiz, {
-    phase: 'ask', queue: shuffle(app.map.regions.map((region) => region.id)), index: 0,
-    wrongClicks: 0, correctIds: [], missedIds: [], doneIds: new Set(), startedAt: Date.now(), feedback: '', feedbackTone: 'is-bad',
+    phase: 'ask', queue: shuffle(app.map.regions.map((region) => region.id)), index: 0, wrongClicks: 0,
+    correctIds: [], missedIds: [], doneIds: new Set(), activeMs: 0, askStartedAt: 0,
+    feedback: '', feedbackTone: 'is-bad', revealPending: false,
   });
   app.timerInterval = setInterval(updateQuizClock, TIMER_TICK_MS);
   presentQuizQuestion();
@@ -947,14 +949,33 @@ function presentQuizQuestion() {
   quiz.phase = 'ask';
   quiz.wrongClicks = 0;
   quiz.typed = '';
+  quiz.askStartedAt = Date.now();
   mapView.clearState('is-target', 'is-reveal');
   if (quiz.kind === 'type') mapView.setState(quizTargetId(), 'is-target', true);
   renderQuiz();
 }
 
+// Only time spent answering counts; reading the facts after an answer does not.
+function quizElapsedMs() {
+  const quiz = app.quiz;
+  const answering = quiz.phase === 'ask' || quiz.phase === 'reveal';
+  return quiz.activeMs + (answering ? Date.now() - quiz.askStartedAt : 0);
+}
+
 function updateQuizClock() {
   const clock = elements.panel.querySelector('[data-clock]');
-  if (clock && app.quiz?.startedAt) clock.textContent = formatDuration(Date.now() - app.quiz.startedAt);
+  if (clock && app.quiz?.queue) clock.textContent = formatDuration(quizElapsedMs());
+}
+
+// Every answer ends here: the clock pauses, the facts unblur, and the player moves on when ready.
+function completeQuizQuestion(feedbackHtml, feedbackTone) {
+  const quiz = app.quiz;
+  quiz.activeMs = quizElapsedMs();
+  quiz.phase = 'answered';
+  quiz.feedback = feedbackHtml;
+  quiz.feedbackTone = feedbackTone;
+  quiz.revealPending = true;
+  renderQuiz();
 }
 
 // A quiz answer also moves the learning boxes, so a strong quiz run skips drills you do not need.
@@ -990,7 +1011,9 @@ function answerQuizFind(clickedId) {
   const quiz = app.quiz;
   const targetId = quizTargetId();
   if (quiz.phase === 'reveal') {
-    if (clickedId === targetId) advanceQuiz();
+    if (clickedId !== targetId) return;
+    mapView.setState(targetId, 'is-reveal', false);
+    completeQuizQuestion(`That was ${escapeHtml(regionName(targetId))}.`, 'is-bad');
     return;
   }
   if (quiz.phase !== 'ask') return;
@@ -999,8 +1022,10 @@ function answerQuizFind(clickedId) {
     return;
   }
   if (clickedId === targetId) {
-    recordQuizAnswer(targetId, quiz.wrongClicks === 0);
-    advanceQuiz();
+    const firstTry = quiz.wrongClicks === 0;
+    recordQuizAnswer(targetId, firstTry);
+    const tries = quiz.wrongClicks + 1;
+    completeQuizQuestion(firstTry ? 'Correct.' : `Found on try ${tries}, so it counts as a miss.`, firstTry ? 'is-good' : 'is-bad');
     return;
   }
   quiz.wrongClicks += 1;
@@ -1032,37 +1057,31 @@ function answerQuizTyped(text) {
   const targetId = quizTargetId();
   const { verdict } = judgeTypedAnswer(text, targetId);
   quiz.typed = text;
-  if (verdict !== 'wrong') {
+  if (verdict === 'exact') {
     recordQuizAnswer(targetId, true);
-    if (verdict === 'close') {
-      quiz.phase = 'feedback';
-      quiz.feedback = `Accepted. It is spelled ${escapeHtml(regionName(targetId))}.`;
-      quiz.feedbackTone = 'is-good';
-      renderQuiz();
-      schedule(advanceQuiz, TYPO_ADVANCE_MS);
-      return;
-    }
-    advanceQuiz();
+    completeQuizQuestion('Correct.', 'is-good');
+    return;
+  }
+  if (verdict === 'close') {
+    recordQuizAnswer(targetId, true);
+    completeQuizQuestion(`Accepted. It is spelled ${escapeHtml(regionName(targetId))}.`, 'is-good');
     return;
   }
   skipQuizTyped();
 }
 
 function skipQuizTyped() {
-  const quiz = app.quiz;
   const targetId = quizTargetId();
   recordQuizAnswer(targetId, false);
-  quiz.phase = 'feedback';
-  quiz.feedback = `It is ${escapeHtml(regionName(targetId))}.`;
   mapView.showCallout(targetId, regionName(targetId));
-  renderQuiz();
+  completeQuizQuestion(`It is ${escapeHtml(regionName(targetId))}.`, 'is-bad');
 }
 
 function finishQuiz() {
   const quiz = app.quiz;
   clearInterval(app.timerInterval);
+  quiz.elapsedMs = quizElapsedMs();
   quiz.phase = 'results';
-  quiz.elapsedMs = Date.now() - quiz.startedAt;
   mapView.clearState('is-target', 'is-reveal');
   const answeredCount = quiz.correctIds.length + quiz.missedIds.length;
   const total = app.map.regions.length;
@@ -1101,7 +1120,7 @@ function renderQuiz() {
           ${kind.title}<span class="sub">Best: ${bestLine(kind.id)}</span>
         </button>`).join('')}</div>
       <div class="actions"><button type="button" class="primary" data-action="quiz-start" data-primary autofocus>Start quiz</button></div>
-      <p class="note">First-try answers count. Find gives ${QUIZ_MAX_WRONG_CLICKS} clicks per ${noun}. Results feed your Learn progress.</p>
+      <p class="note">First-try answers count. Find gives ${QUIZ_MAX_WRONG_CLICKS} clicks per ${noun}. After each answer the fun facts unblur, and the clock pauses while you read them.</p>
     </section>`);
     return;
   }
@@ -1125,26 +1144,48 @@ function renderQuiz() {
     return;
   }
   const target = app.regionsById.get(quizTargetId());
-  const status = `<div class="quiz-status"><span>${quiz.index + 1} / ${total}</span><span>${quiz.correctIds.length} correct</span><span data-clock>${formatDuration(Date.now() - quiz.startedAt)}</span></div>`;
+  const answered = quiz.phase === 'answered';
+  const status = `<div class="quiz-status"><span>${quiz.index + 1} / ${total}</span><span>${quiz.correctIds.length} correct</span><span data-clock>${formatDuration(quizElapsedMs())}</span></div>`;
   const feedback = quiz.feedback ? `<p class="feedback ${quiz.feedbackTone}">${quiz.feedback}</p>` : '';
+  const nextButton = `<div class="actions"><button type="button" class="primary" data-action="quiz-next" data-primary autofocus>Next</button></div>`;
+  const skipButton = `<div class="actions"><button type="button" class="link" data-action="quiz-skip">Skip</button></div>`;
   let body;
   if (quiz.kind === 'find') {
     body = `<p class="eyebrow">Find</p><h2 class="prompt">${regionTitle(target)}</h2>
-      ${quiz.phase === 'ask' ? `<div class="actions"><button type="button" class="link" data-action="quiz-skip">Skip</button></div>` : ''}`;
+      ${quiz.phase === 'ask' ? skipButton : ''}`;
   } else {
-    const answered = quiz.phase !== 'ask';
     body = `<p class="eyebrow">Name the black ${noun}</p>
       <form class="answer-form" data-form="quiz-type">
         <input name="answer" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Type a name" ${answered ? 'disabled' : 'autofocus'} value="${escapeHtml(quiz.typed ?? '')}">
         <button type="submit" class="primary" ${answered ? 'disabled' : ''}>Check</button>
       </form>
-      ${answered
-    ? `<div class="actions"><button type="button" class="primary" data-action="quiz-next" data-primary autofocus>Next</button></div>`
-    : `<div class="actions"><button type="button" class="link" data-action="quiz-skip">Skip</button></div>`}`;
+      ${answered ? '' : skipButton}`;
   }
-  renderPanel(`<section class="card">${status}${body}${feedback}
+  renderPanel(`<section class="card">${status}${body}${feedback}${answered ? nextButton : ''}
+    ${renderFacts(target, answered && !quiz.revealPending)}
     <div class="actions end"><button type="button" class="link" data-action="quiz-end">End quiz</button></div></section>
     <section class="card quiet"><div class="legend"><span><i class="swatch swatch-correct"></i>correct</span><span><i class="swatch swatch-missed"></i>missed</span></div></section>`);
+  // Rendered blurred first, then unblurred on the next frame so the reveal animates.
+  if (quiz.revealPending) {
+    quiz.revealPending = false;
+    const facts = elements.panel.querySelector('[data-facts]');
+    requestAnimationFrame(() => requestAnimationFrame(() => revealFacts(facts)));
+  }
+}
+
+const HIDDEN_WORDS = /\[\[([^\[\]]+)\]\]/g;
+
+function renderFacts(region, revealed) {
+  const items = region.facts.map((fact) => {
+    const hiddenWordAttributes = revealed ? '' : ' aria-hidden="true"';
+    return `<li>${escapeHtml(fact).replace(HIDDEN_WORDS, `<span class="hidden-word"${hiddenWordAttributes}>$1</span>`)}</li>`;
+  }).join('');
+  return `<section class="facts${revealed ? ' is-revealed' : ''}" data-facts><p class="eyebrow">Fun facts</p><ol>${items}</ol></section>`;
+}
+
+function revealFacts(facts) {
+  facts.classList.add('is-revealed');
+  for (const word of facts.querySelectorAll('.hidden-word')) word.removeAttribute('aria-hidden');
 }
 
 // Routing
@@ -1206,10 +1247,7 @@ const panelActions = {
     if (app.quiz.kind === 'find') revealQuizFind();
     else skipQuizTyped();
   },
-  'quiz-next': () => {
-    clearTimeout(app.pendingTimeout);
-    advanceQuiz();
-  },
+  'quiz-next': () => advanceQuiz(),
   'quiz-end': () => finishQuiz(),
   'quiz-practice': () => practiceMissed(),
 };
