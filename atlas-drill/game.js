@@ -93,16 +93,14 @@ class MapView {
     this.view = { x: 0, y: 0, k: 1 };
     this.elementsById = new Map();
     this.hoveredId = null;
-    this.patterns = [];
     const svg = svgElement('svg', {
       viewBox: `0 0 ${map.width} ${map.height}`, class: 'map-svg', role: 'img', 'aria-label': `Map of ${map.title}`,
     });
-    const defs = this.buildPatterns();
-    const clip = svgElement('clipPath', { id: 'map-clip' });
-    clip.append(svgElement('rect', { width: map.width, height: map.height }));
-    defs.append(clip);
-    svg.append(defs);
+    svg.append(this.buildDefs(map));
     this.viewport = svgElement('g');
+    // Water covers only the map's own rectangle, so coasts cut at the map edge end at a visible frame.
+    const water = svgElement('rect', { width: map.width, height: map.height, class: 'water' });
+    const frame = svgElement('rect', { width: map.width, height: map.height, class: 'map-edge' });
     const contextLayer = svgElement('g', { 'clip-path': 'url(#map-clip)' });
     for (const d of map.context) contextLayer.append(svgElement('path', { d, class: 'context' }));
     const regionLayer = svgElement('g', { 'clip-path': 'url(#map-clip)' });
@@ -127,7 +125,7 @@ class MapView {
       this.elementsById.set(region.id, elements);
     }
     this.calloutLayer = svgElement('g', { class: 'callout-layer' });
-    this.viewport.append(contextLayer, regionLayer, markerLayer, labelLayer, this.calloutLayer);
+    this.viewport.append(water, contextLayer, regionLayer, markerLayer, labelLayer, this.calloutLayer, frame);
     svg.append(this.viewport);
     this.svg = svg;
     this.host.replaceChildren(svg);
@@ -135,19 +133,19 @@ class MapView {
     this.applyTransform();
   }
 
-  buildPatterns() {
+  // Missed quiz answers are the one textured fill: ink dots on a darker beige.
+  buildDefs(map) {
     const defs = svgElement('defs');
-    const addPattern = (id, size, draw) => {
-      const pattern = svgElement('pattern', { id, width: size, height: size, patternUnits: 'userSpaceOnUse' });
-      pattern.append(svgElement('rect', { width: size, height: size, fill: '#fff' }), ...draw(size));
-      defs.append(pattern);
-      this.patterns.push(pattern);
-    };
-    const line = (x1, y1, x2, y2, width) => svgElement('path', { d: `M${x1} ${y1}L${x2} ${y2}`, stroke: '#000', 'stroke-width': width });
-    addPattern('pat-dots', 6, () => [svgElement('circle', { cx: 3, cy: 3, r: 1.1, fill: '#000' })]);
-    addPattern('pat-hatch', 6, (size) => [line(0, size, size, 0, 1.3), line(-1, 1, 1, -1, 1.3), line(size - 1, size + 1, size + 1, size - 1, 1.3)]);
-    addPattern('pat-cross', 5, (size) => [line(0, 0, size, size, 1.3), line(0, size, size, 0, 1.3)]);
-    addPattern('pat-fine', 4, (size) => [line(0, size, size, 0, 0.6), line(-1, 1, 1, -1, 0.6), line(size - 1, size + 1, size + 1, size - 1, 0.6)]);
+    const clip = svgElement('clipPath', { id: 'map-clip' });
+    clip.append(svgElement('rect', { width: map.width, height: map.height }));
+    const size = 6;
+    const missedPattern = svgElement('pattern', { id: 'pat-missed', width: size, height: size, patternUnits: 'userSpaceOnUse' });
+    missedPattern.append(
+      svgElement('rect', { width: size, height: size, class: 'pattern-ground' }),
+      svgElement('circle', { cx: size / 2, cy: size / 2, r: 1.1, class: 'pattern-dot' }),
+    );
+    defs.append(clip, missedPattern);
+    this.patterns = [missedPattern];
     return defs;
   }
 
@@ -643,10 +641,10 @@ function renderStudy() {
     </section>
     <section class="card">
       <div class="legend">
-        <span><i class="swatch swatch-empty"></i>not started</span>
-        <span><i class="swatch swatch-dots"></i>learning</span>
-        <span><i class="swatch swatch-hatch"></i>almost</span>
-        <span><i class="swatch swatch-cross"></i>mastered</span>
+        <span><i class="swatch swatch-level-0"></i>not started</span>
+        <span><i class="swatch swatch-level-1"></i>learning</span>
+        <span><i class="swatch swatch-level-2"></i>almost</span>
+        <span><i class="swatch swatch-level-3"></i>mastered</span>
       </div>
       <div class="list">${list}</div>
       <button type="button" class="link" data-action="reset-progress">Reset ${app.map.title} progress</button>
@@ -1074,7 +1072,7 @@ function renderQuiz() {
   }
   renderPanel(`<section class="card">${status}${body}${feedback}
     <div class="actions end"><button type="button" class="link" data-action="quiz-end">End quiz</button></div></section>
-    <section class="card quiet"><div class="legend"><span><i class="swatch swatch-hatch"></i>correct</span><span><i class="swatch swatch-dots"></i>missed</span></div></section>`);
+    <section class="card quiet"><div class="legend"><span><i class="swatch swatch-correct"></i>correct</span><span><i class="swatch swatch-missed"></i>missed</span></div></section>`);
 }
 
 // Routing

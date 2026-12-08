@@ -1,6 +1,16 @@
 :root {
-  --ink: #000;
+  --ink: #2b2722;
   --paper: #fff;
+  --water: #dbe7ee;
+  /* Land darkens from not started to mastered; quiz answers reuse the same scale. */
+  --land-0: #faf6ec;
+  --land-1: #f0e6cd;
+  --land-2: #e3d2a9;
+  --land-3: #cfb784;
+  --land-hover: #fffdf8;
+  --land-wrong: #9c8562;
+  --land-context: #ede9df;
+  --context-line: #6f675b;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --rule: 1px solid var(--ink);
@@ -82,8 +92,16 @@ button.link:hover:not(:disabled) { background: none; color: var(--ink); text-dec
 .map-svg { touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; }
 .map-svg.is-panning { cursor: grabbing; }
 
+.water { fill: var(--water); }
+.map-edge {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
 .region {
-  fill: var(--paper);
+  fill: var(--land-0);
   stroke: var(--ink);
   stroke-width: 0.8px;
   stroke-linejoin: round;
@@ -91,8 +109,8 @@ button.link:hover:not(:disabled) { background: none; color: var(--ink); text-dec
 }
 .marker { stroke-width: 1.2px; }
 .context {
-  fill: var(--paper);
-  stroke: var(--ink);
+  fill: var(--land-context);
+  stroke: var(--context-line);
   stroke-width: 0.6px;
   stroke-dasharray: 2 2.5;
   vector-effect: non-scaling-stroke;
@@ -105,20 +123,22 @@ button.link:hover:not(:disabled) { background: none; color: var(--ink); text-dec
   vector-effect: non-scaling-stroke;
   cursor: pointer;
 }
+.pattern-ground { fill: var(--land-3); }
+.pattern-dot { fill: var(--ink); }
 
-.region[data-level="1"] { fill: url(#pat-dots); }
-.region[data-level="2"] { fill: url(#pat-hatch); }
-.region[data-level="3"] { fill: url(#pat-cross); }
-.region.is-hover { fill: url(#pat-fine); }
-.region.is-correct { fill: url(#pat-hatch); }
-.region.is-missed { fill: url(#pat-dots); }
-.region.is-target, .region.is-selected { fill: var(--ink); stroke: var(--paper); }
-.region.is-wrong { fill: url(#pat-cross); animation: shake 0.3s linear; }
+.region[data-level="1"] { fill: var(--land-1); }
+.region[data-level="2"] { fill: var(--land-2); }
+.region[data-level="3"] { fill: var(--land-3); }
+.region.is-hover { fill: var(--land-hover); stroke-width: 1.6px; }
+.region.is-correct { fill: var(--land-2); }
+.region.is-missed { fill: url(#pat-missed); }
+.region.is-target, .region.is-selected { fill: var(--ink); stroke: var(--land-0); }
+.region.is-wrong { fill: var(--land-wrong); animation: shake 0.3s linear; }
 .region.is-reveal { animation: blink 0.55s steps(1) infinite; }
 
 @keyframes blink {
   0% { fill: var(--ink); }
-  50% { fill: var(--paper); }
+  50% { fill: var(--land-0); }
 }
 @keyframes shake {
   25% { transform: translateX(-1.5px); }
@@ -179,11 +199,9 @@ button.link:hover:not(:disabled) { background: none; color: var(--ink); text-dec
   letter-spacing: 0.04em;
   margin-bottom: 6px;
 }
-.meter-bar { display: flex; height: 12px; border: var(--rule); }
-.meter-mastered { background: var(--ink); }
-.meter-learning {
-  background: repeating-linear-gradient(135deg, var(--ink) 0 1.5px, var(--paper) 1.5px 5px);
-}
+.meter-bar { display: flex; height: 12px; border: var(--rule); background: var(--land-0); }
+.meter-mastered { background: var(--land-3); }
+.meter-learning { background: var(--land-1); }
 
 .card { border: var(--rule); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .card.quiet { border-style: dashed; }
@@ -262,13 +280,11 @@ button.link:hover:not(:disabled) { background: none; color: var(--ink); text-dec
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-family: var(--mono); font-size: 12px; text-transform: uppercase; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .swatch { width: 16px; height: 12px; border: var(--rule); display: inline-block; }
-.swatch-dots { background: radial-gradient(circle, var(--ink) 1px, transparent 1.4px) 0 0 / 5px 5px; }
-.swatch-hatch { background: repeating-linear-gradient(135deg, var(--ink) 0 1.3px, var(--paper) 1.3px 4.5px); }
-.swatch-cross {
-  background:
-    repeating-linear-gradient(45deg, var(--ink) 0 1.2px, transparent 1.2px 4px),
-    repeating-linear-gradient(135deg, var(--ink) 0 1.2px, var(--paper) 1.2px 4px);
-}
+.swatch-level-0 { background: var(--land-0); }
+.swatch-level-1 { background: var(--land-1); }
+.swatch-level-2, .swatch-correct { background: var(--land-2); }
+.swatch-level-3 { background: var(--land-3); }
+.swatch-missed { background: radial-gradient(circle, var(--ink) 1px, transparent 1.4px) 0 0 / 5px 5px, var(--land-3); }
 
 .list {
   display: grid;
