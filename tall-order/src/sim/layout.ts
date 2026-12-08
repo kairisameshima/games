@@ -56,7 +56,11 @@ export type WorkerId =
   | "pie-runner"
   | "stock-runner"
   | "egg-collector"
-  | "cake-runner";
+  | "cake-runner"
+  | "pie-picker"
+  | "pie-flour-courier"
+  | "cake-flour-courier"
+  | "cake-milker";
 /** Every helper is hired by the unlock that shares its id. */
 export type UnlockId =
   | WorkerId
@@ -885,6 +889,30 @@ export const WORKERS: Record<WorkerId, WorkerSpec> = {
     collect: { type: "pile", pile: "cake-out" },
     deliver: { type: "pile", pile: "cafe-cake" },
   },
+  "pie-picker": {
+    id: "pie-picker",
+    name: "PIE PICKER",
+    collect: { type: "harvest", item: "apple" },
+    deliver: { type: "pile", pile: "pie-apple" },
+  },
+  "pie-flour-courier": {
+    id: "pie-flour-courier",
+    name: "PIE FLOUR COURIER",
+    collect: { type: "pile", pile: "mill-out" },
+    deliver: { type: "pile", pile: "pie-flour" },
+  },
+  "cake-flour-courier": {
+    id: "cake-flour-courier",
+    name: "CAKE FLOUR COURIER",
+    collect: { type: "pile", pile: "mill-out" },
+    deliver: { type: "pile", pile: "cake-flour" },
+  },
+  "cake-milker": {
+    id: "cake-milker",
+    name: "CAKE MILKER",
+    collect: { type: "harvest", item: "milk" },
+    deliver: { type: "pile", pile: "cake-milk" },
+  },
 };
 
 /** Where each helper is hired. Once hired, the same spot sells that route's crew levels. */
@@ -904,6 +932,10 @@ const HIRE_PADS: Record<WorkerId, Rect> = {
   "stock-runner": padRect(-11.1, -6.8, PURCHASE_PAD_HALF_SIZE),
   "egg-collector": padRect(-21, 11.2, PURCHASE_PAD_HALF_SIZE),
   "cake-runner": padRect(-6.6, 8.6, PURCHASE_PAD_HALF_SIZE),
+  "pie-picker": padRect(24.6, -3.2, PURCHASE_PAD_HALF_SIZE),
+  "pie-flour-courier": padRect(31.4, 7.2, PURCHASE_PAD_HALF_SIZE),
+  "cake-flour-courier": padRect(-12.2, 6.9, PURCHASE_PAD_HALF_SIZE),
+  "cake-milker": padRect(-8.6, 7.6, PURCHASE_PAD_HALF_SIZE),
 };
 
 function hire(worker: WorkerId, cost: number, requires: UnlockId): UnlockSpec {
@@ -1079,6 +1111,10 @@ export const UNLOCKS: Record<UnlockId, UnlockSpec> = {
   },
   "egg-collector": hire("egg-collector", 450, "chicken-coop"),
   "cake-runner": hire("cake-runner", 450, "chicken-coop"),
+  "pie-picker": hire("pie-picker", 400, "pie-oven"),
+  "pie-flour-courier": hire("pie-flour-courier", 400, "pie-oven"),
+  "cake-flour-courier": hire("cake-flour-courier", 450, "chicken-coop"),
+  "cake-milker": hire("cake-milker", 450, "chicken-coop"),
 };
 
 function stationUpgrade(id: UpgradeId, label: string, station: StationId, baseCost: number, pad: Rect): UpgradeSpec {
@@ -1154,4 +1190,8 @@ export const UPGRADES: Record<UpgradeId, UpgradeSpec> = {
   "stock-runner-crew": crewUpgrade("stock-runner"),
   "egg-collector-crew": crewUpgrade("egg-collector"),
   "cake-runner-crew": crewUpgrade("cake-runner"),
+  "pie-picker-crew": crewUpgrade("pie-picker"),
+  "pie-flour-courier-crew": crewUpgrade("pie-flour-courier"),
+  "cake-flour-courier-crew": crewUpgrade("cake-flour-courier"),
+  "cake-milker-crew": crewUpgrade("cake-milker"),
 };

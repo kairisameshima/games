@@ -486,6 +486,32 @@ test("standing on the trash pad empties the stack, but walking across it does no
   assert.equal(world.items.size, 0, "trashed items were left in the world");
 });
 
+test("ingredient runners stock every input of the pie and cake ovens", () => {
+  const world = createWorld(SEED);
+  // No egg collector, so cakes never bake and the cake oven's flour and milk can be counted.
+  grant(world, [
+    "cow-pen",
+    "cheese-press",
+    "sandwich-shop",
+    "packing-house",
+    "orchard",
+    "pie-oven",
+    "chicken-coop",
+    "pie-picker",
+    "pie-flour-courier",
+    "cake-flour-courier",
+    "cake-milker",
+  ]);
+  addItems(world, world.piles["mill-out"], Array<ItemKind>(12).fill("flour"));
+
+  run(world, 45);
+
+  assert.ok(world.piles["pie-out"].length > 0, "the pie oven never got both an apple and flour");
+  assert.ok(world.piles["cake-flour"].length > 0, "no flour reached the cake oven");
+  assert.ok(world.piles["cake-milk"].length > 0, "no milk reached the cake oven");
+  assert.equal(world.piles["cake-out"].length, 0);
+});
+
 test("the stock runner packs only the stand stock beyond the reserve", () => {
   const world = createWorld(SEED);
   // No loader, so finished crates stay on the packer's output pile where they can be counted.

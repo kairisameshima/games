@@ -199,6 +199,10 @@ const WORKER_SHIRTS: Record<WorkerId, number> = {
   "stock-runner": 0x607d8b,
   "egg-collector": 0xf5e6c8,
   "cake-runner": 0xf4a6c0,
+  "pie-picker": 0x9b2d24,
+  "pie-flour-courier": 0x7d9bc4,
+  "cake-flour-courier": 0xb9c8e0,
+  "cake-milker": 0x2f7fa8,
 };
 const COUNTER_STRIPES: Record<CounterId, number> = {
   bakery: BAKERY_STRIPE,
