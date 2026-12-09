@@ -5,6 +5,7 @@ const MAP_DATA = window.ATLAS_MAP_DATA;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const STORAGE_PREFIX = 'atlas-drill:v1:';
 const LAST_SESSION_KEY = `${STORAGE_PREFIX}last`;
+const FACTS_HIDDEN_KEY = `${STORAGE_PREFIX}facts-hidden`;
 
 // Leitner boxes: an item in box N comes back after REVIEW_INTERVALS[N] questions.
 const REVIEW_INTERVALS = [2, 4, 7, 12, 25, 50];
@@ -418,6 +419,7 @@ const app = {
   progress: null,
   mode: 'study',
   study: { selectedId: null, labelsVisible: false },
+  factsHidden: localStorage.getItem(FACTS_HIDDEN_KEY) === 'true',
   learn: null,
   quiz: null,
   pendingTimeout: null,
@@ -968,9 +970,14 @@ function updateQuizClock() {
 }
 
 // Every answer ends here: the clock pauses, the facts unblur, and the player moves on when ready.
-function completeQuizQuestion(feedbackHtml, feedbackTone) {
+// With facts hidden there is nothing to read after a plain correct answer, so the quiz moves straight on.
+function completeQuizQuestion(feedbackHtml, feedbackTone, { plainCorrect = false } = {}) {
   const quiz = app.quiz;
   quiz.activeMs = quizElapsedMs();
+  if (app.factsHidden && plainCorrect) {
+    advanceQuiz();
+    return;
+  }
   quiz.phase = 'answered';
   quiz.feedback = feedbackHtml;
   quiz.feedbackTone = feedbackTone;
@@ -1025,7 +1032,7 @@ function answerQuizFind(clickedId) {
     const firstTry = quiz.wrongClicks === 0;
     recordQuizAnswer(targetId, firstTry);
     const tries = quiz.wrongClicks + 1;
-    completeQuizQuestion(firstTry ? 'Correct.' : `Found on try ${tries}, so it counts as a miss.`, firstTry ? 'is-good' : 'is-bad');
+    completeQuizQuestion(firstTry ? 'Correct.' : `Found on try ${tries}, so it counts as a miss.`, firstTry ? 'is-good' : 'is-bad', { plainCorrect: firstTry });
     return;
   }
   quiz.wrongClicks += 1;
@@ -1059,7 +1066,7 @@ function answerQuizTyped(text) {
   quiz.typed = text;
   if (verdict === 'exact') {
     recordQuizAnswer(targetId, true);
-    completeQuizQuestion('Correct.', 'is-good');
+    completeQuizQuestion('Correct.', 'is-good', { plainCorrect: true });
     return;
   }
   if (verdict === 'close') {
@@ -1176,11 +1183,16 @@ function renderQuiz() {
 const HIDDEN_WORDS = /\[\[([^\[\]]+)\]\]/g;
 
 function renderFacts(region, revealed) {
+  if (app.factsHidden) {
+    return `<section class="facts" data-facts><button type="button" class="link" data-action="toggle-facts">Show fun facts</button></section>`;
+  }
   const items = region.facts.map((fact) => {
     const hiddenWordAttributes = revealed ? '' : ' aria-hidden="true"';
     return `<li>${escapeHtml(fact).replace(HIDDEN_WORDS, `<span class="hidden-word"${hiddenWordAttributes}>$1</span>`)}</li>`;
   }).join('');
-  return `<section class="facts${revealed ? ' is-revealed' : ''}" data-facts><p class="eyebrow">Fun facts</p><ol>${items}</ol></section>`;
+  return `<section class="facts${revealed ? ' is-revealed' : ''}" data-facts>
+    <div class="facts-head"><p class="eyebrow">Fun facts</p><button type="button" class="link" data-action="toggle-facts">Hide</button></div>
+    <ol>${items}</ol></section>`;
 }
 
 function revealFacts(facts) {
@@ -1248,6 +1260,13 @@ const panelActions = {
     else skipQuizTyped();
   },
   'quiz-next': () => advanceQuiz(),
+  'toggle-facts': () => {
+    app.factsHidden = !app.factsHidden;
+    localStorage.setItem(FACTS_HIDDEN_KEY, String(app.factsHidden));
+    const answerInput = elements.panel.querySelector('input[name="answer"]:not(:disabled)');
+    if (answerInput) app.quiz.typed = answerInput.value;
+    renderQuiz();
+  },
   'quiz-end': () => finishQuiz(),
   'quiz-practice': () => practiceMissed(),
 };

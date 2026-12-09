@@ -277,6 +277,8 @@ button.link:hover:not(:disabled) { background: none; color: var(--ink); text-dec
 
 .facts { border-top: var(--rule); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 .facts ol { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.4; }
+.facts-head { display: flex; justify-content: space-between; align-items: baseline; }
+.facts > .link { align-self: flex-start; }
 /* Words that would give the answer away stay blurred until the place is answered.
    Transparent text with a soft shadow blurs inline text in every browser, unlike filter on inline spans. */
 .hidden-word {
