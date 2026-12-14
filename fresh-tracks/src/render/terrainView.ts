@@ -154,7 +154,8 @@ class SnowPatch {
     for (let i = 0; i < PATCH_VERTICES; i++) {
       position.setY(i, this.base[i] + tile.displacement[i]);
       const packed = tile.packed[i];
-      color.setXYZ(i, this.tint[i * 3] * (1 - packed * .52), this.tint[i * 3 + 1] * (1 - packed * .36), this.tint[i * 3 + 2]);
+      // Shade compressed snow blue-grey while leaving the raised banks bright.
+      color.setXYZ(i, this.tint[i * 3] * (1 - packed * .84), this.tint[i * 3 + 1] * (1 - packed * .72), this.tint[i * 3 + 2] * (1 - packed * .46));
     }
     position.needsUpdate = color.needsUpdate = true;
     this.geometry.computeVertexNormals();

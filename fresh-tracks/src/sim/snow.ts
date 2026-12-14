@@ -3,7 +3,8 @@ export const DIVISIONS = 32;
 export const SPACING = TILE / DIVISIONS;
 export const STRIDE = DIVISIONS + 1;
 const MAX_BANK = .24;
-const BANK_WIDTH = .24;
+const BANK_WIDTH = .19;
+const CUT_FLOOR_SHARE = .58;
 const COMPACTION = .84;
 
 export class SnowTile {
@@ -83,12 +84,13 @@ export class SnowPack {
             const old = tile.displacement[index];
             const packed = tile.packed[index];
             if (side < width) {
-              const pressure = weight * (1 - (side / width) ** 2);
+              // Leave a flat board imprint with a short, steep bevel at each edge.
+              const pressure = weight * Math.min(1, (1 - side / width) / (1 - CUT_FLOOR_SHARE));
               tile.displacement[index] = Math.min(old, -depth * pressure);
               tile.packed[index] = Math.max(tile.packed[index], COMPACTION * pressure);
             } else if (old >= 0) {
               // Use a peak envelope rather than accumulating once per physics tick.
-              const lip = Math.sin(Math.PI * (side - width) / BANK_WIDTH);
+              const lip = 1 - Math.abs(2 * (side - width) / BANK_WIDTH - 1);
               const bank = depth * (.54 + Math.sign(across) * outside * .36);
               tile.displacement[index] = Math.max(old, Math.min(MAX_BANK, bank * lip * weight));
             }
