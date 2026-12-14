@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Fresh Tracks</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 13 8 3l7 10z' fill='%23fff7ee'/%3E%3Cpath d='M5 8.7 8 4.5l3 4.2-1.5-.8L8 9.2 6.5 7.9z' fill='%23ffb38a'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div class="grain" aria-hidden="true"></div>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <div class="hud">
+      <div class="totals">
+        <div class="label">style</div>
+        <div id="score" class="score">0</div>
+        <div class="sub"><span id="distance">0</span> m · best <span id="best">0</span></div>
+      </div>
+
+      <div class="flow-meter">
+        <div class="flow-row">
+          <span class="label">flow</span>
+          <span id="flow-pips" class="flow-pips"><i></i><i></i><i></i><i></i><i></i></span>
+          <span id="flow-multiplier" class="flow-multiplier">×1</span>
+        </div>
+        <div class="flow-track"><div id="flow-fill" class="flow-fill"></div></div>
+      </div>
+
+      <div id="popups" class="popups"></div>
+      <div id="zone" class="zone"></div>
+
+      <div id="now-playing" class="now-playing">
+        <div class="cassette" aria-hidden="true"><i></i><i></i></div>
+        <div>
+          <div class="label">now playing</div>
+          <div id="track" class="track">press any key for music</div>
+        </div>
+      </div>
+
+      <div class="speed"><span id="speed">0</span><small>km/h</small></div>
+    </div>
+
+    <div id="touch" class="touch" hidden>
+      <div class="touch-side">
+        <button type="button" class="touch-button" data-touch="left">◀</button>
+        <button type="button" class="touch-button" data-touch="right">▶</button>
+      </div>
+      <div class="touch-side">
+        <button type="button" class="touch-button small" data-touch="brake">slash</button>
+        <button type="button" class="touch-button small" data-touch="tuck">tuck</button>
+        <button type="button" class="touch-button" data-touch="jump">pop</button>
+      </div>
+    </div>
+
+    <div id="title" class="overlay">
+      <div class="title-art">
+        <h1><span>Fresh</span> Tracks</h1>
+        <p class="tagline">Endless powder. Lo-fi beats.</p>
+      </div>
+      <div class="launch">
+        <button id="start" class="start" type="button">Start riding</button>
+        <span class="keyboard-hint">or press any key</span>
+      </div>
+      <div class="guide">
+        <div class="keys">
+          <span><kbd>A D</kbd> Carve</span>
+          <span><kbd>W</kbd> Tuck / push</span>
+          <span><kbd>S</kbd> Slash</span>
+          <span><kbd>Space</kbd> Hold &amp; release to pop</span>
+          <span><kbd>R</kbd> Respawn</span>
+          <span><kbd>M</kbd> Mute</span>
+          <span><kbd>Esc</kbd> Pause</span>
+        </div>
+        <p class="tips"><span class="keyboard-hint">Arrow keys work too. </span>Steer in the air to spin. Link carves to build flow and bring in more of the band.</p>
+      </div>
+    </div>
+
+    <div id="pause" class="overlay" hidden>
+      <div class="panel">
+        <h2>paused</h2>
+        <button id="resume" class="start" type="button">keep riding</button>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
