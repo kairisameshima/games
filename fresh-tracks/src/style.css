@@ -68,8 +68,7 @@ body {
   text-shadow: 0 2px 3px #13284f80, 0 0 10px #13284f80;
 }
 
-body:has(#title:not([hidden])) :is(.hud, .touch),
-body:has(#pause:not([hidden])) .touch {
+body:has(#title:not([hidden])) .hud {
   display: none;
 }
 
@@ -300,7 +299,7 @@ body:has(#pause:not([hidden])) .touch {
 }
 
 .overlay[hidden],
-.touch[hidden] {
+.gestures {
   display: none;
 }
 
@@ -427,46 +426,15 @@ h2 {
   text-shadow: -.035em .045em var(--ink);
 }
 
-.touch {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: max(106px, calc(env(safe-area-inset-bottom) + 82px));
-  display: flex;
-  justify-content: space-between;
-  padding: 0 max(3vw, env(safe-area-inset-left));
-}
-
-.touch-side {
-  display: flex;
-  gap: min(2vw, 12px);
-  align-items: flex-end;
-}
-
-.touch-button {
-  width: min(17vw, 72px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  border: 2px solid rgba(255, 247, 238, 0.7);
-  background: #10234480;
-  color: var(--cream);
-  font: italic 900 18px "Barlow", sans-serif;
-  text-transform: uppercase;
+#game, #title {
   touch-action: none;
-}
-
-.touch-button.small {
-  width: min(14vw, 58px);
-  font-size: 13px;
-}
-
-.touch-button:active {
-  background: var(--gold);
-  color: var(--ink);
+  -webkit-touch-callout: none;
 }
 
 @media (pointer: coarse) {
-  .keys, .keyboard-hint { display: none; }
+  .keys, .keyboard-hint, .tips { display: none; }
+  .gestures { display: block; font-size: clamp(13px, 3.6vw, 17px); }
+  .guide { inset-inline: 4vw; }
 }
 
 @media (max-width: 950px) {
@@ -489,13 +457,13 @@ h2 {
   .keys, .keyboard-hint { display: none; }
   .guide { bottom: max(3vh, env(safe-area-inset-bottom)); }
   .tips { margin: 0 auto; max-width: 330px; }
-  .touch { bottom: max(88px, calc(env(safe-area-inset-bottom) + 75px)); }
   .flow-meter { bottom: max(16px, env(safe-area-inset-bottom)); }
 }
 
 @media (max-height: 600px) and (orientation: portrait) {
   .tips { display: none; }
-  .launch { bottom: 6vh; }
+  .launch { bottom: 16vh; }
+  .guide { bottom: 1vh; }
 }
 
 @media (max-height: 560px) and (orientation: landscape) {
@@ -510,10 +478,14 @@ h2 {
   .tagline { font-size: 16px; }
   .launch { position: static; }
   .guide, .keyboard-hint { display: none; }
-  .touch { bottom: max(14px, env(safe-area-inset-bottom)); }
-  .flow-meter { width: 29vw; bottom: 14px; }
-  .touch-button { width: min(13vw, 60px); }
-  .touch-button.small { width: min(11vw, 50px); }
+  .flow-meter { width: min(220px, 42vw); bottom: 10px; }
+}
+
+@media (pointer: coarse) and (max-height: 560px) and (orientation: landscape) {
+  #title:not([hidden]) { padding-bottom: 13vh; }
+  h1 { font-size: min(13vw, 20vh); }
+  .guide { display: block; bottom: 3vh; left: 6vw; }
+  .gestures { font-size: 13px; }
 }
 
 @media (max-width: 700px) {

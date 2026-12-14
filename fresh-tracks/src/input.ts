@@ -5,6 +5,11 @@ const STEER_IN_RATE = 4.5;
 const STEER_RETURN_RATE = 7;
 const STICK_DEADZONE = 0.12;
 const TRIGGER_DEADZONE = 0.05;
+const DRAG_DEAD_ZONE = 8;
+const TAP_MS = 240;
+const DRAG_RANGE = 84;
+const VERTICAL_THRESHOLD = 28;
+const TUCK_THRESHOLD = 42;
 
 const LEFT_KEYS = ["ArrowLeft", "KeyA"];
 const RIGHT_KEYS = ["ArrowRight", "KeyD"];
@@ -33,11 +38,20 @@ const PAD_TUCK_TRIGGER = 7;
 export class Controls {
   readonly state: RiderInput = { steer: 0, tuck: false, brake: 0, jump: false };
   private readonly held = new Set<string>();
-  private readonly touchHeld = new Set<string>();
+  private dragId: number | null = null;
+  private jumpId: number | null = null;
+  private tapDeadline = 0;
+  private tapJump = false;
+  private originX = 0;
+  private originY = 0;
+  private dragSteer = 0;
+  private dragTuck = false;
+  private dragBrake = 0;
+  private touchSteering = false;
   private readonly actions: ActionKey[] = [];
   private readonly padPressed = new Set<number>();
 
-  constructor() {
+  constructor(canvas: HTMLCanvasElement, title: HTMLElement) {
     window.addEventListener("keydown", (event) => {
       if (GAME_KEYS.includes(event.code)) event.preventDefault();
       if (event.repeat) return;
@@ -48,19 +62,65 @@ export class Controls {
     window.addEventListener("keyup", (event) => this.held.delete(event.code));
     window.addEventListener("blur", () => {
       this.held.clear();
-      this.touchHeld.clear();
+      this.cancelTouches();
     });
-    for (const button of document.querySelectorAll<HTMLElement>("[data-touch]")) {
-      const control = button.dataset.touch!;
-      button.addEventListener("pointerdown", (event) => {
-        event.preventDefault();
-        button.setPointerCapture(event.pointerId);
-        this.touchHeld.add(control);
+    // Capture on the canvas so the gesture that starts a run can steer immediately.
+    for (const surface of [canvas, title]) {
+      surface.addEventListener("pointerdown", (event) => {
+        if (event.pointerType === "mouse") return;
+        if (this.dragId === null) {
+          this.dragId = event.pointerId;
+          this.originX = event.clientX;
+          this.originY = event.clientY;
+          this.tapDeadline = surface === title ? 0 : event.timeStamp + TAP_MS;
+        } else if (this.jumpId === null) {
+          this.jumpId = event.pointerId;
+          this.tapDeadline = 0;
+          this.tapJump = true;
+        } else return;
+        canvas.setPointerCapture(event.pointerId);
       });
-      for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
-        button.addEventListener(type, () => this.touchHeld.delete(control));
-      }
     }
+    canvas.addEventListener("pointermove", (event) => this.drag(event));
+    canvas.addEventListener("pointerup", (event) => {
+      if (event.pointerId === this.dragId) {
+        this.drag(event);
+        if (event.timeStamp < this.tapDeadline) this.tapJump = true;
+      }
+      this.release(event.pointerId);
+    });
+    canvas.addEventListener("pointercancel", (event) => this.release(event.pointerId));
+    canvas.addEventListener("lostpointercapture", (event) => this.release(event.pointerId));
+  }
+
+  cancelTouches(): void {
+    if (this.dragId !== null) this.release(this.dragId);
+    this.jumpId = null;
+    this.tapJump = false;
+  }
+
+  private release(id: number): void {
+    if (id === this.jumpId) this.jumpId = null;
+    if (id !== this.dragId) return;
+    this.dragId = null;
+    this.dragSteer = 0;
+    this.dragTuck = false;
+    this.dragBrake = 0;
+  }
+
+  private drag(event: PointerEvent): void {
+    if (event.pointerId !== this.dragId) return;
+    const dx = event.clientX - this.originX;
+    const dy = event.clientY - this.originY;
+    if (Math.hypot(dx, dy) > DRAG_DEAD_ZONE) this.tapDeadline = 0;
+    // Slide the origin at full deflection so a long swipe doesn't require a long return.
+    const x = Math.max(-DRAG_RANGE, Math.min(DRAG_RANGE, dx));
+    const y = Math.max(-DRAG_RANGE, Math.min(DRAG_RANGE, dy));
+    this.originX = event.clientX - x;
+    this.originY = event.clientY - y;
+    this.dragSteer = Math.sign(x) * Math.max(0, Math.abs(x) - DRAG_DEAD_ZONE) / (DRAG_RANGE - DRAG_DEAD_ZONE);
+    this.dragTuck = y < -TUCK_THRESHOLD;
+    this.dragBrake = Math.max(0, y - VERTICAL_THRESHOLD) / (DRAG_RANGE - VERTICAL_THRESHOLD);
   }
 
   pushAction(action: ActionKey): void {
@@ -72,15 +132,18 @@ export class Controls {
   }
 
   update(dt: number): void {
-    const left = this.isHeld(LEFT_KEYS) || this.touchHeld.has("left");
-    const right = this.isHeld(RIGHT_KEYS) || this.touchHeld.has("right");
+    const left = this.isHeld(LEFT_KEYS);
+    const right = this.isHeld(RIGHT_KEYS);
     const keySteer = (right ? 1 : 0) - (left ? 1 : 0);
     const steering = this.state.steer;
     const rate = keySteer === 0 || Math.sign(keySteer) !== Math.sign(steering) ? STEER_RETURN_RATE : STEER_IN_RATE;
     let steer = steering + (keySteer - steering) * (1 - Math.exp(-rate * dt));
-    let tuck = this.isHeld(TUCK_KEYS) || this.touchHeld.has("tuck");
-    let brake = this.isHeld(BRAKE_KEYS) || this.touchHeld.has("brake") ? 1 : 0;
-    let jump = this.isHeld(JUMP_KEYS) || this.touchHeld.has("jump");
+    if (this.dragId !== null || this.touchSteering) steer = this.dragSteer;
+    this.touchSteering = this.dragId !== null;
+    let tuck = this.isHeld(TUCK_KEYS) || this.dragTuck;
+    let brake = this.isHeld(BRAKE_KEYS) ? 1 : this.dragBrake;
+    let jump = this.isHeld(JUMP_KEYS) || this.jumpId !== null || this.tapJump;
+    this.tapJump = false;
 
     for (const pad of navigator.getGamepads()) {
       if (!pad) continue;

@@ -3,13 +3,15 @@ import {
   CapsuleGeometry,
   CylinderGeometry,
   Group,
+  Matrix4,
   Mesh,
+  Vector3,
   MeshStandardMaterial,
   SphereGeometry,
   type BufferGeometry,
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { bodyYaw, type RiderState } from "../sim/rider.ts";
+import { bodyYaw, normalizeAngle, RIDER, riderSpeed, travelHeading, type RiderState } from "../sim/rider.ts";
 import type { SlopeGradient, Terrain } from "../sim/terrain.ts";
 
 // Model space: the board runs along z (nose at +z) and the rider stands sideways facing +x,
@@ -19,7 +21,10 @@ const MAX_LEAN = 0.6;
 const CROUCH_DROP = 0.22;
 const TILT_RESPONSE = 10;
 const POSE_RESPONSE = 9;
-const TUMBLE_RATE = 9;
+const TUMBLE_TURNS = 2;
+const TUMBLE_CENTER = .82;
+const RECOVERY_START = .72;
+const RECOVERY_SPEED = 1.5;
 const BOARD_LENGTH = 1.62;
 const BOOT_OFFSET = 0.29;
 const INK = "#12233f";
@@ -94,7 +99,11 @@ export class RiderModel {
   private pitch = 0;
   private roll = 0;
   private crouch = 0;
-  private tumble = 0;
+  private readonly tumbleAxis = new Vector3();
+  private readonly inverseRoot = new Matrix4();
+  private readonly local = new Matrix4();
+  private readonly parts: Mesh[] = [];
+  private falling = false;
 
   constructor() {
     this.lean.add(deck());
@@ -146,40 +155,60 @@ export class RiderModel {
     this.body.add(jacket, hem, shoulders, pack, pocket, collar, this.head, this.scarf, this.leftArm, this.rightArm);
     this.lean.add(this.body);
     this.root.add(this.lean);
+    this.lean.traverse((part) => {
+      if (part instanceof Mesh) this.parts.push(part);
+    });
   }
 
   update(rider: RiderState, terrain: Terrain, dt: number, title: boolean): void {
     this.root.position.set(rider.x, rider.y, rider.z);
-    const yaw = bodyYaw(rider);
+    const falling = rider.wipeoutSeconds > 0;
+    const progress = 1 - rider.wipeoutSeconds / RIDER.wipeoutSeconds;
+    const recovery = Math.max(0, (progress - RECOVERY_START) / (1 - RECOVERY_START));
+    const gradient = terrain.gradient(rider.x, rider.z, this.gradient);
+    let yaw = bodyYaw(rider);
+    if (falling) {
+      const heading = riderSpeed(rider) > RECOVERY_SPEED ? travelHeading(rider) : Math.atan2(-gradient.x, -gradient.z);
+      yaw += normalizeAngle(heading - rider.heading) * recovery;
+    }
     this.root.rotation.order = "YXZ";
     this.root.rotation.y = yaw;
 
     // Lie along the slope under the board; in the air, level out.
-    const gradient = terrain.gradient(rider.x, rider.z, this.gradient);
     const sinYaw = Math.sin(yaw);
     const cosYaw = Math.cos(yaw);
     const alongBoard = gradient.x * sinYaw + gradient.z * cosYaw;
     const acrossBoard = gradient.x * cosYaw - gradient.z * sinYaw;
     const grounded = !rider.airborne;
-    this.pitch = approach(this.pitch, grounded ? -Math.atan(alongBoard) : 0, TILT_RESPONSE, dt);
-    this.roll = approach(this.roll, grounded ? Math.atan(acrossBoard) : 0, TILT_RESPONSE, dt);
+    const pitch = grounded ? -Math.atan(alongBoard) : 0;
+    const roll = grounded ? Math.atan(acrossBoard * Math.cos(pitch)) : 0;
+    this.pitch = falling ? pitch : approach(this.pitch, pitch, TILT_RESPONSE, dt);
+    this.roll = falling ? roll : approach(this.roll, roll, TILT_RESPONSE, dt);
     this.root.rotation.x = this.pitch;
     this.root.rotation.z = this.roll;
 
     // Riding switch puts the edges on the other side of the body.
     const edgeLean = rider.edge * MAX_LEAN * (rider.ridingSwitch ? -1 : 1);
     const slashLean = rider.braking * 0.35 * rider.brakeSide * (rider.ridingSwitch ? 1 : -1);
-    const tumbling = rider.wipeoutSeconds > 0;
-    this.tumble = tumbling ? this.tumble + TUMBLE_RATE * dt : 0;
-    this.lean.rotation.z = tumbling ? Math.sin(this.tumble) * 1.3 : edgeLean + slashLean;
-    this.lean.rotation.x = tumbling ? this.tumble : 0;
+    const stance = rider.ridingSwitch ? -1 : 1;
+    if (falling && !this.falling) {
+      // Local +Y crossed with the slide tangent, not necessarily the nose of the board.
+      const slide = riderSpeed(rider) > RIDER.switchFlipSpeed ? travelHeading(rider) : rider.heading;
+      const relative = slide - yaw;
+      const rise = gradient.x * Math.sin(slide) + gradient.z * Math.cos(slide);
+      const forward = Math.cos(relative) * Math.cos(pitch) - rise * Math.sin(pitch);
+      const lateral = Math.sin(relative) / Math.cos(roll);
+      this.tumbleAxis.set(forward, 0, -lateral).normalize();
+    }
+    this.falling = falling;
 
     const airTuck = rider.airborne && rider.airTime > 0.25 ? 0.75 : 0;
     const targetCrouch = Math.max(rider.crouch, airTuck, rider.tuck * 0.8, Math.abs(rider.edge) * 0.35, rider.braking * 0.5);
     this.crouch = approach(this.crouch, targetCrouch, POSE_RESPONSE, dt);
     this.body.position.y = -this.crouch * CROUCH_DROP;
-    this.body.rotation.y = -.47 - .15 * rider.edge;
-    this.head.rotation.y = title ? .25 + .2 * Math.sin(this.flutter * .14) : -.63 + .25 * rider.edge;
+    this.body.rotation.y = approach(this.body.rotation.y, -.47 * stance - .15 * rider.edge, POSE_RESPONSE, dt);
+    const glance = title ? .25 + .2 * Math.sin(this.flutter * .14) : -.63 + .25 * rider.edge;
+    this.head.rotation.y = approach(this.head.rotation.y, stance * glance, POSE_RESPONSE, dt);
     for (const leg of this.legs) poseLeg(leg, this.crouch);
 
     const balance = .84 - rider.tuck * .65;
@@ -188,8 +217,39 @@ export class RiderModel {
     this.leftArm.rotation.z = airTuck > 0 ? 1.1 : .25;
     this.rightArm.rotation.z = .25 + rider.tuck * .6;
     this.flutter += dt * (5 + Math.hypot(rider.vx, rider.vz) * .35);
-    this.scarf.rotation.y = 1.13 + .2 * Math.sin(this.flutter);
+    this.scarf.position.z = approach(this.scarf.position.z, -.115 * stance, POSE_RESPONSE, dt);
+    const wind = riderSpeed(rider) > RIDER.switchFlipSpeed ? travelHeading(rider) : rider.heading;
+    const scarfYaw = wind - yaw - this.body.rotation.y + .48 * stance + .2 * Math.sin(this.flutter);
+    this.scarf.rotation.order = "YXZ";
+    this.scarf.rotation.y = scarfYaw;
     this.scarf.rotation.x = .1 * Math.sin(this.flutter * 1.4) - .12;
+
+    if (falling) this.tumble(progress);
+    else {
+      this.lean.position.set(0, 0, 0);
+      this.lean.rotation.set(0, 0, edgeLean + slashLean);
+    }
+  }
+
+  private tumble(progress: number): void {
+    const phase = progress * (2 - progress);
+    this.lean.quaternion.setFromAxisAngle(this.tumbleAxis, phase * TUMBLE_TURNS * Math.PI * 2);
+    this.lean.position.set(0, -TUMBLE_CENTER, 0).applyQuaternion(this.lean.quaternion);
+    this.lean.position.y = 0;
+
+    // Support the lowest point of the current pose on the snow, even when inverted.
+    this.lean.updateWorldMatrix(true, true);
+    this.inverseRoot.copy(this.root.matrixWorld).invert();
+    let lowest = Infinity;
+    for (const part of this.parts) {
+      const m = this.local.multiplyMatrices(this.inverseRoot, part.matrixWorld).elements;
+      const vertices = part.geometry.getAttribute("position");
+      for (let i = 0; i < vertices.count; i++) {
+        const height = m[1] * vertices.getX(i) + m[5] * vertices.getY(i) + m[9] * vertices.getZ(i) + m[13];
+        lowest = Math.min(lowest, height);
+      }
+    }
+    this.lean.position.y = -lowest;
   }
 
   private createArm(z: number): Group {

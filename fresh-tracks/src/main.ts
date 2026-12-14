@@ -37,7 +37,6 @@ type GameState = "title" | "playing" | "paused";
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const titleOverlay = document.getElementById("title")!;
 const pauseOverlay = document.getElementById("pause")!;
-const touchControls = document.getElementById("touch")!;
 
 const world = new World(Math.floor(Math.random() * 1_000_000_000));
 const stage = new Stage(canvas);
@@ -50,7 +49,7 @@ const glints = new ParticlePool(stage.scene, GLINT_STYLE);
 const snowfall = new Snowfall(stage.scene);
 const chase = new ChaseCamera();
 const hud = new Hud();
-const controls = new Controls();
+const controls = new Controls(canvas, titleOverlay);
 const sound = new Sound();
 const palette = clonePalette(PALETTES[0]);
 const glintColor = new Color();
@@ -68,7 +67,6 @@ let sprayDebt = 0;
 let stuckSeconds = 0;
 let titleRun = true;
 
-if (window.matchMedia("(pointer: coarse)").matches) touchControls.hidden = false;
 // Dev builds expose the live game for browser-driven checks.
 if (import.meta.env.DEV) Object.assign(window, { fresh: { world, stage, controls } });
 sound.onTrackChange = (title) => hud.setTrack(title);
@@ -89,6 +87,7 @@ function setState(next: GameState): void {
     hud.setPlaying(true);
     lastFrame = performance.now();
   } else if (next === "paused") {
+    controls.cancelTouches();
     sound.suspend();
     hud.setPlaying(false);
   }
@@ -287,7 +286,7 @@ function updateStuckHint(dt: number): void {
   stuckSeconds = state === "playing" && riderSpeed(rider) < 1 && rider.wipeoutSeconds <= 0 ? stuckSeconds + dt : 0;
   if (stuckSeconds < STUCK_HINT_SECONDS) return;
   stuckSeconds = -STUCK_HINT_SECONDS;
-  hud.popup("hold W to push off", "flow");
+  hud.popup(window.matchMedia("(pointer: coarse)").matches ? "drag up to push off" : "hold W to push off", "flow");
 }
 
 function frame(now: number): void {
