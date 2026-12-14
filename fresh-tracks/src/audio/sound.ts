@@ -16,6 +16,7 @@ export interface RideSound {
   carve: number;
   /** 0..1 how much the board is scraping sideways. */
   skid: number;
+  powder: number;
   airTime: number;
   airborne: boolean;
 }
@@ -125,7 +126,8 @@ export class Sound {
     const onSnow = ride.airborne ? 0 : 1;
     const speedShare = Math.min(1, ride.speed / 28);
     this.carveGain.gain.setTargetAtTime(onSnow * (0.04 + speedShare * 0.1 + ride.carve * 0.16), now, 0.05);
-    this.carveFilter.frequency.setTargetAtTime(500 + ride.speed * 45 + ride.carve * 600, now, 0.08);
+    const edgeHz = 500 + ride.speed * 45 + ride.carve * 600;
+    this.carveFilter.frequency.setTargetAtTime(edgeHz * (1 - .53 * ride.powder), now, .08);
     this.skidGain.gain.setTargetAtTime(onSnow * ride.skid * 0.22, now, 0.04);
     this.windGain.gain.setTargetAtTime(speedShare * speedShare * 0.12 + (ride.airborne ? 0.05 : 0), now, 0.2);
     this.windFilter.frequency.setTargetAtTime(250 + ride.speed * 30, now, 0.2);

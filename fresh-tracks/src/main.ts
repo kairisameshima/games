@@ -3,7 +3,7 @@ import { Sound } from "./audio/sound.ts";
 import { Hud } from "./hud.ts";
 import { Controls, type ActionKey } from "./input.ts";
 import { ChaseCamera } from "./render/chaseCamera.ts";
-import { CarveTrail, GLINT_STYLE, ParticlePool, POWDER_STYLE } from "./render/effects.ts";
+import { GLINT_STYLE, ParticlePool, POWDER_STYLE } from "./render/effects.ts";
 import { PALETTES, clonePalette, paletteAt } from "./render/palette.ts";
 import { RiderModel } from "./render/riderModel.ts";
 import { Stage } from "./render/scene.ts";
@@ -20,9 +20,7 @@ const CARVE_SPRAY_PER_SECOND = 90;
 const SKID_SPRAY_PER_SECOND = 320;
 const TUMBLE_SPRAY_PER_SECOND = 140;
 const GLINT_SHARE = 0.3;
-/** The board's half-length: a fully sideways board cuts a groove this wide either side. */
-const BOARD_HALF_LENGTH = 0.75;
-const GROOVE_HALF_WIDTH = 0.13;
+const DEEP_SPRAY_PER_SECOND = 360;
 const STUCK_HINT_SECONDS = 3;
 /** Attract mode on the title screen: weave gently around the run's centre line. */
 const ATTRACT_WEAVE_METRES = 9;
@@ -43,7 +41,6 @@ const stage = new Stage(canvas);
 const terrainView = new TerrainView(stage.scene, world.terrain);
 const riderModel = new RiderModel();
 stage.scene.add(riderModel.root);
-const trail = new CarveTrail(stage.scene);
 const powder = new ParticlePool(stage.scene, POWDER_STYLE);
 const glints = new ParticlePool(stage.scene, GLINT_STYLE);
 const snowfall = new Snowfall(stage.scene);
@@ -217,26 +214,20 @@ function handleEvent(event: WorldEvent): void {
   }
 }
 
-/** Grooves, powder spray and glints from the board; returns how hard it carves and skids for the sound. */
+/** Return the same carve and skid strengths for the sound mix. */
 function updateSnowEffects(dt: number): { carve: number; skid: number } {
   const rider = world.rider;
-  const terrain = world.terrain;
   const speed = riderSpeed(rider);
   const onSnow = !rider.airborne;
   const tumbling = rider.wipeoutSeconds > 0;
-  const depth = terrain.powderDepth(rider.x, rider.z);
+  const depth = rider.powder;
   const carve = onSnow && !tumbling ? Math.min(1, rider.carveAccel / RIDER.carveAccelLimit) * Math.min(1, speed / 14) : 0;
   const skid = onSnow && !tumbling ? Math.min(1, rider.skidSpeed / 6) : 0;
 
-  if (onSnow && !tumbling && speed > 0.5) {
-    const slip = Math.abs(Math.sin(rider.heading - travelHeading(rider)));
-    const halfWidth = GROOVE_HALF_WIDTH + BOARD_HALF_LENGTH * slip;
-    trail.track(rider.x, rider.z, halfWidth, (0.45 + 0.3 * carve + 0.2 * skid) * (0.75 + 0.4 * depth), terrain);
-  } else trail.lift();
-  trail.flush();
+  const plume = onSnow && !tumbling ? depth * (carve + skid * .6 + rider.burial * .5 + .12) : 0;
 
   const rate =
-    (carve * CARVE_SPRAY_PER_SECOND * (0.35 + depth) + skid * SKID_SPRAY_PER_SECOND * (0.6 + depth)) * Math.min(1, speed / 6) +
+    (carve * CARVE_SPRAY_PER_SECOND * (0.35 + depth) + skid * SKID_SPRAY_PER_SECOND * (0.6 + depth) + plume * DEEP_SPRAY_PER_SECOND) * Math.min(1, speed / 6) +
     (tumbling && onSnow ? TUMBLE_SPRAY_PER_SECOND * Math.min(1, speed / 5) : 0);
   sprayDebt += rate * dt;
   if (sprayDebt < 1) return { carve, skid };
@@ -260,9 +251,11 @@ function updateSnowEffects(dt: number): { carve: number; skid: number } {
     const z = tailZ + cosH * along;
     const kick = throwSpeed * (0.4 + Math.random() * 0.8);
     const vx = rider.vx * 0.45 + outwardX * kick + (Math.random() - 0.5) * 2;
-    const vy = 1.2 + Math.random() * (2.5 + skid * 3 + depth * 2);
+    const vy = 1.2 + Math.random() * (2.5 + skid * 3 + plume * 4);
     const vz = rider.vz * 0.45 + outwardZ * kick + (Math.random() - 0.5) * 2;
-    powder.emit(x, rider.y + 0.1, z, vx, vy, vz, 0.6 + Math.random() * 0.8, 0.12 + Math.random() * 0.14, 0.45 + depth * 0.6 + skid * 0.45 + Math.random() * 0.4, 0.36 + 0.16 * depth);
+    const lifetime = .65 + plume * .55 + Math.random() * .55;
+    const spread = .45 + plume * 1.1 + skid * .45 + Math.random() * .4;
+    powder.emit(x, rider.y + .1, z, vx, vy, vz, lifetime, .12 + Math.random() * .14, spread, .36 + .16 * depth);
     if (Math.random() < GLINT_SHARE) glints.emit(x, rider.y + 0.2, z, vx * 1.1, vy * 1.2, vz * 1.1, 0.4 + Math.random() * 0.6, 0.09, 0.05, 0.9);
   }
   return { carve, skid };
@@ -272,7 +265,6 @@ function updatePalette(): void {
   paletteAt(world.distance, palette);
   stage.applyPalette(palette);
   terrainView.applyPalette(palette);
-  trail.material.color.copy(palette.trail);
   powder.color.copy(palette.spray);
   glints.color.copy(glintColor.copy(palette.sun).multiplyScalar(1.6));
   if (palette.name !== shownZone) {
@@ -317,15 +309,15 @@ function frame(now: number): void {
 
   const rider = world.rider;
   const snow = updateSnowEffects(dt);
-  sound.update({ speed: riderSpeed(rider), carve: snow.carve, skid: snow.skid, airTime: rider.airTime, airborne: rider.airborne });
+  sound.update({ speed: riderSpeed(rider), carve: snow.carve, skid: snow.skid, powder: rider.powder, airTime: rider.airTime, airborne: rider.airborne });
 
   terrainView.update(rider.x, rider.z);
   updatePalette();
   riderModel.update(rider, world.terrain, dt, state === "title");
   chase.update(stage.camera, rider, world.terrain, dt, state === "title");
   stage.follow(rider.x, rider.y, rider.z);
-  powder.update(dt, stage.fog);
-  glints.update(dt, stage.fog);
+  powder.update(dt, stage.fog, world.terrain);
+  glints.update(dt, stage.fog, world.terrain);
   snowfall.update(clock, stage.camera.position, palette.spray, palette.snowfall, stage.renderer.domElement.height);
   hud.update(world.style, Math.max(bestScore, world.style.total), world.distance, riderSpeed(rider));
   stage.render();

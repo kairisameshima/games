@@ -1,5 +1,6 @@
 import { fractalNoise, latticeValue, valueNoise } from "./noise.ts";
 import { createRandom, randomBetween } from "./rng.ts";
+import { SnowPack } from "./snow.ts";
 
 // World axes: +z runs down the fall line, +x is to the rider's left when facing downhill, +y is up.
 
@@ -73,6 +74,7 @@ function clamp01(value: number): number {
 /** An endless mountainside: a meandering groomed run in a valley between forested walls. */
 export class Terrain {
   readonly seed: number;
+  readonly snow = new SnowPack();
   private readonly meanderPhaseWide: number;
   private readonly meanderPhaseTight: number;
   private readonly gradePhase: number;
@@ -107,7 +109,7 @@ export class Terrain {
       WALL_CLIMB * Math.max(0, offset - halfWidth - WALL_RAMP);
     const rollers = ROLLER_HEIGHT * fractalNoise(x / ROLLER_SCALE, z / ROLLER_SCALE, this.seed, 2);
     const swell = SWELL_HEIGHT * valueNoise(x / SWELL_SCALE, z / SWELL_SCALE, this.seed + 1);
-    return fall + bowl + wall + rollers + swell;
+    return fall + bowl + wall + rollers + swell + this.cover(offset, halfWidth, x, z) * .55;
   }
 
   gradient(x: number, z: number, out: SlopeGradient): SlopeGradient {
@@ -116,12 +118,21 @@ export class Terrain {
     return out;
   }
 
-  /** 0 on the groomed middle of the run, rising to 1 in the untouched powder toward the trees. */
+  /** Fresh cover in metres. Wind deposits diagonal drifts across the groomed lane too. */
+  freshDepth(x: number, z: number): number {
+    return this.cover(Math.abs(x - this.runCenter(z)), this.runHalfWidth(z), x, z);
+  }
+
+  private cover(offset: number, halfWidth: number, x: number, z: number): number {
+    const lane = clamp01((offset / halfWidth - .18) / .48);
+    const wind = valueNoise((x + z * .48) / 9, z / 34, this.seed + 3);
+    const drift = Math.max(0, wind - .22);
+    return Math.min(1, .04 + lane * lane * (3 - 2 * lane) * (.62 + wind * .24) + drift * drift * .8);
+  }
+
   powderDepth(x: number, z: number): number {
-    const offset = Math.abs(x - this.runCenter(z));
-    const halfWidth = this.runHalfWidth(z);
-    const lane = clamp01((offset - halfWidth * 0.4) / (halfWidth * 0.35));
-    return lane * (0.7 + 0.3 * valueNoise(x / 20, z / 20, this.seed + 3));
+    const cover = this.freshDepth(x, z) + this.snow.sample(x, z, "displacement");
+    return Math.max(0, cover) * (1 - this.snow.sample(x, z, "packed"));
   }
 
   chunkObstacles(cx: number, cz: number): readonly Obstacle[] {
@@ -136,6 +147,7 @@ export class Terrain {
 
   /** Forgets obstacle chunks uphill of `minCz`; they regenerate identically if needed again. */
   prune(minCz: number): void {
+    this.snow.prune(minCz * CHUNK_SIZE);
     for (const [key, chunk] of this.chunks) {
       if (chunk.cz < minCz) this.chunks.delete(key);
     }

@@ -18,6 +18,7 @@ import {
 } from "three";
 import { latticeValue, valueNoise } from "../sim/noise.ts";
 import { CHUNK_SIZE, type Obstacle, type SlopeGradient, type Terrain } from "../sim/terrain.ts";
+import { DIVISIONS, SPACING, STRIDE, TILE, type SnowTile } from "../sim/snow.ts";
 import type { Palette } from "./palette.ts";
 import { createPineGeometry, createRockGeometry } from "./props.ts";
 
@@ -78,7 +79,87 @@ const sparkleFragment = /* glsl */ `
 
 interface ChunkView {
   readonly group: Group;
+  readonly snow: Mesh;
+  readonly patches: Map<SnowTile, SnowPatch>;
   readonly meshes: (Mesh | InstancedMesh)[];
+}
+
+const GRID_STEP = CHUNK_SIZE / SEGMENTS;
+const TILE_QUADS = TILE / GRID_STEP;
+const PATCH_VERTICES = STRIDE * STRIDE;
+
+/** Replace the four coarse quads only where a board cut the surface. Interpolate the original
+ * triangles rather than resampling terrain noise so every outer edge stays watertight. */
+class SnowPatch {
+  readonly geometry = new BufferGeometry();
+  private readonly base = new Float32Array(PATCH_VERTICES);
+  private readonly tint = new Float32Array(PATCH_VERTICES * 3);
+  private revision = -1;
+
+  constructor(source: BufferGeometry, x: number, z: number) {
+    const coarse = source.getIndex()!;
+    const positions = new Float32Array(PATCH_VERTICES * 3);
+    const uv = new Float32Array(PATCH_VERTICES * 2);
+    const indices = new Uint16Array(DIVISIONS * DIVISIONS * 6);
+    const height = source.getAttribute("position");
+    const colors = source.getAttribute("color");
+    const run = source.getAttribute("uv");
+    for (let row = 0; row < TILE_QUADS; row++) {
+      const start = ((z / GRID_STEP + row) * SEGMENTS + x / GRID_STEP) * 6;
+      coarse.array.fill(0, start, start + TILE_QUADS * 6);
+    }
+    coarse.needsUpdate = true;
+
+    for (let row = 0; row < STRIDE; row++) {
+      for (let col = 0; col < STRIDE; col++) {
+        const i = row * STRIDE + col;
+        const px = x + col * SPACING;
+        const pz = z + row * SPACING;
+        const cx = Math.min(SEGMENTS - 1, Math.floor(px / GRID_STEP));
+        const cz = Math.min(SEGMENTS - 1, Math.floor(pz / GRID_STEP));
+        const u = px / GRID_STEP - cx;
+        const v = pz / GRID_STEP - cz;
+        const first = cz * (SEGMENTS + 1) + cx;
+        const opposite = u + v > 1;
+        const a = opposite ? first + SEGMENTS + 2 : first;
+        const b = first + 1;
+        const c = first + SEGMENTS + 1;
+        const wa = Math.abs(1 - u - v);
+        const wb = opposite ? 1 - v : u;
+        const wc = opposite ? 1 - u : v;
+        positions[i * 3] = px;
+        positions[i * 3 + 2] = pz;
+        this.base[i] = height.getY(a) * wa + height.getY(b) * wb + height.getY(c) * wc;
+        for (let axis = 0; axis < 3; axis++) {
+          this.tint[i * 3 + axis] = colors.getComponent(a, axis) * wa + colors.getComponent(b, axis) * wb + colors.getComponent(c, axis) * wc;
+        }
+        uv[i * 2] = run.getX(a) * wa + run.getX(b) * wb + run.getX(c) * wc;
+        uv[i * 2 + 1] = run.getY(a) * wa + run.getY(b) * wb + run.getY(c) * wc;
+        if (col < DIVISIONS && row < DIVISIONS) {
+          indices.set([i, i + STRIDE, i + 1, i + 1, i + STRIDE, i + STRIDE + 1], (row * DIVISIONS + col) * 6);
+        }
+      }
+    }
+    this.geometry.setAttribute("position", new BufferAttribute(positions, 3));
+    this.geometry.setAttribute("color", new BufferAttribute(new Float32Array(this.tint.length), 3));
+    this.geometry.setAttribute("uv", new BufferAttribute(uv, 2));
+    this.geometry.setIndex(new BufferAttribute(indices, 1));
+  }
+
+  update(tile: SnowTile): void {
+    if (tile.revision === this.revision) return;
+    this.revision = tile.revision;
+    const position = this.geometry.getAttribute("position");
+    const color = this.geometry.getAttribute("color");
+    for (let i = 0; i < PATCH_VERTICES; i++) {
+      position.setY(i, this.base[i] + tile.displacement[i]);
+      const packed = tile.packed[i];
+      color.setXYZ(i, this.tint[i * 3] * (1 - packed * .52), this.tint[i * 3 + 1] * (1 - packed * .36), this.tint[i * 3 + 2]);
+    }
+    position.needsUpdate = color.needsUpdate = true;
+    this.geometry.computeVertexNormals();
+    this.geometry.computeBoundingSphere();
+  }
 }
 
 function chunkKey(cx: number, cz: number): number {
@@ -159,6 +240,20 @@ export class TerrainView {
       this.views.set(chunk.key, this.buildChunk(chunk.cx, chunk.cz));
       built++;
     }
+    for (const tile of this.terrain.snow.tiles.values()) {
+      const view = this.views.get(chunkKey(Math.floor(tile.x / CHUNK_SIZE), Math.floor(tile.z / CHUNK_SIZE)));
+      if (!view) continue;
+      let patch = view.patches.get(tile);
+      if (!patch) {
+        patch = new SnowPatch(view.snow.geometry, tile.x - view.group.position.x, tile.z - view.group.position.z);
+        const mesh = new Mesh(patch.geometry, this.snowMaterial);
+        mesh.receiveShadow = true;
+        view.group.add(mesh);
+        view.meshes.push(mesh);
+        view.patches.set(tile, patch);
+      }
+      patch.update(tile);
+    }
   }
 
   private buildChunk(cx: number, cz: number): ChunkView {
@@ -186,7 +281,7 @@ export class TerrainView {
       meshes.push(props);
     }
     this.scene.add(group);
-    return { group, meshes };
+    return { group, meshes, snow, patches: new Map() };
   }
 
   private buildSnowGeometry(originX: number, originY: number, originZ: number): BufferGeometry {
@@ -209,7 +304,7 @@ export class TerrainView {
         const length = Math.hypot(gradient.x, 1, gradient.z);
         normals.set([-gradient.x / length, 1 / length, -gradient.z / length], vertex * 3);
         const mottle = 1 + 0.075 * valueNoise(x / 6, z / 6, terrain.seed + 11);
-        const powder = terrain.powderDepth(x, z);
+        const powder = terrain.freshDepth(x, z);
         run[vertex * 2] = x - center;
         run[vertex * 2 + 1] = powder;
         color.lerpColors(GROOMED_TINT, POWDER_TINT, powder).multiplyScalar(mottle);

@@ -15,6 +15,10 @@ const START_SPEED = 6;
 const RESPAWN_SPEED = 6;
 const PRUNE_BEHIND_CHUNKS = 3;
 const PASSED_MEMORY = 256;
+const CUT_STEP = .085;
+const HALF_BOARD = .78;
+const WAKE_OFFSET = .94;
+const HALF_WAIST = .16;
 
 export interface ObstacleHit {
   kind: "hit";
@@ -32,6 +36,8 @@ export class World {
   /** Furthest distance reached down the mountain, metres. */
   distance = 0;
   private readonly passed = new Set<number>();
+  private lastCutX = Infinity;
+  private lastCutZ = Infinity;
 
   constructor(seed: number) {
     this.terrain = new Terrain(seed);
@@ -42,6 +48,7 @@ export class World {
   step(input: RiderInput, dt: number, events: WorldEvent[]): void {
     const first = events.length;
     stepRider(this.rider, input, this.terrain, dt, events);
+    this.cutSnow();
     this.collide(events);
     const end = events.length;
     for (let index = first; index < end; index++) {
@@ -52,6 +59,23 @@ export class World {
     this.style.update(this.rider, dt, events);
     this.distance = Math.max(this.distance, this.rider.z - START_Z);
     this.terrain.prune(Math.floor(this.rider.z / CHUNK_SIZE) - PRUNE_BEHIND_CHUNKS);
+  }
+
+  private cutSnow(): void {
+    const rider = this.rider;
+    if (rider.airborne || rider.wipeoutSeconds > 0 || riderSpeed(rider) < .5) return;
+    if (Math.hypot(rider.x - this.lastCutX, rider.z - this.lastCutZ) < CUT_STEP) return;
+    this.lastCutX = rider.x;
+    this.lastCutZ = rider.z;
+    const travel = Math.atan2(rider.vx, rider.vz);
+    const slip = Math.abs(Math.sin(rider.heading - travel));
+    const width = HALF_WAIST + HALF_BOARD * slip;
+    const depth = .025 + rider.sink + rider.powder * (.06 + .1 * Math.abs(rider.edge));
+    // Stamp behind the bindings so the board doesn't plane on its own compacted wake.
+    this.terrain.snow.cut(
+      rider.x - Math.sin(travel) * WAKE_OFFSET, rider.z - Math.cos(travel) * WAKE_OFFSET,
+      travel, width, depth, -Math.sign(rider.yawRate) * Math.abs(rider.edge),
+    );
   }
 
   /** Puts the rider back on the centre of the run, facing down the hill. */

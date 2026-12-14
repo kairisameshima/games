@@ -17,7 +17,6 @@ export interface Palette {
   ambientIntensity: number;
   /** Tint on pines and rocks, so they sink into the night. */
   props: Color;
-  trail: Color;
   spray: Color;
   mountainNear: Color;
   mountainFar: Color;
@@ -47,7 +46,6 @@ function palette(
     ambient: new Color(colors.ambient),
     sunlight: new Color(colors.sunlight),
     props: new Color(colors.props),
-    trail: new Color(colors.trail),
     spray: new Color(colors.spray),
     mountainNear: new Color(colors.mountainNear),
     mountainFar: new Color(colors.mountainFar),
@@ -68,7 +66,6 @@ export const PALETTES: readonly Palette[] = [
       ambient: "#c1d6ff",
       sunlight: "#ffd199",
       props: "#ffffff",
-      trail: "#7989c4",
       spray: "#fffaf4",
       mountainNear: "#526598",
       mountainFar: "#a182a1",
@@ -87,7 +84,6 @@ export const PALETTES: readonly Palette[] = [
       ambient: "#b9a8ee",
       sunlight: "#ff9e8a",
       props: "#d9cdea",
-      trail: "#8f78c0",
       spray: "#f8e8f4",
       mountainNear: "#4c4879",
       mountainFar: "#986795",
@@ -106,7 +102,6 @@ export const PALETTES: readonly Palette[] = [
       ambient: "#8098d8",
       sunlight: "#a9bcff",
       props: "#a0b3e6",
-      trail: "#2f4380",
       spray: "#d8e2ff",
       mountainNear: "#26315e",
       mountainFar: "#34437a",
@@ -125,7 +120,6 @@ export const PALETTES: readonly Palette[] = [
       ambient: "#dbe6ff",
       sunlight: "#fff0d8",
       props: "#ffffff",
-      trail: "#9fb0d8",
       spray: "#ffffff",
       mountainNear: "#5878aa",
       mountainFar: "#90a3d2",
@@ -146,7 +140,6 @@ export function clonePalette(source: Palette): Palette {
     ambient: source.ambient.clone(),
     sunlight: source.sunlight.clone(),
     props: source.props.clone(),
-    trail: source.trail.clone(),
     spray: source.spray.clone(),
     mountainNear: source.mountainNear.clone(),
     mountainFar: source.mountainFar.clone(),
@@ -164,7 +157,6 @@ function blendInto(out: Palette, from: Palette, to: Palette, amount: number): vo
   out.ambient.lerpColors(from.ambient, to.ambient, amount);
   out.sunlight.lerpColors(from.sunlight, to.sunlight, amount);
   out.props.lerpColors(from.props, to.props, amount);
-  out.trail.lerpColors(from.trail, to.trail, amount);
   out.spray.lerpColors(from.spray, to.spray, amount);
   out.mountainNear.lerpColors(from.mountainNear, to.mountainNear, amount);
   out.mountainFar.lerpColors(from.mountainFar, to.mountainFar, amount);

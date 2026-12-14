@@ -90,6 +90,64 @@ test("a held turn at speed carves across the hill without skidding", () => {
   assert.ok(worstSkid < 0.5, `skidded at ${worstSkid} m/s`);
 });
 
+function powderRun(speed: number, depth: number, input: RiderInput): RiderState {
+  const snow = { ...plane, powderDepth: () => depth };
+  const rider = createRider(snow, 0, 0, 0, speed);
+  const events: RiderEvent[] = [];
+  for (let step = 0; step < 180; step++) stepRider(rider, input, snow, DT, events);
+  return rider;
+}
+
+test("planing lifts the board and a forward tuck buries the nose at low speed", () => {
+  const slow = powderRun(4, .85, idle);
+  const fast = powderRun(16, .85, idle);
+  const forward = powderRun(4, .85, { ...idle, tuck: true });
+  assert.ok(fast.sink < slow.sink / 2);
+  assert.ok(fast.noseLift > slow.noseLift);
+  assert.ok(forward.noseLift < 0 && forward.burial > slow.burial);
+  assert.ok(riderSpeed(forward) < riderSpeed(slow));
+});
+
+test("powder widens a shallow carve, but committing the edge tightens it", () => {
+  const turn = { ...idle, steer: .5 };
+  const packed = powderRun(14, .02, turn);
+  const deep = powderRun(14, .8, turn);
+  const committed = powderRun(14, .8, { ...turn, steer: 1 });
+  assert.ok(Math.abs(travelHeading(deep)) < Math.abs(travelHeading(packed)));
+  assert.ok(Math.abs(travelHeading(committed)) > Math.abs(travelHeading(deep)));
+  assert.ok(riderSpeed(deep) < riderSpeed(packed));
+});
+
+test("a trench crossing tile boundaries packs down and leaves a higher outside bank", () => {
+  const terrain = new Terrain(37);
+  const x = -4;
+  const z = 64;
+  const fresh = terrain.powderDepth(x, z);
+  terrain.snow.cut(x, z, 0, .18, .2, 1);
+  assert.ok(terrain.powderDepth(x, z) < fresh * .25);
+  const inner = terrain.snow.sample(x - .25, z, "displacement");
+  const outer = terrain.snow.sample(x + .25, z, "displacement");
+  assert.ok(outer > inner && inner > 0);
+  for (const dx of [-.01, .01]) {
+    for (const dz of [-.01, .01]) assert.ok(terrain.snow.sample(x + dx, z + dz, "displacement") < -.16);
+  }
+  terrain.prune(2);
+  assert.equal(terrain.powderDepth(x, z), fresh);
+});
+
+test("running back through a cut encounters less loose snow, but a jump leaves the landing area fresh", () => {
+  const world = new World(7);
+  const { rider, terrain } = world;
+  const start = rider.x;
+  for (let i = 0; i < 65; i++) world.step(idle, DT, []);
+  assert.ok(terrain.powderDepth(start, 20) < terrain.freshDepth(start, 20));
+  world.step({ ...idle, jump: true }, DT, []);
+  world.step(idle, DT, []);
+  for (let i = 0; i < 50; i++) world.step(idle, DT, []);
+  assert.ok(rider.airborne);
+  assert.equal(terrain.powderDepth(rider.x, rider.z), terrain.freshDepth(rider.x, rider.z));
+});
+
 test("a slash throws the board sideways and scrubs off speed", () => {
   const rider = riderOnPlane(18);
   let widestSkid = 0;

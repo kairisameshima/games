@@ -53,6 +53,11 @@ export interface RiderState {
   carveAccel: number;
   /** Sideways speed the edge is not holding, m/s: the board is skidding. */
   skidSpeed: number;
+  powder: number;
+  sink: number;
+  setback: number;
+  noseLift: number;
+  burial: number;
 }
 
 export type RiderEvent =
@@ -141,6 +146,11 @@ export function createRider(field: Snowfield, x: number, z: number, heading: num
     wipeoutSeconds: 0,
     carveAccel: 0,
     skidSpeed: 0,
+    powder: 0,
+    sink: 0,
+    setback: 0,
+    noseLift: 0,
+    burial: 0,
   };
 }
 
@@ -190,6 +200,34 @@ export function stepRider(rider: RiderState, input: RiderInput, terrain: Snowfie
   else stepGround(rider, input, terrain, dt, events);
 }
 
+const CONTACT_OFFSET = .62;
+const PLANING_SPEED = 11;
+const MAX_SINK = .39;
+const WEIGHT_RESPONSE = 4;
+const FLOTATION_RESPONSE = 12;
+
+function updateFlotation(rider: RiderState, terrain: Snowfield, dt: number): void {
+  const dx = Math.sin(rider.heading) * CONTACT_OFFSET;
+  const dz = Math.cos(rider.heading) * CONTACT_OFFSET;
+  const nose = terrain.powderDepth(rider.x + dx, rider.z + dz);
+  const middle = terrain.powderDepth(rider.x, rider.z);
+  const tail = terrain.powderDepth(rider.x - dx, rider.z - dz);
+  const depth = (nose + 2 * middle + tail) / 4;
+  const planing = Math.min(1, riderSpeed(rider) / PLANING_SPEED);
+  const load = Math.abs(rider.edge) * .22 + rider.braking * .32;
+  // The rider shifts back as the nose meets a drift. A tuck puts weight back over the front foot.
+  const rearBias = Math.min(1, nose * 1.35);
+  const balance = clamp(rearBias * (1 - rider.tuck) - rider.tuck * .45 - rider.braking * .28, -.65, 1);
+  rider.setback = approach(rider.setback, balance, WEIGHT_RESPONSE, dt);
+  const support = .91 - .72 * planing * planing + load;
+  const sink = Math.min(MAX_SINK, depth * .52 * support);
+  const lift = nose * (.16 * planing + .24 * rider.setback - .12) - .33 * (nose - tail);
+  rider.powder = depth;
+  rider.sink = approach(rider.sink, sink, FLOTATION_RESPONSE, dt);
+  rider.noseLift = approach(rider.noseLift, clamp(lift, -.22, .26), FLOTATION_RESPONSE, dt);
+  rider.burial = clamp((rider.sink - rider.noseLift - .13) * 3, 0, 1);
+}
+
 function stepGround(rider: RiderState, input: RiderInput, terrain: Snowfield, dt: number, events: EventSink<RiderEvent>): void {
   const gradient = terrain.gradient(rider.x, rider.z, scratchGradient);
   const slopeScale = 1 / (1 + gradient.x * gradient.x + gradient.z * gradient.z);
@@ -202,6 +240,7 @@ function stepGround(rider: RiderState, input: RiderInput, terrain: Snowfield, dt
     rider.ridingSwitch = !rider.ridingSwitch;
   }
 
+  updateFlotation(rider, terrain, dt);
   rider.yawRate = groundYawRate(rider, vx, vz);
   rider.heading = normalizeAngle(rider.heading + rider.yawRate * dt);
   const sinH = Math.sin(rider.heading);
@@ -210,7 +249,8 @@ function stepGround(rider: RiderState, input: RiderInput, terrain: Snowfield, dt
   let sideways = vx * cosH - vz * sinH;
 
   // The edge holds the board's sideways motion; slashing trades that grip for scraping friction.
-  const grip = RIDER.edgeGrip * (1 - rider.braking);
+  const bite = 1 - rider.powder * (.38 - .29 * Math.abs(rider.edge));
+  const grip = RIDER.edgeGrip * bite * (1 - rider.braking);
   const held = clamp(-sideways, -grip * dt, grip * dt);
   sideways += held;
   rider.carveAccel = Math.abs(held) / dt;
@@ -219,8 +259,8 @@ function stepGround(rider: RiderState, input: RiderInput, terrain: Snowfield, dt
 
   const speed = Math.hypot(forward, sideways);
   if (speed > 0) {
-    const powder = terrain.powderDepth(rider.x, rider.z);
-    const friction = (RIDER.snowFriction + RIDER.powderFriction * powder) * RIDER.gravity * Math.sqrt(slopeScale);
+    const plowing = rider.powder * (.6 + rider.sink * 4 + Math.abs(rider.edge)) + rider.burial * 5;
+    const friction = (RIDER.snowFriction + RIDER.powderFriction * plowing) * RIDER.gravity * Math.sqrt(slopeScale);
     const drag = RIDER.drag + (RIDER.tuckDrag - RIDER.drag) * rider.tuck;
     const scrape = RIDER.brakeDecel * rider.braking * (Math.abs(sideways) / speed);
     const slowed = Math.max(0, speed - (friction + scrape + drag * speed * speed) * dt);
@@ -267,8 +307,9 @@ function stepGround(rider: RiderState, input: RiderInput, terrain: Snowfield, dt
 /** Carving turns the board along its sidecut; slashing swings it across the direction of travel. */
 function groundYawRate(rider: RiderState, vx: number, vz: number): number {
   const forward = Math.abs(vx * Math.sin(rider.heading) + vz * Math.cos(rider.heading));
-  const radius = RIDER.carveRadius + (RIDER.tuckCarveRadius - RIDER.carveRadius) * rider.tuck;
-  const carveRate = Math.min(forward / radius, RIDER.carveAccelLimit / Math.max(forward, 1));
+  const sidecut = RIDER.carveRadius + (RIDER.tuckCarveRadius - RIDER.carveRadius) * rider.tuck;
+  const depthFactor = 1 + rider.powder * (.65 - .5 * Math.abs(rider.edge)) + .6 * rider.burial;
+  const carveRate = Math.min(forward / sidecut, RIDER.carveAccelLimit / Math.max(forward, 1)) / depthFactor;
   const pivotRate = RIDER.pivotRate * (1 - Math.min(1, forward / RIDER.pivotFadeSpeed));
   const yawRate = -rider.edge * Math.max(carveRate, pivotRate);
   if (rider.braking < 0.02 || Math.hypot(vx, vz) < 1) return yawRate;
@@ -279,6 +320,10 @@ function groundYawRate(rider: RiderState, vx: number, vz: number): number {
 }
 
 function takeOff(rider: RiderState): void {
+  rider.sink = 0;
+  rider.noseLift = 0;
+  rider.burial = 0;
+  rider.setback = 0;
   rider.airborne = true;
   rider.popped = false;
   rider.airTime = 0;

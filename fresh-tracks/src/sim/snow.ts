@@ -1,0 +1,109 @@
+export const TILE = 4;
+export const DIVISIONS = 32;
+export const SPACING = TILE / DIVISIONS;
+export const STRIDE = DIVISIONS + 1;
+const MAX_BANK = .24;
+const BANK_WIDTH = .24;
+const COMPACTION = .84;
+
+export class SnowTile {
+  readonly displacement = new Float32Array(STRIDE * STRIDE);
+  readonly packed = new Float32Array(STRIDE * STRIDE);
+  revision = 0;
+
+  readonly x: number;
+  readonly z: number;
+
+  constructor(x: number, z: number) {
+    this.x = x;
+    this.z = z;
+  }
+}
+
+function key(x: number, z: number): number {
+  return z * 65536 + x;
+}
+
+function interpolate(values: Float32Array, x: number, z: number): number {
+  const column = Math.floor(x);
+  const row = Math.floor(z);
+  const i = row * STRIDE + column;
+  const u = x - column;
+  const v = z - row;
+  return (values[i] * (1 - u) + values[i + 1] * u) * (1 - v) +
+    (values[i + STRIDE] * (1 - u) + values[i + STRIDE + 1] * u) * v;
+}
+
+/** Only disturbed patches need storage. Border samples belong to both adjoining tiles. */
+export class SnowPack {
+  readonly tiles = new Map<number, SnowTile>();
+  private lastPruned = -Infinity;
+
+  tile(x: number, z: number): SnowTile | undefined {
+    return this.tiles.get(key(x, z));
+  }
+
+  sample(x: number, z: number, field: 'displacement' | 'packed'): number {
+    const tx = Math.floor(x / TILE);
+    const tz = Math.floor(z / TILE);
+    const tile = this.tile(tx, tz);
+    if (!tile) return 0;
+    return interpolate(tile[field], (x - tx * TILE) / SPACING, (z - tz * TILE) / SPACING);
+  }
+
+  cut(x: number, z: number, heading: number, width: number, depth: number, outside: number): void {
+    const radius = width + BANK_WIDTH;
+    const sin = Math.sin(heading);
+    const cos = Math.cos(heading);
+    for (let tz = Math.floor((z - radius) / TILE); tz <= Math.floor((z + radius) / TILE); tz++) {
+      for (let tx = Math.floor((x - radius) / TILE); tx <= Math.floor((x + radius) / TILE); tx++) {
+        const localX = x - tx * TILE;
+        const localZ = z - tz * TILE;
+        const left = Math.max(0, Math.ceil((localX - radius) / SPACING));
+        const right = Math.min(DIVISIONS, Math.floor((localX + radius) / SPACING));
+        const top = Math.max(0, Math.ceil((localZ - radius) / SPACING));
+        const bottom = Math.min(DIVISIONS, Math.floor((localZ + radius) / SPACING));
+        let tile = this.tile(tx, tz);
+        let changed = false;
+        for (let row = top; row <= bottom; row++) {
+          for (let col = left; col <= right; col++) {
+            const dx = col * SPACING - localX;
+            const dz = row * SPACING - localZ;
+            const along = (dx * sin + dz * cos) / (SPACING * 1.5);
+            if (Math.abs(along) >= 1) continue;
+            const across = dx * cos - dz * sin;
+            const side = Math.abs(across);
+            if (side >= radius) continue;
+            if (!tile) {
+              tile = new SnowTile(tx * TILE, tz * TILE);
+              this.tiles.set(key(tx, tz), tile);
+            }
+            const index = row * STRIDE + col;
+            const weight = 1 - along * along;
+            const old = tile.displacement[index];
+            const packed = tile.packed[index];
+            if (side < width) {
+              const pressure = weight * (1 - (side / width) ** 2);
+              tile.displacement[index] = Math.min(old, -depth * pressure);
+              tile.packed[index] = Math.max(tile.packed[index], COMPACTION * pressure);
+            } else if (old >= 0) {
+              // Use a peak envelope rather than accumulating once per physics tick.
+              const lip = Math.sin(Math.PI * (side - width) / BANK_WIDTH);
+              const bank = depth * (.54 + Math.sign(across) * outside * .36);
+              tile.displacement[index] = Math.max(old, Math.min(MAX_BANK, bank * lip * weight));
+            }
+            changed ||= old !== tile.displacement[index] || packed !== tile.packed[index];
+          }
+        }
+        if (tile && changed) tile.revision++;
+      }
+    }
+  }
+
+  prune(minZ: number): void {
+    const row = Math.floor(minZ / TILE);
+    if (row <= this.lastPruned) return;
+    this.lastPruned = row;
+    for (const id of this.tiles.keys()) if (id < key(-32768, row)) this.tiles.delete(id);
+  }
+}

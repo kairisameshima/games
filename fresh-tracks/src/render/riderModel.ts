@@ -161,7 +161,9 @@ export class RiderModel {
   }
 
   update(rider: RiderState, terrain: Terrain, dt: number, title: boolean): void {
-    this.root.position.set(rider.x, rider.y, rider.z);
+    const onSnow = !rider.airborne && rider.wipeoutSeconds <= 0;
+    const surface = onSnow ? terrain.snow.sample(rider.x, rider.z, "displacement") - rider.sink : 0;
+    this.root.position.set(rider.x, rider.y + surface, rider.z);
     const falling = rider.wipeoutSeconds > 0;
     const progress = 1 - rider.wipeoutSeconds / RIDER.wipeoutSeconds;
     const recovery = Math.max(0, (progress - RECOVERY_START) / (1 - RECOVERY_START));
@@ -206,6 +208,7 @@ export class RiderModel {
     const targetCrouch = Math.max(rider.crouch, airTuck, rider.tuck * 0.8, Math.abs(rider.edge) * 0.35, rider.braking * 0.5);
     this.crouch = approach(this.crouch, targetCrouch, POSE_RESPONSE, dt);
     this.body.position.y = -this.crouch * CROUCH_DROP;
+    this.body.position.z = onSnow ? -.2 * stance * rider.setback : 0;
     this.body.rotation.y = approach(this.body.rotation.y, -.47 * stance - .15 * rider.edge, POSE_RESPONSE, dt);
     const glance = title ? .25 + .2 * Math.sin(this.flutter * .14) : -.63 + .25 * rider.edge;
     this.head.rotation.y = approach(this.head.rotation.y, stance * glance, POSE_RESPONSE, dt);
@@ -227,7 +230,7 @@ export class RiderModel {
     if (falling) this.tumble(progress);
     else {
       this.lean.position.set(0, 0, 0);
-      this.lean.rotation.set(0, 0, edgeLean + slashLean);
+      this.lean.rotation.set(-stance * Math.atan(rider.noseLift / (BOARD_LENGTH / 2)), 0, edgeLean + slashLean);
     }
   }
 
