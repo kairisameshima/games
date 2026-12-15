@@ -1,0 +1,94 @@
+<svg viewBox="0 0 1200 700" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">
+ <defs>
+  <linearGradient id="base-shade" x2="0" y2="1"><stop stop-color="#484e68"/><stop offset="1" stop-color="#202338"/></linearGradient>
+  <pattern id="suit-lines" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(41)"><path d="M2 0V16" stroke="#7089cf" stroke-width="2"/></pattern>
+  <pattern id="vents" width="6" height="5" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.2" fill="#080b1c"/></pattern>
+  <g id="key"><path fill="#06091a" d="M0 0h39v22H0z"/><rect width="39" height="18" rx="3" fill="#363b51" stroke="#0a1023" stroke-width="2"/><path d="M4 3h30" stroke="#656e87" stroke-width="1.6"/></g>
+  <g id="suit-sleeve" stroke="#10142e" stroke-width="6">
+   <path fill="#2a4386" stroke-width="9" d="M-60 739l345-206 127 69-133 137z"/>
+   <path fill="#4768b7" stroke="none" d="M-25 724l301-181 51 28-260 154z"/>
+   <path fill="url(#suit-lines)" stroke="none" d="M-60 739l345-206 127 69-133 137z"/>
+   <path fill="#151e48" stroke="none" d="M136 731l181-90-59 21 102-68 42 8-128 133z"/>
+  </g>
+  <g id="shirt-cuff" stroke="#10142e" stroke-width="6">
+    <path fill="#f7fbff" d="M211 560l86-54 115 75-46 78-80-58z"/>
+    <path fill="#95b1e2" stroke="none" d="M231 554l77 38 60 59 35-66-100-64z"/>
+    <path fill="#ffcf44" stroke-width="4" d="M242 554l20-10 20 11-20 12z"/>
+  </g>
+  <g id="typing-hand" fill="#faad79" stroke="#10142e" stroke-width="6">
+   <path d="M270 523l49-57 54-29 42-25 27 1 22-13 25 8 11 21 16 3 21 36q3 18-21 13l-22-15-13 33 46 28q10 8-3 17l-35 3-53-18-57 71z"/>
+   <path fill="#cb604e" stroke="none" d="M307 540l61-14 36-31 79 34 28 4-20 9-57-18-56 69z"/>
+   <g stroke-width="5">
+    <path d="M319 468l56-52q8-7 18-7l26 1 14 14-29 15"/>
+    <path class="finger-a" d="M369 461l51-52 29-13 27 9 15 34q-4 15-19 9l-17-21-41 43"/>
+    <path class="finger-b" d="M407 461l46-46 24-6 23 9 18 34q-1 14-18 13l-21-24-33 40"/>
+    <path class="finger-c" d="M441 472l36-36 24-3 20 9 17 33q-5 17-21 7l-18-20-20 35"/>
+   </g>
+   <path fill="none" stroke="#c96a51" stroke-width="4" d="M364 485l-19 17m49-10-22 19m77-11 30 17m-133-66 9 2"/>
+  </g>
+  <g id="watch" stroke="#10142e" stroke-width="6">
+   <path fill="#131934" d="M252 521l25-20 125 76-22 33z"/>
+   <path stroke="#efb34c" stroke-width="4" fill="#3a4869" d="M260 514l122 80m-103-88 114 74"/>
+   <g transform="rotate(32 322 550)"><rect x="281" y="521" width="82" height="55" rx="12" fill="#ffd679"/><rect x="288" y="527" width="68" height="43" rx="7" fill="#121934" stroke-width="4"/><path d="M298 536h33" stroke="#78a4b8" stroke-width="3"/><text x="322" y="559" font-family="monospace" font-weight="bold" text-anchor="middle" font-size="17" fill="#6bfdda" stroke="none">03:59</text></g>
+  </g>
+  <g id="speed-lines" fill="#fff9d2">
+   <path d="M24 320l266 123L71 359zm90 91 165 47-94-15zM0 504l220-18L0 529zm26 110 200-88-115 73zm171-269 91 80-61-40z"/>
+   <path fill="#ffce36" d="M68 385l176 62-96-21zm-61 57 232 26-218-5zm55 118 141-42-78 35z"/>
+  </g>
+  <g id="spark" fill="#ffe344" stroke="#12132e" stroke-width="3"><path d="M0 0l-42-23 19-1-10-22 24 16 6-25 9 32 26-12-20 30z"/><path fill="#fff" stroke="none" d="M0-4l-16-17 14 6 1-18 8 23z"/></g>
+  <g id="slide-preview"><rect width="62" height="35" rx="1" fill="#fffdf6"/><path fill="#233d81" d="M4 4h43v4H4zM5 14h24v2H5zm0 5h19v2H5zm0 6h21v2H5z"/><path fill="#f26548" d="M34 23h5v7h-5zm8-6h5v13h-5zm8-5h5v18h-5z"/></g>
+ </defs>
+ <g class="rush"><use href="#speed-lines"/><use href="#speed-lines" transform="translate(1200 0) scale(-1 1)"/></g>
+ <g stroke="#080b1e" stroke-width="8">
+  <rect x="282" y="24" width="636" height="389" rx="16" fill="#282d42"/>
+  <path d="M296 31h608" stroke="#788299" stroke-width="3"/>
+  <circle cx="600" cy="42" r="5" fill="#49638a" stroke-width="3"/>
+  <circle cx="618" cy="42" r="2.6" fill="#58f3bb" stroke="none"/>
+  <rect x="303" y="56" width="594" height="317" rx="2" fill="#e2e6f3"/>
+ </g>
+ <g font-family="Arial,sans-serif" font-weight="bold">
+  <path d="M305 58h590v27H305z" fill="#ca482b"/>
+  <text x="600" y="77" font-size="15" text-anchor="middle" fill="#fff">Project_Bull_FINAL_v27_revised.pptx</text>
+  <path fill="#fff" d="M315 64h14v14h-14zm5 2h6v4h-6zM831 74h10v2h-10zm20-9h10v10h-10z" fill-rule="evenodd"/>
+  <path stroke="#fff" stroke-width="2" d="M875 66l9 9m0-9-9 9"/>
+  <path fill="#fff" d="M305 85h590v24H305z"/>
+  <text x="318" y="102" font-size="13" fill="#313b60" xml:space="preserve">File     Home     Insert     Design     Transitions     Animations     Slide Show     Review</text>
+  <path d="M351 107h37" stroke="#db4a24" stroke-width="3"/>
+  <rect x="305" y="109" width="82" height="245" fill="#afb9d2"/>
+  <g id="drafts" transform="translate(315 115)"><use href="#slide-preview"/><use href="#slide-preview" y="40"/><use href="#slide-preview" y="80"/><use href="#slide-preview" y="120"/><use href="#slide-preview" y="160"/><use href="#slide-preview" y="200"/></g>
+  <rect id="selection" x="313" y="113" width="66" height="39" rx="2" fill="none" stroke="#fa5d23" stroke-width="3"/>
+  <path fill="#9ca7c4" d="M434 126h422v218H434z"/><path fill="#fffdf7" d="M430 122h422v218H430z"/>
+  <path fill="#23396c" d="M430 122h422v47H430z"/>
+  <text id="deck-heading" x="449" y="154" font-size="24" fill="#fff">Projected synergies</text>
+  <g id="chart-bars" fill="#355eb0">
+   <path d="M454 275h27v32h-27z"/><path d="M491 249h27v58h-27z"/><path d="M528 263h27v44h-27z"/><path d="M565 219h27v88h-27z"/><path d="M602 202h27v105h-27z"/><path fill="#10bfa4" d="M639 187h27v120h-27z"/>
+  </g>
+  <path d="M447 309h226" stroke="#24396d" stroke-width="3"/>
+  <g id="chart-pie" transform="translate(761 237)" fill="none" stroke-width="26"><circle r="42" stroke="#354f95"/><circle r="42" stroke="#f85845" stroke-dasharray="128 264"/><circle r="42" stroke="#ffbe28" stroke-dasharray="70 264" stroke-dashoffset="-128"/></g>
+  <path d="M695 306h122m-122 11h82" stroke="#94a4bf" stroke-width="5"/>
+  <path fill="#ce482e" d="M305 354h590v17H305z"/>
+  <text x="315" y="367" font-size="11" fill="white">BULL &amp; BEAR    /    STRICTLY CONFIDENTIAL</text>
+  <path id="editing-cursor" fill="#fff" stroke="#13162b" stroke-width="2.7" d="M0 0v28l7-7 6 12 6-3-6-12h10z"/>
+ </g>
+ <g stroke="#090d20" stroke-width="8">
+  <path fill="#101427" d="M181 623l838-1v22l-15 12H194l-13-12z"/>
+  <path fill="url(#base-shade)" d="M285 405h630l104 221H181z"/>
+  <path d="M299 410h602m-693 209h783" stroke="#707d96" stroke-width="3"/>
+  <path d="M323 404h65m424 0h65" stroke="#090b1d" stroke-width="14"/>
+  <path d="M328 403h55m434 0h55" stroke="#838ba3" stroke-width="6"/>
+  <path fill="url(#vents)" stroke="none" d="M323 415h530v11H323z"/>
+  <path fill="#191d2f" d="M318 433h564l51 124H267z"/>
+ </g>
+ <text x="308" y="395" fill="#b3bacc" font-size="16" font-weight="bold" font-family="Arial,sans-serif">ThinkPad</text><circle cx="331" cy="383" r="2.4" fill="#fb3b53"/>
+ <circle cx="876" cy="420" r="6" fill="#151927" stroke="#75ffd7" stroke-width="2"/>
+ <g id="think-keys"/>
+ <path fill="#171a2b" stroke="#080b20" stroke-width="3" d="M510 564h180l13 52H497z"/>
+ <path d="M510 565h66m48 0h66" stroke="#f22f48" stroke-width="4"/>
+ <path d="M508 578h184m-116-13v12m48-12v12" stroke="#080b1f" stroke-width="3"/>
+ <circle cx="600" cy="496" r="12" fill="#ef2444" stroke="#600d28" stroke-width="3"/><circle cx="597" cy="493" r="6" fill="#ff5b59"/>
+ <g transform="translate(224 390) rotate(-19)"><text class="clack" text-anchor="middle">CLACK!</text></g>
+ <g transform="translate(1000 368) rotate(16)"><text class="clack" text-anchor="middle">TKTKTK!</text></g>
+ <g id="left-typing"><use href="#suit-sleeve"/><use href="#shirt-cuff"/><use href="#typing-hand"/><use href="#watch"/></g>
+ <g transform="translate(1200 0) scale(-1 1)"><g id="right-typing"><use href="#suit-sleeve"/><use href="#typing-hand"/><use href="#shirt-cuff"/></g></g>
+ <g id="left-spark"><use href="#spark"/></g><g id="right-spark"><use href="#spark"/></g>
+</svg>

@@ -2,6 +2,7 @@ import './style.css'
 import { Office, floors } from './office'
 import { Shift, documents, magazine, reloadTime, reputation, type Cue, type Target } from './shift'
 import { Sound } from './audio'
+import { animateReload } from './reload'
 import { openBoard, resetRun } from './leaderboard'
 import slide from './slide.svg'
 import memo from './memo.svg'
@@ -263,9 +264,10 @@ function updateHud(): void {
   }
   text(hint,instruction)
   cover.style.transform = `translateY(${100-55*shift.cover}%)`
+  animateReload(shift)
   const sway = (pointer.x/innerWidth-.5)*11
   hand.style.transform = `translate(${sway}vw,${shift.kick*10+shift.cover*90+(shift.moving?65:0)}%) rotate(${sway+shift.kick*17}deg)`
-  hand.hidden = shift.ammo===0
+  hand.hidden = shift.ammo===0 || shift.cover>.12
   reticle.hidden = shift.cover>.2 || shift.moving
   reticle.style.transform = `translate(${pointer.x}px,${pointer.y}px) scale(${1+.26*shift.kick})`
 }
