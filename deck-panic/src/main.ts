@@ -1,6 +1,6 @@
 import './style.css'
 import { Office, floors } from './office'
-import { Shift, documents, magazine, reloadTime, reputation, type Cue, type Target } from './shift'
+import { Shift, documents, magazine, reputation, type Cue, type Target } from './shift'
 import { Sound } from './audio'
 import { animateReload } from './reload'
 import { openBoard, resetRun } from './leaderboard'
@@ -258,7 +258,7 @@ function updateHud(): void {
     if (shift.stop===0) instruction = `${touch.matches ? 'Tap' : 'Click'} bankers to fire  /  Hold ${coverControl} to reload`
   } else {
     banner.hidden = true
-    if (shift.hiding) instruction = shift.ammo===magazine ? 'In cover · Release to fire' : `Reloading ${Math.floor(shift.reload/reloadTime*100)}%`
+    if (shift.hiding) instruction = shift.ammo===magazine ? 'Deck ready · Release to fire' : `Building slide ${shift.ammo+1} of ${magazine}`
     else if (!shift.ammo) instruction = `Empty! Hold ${coverControl} to reload`
     else if (shift.stop===0 && shift.sent===0) instruction = 'Clear requests before they escalate!'
   }

@@ -39,6 +39,7 @@
   <g id="slide-preview"><rect width="62" height="35" rx="1" fill="#fffdf6"/><path fill="#233d81" d="M4 4h43v4H4zM5 14h24v2H5zm0 5h19v2H5zm0 6h21v2H5z"/><path fill="#f26548" d="M34 23h5v7h-5zm8-6h5v13h-5zm8-5h5v18h-5z"/></g>
  </defs>
  <g class="rush"><use href="#speed-lines"/><use href="#speed-lines" transform="translate(1200 0) scale(-1 1)"/></g>
+ <g id="laptop-display">
  <g stroke="#080b1e" stroke-width="8">
   <rect x="282" y="24" width="636" height="389" rx="16" fill="#282d42"/>
   <path d="M296 31h608" stroke="#788299" stroke-width="3"/>
@@ -70,6 +71,8 @@
   <text x="315" y="367" font-size="11" fill="white">BULL &amp; BEAR    /    STRICTLY CONFIDENTIAL</text>
   <path id="editing-cursor" fill="#fff" stroke="#13162b" stroke-width="2.7" d="M0 0v28l7-7 6 12 6-3-6-12h10z"/>
  </g>
+ <text x="308" y="395" fill="#b3bacc" font-size="16" font-weight="bold" font-family="Arial,sans-serif">ThinkPad</text><circle cx="331" cy="383" r="2.4" fill="#fb3b53"/>
+ </g>
  <g stroke="#090d20" stroke-width="8">
   <path fill="#101427" d="M181 623l838-1v22l-15 12H194l-13-12z"/>
   <path fill="url(#base-shade)" d="M285 405h630l104 221H181z"/>
@@ -79,16 +82,27 @@
   <path fill="url(#vents)" stroke="none" d="M323 415h530v11H323z"/>
   <path fill="#191d2f" d="M318 433h564l51 124H267z"/>
  </g>
- <text x="308" y="395" fill="#b3bacc" font-size="16" font-weight="bold" font-family="Arial,sans-serif">ThinkPad</text><circle cx="331" cy="383" r="2.4" fill="#fb3b53"/>
  <circle cx="876" cy="420" r="6" fill="#151927" stroke="#75ffd7" stroke-width="2"/>
  <g id="think-keys"/>
  <path fill="#171a2b" stroke="#080b20" stroke-width="3" d="M510 564h180l13 52H497z"/>
  <path d="M510 565h66m48 0h66" stroke="#f22f48" stroke-width="4"/>
  <path d="M508 578h184m-116-13v12m48-12v12" stroke="#080b1f" stroke-width="3"/>
  <circle cx="600" cy="496" r="12" fill="#ef2444" stroke="#600d28" stroke-width="3"/><circle cx="597" cy="493" r="6" fill="#ff5b59"/>
+ <g id="laptop-lid">
+  <path d="M285 403h630l104 222H181z" fill="url(#base-shade)" stroke="#080b1e" stroke-width="9"/>
+  <path d="M295 409h610l89 199H206z" fill="#22263b"/>
+  <path d="M211 616h778" stroke="#636d89" stroke-width="4"/>
+  <g transform="translate(256 589) rotate(-10) skewX(-12)">
+   <text fill="#d7ddef" font-size="34" font-weight="bold" font-family="Arial,sans-serif">ThinkPad</text>
+   <circle cx="47" cy="-22" r="4" fill="#ff3957"/>
+  </g>
+  <path d="M942 633h22" stroke="#52f6c0" stroke-width="4"/>
+ </g>
+ <g id="typist">
  <g transform="translate(224 390) rotate(-19)"><text class="clack" text-anchor="middle">CLACK!</text></g>
  <g transform="translate(1000 368) rotate(16)"><text class="clack" text-anchor="middle">TKTKTK!</text></g>
  <g id="left-typing"><use href="#suit-sleeve"/><use href="#shirt-cuff"/><use href="#typing-hand"/><use href="#watch"/></g>
  <g transform="translate(1200 0) scale(-1 1)"><g id="right-typing"><use href="#suit-sleeve"/><use href="#typing-hand"/><use href="#shirt-cuff"/></g></g>
  <g id="left-spark"><use href="#spark"/></g><g id="right-spark"><use href="#spark"/></g>
+ </g>
 </svg>

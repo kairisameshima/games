@@ -2,7 +2,7 @@ import type { AimPoint } from './office'
 
 export const magazine = 6
 export const reputation = 5
-export const reloadTime = .58
+const secondsPerSlide = .3
 export const documents = ['Slide', 'Memo', 'Deck']
 const roles = ['Banker', 'Banker', 'VP', 'MD']
 const requests = [
@@ -77,7 +77,7 @@ export class Shift {
   ammo = magazine
   cover = 0
   hiding = false
-  reload = 0
+  private reload = 0
   kick = 0
   targets = [new Target(0),new Target(1),new Target(2)]
   private feedback: Feedback
@@ -140,9 +140,10 @@ export class Shift {
     this.cover = Math.max(0,Math.min(1,this.cover + (this.hiding && !this.moving ? 1 : -1)*dt*7))
     if (this.hiding && this.ammo < magazine && !this.moving) {
       this.reload += dt
-      if (this.reload>=reloadTime) {
-        this.ammo = magazine
-        this.feedback('reload')
+      if (this.reload>=secondsPerSlide) {
+        this.ammo++
+        this.reload -= secondsPerSlide
+        if (this.ammo===magazine) this.feedback('reload')
       }
     } else this.reload = 0
     if (this.travel<1) {

@@ -129,6 +129,17 @@ header{position:absolute;inset:2.5vh 2vw auto;display:flex;gap:1em;align-items:c
 #right-spark{animation:spark-right .23s steps(1) infinite}
 #laptop .rush{animation:rush .24s ease-out infinite;transform-origin:600px 480px}
 #laptop:not([hidden])~#hint{bottom:auto;top:10%;font-size:.82em;width:auto;white-space:nowrap}
+#laptop-display,#laptop-lid{transform-origin:600px 405px}
+#laptop-lid{transform:scaleY(0)}
+#laptop.closed #typist,#laptop.closed .rush{display:none}
+#laptop.closed #laptop-display{transform:scaleY(0)}
+#laptop.closed #laptop-lid{transform:scaleY(1)}
+@media(prefers-reduced-motion:no-preference){
+  #laptop.closed:not(.already-full) #laptop-display{animation:fold-screen .15s ease-in both}
+  #laptop.closed:not(.already-full) #laptop-lid{animation:shut-lid .18s .15s ease-out both}
+}
+@keyframes fold-screen{from{transform:scale(1)}to{transform:scale(1.09,0)}}
+@keyframes shut-lid{0%{transform:scale(.84,0)}80%{transform:scale(1,1.03)}100%{transform:scale(1)}}
 body:not([data-mode=play]) #laptop *{animation-play-state:paused}
 @keyframes typing{
   0%,100%{transform:translate(17px,15px) rotate(2deg)}

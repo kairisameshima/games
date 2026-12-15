@@ -1,5 +1,5 @@
 import artwork from './reload.svg?raw'
-import { magazine, reloadTime, type Shift } from './shift'
+import { magazine, type Shift } from './shift'
 
 const laptop = document.getElementById('laptop')!
 laptop.innerHTML = artwork
@@ -22,7 +22,6 @@ const pie = laptop.querySelector<SVGGElement>('#chart-pie')!
 const cursor = laptop.querySelector('#editing-cursor')!
 const still = matchMedia('(prefers-reduced-motion: reduce)')
 let started = 0
-let editingSince = 0
 let lastPage = -1
 let lastStroke = -1
 
@@ -33,21 +32,22 @@ export function animateReload(shift: Shift): void {
   }
   if (laptop.hidden) {
     started = shift.time
-    editingSince = started + (shift.ammo<magazine ? reloadTime-shift.reload : 0)
+    laptop.classList.toggle('already-full',shift.ammo===magazine)
     laptop.hidden = false
     lastPage = -1
     lastStroke = -1
   }
   laptop.style.transform = `translateY(${(1-shift.cover)*110}%)`
+  laptop.classList.toggle('closed',shift.ammo===magazine)
+  if (shift.ammo===magazine) return
   const elapsed = shift.time-started
-  const building = shift.ammo<magazine
-  const page = building ? Math.floor(shift.reload/reloadTime*magazine) : (magazine-1+Math.floor(Math.max(0,shift.time-editingSince)/.38))%magazine
+  const page = shift.ammo
   if (page!==lastPage) {
     lastPage = page
     heading.textContent = headings[page]
     selection.setAttribute('transform',`translate(0 ${page*40})`)
+    for (const [index,preview] of previews.entries()) preview.style.opacity = index>page ? '.16' : '1'
   }
-  for (const [index,preview] of previews.entries()) preview.style.opacity = building && index>page ? '.16' : '1'
   const stroke = still.matches ? 0 : Math.floor(elapsed*16)
   if (stroke===lastStroke) return
   lastStroke = stroke
