@@ -1,5 +1,11 @@
 import type { Cue } from './shift'
 
+// Closing Bell: 32 bars of the main groove followed by 16 bars for the executive suite.
+const barSeconds = 4 * 60 / 150
+const suiteStart = 32 * barSeconds
+const suiteEnd = suiteStart + 16 * barSeconds
+const musicLevel = .15
+
 const notes: Record<Cue, number[]> = {
   shot: [340, 145], hit: [680,900], sent: [710,960,1420], request: [620,830],
   damage: [210,150,110,80], dodged: [530,355], reload: [310,415,620],
@@ -10,6 +16,13 @@ const notes: Record<Cue, number[]> = {
 export class Sound {
   private context?: AudioContext
   private output?: GainNode
+  private soundtrack?: Promise<AudioBuffer>
+  private playing?: AudioBufferSourceNode
+  private nextSection?: AudioBufferSourceNode
+  private music?: GainNode
+  private startedAt = 0
+  private suite = false
+  private paused = false
   muted = false
 
   enable(): void {
@@ -19,13 +32,64 @@ export class Sound {
       this.output.gain.value = this.muted ? 0 : .12
       this.output.connect(this.context.destination)
     }
-    if (this.context?.state === 'suspended') void this.context.resume()
+    if (!this.paused && this.context?.state === 'suspended') void this.context.resume()
+  }
+
+  async startMusic(): Promise<void> {
+    this.paused = false
+    this.enable()
+    const context = this.context
+    if (!context) return
+    this.suite = false
+    const music = context.createGain()
+    this.music = music
+    music.gain.value = this.muted ? 0 : musicLevel
+    music.connect(context.destination)
+    try {
+      this.soundtrack ??= loadSoundtrack(context)
+      const song = await this.soundtrack
+      if (this.music !== music) return
+      this.startedAt = context.currentTime
+      this.playing = loop(context, music, song, this.suite, this.startedAt)
+    } catch (error) {
+      this.soundtrack = undefined
+      console.warn('Closing Bell could not be loaded', error)
+    }
+  }
+
+  enterSuite(): void {
+    this.suite = true
+    if (!this.playing?.buffer || !this.context || !this.music) return
+    const elapsed = this.context.currentTime - this.startedAt
+    const downbeat = this.startedAt + Math.ceil(elapsed / barSeconds) * barSeconds
+    this.playing.stop(downbeat)
+    this.nextSection = loop(this.context, this.music, this.playing.buffer, true, downbeat)
+  }
+
+  pause(paused: boolean): void {
+    this.paused = paused
+    if (paused) void this.context?.suspend()
+    else void this.context?.resume()
+  }
+
+  stopMusic(): void {
+    if (this.context && this.music) {
+      const now = this.context.currentTime
+      this.music.gain.setTargetAtTime(0, now, .045)
+      this.playing?.stop(now + .24)
+      this.nextSection?.stop(now + .24)
+    }
+    this.music = undefined
+    this.playing = undefined
+    this.nextSection = undefined
+    this.paused = false
   }
 
   toggle(): void {
     this.muted = !this.muted
     this.enable()
     if (this.output) this.output.gain.value = this.muted ? 0 : .12
+    if (this.music) this.music.gain.value = this.muted ? 0 : musicLevel
     if (!this.muted) this.play('reload')
   }
 
@@ -46,4 +110,21 @@ export class Sound {
       tone.stop(start+duration*2.25)
     }
   }
+}
+
+async function loadSoundtrack(context: AudioContext): Promise<AudioBuffer> {
+  const response = await fetch(`${import.meta.env.BASE_URL}closing-bell.mp3`)
+  if (!response.ok) throw new Error(`Soundtrack returned ${response.status}`)
+  return context.decodeAudioData(await response.arrayBuffer())
+}
+
+function loop(context: AudioContext, output: GainNode, song: AudioBuffer, suite: boolean, when: number): AudioBufferSourceNode {
+  const source = context.createBufferSource()
+  source.buffer = song
+  source.loop = true
+  source.loopStart = suite ? suiteStart : 0
+  source.loopEnd = suite ? suiteEnd : suiteStart
+  source.connect(output)
+  source.start(when, source.loopStart)
+  return source
 }

@@ -93,6 +93,8 @@ function firePaper(): void {
 }
 
 function feedback(cue: Cue, target?: Target, bonus?: number): void {
+  if (cue==='travel' && shift.stop===floors.length-1) sound.enterSuite()
+  if (cue==='won' || cue==='lost') sound.stopMusic()
   sound.play(cue)
   if (cue==='shot') firePaper()
   if (cue==='empty') stamp(pointer.x,pointer.y,'EMPTY!')
@@ -137,7 +139,7 @@ function showScreen(): void {
 }
 
 function start(): void {
-  sound.enable()
+  void sound.startMusic()
   office ??= new Office(canvas)
   shift = new Shift(feedback)
   resetRun()
@@ -152,6 +154,7 @@ function pause(): void {
   shift.hiding = false
   coverPointer = undefined
   shift.mode = shift.mode==='play' ? 'pause' : 'play'
+  sound.pause(shift.mode==='pause')
   showScreen()
   if (shift.mode==='play') beginFrames()
 }
@@ -240,6 +243,7 @@ element('post-score').onclick = () => openBoard(shift.score)
 element('pause').onclick = pause
 element('again').onclick = () => shift.mode==='pause' ? pause() : start()
 element('menu').onclick = () => {
+  sound.stopMusic()
   shift.mode = 'title'
   showScreen()
 }
