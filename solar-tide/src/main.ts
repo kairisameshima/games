@@ -2,6 +2,7 @@ import * as T from 'three'
 import { chime, startAudio, toggleSound, windSpeed } from './audio.ts'
 import { course, Flight } from './flight.ts'
 import { openBoard, resetRun } from './leaderboard.ts'
+import { MouseAxis } from './mouse.ts'
 import { formatTime } from './score.ts'
 import { createSurfer } from './surfer.ts'
 import { createWorld } from './world.ts'
@@ -44,9 +45,8 @@ let flight = new Flight()
 let time=0, launchTime=0, noticeUntil=0, distance=0
 const keys=new Set<string>()
 const stick=new T.Vector2()
-const swipe=new T.Vector2()
-const pixelsPerSecond=440
-const maxSwipeSeconds=.23
+const mouseTurn=new MouseAxis()
+const mouseClimb=new MouseAxis()
 let pointer: number | undefined, originX=0, originY=0
 const controls={turn:0,climb:0,brake:false,boost:false}
 const goal=new T.Vector3()
@@ -89,9 +89,8 @@ document.addEventListener('pointerlockchange',()=>{
 
 window.addEventListener('mousemove',event=>{
   if(screen!=='flight' || event.target!==canvas) return
-  const limit=pixelsPerSecond*maxSwipeSeconds
-  swipe.x=T.MathUtils.clamp(swipe.x+event.movementX,-limit,limit)
-  swipe.y=T.MathUtils.clamp(swipe.y-event.movementY,-limit,limit)
+  mouseTurn.move(event.movementX)
+  mouseClimb.move(-event.movementY)
 })
 
 function display(next: typeof screen): void {
@@ -111,7 +110,8 @@ function display(next: typeof screen): void {
   element('accept').textContent=screen==='pause'?'Resume':screen==='finish'?'Fly again':'Set sail'
   keys.clear()
   releaseStick()
-  swipe.set(0,0)
+  mouseTurn.reset()
+  mouseClimb.reset()
   if(flying) captureMouse()
   else {
     if(document.pointerLockElement===canvas) document.exitPointerLock()
@@ -231,12 +231,8 @@ function axis(positive:string,arrow:string,negative:string,back:string,analog:nu
 }
 
 function advance(dt:number):void {
-  // Consume a finite distance, not the pointer's displacement from a fixed origin.
-  const travel=pixelsPerSecond*dt
-  const turn=travel ? T.MathUtils.clamp(swipe.x/travel,-1,1) : 0
-  const climb=travel ? T.MathUtils.clamp(swipe.y/travel,-1,1) : 0
-  swipe.x=Math.abs(swipe.x)<=travel ? 0 : swipe.x-turn*travel
-  swipe.y=Math.abs(swipe.y)<=travel ? 0 : swipe.y-climb*travel
+  const turn=mouseTurn.sample(dt)
+  const climb=T.MathUtils.clamp(mouseClimb.sample(dt),-1,1)
   controls.turn=axis('KeyD','ArrowRight','KeyA','ArrowLeft',stick.x || turn)
   controls.climb=axis('KeyW','ArrowUp','KeyS','ArrowDown',stick.y || climb)
   controls.brake=keys.has('ShiftLeft')||keys.has('ShiftRight')
@@ -247,7 +243,8 @@ function advance(dt:number):void {
   if(event==='finish') return finish()
   if(event==='ring') chime([523,784,1047])
   if(event==='return') {
-    swipe.set(0,0)
+    mouseTurn.reset()
+    mouseClimb.reset()
     notify('Edge of the sky · returned to course')
   }
   if(event==='impact') {chime([110,82]); notify('Turn away or climb to clear the rocks')}
@@ -290,7 +287,7 @@ function instruments():void {
 function frameSurfer():void {
   const menu=screen==='title'||screen==='guide'
   const chase=menu?0:T.MathUtils.smoothstep(time-launchTime,0,1.25)
-  const fold=menu?0:flight.fold, turn=menu?0:flight.turn
+  const fold=menu?0:flight.fold, turn=menu?0:T.MathUtils.clamp(flight.turn,-1,1)
   const portrait=camera.aspect<=1
   const offset=portrait?0:Math.min(4.5,camera.aspect*1.14)
   const depth=portrait?Math.max(11.5,6.2/camera.aspect):8.45
