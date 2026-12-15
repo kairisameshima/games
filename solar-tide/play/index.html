@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#10102c">
+  <title>Solar Tide · Solar surfing</title>
+  <script type="module" crossorigin src="./assets/index-yUx0yh9N.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CM0R2fG2.css">
+</head>
+<body data-screen="title">
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="compass" viewBox="0 0 150 100">
+      <g stroke="currentColor" fill="none">
+        <circle cx="75" cy="50" r="29"/><circle cx="75" cy="50" r="34" stroke-dasharray="1 4.34" stroke-width="2"/>
+        <path d="M8 50Q75 21 142 50Q75 79 8 50ZM28 42Q75 2 122 42M28 58Q75 98 122 58" opacity=".74"/>
+      </g>
+      <g fill="currentColor">
+        <path d="M75 0L80 39 100 25 86 45 136 50 86 55 100 75 80 61 75 100 70 61 50 75 64 55 14 50 64 45 50 25 70 39Z"/>
+        <circle cx="6" cy="50" r="3"/><circle cx="144" cy="50" r="3"/>
+      </g>
+      <circle cx="75" cy="50" r="9" fill="#302039"/><circle cx="75" cy="50" r="6" fill="currentColor"/>
+    </symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20"/></symbol>
+    <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3ZM16 8Q20 12 16 16M19 5Q26 12 19 19"/></symbol>
+    <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3ZM16 9L22 15M16 15L22 9"/></symbol>
+  </svg>
+  <canvas id="view" aria-label="Solar surfing in the floating islands"></canvas>
+  <div id="shade"></div>
+  <main id="title">
+    <div class="ornament"><svg viewBox="0 0 150 100"><use href="#compass"/></svg></div>
+    <h1><span>Solar</span>Tide</h1>
+    <div class="rule"><i></i></div>
+    <button class="primary" id="launch"><svg viewBox="0 0 18 20"><path d="M3 2L17 10 3 18Z"/></svg>Set sail</button>
+    <nav>
+      <button class="text" id="guide"><svg class="icon"><use href="#book"/></svg>Flight guide</button>
+      <button class="text" id="leaders"><svg class="icon" viewBox="0 0 24 24"><path d="M6 3h12v5a6 6 0 0 1-12 0ZM6 5H2q0 7 6 7M18 5h4q0 7-6 7M12 14v6M7 21h10"/></svg>Top 10</button>
+    </nav>
+  </main>
+  <div id="hud" hidden>
+    <div id="score"><div><span class="hoop"></span><strong id="count"></strong><span id="total"></span></div><time id="clock">0:00.0</time></div>
+    <div id="target"><span>➤</span><b></b></div>
+    <div id="toast" role="status"></div>
+    <div id="instruments">
+      <div><b id="speed"></b> m/s</div>
+      <div id="power"><div id="meter"><div id="charge"></div></div><span id="mode">Solar sail</span></div>
+    </div>
+    <div id="tips">Mouse or <kbd>W A S D</kbd> steer <kbd>Space</kbd> boost <kbd>Shift</kbd> brake <kbd>Esc</kbd> pause</div>
+    <div id="stick"><i></i></div><button id="boost">Boost</button><button id="brake">Brake</button>
+  </div>
+  <aside id="toolbar">
+    <button id="sound" aria-label="Mute sound" class="round"><svg class="icon"><use href="#speaker"/></svg></button>
+    <button id="pause" aria-label="Pause" class="round" hidden><svg viewBox="0 0 24 24"><path d="M6 5H10V19H6ZM14 5H18V19H14Z"/></svg></button>
+  </aside>
+  <section id="panel" hidden>
+    <div class="panel-inner">
+      <div class="ornament"><svg viewBox="0 0 150 100"><use href="#compass"/></svg></div>
+      <h2 id="heading"></h2>
+      <div id="instructions">
+        <p>Fly through the golden rings in order, or leave the course to explore the floating ports.</p>
+        <dl id="keys">
+          <dt>Mouse steering</dt><dd>Swipe to steer</dd>
+          <dt>Climb / dive</dt><dd><kbd>W</kbd> <kbd>S</kbd> or <kbd>↑</kbd> <kbd>↓</kbd></dd>
+          <dt>Turn left / right</dt><dd><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd></dd>
+          <dt>Fold sail &amp; boost</dt><dd>Hold <kbd>Space</kbd></dd>
+          <dt>Brake</dt><dd>Hold <kbd>Shift</kbd></dd>
+          <dt>Return to course</dt><dd><kbd>R</kbd></dd>
+          <dt>Pause</dt><dd><kbd>Esc</kbd></dd>
+        </dl>
+        <p id="touch-guide">Drag on the left to steer. Hold Boost to fold your sail and Brake to slow down.</p>
+        <p>Release boost to reopen the sail and recharge in sunlight.</p>
+      </div>
+      <div id="finish" hidden>
+        <strong id="time"></strong><p id="record"></p>
+        <button id="post-time" class="text">Post time / Global top 10</button>
+      </div>
+      <button class="primary" id="accept"></button>
+      <button class="text" id="reset">Return to course</button>
+      <button class="text" id="home">Main menu</button>
+    </div>
+  </section>
+  <dialog id="leaderboard" class="panel-inner" aria-labelledby="board-title">
+    <div class="ornament"><svg viewBox="0 0 150 100"><use href="#compass"/></svg></div>
+    <h2 id="board-title">Global top 10</h2>
+    <form hidden>
+      <label for="initials">3 initials</label>
+      <input id="initials" required pattern="[A-Z]{3}" maxlength="3" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABC">
+      <button class="primary">Post time</button>
+    </form>
+    <output aria-live="polite"></output>
+    <button id="retry" class="text" hidden>Retry</button>
+    <ol></ol>
+    <button class="text" id="close-board">Back</button>
+  </dialog>
+</body>
+</html>
