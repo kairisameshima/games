@@ -45,11 +45,15 @@ let firedDocument = ''
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 let coverPointer: number | undefined
 
-function meter(parent: string, length: number): HTMLElement[] {
-  return Array.from({length}, () => element(parent).appendChild(document.createElement('i')))
-}
-const lives = meter('life',reputation)
-const rounds = meter('rounds',magazine)
+const lives = Array.from({length:reputation}, () => element('life').appendChild(document.createElement('i')))
+const rounds = Array.from({length:magazine}, (_, index) => {
+  const row = element('rounds').appendChild(document.createElement('li'))
+  row.textContent = String(index+1)
+  const thumbnail = row.appendChild(new Image())
+  thumbnail.alt = ''
+  return row
+})
+let shownAmmo = -1
 const labels = shift.targets.map(() => {
   const label = element('targets').appendChild(document.createElement('div'))
   label.className = 'request'
@@ -225,13 +229,25 @@ function projectRequest(target: Target): void {
 function updateHud(): void {
   text(score,points(shift.score))
   text(streak,shift.combo>1 ? `${shift.combo} hits` : '')
-  text(ammo,`${shift.ammo}/${magazine}`)
   for (let i=0;i<lives.length;i++) lives[i].classList.toggle('full',i<shift.life)
-  for (let i=0;i<rounds.length;i++) rounds[i].classList.toggle('full',i<shift.ammo)
+  if (shownAmmo!==shift.ammo || shift.document!==lastDocument) {
+    shownAmmo = shift.ammo
+    text(ammo,`${shownAmmo}/${magazine}`)
+    const current = magazine-shownAmmo
+    for (const [index,row] of rounds.entries()) {
+      row.classList.toggle('spent',index<current)
+      row.classList.toggle('current',index===current)
+      if (index>=current) {
+        const preview = row.querySelector('img')!
+        const src = images[(shift.document+index-current)%images.length]
+        if (preview.getAttribute('src')!==src) preview.src = src
+      }
+    }
+    type.textContent = shownAmmo ? documents[shift.document] : 'Empty'
+  }
   if (shift.document!==lastDocument) {
     lastDocument = shift.document
     file.src = images[lastDocument]
-    type.textContent = documents[lastDocument]
   }
   const coverControl = touch.matches ? 'Cover' : 'Space'
   let instruction = ''
