@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#0b0819">
+  <title>Wrong Shift • Velvet Club</title>
+  <link rel="preload" href="./no-overtime.mp3" as="fetch" crossorigin>
+</head>
+<body>
+  <main id="game" data-screen="title">
+    <header>
+      <div class="location"><i class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></i><b>SHIFT 01</b><span class="slash">/</span><span>BACK ENTRANCE</span></div>
+      <div class="readouts">
+        <span id="combo" hidden>0 STREAK</span>
+        <span class="bpm"><svg viewBox="0 0 16 16"><path d="M5 3 15 1v11h-1v1h-4v-1H9V9h1V8h3V5L7 6v8H6v1H2v-1H1v-3h1v-1h3Z"/></svg>120 BPM</span>
+        <span><svg viewBox="0 0 16 16"><path fill-rule="evenodd" d="M4 1h8v2h2v2h1v6h-1v2h-2v2H4v-2H2v-2H1V5h1V3h2ZM5 3v1H4v1H3v6h1v1h1v1h6v-1h1v-1h1V5h-1V4h-1V3ZM7 4h2v4h2v2H7Z"/></svg><time id="timer">03:00</time></span>
+      </div>
+      <nav>
+        <button class="tool" id="pause" aria-label="Pause shift" title="Pause (Esc)" hidden><svg viewBox="0 0 16 16"><path d="M3 2h4v12H3zm6 0h4v12H9z"/></svg></button>
+        <button class="tool" id="sound" aria-label="Mute audio" title="Sound (M)"><svg viewBox="0 0 16 16"><path d="M1 6h3V5h1V4h1V3h2v10H6v-1H5v-1H4v-1H1Z"/><path id="waves" d="M9 5h1v1h1v4h-1v1H9zm3-3h1v1h1v2h1v6h-1v2h-1v1h-1v-3h1V5h-1Z"/><path id="muted" d="M10 5h2v2h1V5h2v2h-1v2h1v2h-2V9h-1v2h-2V9h1V7h-1Z"/></svg></button>
+        <button class="tool" id="full" aria-label="Enter fullscreen" title="Fullscreen (F)"><svg viewBox="0 0 16 16"><path d="M1 1h6v2H3v4H1zm8 0h6v6h-2V3H9zM1 9h2v4h4v2H1zm12 0h2v6H9v-2h4z"/></svg></button>
+      </nav>
+    </header>
+    <section class="stage">
+      <canvas id="scene" width="1448" height="750" aria-label="A bouncer working the back door of the Velvet Club in the rain"></canvas>
+      <div class="shade"></div>
+      <div class="play" hidden>
+        <canvas id="lane" width="1448" height="138" aria-label="Strike each note as it crosses the white diamond"></canvas>
+        <div id="cue"></div>
+        <div id="bubble" hidden><b id="speaker"></b><span id="line"></span></div>
+      </div>
+      <div class="menu" id="title">
+        <h1><img src="./src/art/wrong.png" alt="Wrong"><img src="./src/art/shift.png" alt="Shift"></h1>
+        <p>Minimum wage. Maximum occupational hazard.</p>
+        <button class="primary" id="start"><i class="arrow"></i><span>Clock in</span></button>
+        <button class="secondary" id="help"><svg viewBox="0 0 16 16"><path fill-rule="evenodd" d="M2 2h12v1h1v10h-1v1H2v-1H1V3h1Zm1 2v8h10V4Zm3 1h4v1h1v2H9v1H7V7h2V6H6Zm1 5h2v1H7Z"/></svg>How to play</button>
+      </div>
+      <div class="menu sheet" id="instructions" hidden>
+        <h2>How to play</h2>
+        <p>Play one row at a time. Press each key or tap its pad when the letter reaches the <strong>white diamond</strong>.</p>
+        <div id="patterns">
+          <div class="count"><span>Beat</span><i>1</i><i>&amp;</i><i>2</i><i>&amp;</i><i>3</i><i>&amp;</i><i>4</i><i>&amp;</i><i>5</i></div>
+          <div class="smoke"><span>Smoke</span></div>
+          <div class="text"><span>Text</span></div>
+          <div class="boss"><span>Boss call</span></div>
+        </div>
+        <p>Hold <strong>Q</strong> for two beats. Release when the tail reaches the diamond.</p>
+        <p>Every miss brings him closer. Five misses end your shift.</p>
+        <button class="primary" id="back">Got it</button>
+      </div>
+      <div class="menu sheet" id="paused" hidden>
+        <h2>On break</h2>
+        <p>Management has been notified.</p>
+        <button class="primary" id="resume"><i class="arrow"></i>Resume</button>
+        <button class="secondary" id="quit">End shift</button>
+      </div>
+      <div class="menu sheet" id="review" hidden>
+        <small>Syndicate human resources</small>
+        <h2 id="outcome"></h2>
+        <dl>
+          <dt>Accuracy</dt><dd id="accuracy"></dd>
+          <dt>Best streak</dt><dd id="best"></dd>
+          <dt>Cigarettes</dt><dd id="cigarettes"></dd>
+          <dt>Texts answered</dt><dd id="texts"></dd>
+          <dt>Boss calls</dt><dd id="calls"></dd>
+        </dl>
+        <p id="verdict"></p>
+        <button class="primary" id="again"><span>Clock in again</span></button>
+        <button class="secondary" id="home">Title screen</button>
+      </div>
+      <div id="ending" hidden></div>
+    </section>
+    <footer>
+      <div class="pad smoke"><img src="./src/art/smoke.png" alt=""><span>Smoke<small>Tap, tap, hold</small></span></div>
+      <div class="pad text"><img src="./src/art/text.png" alt=""><span>Text<small>Three quick taps</small></span></div>
+      <div class="pad boss"><img src="./src/art/boss.png" alt=""><span>Boss call<small>Tap, wait, tap-tap</small></span></div>
+    </footer>
+  </main>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>
