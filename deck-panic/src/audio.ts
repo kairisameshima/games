@@ -6,7 +6,7 @@ const suiteStart = 32 * barSeconds
 const suiteEnd = suiteStart + 16 * barSeconds
 const musicLevel = .15
 
-const notes: Record<Cue, number[]> = {
+const notes: Record<Exclude<Cue,'miss'>, number[]> = {
   shot: [340, 145], slam: [160, 78, 54], hit: [680,900], sent: [710,960,1420], request: [620,830],
   damage: [210,150,110,80], dodged: [530,355], reload: [310,415,620],
   travel: [220,330,440,660], empty: [100], lost: [440,392,330,293,220,110],
@@ -15,6 +15,8 @@ const notes: Record<Cue, number[]> = {
 
 export class Sound {
   private context?: AudioContext
+  private voice?: AudioBufferSourceNode
+  private voiceRequest?: AbortController
   private output?: GainNode
   private soundtrack?: Promise<AudioBuffer>
   private playing?: AudioBufferSourceNode
@@ -35,7 +37,7 @@ export class Sound {
     if (!this.paused && this.context?.state === 'suspended') void this.context.resume()
   }
 
-  async startMusic(): Promise<void> {
+  async startMusic(speed = 1): Promise<void> {
     this.paused = false
     this.enable()
     const context = this.context
@@ -51,9 +53,42 @@ export class Sound {
       if (this.music !== music) return
       this.startedAt = context.currentTime
       this.playing = loop(context, music, song, this.suite, this.startedAt)
+      this.playing.playbackRate.value = speed
     } catch (error) {
       this.soundtrack = undefined
       console.warn('Closing Bell could not be loaded', error)
+    }
+  }
+
+  stopVoice(): void {
+    this.voiceRequest?.abort()
+    this.voiceRequest = undefined
+    if (this.voice) {
+      this.voice.onended = null
+      this.voice.stop()
+      this.voice.disconnect()
+      this.voice = undefined
+    }
+  }
+
+  async speak(url: string, ended: () => void): Promise<void> {
+    const context = this.context
+    if (!context || this.muted) return
+    const request = new AbortController()
+    this.voiceRequest = request
+    try {
+      const response = await fetch(url,{signal:request.signal})
+      if (!response.ok) throw new Error(`Dialogue returned ${response.status}`)
+      const buffer = await context.decodeAudioData(await response.arrayBuffer())
+      if (request.signal.aborted) return
+      const voice = context.createBufferSource()
+      voice.buffer = buffer
+      voice.connect(context.destination)
+      voice.onended = ended
+      this.voice = voice
+      voice.start()
+    } catch (error) {
+      if (!request.signal.aborted) console.warn('Playing subtitles only',error)
     }
   }
 
@@ -93,7 +128,7 @@ export class Sound {
     if (!this.muted) this.play('reload')
   }
 
-  play(cue: Cue): void {
+  play(cue: Exclude<Cue,'miss'>): void {
     if (!this.context || !this.output || this.muted) return
     const duration = cue==='shot' ? .035 : cue==='won' || cue==='lost' ? .135 : .067
     for (const [i,frequency] of notes[cue].entries()) {

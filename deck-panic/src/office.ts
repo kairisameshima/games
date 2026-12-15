@@ -14,7 +14,7 @@ const loader = new THREE.TextureLoader()
 const plane = new THREE.PlaneGeometry()
 
 // Bake the static furniture into one vertex-colored mesh per bay.
-class Furniture {
+export class Furniture {
   private positions: number[] = []
   private colors: number[] = []
   private indices: number[] = []
@@ -316,6 +316,10 @@ export class Office {
     aim.y = (1-projection.y)*this.height/2
     aim.width = pixels*(portrait === 3 ? .93 : .81)
     aim.height = pixels
+  }
+
+  renderStage(scene: THREE.Scene, camera: THREE.Camera): void {
+    this.renderer.render(scene,camera)
   }
 
   draw(): void {

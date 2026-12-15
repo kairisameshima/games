@@ -2,6 +2,8 @@ import './style.css'
 import { Office, floors } from './office'
 import { Shift, documents, magazine, reputation, type Cue, type Target } from './shift'
 import { Sound } from './audio'
+import { Journey } from './journey'
+import { Story } from './story'
 import { animateReload } from './reload'
 import { openBoard, resetRun } from './leaderboard'
 import slide from './slide.svg'
@@ -20,6 +22,11 @@ function text(node: HTMLElement, value: string): void {
 }
 
 const sound = new Sound()
+const story = new Story(sound)
+const journey = new Journey()
+const reactions = new Set<string>()
+let nextCall = 0
+let pendingCall = ''
 const canvas = element('office') as HTMLCanvasElement
 const game = element('game')
 const title = element('title')
@@ -142,11 +149,59 @@ function deckImpact(x: number, y: number, size: number): void {
   }
 }
 
+function beginEncounter(): void {
+  const beat = shift.beat
+  if (beat && 'scene' in beat) {
+    if (beat.id==='checkin' || beat.id==='dining' || beat.id==='chase') {
+      sound.stopMusic()
+      void sound.startMusic(beat.id==='chase' ? 2 : 1)
+    }
+  }
+  beginFrames()
+}
+
+function travel(): void {
+  const beat = shift.beat
+  const name = beat?.name ?? floors[shift.stop]
+  const chapters = ['The Bullpen','The Roadshow','The Client Dinner','The Offsite','The Closing']
+  locationLabel.textContent = `${beat?.chapter ?? 1} / 5   ${name}`
+  const chapter = chapters[(beat?.chapter ?? 1)-1]
+  const subtitle = beat?.duration ? `${chapter} · Survive the timer` : `${chapter} · Project Atlas`
+  banner.innerHTML = `<small>${subtitle}</small>${name}`
+  banner.hidden = false
+  journey.enter(beat)
+  pendingCall = shift.stop===2 ? 'office' : beat?.id==='chase' ? 'chase' : beat && 'scene' in beat && beat.chapter>=3 ? beat.scene : ''
+  nextCall = shift.time+(beat?.id==='chase' ? 7 : 3)
+  if (beat && 'scene' in beat) {
+    shift.hiding = false
+    coverPointer = undefined
+    if (beat.id==='cabin') sound.stopMusic()
+    story.scene(beat.scene,beginEncounter)
+  }
+}
+
+function react(id: string): void {
+  if (shift.time<nextCall || pendingCall || reactions.has(id)) return
+  reactions.add(id)
+  story.call(id)
+  nextCall = shift.time+12
+}
+
 function feedback(cue: Cue, target?: Target, bonus?: number): void {
-  if (cue==='travel' && shift.stop===floors.length-1) sound.enterSuite()
+  if (cue==='travel' && (shift.stop===floors.length-1 || shift.beat?.id==='helipad')) sound.enterSuite()
   if (cue==='won' || cue==='lost') sound.stopMusic()
+  if (cue==='miss') {
+    react('miss')
+    return
+  }
   sound.play(cue)
   if (cue==='shot') firePaper()
+  if (cue==='reload') react('reload')
+  if (cue==='sent' && shift.combo>=6) react('accurate')
+  if (cue==='damage') react('damage')
+  if (cue==='dodged') react('dodge')
+  if (cue==='slam') stamp(shift.propAim.x,shift.propAim.y,'DELAYED! +3s')
+  if (!target && cue==='dodged') stamp(innerWidth/2,innerHeight*.4,'DODGED!')
   if (cue==='empty') stamp(pointer.x,pointer.y,'EMPTY!')
   if (cue==='damage') element('damage').animate([{opacity:1},{opacity:0}],550)
   if (target) {
@@ -162,17 +217,15 @@ function feedback(cue: Cue, target?: Target, bonus?: number): void {
     if (cue==='damage') stamp(x,y,'ESCALATED!')
     if (cue==='dodged') stamp(x,innerHeight*.41,'DODGED!')
   }
-  if (cue==='travel') {
-    locationLabel.textContent = `${shift.stop+1} / ${floors.length}   ${floors[shift.stop]}`
-    banner.innerHTML = `<small>Investment banking · Analyst 01</small>${floors[shift.stop]}`
-    banner.hidden = false
-  }
+  if (cue==='travel') travel()
   if (cue==='won' || cue==='lost') {
     if (shift.score>best) {
       best = shift.score
       localStorage.setItem(bestKey,String(best))
     }
-    showScreen()
+    story.reset()
+    if (cue==='won') story.scene('ending',showScreen)
+    else showScreen()
   }
 }
 
@@ -196,6 +249,9 @@ function showScreen(): void {
 }
 
 function start(): void {
+  story.reset()
+  reactions.clear()
+  coverPointer = undefined
   void sound.startMusic()
   office ??= new Office(canvas)
   shift = new Shift(feedback)
@@ -203,7 +259,7 @@ function start(): void {
   effects.replaceChildren()
   shift.start()
   showScreen()
-  beginFrames()
+  story.scene('intro',beginEncounter)
 }
 
 function pause(): void {
@@ -212,6 +268,7 @@ function pause(): void {
   coverPointer = undefined
   shift.mode = shift.mode==='play' ? 'pause' : 'play'
   sound.pause(shift.mode==='pause')
+  story.pause(shift.mode==='pause')
   showScreen()
   if (shift.mode==='play') beginFrames()
 }
@@ -219,12 +276,12 @@ function pause(): void {
 function projectRequest(target: Target): void {
   const { label,role,demand,bar } = labels[target.slot]
   const {slot,face,rise,flash,aim} = target
-  office.pose(slot,face,rise,flash,shift.time,aim)
+  if (!shift.beat) office.pose(slot,face,rise,flash,shift.time,aim)
   label.hidden = !target.hits || rise<.45 || shift.cover>.35
   if (label.hidden) return
   const fraction = target.remaining/target.deadline
   const hits = target.hits>1 ? `  ×${target.hits}` : ''
-  text(role,target.role+hits)
+  text(role,target.stalled>0 ? `Delayed · ${Math.ceil(target.stalled)}s` : target.role+hits)
   text(demand,target.text)
   label.classList.toggle('urgent',fraction<.28)
   label.style.transform = `translate3d(${aim.x}px,${Math.max(innerHeight*.205,aim.y-aim.height*.45)}px,0)`
@@ -258,7 +315,7 @@ function updateHud(): void {
   const coverControl = touch.matches ? 'Cover' : 'Space'
   let instruction = ''
   if (shift.moving) {
-    if (shift.travel===1) text(banner,'Inbox zero!')
+    if (shift.travel===1) text(banner,shift.beat?.duration ? 'Made it!' : 'Inbox zero!')
     banner.hidden = shift.travel>.83 && shift.travel<1
     if (shift.stop===0) instruction = `${touch.matches ? 'Tap' : 'Click'} bankers to fire  /  Hold ${coverControl} to reload`
   } else {
@@ -289,9 +346,16 @@ function frame(now: number): void {
   const dt = Math.min(.1,(now-lastFrame)/1000)
   lastFrame = now
   shift.update(dt)
-  office.move(shift.stop,shift.travel,shift.cover,shift.time,shift.kick)
+  if (story.active || shift.mode!=='play') return
+  if (pendingCall && shift.time>=nextCall) {
+    story.call(pendingCall)
+    pendingCall = ''
+    nextCall = shift.time+16
+  }
+  if (shift.beat) journey.draw(office,shift,shift.beat)
+  else office.move(shift.stop,shift.travel,shift.cover,shift.time,shift.kick)
   for (const target of shift.targets) projectRequest(target)
-  office.draw()
+  if (!shift.beat) office.draw()
   updateHud()
   if (shift.mode==='play') frameId = requestAnimationFrame(frame)
 }
@@ -314,19 +378,22 @@ element('post-score').onclick = () => openBoard(shift.score)
 element('pause').onclick = pause
 element('again').onclick = () => shift.mode==='pause' ? pause() : start()
 element('menu').onclick = () => {
+  story.reset()
+  journey.enter()
   sound.stopMusic()
   shift.mode = 'title'
   showScreen()
 }
 element('audio').onclick = () => {
   sound.toggle()
+  story.mute(sound.muted)
   element('audio').classList.toggle('off',sound.muted)
   element('audio').setAttribute('aria-label',sound.muted ? 'Enable sound' : 'Mute sound')
 }
 game.oncontextmenu = event => event.preventDefault()
 game.onpointermove = move
 game.onpointerdown = event => {
-  if (shift.mode!=='play' || element('pause').contains(event.target as Node)) return
+  if (story.active || shift.mode!=='play' || element('pause').contains(event.target as Node)) return
   if (event.button===2 || event.target===element('duck')) {
     shift.hiding = true
     coverPointer = event.pointerId
@@ -338,7 +405,7 @@ game.onpointerdown = event => {
 window.onpointerup = release
 window.onpointercancel = release
 window.onkeydown = event => {
-  if (event.repeat || document.querySelector('dialog[open]')) return
+  if (story.active || event.repeat || document.querySelector('dialog[open]')) return
   if (event.code==='KeyP' || event.code==='Escape') pause()
   if (event.code==='Space' && shift.mode==='play') {
     event.preventDefault()
@@ -352,6 +419,6 @@ window.onkeydown = event => {
 window.onkeyup = event => {
   if (event.code==='Space') shift.hiding = false
 }
-window.onblur = () => { if (shift.mode==='play') pause() }
+window.onblur = () => { if (shift.mode==='play' && !story.active) pause() }
 window.onresize = () => office?.resize()
 showScreen()
