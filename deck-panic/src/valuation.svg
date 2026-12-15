@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100">
+ <path fill="#fffdf5" d="M0 0h160v100H0z"/>
+ <path fill="#14644e" d="M0 0h160v26H0z"/>
+ <path fill="#b9ead5" d="M7 32h146v18H7zM7 74h146v19H7z"/>
+ <path fill="#ffcf39" d="M100 32h53v61h-53z"/>
+ <path stroke="#14644e" stroke-width="2" d="M54 32v61M100 32v61M7 72h146"/>
+ <g font-family="Arial,sans-serif" font-size="16" font-weight="bold">
+  <text x="8" y="19" fill="white">VALUATION</text>
+  <g fill="#102451"><text x="10" y="47">DCF</text><text x="10" y="67">P/E</text><text x="10" y="89">EV</text></g>
+ </g>
+ <path stroke="#102451" stroke-width="6" d="M65 41h24M61 61h28M69 84h20M112 41h32M120 61h24M108 84h36"/>
+</svg>

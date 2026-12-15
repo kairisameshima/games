@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100">
+ <path fill="#102451" d="M0 0h160v100H0z"/>
+ <text x="10" y="22" fill="#fff" font-family="Arial,sans-serif" font-size="17" font-weight="bold">REVENUE</text>
+ <path stroke="#435984" d="M10 39h140M10 63h140M10 87h140"/>
+ <path fill="#13798c" d="M10 80l28-19 24 9 29-31 20 13 39-32v68H10z"/>
+ <path fill="none" stroke="#51ffe0" stroke-width="7" stroke-linejoin="round" d="M10 80l28-19 24 9 29-31 20 13 39-32m-22 1 22-1-3 22"/>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100">
+ <path fill="#502775" d="M0 0h160v100H0z"/>
+ <text x="9" y="23" fill="white" font-family="Arial,sans-serif" font-size="17" font-weight="bold">DEAL TIMING</text>
+ <path stroke="#9265b3" stroke-width="2" d="M20 31v62M60 31v62M100 31v62M140 31v62"/>
+ <path fill="#ffd24b" d="M8 34h49l8 8-8 8H8z"/>
+ <path fill="#ff8063" d="M48 55h49l8 8-8 8H48z"/>
+ <path fill="#5df6de" d="M88 76h55l8 8-8 8H88z"/>
+</svg>

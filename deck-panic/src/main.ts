@@ -7,6 +7,9 @@ import { openBoard, resetRun } from './leaderboard'
 import slide from './slide.svg'
 import memo from './memo.svg'
 import deck from './deck.svg'
+import revenue from './revenue.svg'
+import valuation from './valuation.svg'
+import timeline from './timeline.svg'
 
 function element(id: string): HTMLElement {
   return document.getElementById(id)!
@@ -34,6 +37,7 @@ const streak = element('streak')
 const type = element('type')
 const ammo = element('ammo')
 const images = [slide,memo,deck]
+const sidebarImages = [images,[revenue,valuation,timeline]]
 const pointer = { x: innerWidth/2, y: innerHeight/2 }
 const touch = matchMedia('(pointer: coarse)')
 const bestKey = 'deck-panic-best'
@@ -240,7 +244,8 @@ function updateHud(): void {
       row.classList.toggle('current',index===current)
       if (index>=current) {
         const preview = row.querySelector('img')!
-        const src = images[(shift.document+index-current)%images.length]
+        const variants = sidebarImages[Math.floor(index/images.length)]
+        const src = variants[(shift.document+index-current)%images.length]
         if (preview.getAttribute('src')!==src) preview.src = src
       }
     }
