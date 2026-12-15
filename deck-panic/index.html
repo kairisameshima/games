@@ -50,7 +50,7 @@
       <div class="desktop"><kbd>SPACE</kbd> Hold to cover &amp; reload</div>
       <div class="desktop"><kbd>P</kbd> Pause</div>
       <div class="touch">Tap to fire &nbsp; / &nbsp; Hold cover to reload</div>
-      <div class="best"><svg viewBox="0 0 30 30" fill="currentColor"><path d="M6 2h18v3h6v4q0 8-10 9l-3 3v3h6v4H7v-4h6v-3l-3-3Q0 17 0 9V5h6zm0 6H3q0 5 5 6zm18 0-2 6q5-1 5-6z"/></svg> Best <b id="best">000000</b></div>
+      <button class="best" id="leaders"><svg viewBox="0 0 30 30" fill="currentColor"><path d="M6 2h18v3h6v4q0 8-10 9l-3 3v3h6v4H7v-4h6v-3l-3-3Q0 17 0 9V5h6zm0 6H3q0 5 5 6zm18 0-2 6q5-1 5-6z"/></svg> Top 10 <b id="best">000000</b></button>
     </footer>
   </main>
   <main id="game" hidden>
@@ -67,7 +67,19 @@
     <div id="aim"><i></i></div>
     <button id="pause" class="icon" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3h5v18H5zm9 0h5v18h-5z"/></svg></button>
   </main>
-  <section id="overlay" hidden><div><small id="reason"></small><h2></h2><p id="summary"></p><button class="action" id="again"></button><button id="menu">Title screen</button></div></section>
+  <section id="overlay" hidden><div><small id="reason"></small><h2></h2><p id="summary"></p><button id="post-score">Post score / Top 10</button><button class="action" id="again"></button><button id="menu">Title screen</button></div></section>
+  <dialog id="leaderboard" aria-labelledby="board-title">
+    <h3 id="board-title">Global top 10</h3>
+    <form hidden>
+      <label for="initials">3 initials</label>
+      <input id="initials" required pattern="[A-Z]{3}" maxlength="3" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABC">
+      <button>Post score</button>
+    </form>
+    <output aria-live="polite"></output>
+    <button id="retry" hidden>Retry</button>
+    <ol></ol>
+    <button id="close-board">Back</button>
+  </dialog>
   <button class="icon" id="audio" aria-label="Mute sound"><svg viewBox="0 0 28 28" fill="currentColor"><path d="M2 10h5l7-6v20l-7-6H2z"/><g stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round"><path id="waves" d="M18 9q5 5 0 10m4-14q9 9 0 18"/><path id="muted" d="M18 10l8 8m-8 0 8-8"/></g></svg></button>
   <script type="module" src="./src/main.ts"></script>
 </body>

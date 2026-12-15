@@ -52,7 +52,22 @@ footer{position:absolute;inset:auto 0 0;height:var(--strip);display:flex;align-i
 footer div{display:flex;align-items:center;gap:.58em;white-space:nowrap}
 footer svg{height:1.48em;color:var(--aqua)}
 kbd{font:500 .81em 'IBM Plex Mono',monospace;letter-spacing:.02em;border:1.5px solid;border-radius:.28em;padding:.1em .5em .16em;color:var(--aqua);box-shadow:0 2px 0 #33a89d}
-.best{margin-left:auto;color:var(--gold)}
+.best{margin-left:auto;color:var(--gold);display:flex;align-items:center;gap:.55em;white-space:nowrap}
+.best:hover,#post-score:hover,#leaderboard button:hover{color:white}
+#post-score{color:var(--gold);margin-bottom:1em}
+#leaderboard{margin:auto;width:min(92vw,420px);max-height:94dvh;overflow:auto;touch-action:pan-y;padding:1em;color:var(--paper);background:var(--ink);border:3px solid var(--aqua);box-shadow:6px 6px var(--red);text-align:center;font-size:clamp(16px,2.55vh,24px)}
+#leaderboard *{touch-action:pan-y}
+#leaderboard::backdrop{background:#080922e6}
+#board-title{font:1.85em Anton;text-transform:uppercase;transform:skew(-7deg);color:var(--gold)}
+#leaderboard button{color:var(--aqua);padding:.45em}
+#leaderboard label,#leaderboard output{display:block;margin:.4em 0}
+#leaderboard input{user-select:text;-webkit-user-select:text;letter-spacing:.13em;font:500 1em 'IBM Plex Mono';width:4.2em;padding:.22em;background:#fff9e8;color:var(--ink);text-align:center}
+#leaderboard ol{list-style:none;font:500 .92em 'IBM Plex Mono';text-align:left}
+#leaderboard li{white-space:pre;padding:.28em .55em}
+#leaderboard li:nth-child(odd){background:#293259}
+#leaderboard li.mine{color:var(--gold);outline:1px solid}
+#leaderboard li b{float:right}
+@media(max-width:860px){.best b{display:none}}
 .best svg{color:inherit;height:1.3em}
 .best b{color:white;font:500 1em 'IBM Plex Mono',monospace}
 .touch,#duck{display:none}

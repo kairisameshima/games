@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "deck-panic-scores",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-05-22",
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [{ "name": "BOARD", "class_name": "Leaderboard" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Leaderboard"] }]
+}

@@ -2,6 +2,7 @@ import './style.css'
 import { Office, floors } from './office'
 import { Shift, documents, magazine, reloadTime, reputation, type Cue, type Target } from './shift'
 import { Sound } from './audio'
+import { openBoard, resetRun } from './leaderboard'
 import slide from './slide.svg'
 import memo from './memo.svg'
 import deck from './deck.svg'
@@ -122,9 +123,11 @@ function showScreen(): void {
   title.hidden = mode!=='title'
   game.hidden = mode==='title'
   overlay.hidden = mode==='play' || mode==='title'
-  element('best').textContent = points(best)
+  element('best').textContent = `Best ${points(best)}`
   if (overlay.hidden) return
   const paused = mode==='pause'
+  element('post-score').hidden = paused
+  element('post-score').textContent = shift.score ? 'Post score / Top 10' : 'Global top 10'
   const won = mode==='won'
   element('reason').textContent = paused ? 'Out of office' : 'Bull & Bear · Performance review'
   overlay.querySelector('h2')!.textContent = paused ? 'Shift paused' : won ? 'Promoted!' : 'You’re fired!'
@@ -137,6 +140,7 @@ function start(): void {
   sound.enable()
   office ??= new Office(canvas)
   shift = new Shift(feedback)
+  resetRun()
   effects.replaceChildren()
   shift.start()
   showScreen()
@@ -231,6 +235,8 @@ function release(event: PointerEvent): void {
 }
 
 element('start').onclick = start
+element('leaders').onclick = () => openBoard()
+element('post-score').onclick = () => openBoard(shift.score)
 element('pause').onclick = pause
 element('again').onclick = () => shift.mode==='pause' ? pause() : start()
 element('menu').onclick = () => {
@@ -257,7 +263,7 @@ game.onpointerdown = event => {
 window.onpointerup = release
 window.onpointercancel = release
 window.onkeydown = event => {
-  if (event.repeat) return
+  if (event.repeat || document.querySelector('dialog[open]')) return
   if (event.code==='KeyP' || event.code==='Escape') pause()
   if (event.code==='Space' && shift.mode==='play') {
     event.preventDefault()
