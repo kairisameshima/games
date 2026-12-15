@@ -114,6 +114,11 @@ header{position:absolute;inset:2.5vh 2vw auto;display:flex;gap:1em;align-items:c
 #damage{box-shadow:inset 0 0 20vmin #fe2847;opacity:0}
 .impact,.projectile{position:absolute;translate:-50% -50%}
 .projectile{width:14vmin}
+.deck-burst,.loose-slide{position:absolute;translate:-50% -50%}
+.loose-slide{width:clamp(24px,5vmin,64px);filter:drop-shadow(2px 3px #11153388)}
+.deck-burst{aspect-ratio:1.36;display:grid;place-items:center;isolation:isolate;rotate:-12deg;color:var(--paper);font:italic clamp(22px,6vmin,80px) Anton;-webkit-text-stroke:.14em var(--ink);paint-order:stroke;text-shadow:.06em .08em var(--red)}
+.deck-burst:before,.deck-burst:after{content:'';position:absolute;inset:0;z-index:-1;background:var(--ink);clip-path:polygon(0 32%,25% 35%,15% 4%,37% 24%,47% 0,54% 26%,80% 2%,74% 32%,100% 24%,85% 51%,99% 74%,72% 67%,81% 100%,57% 79%,45% 98%,38% 75%,12% 98%,23% 66%,0 70%,14% 49%)}
+.deck-burst:after{inset:5%;background:radial-gradient(ellipse,#ff5856 30%,#ffe530 56%)}
 .impact{font:italic 4.2vmin Anton;color:var(--gold);-webkit-text-stroke:.14em var(--ink);paint-order:stroke;rotate:-11deg;text-shadow:.05em .09em var(--ink);white-space:nowrap}
 #overlay{display:grid;place-items:center;background:#0a102bd4;z-index:3;backdrop-filter:blur(5px);text-align:center}
 #overlay>div{font-size:clamp(17px,3.2vmin,40px)}

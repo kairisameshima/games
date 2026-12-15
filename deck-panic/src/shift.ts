@@ -29,7 +29,7 @@ const stops: [number, number][][] = [
 ]
 
 export type Mode = 'title' | 'play' | 'pause' | 'won' | 'lost'
-export type Cue = 'shot' | 'hit' | 'sent' | 'damage' | 'dodged' | 'reload' | 'request' | 'travel' | 'won' | 'lost' | 'empty'
+export type Cue = 'shot' | 'hit' | 'sent' | 'damage' | 'dodged' | 'reload' | 'request' | 'travel' | 'won' | 'lost' | 'empty' | 'slam'
 export type Feedback = (cue: Cue, target?: Target, points?: number) => void
 
 export class Target {

@@ -41,6 +41,8 @@ let office: Office
 let shift = new Shift(feedback)
 let lastFrame = 0
 let lastDocument = -1
+let firedDocument = ''
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 let coverPointer: number | undefined
 
 function meter(parent: string, length: number): HTMLElement[] {
@@ -78,7 +80,8 @@ function stamp(x: number,y: number,message: string): void {
 function firePaper(): void {
   const paper = new Image()
   paper.className = 'projectile'
-  paper.src = images[shift.document]
+  firedDocument = images[shift.document]
+  paper.src = firedDocument
   paper.style.left = `${pointer.x}px`
   paper.style.top = `${pointer.y}px`
   effects.append(paper)
@@ -92,6 +95,44 @@ function firePaper(): void {
   animation.onfinish = () => paper.remove()
 }
 
+function deckImpact(x: number, y: number, size: number): void {
+  const burst = document.createElement('div')
+  burst.className = 'deck-burst'
+  burst.style.left = `${x}px`
+  burst.style.top = `${y}px`
+  burst.style.width = `${size}px`
+  burst.textContent = 'WHAM!'
+  effects.append(burst)
+  const flash = burst.animate(reducedMotion.matches ? [{opacity:1},{opacity:0}] : [
+    {transform:'scale(.2) rotate(-20deg)'},
+    {transform:'scale(1.12) rotate(4deg)',offset:.24},
+    {transform:'scale(.96)',opacity:1,offset:.7},
+    {transform:'scale(1.2)',opacity:0},
+  ], {duration:380,delay:80,fill:'both'})
+  flash.onfinish = () => burst.remove()
+  if (reducedMotion.matches) return
+
+  for (let i=0;i<8;i++) {
+    const page = new Image()
+    page.className = 'loose-slide'
+    page.src = i%3===0 ? deck : slide
+    page.style.left = burst.style.left
+    page.style.top = burst.style.top
+    effects.prepend(page)
+    const angle = Math.PI*(i+.5)/4
+    const distance = size*(.68+.14*(i%3))
+    const dx = Math.cos(angle)*distance
+    const dy = Math.sin(angle)*distance
+    const spin = i%2 ? 250 : -200
+    const flight = page.animate([
+      {transform:'scale(.25)'},
+      {transform:`translate(${dx*.74}px,${dy*.74-size*.18}px) rotate(${spin*.6}deg)`,offset:.48,opacity:1},
+      {transform:`translate(${dx}px,${dy+size*.24}px) rotate(${spin}deg) scale(.6)`,opacity:0},
+    ],{duration:540+i*19,delay:85,fill:'both'})
+    flight.onfinish = () => page.remove()
+  }
+}
+
 function feedback(cue: Cue, target?: Target, bonus?: number): void {
   if (cue==='travel' && shift.stop===floors.length-1) sound.enterSuite()
   if (cue==='won' || cue==='lost') sound.stopMusic()
@@ -101,7 +142,14 @@ function feedback(cue: Cue, target?: Target, bonus?: number): void {
   if (cue==='damage') element('damage').animate([{opacity:1},{opacity:0}],550)
   if (target) {
     const {x,y} = target.aim
-    if (cue==='hit' || cue==='sent') stamp(x,y,`${cue==='sent' ? 'SENT! ' : ''}+${bonus}`)
+    if (cue==='hit' || cue==='sent') {
+      const deckHit = firedDocument===deck
+      if (deckHit) {
+        deckImpact(x,y,target.aim.height*.86)
+        sound.play('slam')
+      }
+      stamp(x,y+(deckHit ? target.aim.height*.32 : 0),`${cue==='sent' ? 'SENT! ' : ''}+${bonus}`)
+    }
     if (cue==='damage') stamp(x,y,'ESCALATED!')
     if (cue==='dodged') stamp(x,innerHeight*.41,'DODGED!')
   }

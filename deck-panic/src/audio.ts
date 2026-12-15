@@ -7,7 +7,7 @@ const suiteEnd = suiteStart + 16 * barSeconds
 const musicLevel = .15
 
 const notes: Record<Cue, number[]> = {
-  shot: [340, 145], hit: [680,900], sent: [710,960,1420], request: [620,830],
+  shot: [340, 145], slam: [160, 78, 54], hit: [680,900], sent: [710,960,1420], request: [620,830],
   damage: [210,150,110,80], dodged: [530,355], reload: [310,415,620],
   travel: [220,330,440,660], empty: [100], lost: [440,392,330,293,220,110],
   won: [330,440,554,660,880,660,880,1108],
