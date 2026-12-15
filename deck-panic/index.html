@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#101731">
+  <title>Deck Panic! · Bull &amp; Bear Investment Banking</title>
+</head>
+<body data-mode="title">
+  <main id="title">
+    <div class="sunset"></div><div class="windows"></div><div class="burst"></div>
+    <div class="poster">
+      <div class="brand"><svg viewBox="0 0 48 42" fill="currentColor"><path d="M0 40V27l11-8v21zm15 0V16l11-8v32zm15 0V6l11-6v40z"/></svg><div>BULL &amp; BEAR<small>INVESTMENT BANKING</small></div></div>
+      <svg class="streaks" viewBox="0 0 1440 810" fill="#fff5bc" aria-hidden="true">
+        <path d="M0 193l216 52L0 216zm0 69 113 13L0 274zm0 328 231-80L0 611zM498 0l138 165L532 0zm158 0 72 122L679 0zm784 685-292-149 292 104zm0-138-151-56 151 34zM742 784l110-183-77 183zM436 768l241-208-190 208z"/>
+        <path d="M0 437l164-31L0 459zm0 79 118-42L0 523zM869 0l24 94 1-94zM1440 415l-135-4 135-7zm0-21-71 3 71-12z" fill="#fff"/>
+        <path fill="#ffbe32" stroke="#12142e" stroke-width="6" d="M704 226l36-78 22 16-34 36 62-11-12 26zM138 650l-68 36 4-26 29-6-44-11 19-18z"/>
+      </svg>
+      <img class="director" src="./src/director.svg" alt="A furious managing director waving his phone and pointing at you">
+      <div class="callout"><svg viewBox="0 0 270 175"><path fill="#12142c" d="M29 21L265 9l-10 128-155 5-79 31 27-34H11z"/><path fill="#fffcf1" stroke="#10132d" stroke-width="6" d="M20 14L258 3l-11 124-160 7-60 31 13-32-36-2z"/></svg><span>ONE QUICK<br>EDIT<span class="bang">!</span></span></div>
+      <img class="paper fly" src="./src/slide.svg" alt="">
+      <img class="paper far" src="./src/memo.svg" alt="">
+      <img class="paper close" src="./src/memo.svg" alt="">
+      <img class="foreground" src="./src/monitor.svg" alt="">
+      <section class="headline">
+        <h1 aria-label="Deck Panic!">
+          <svg viewBox="0 0 640 374" aria-hidden="true" overflow="visible">
+            <defs>
+              <linearGradient id="white" x2="0" y2="1"><stop offset=".57" stop-color="#fffdf0"/><stop offset=".58" stop-color="#d3edff"/><stop offset="1" stop-color="#94ccef"/></linearGradient>
+              <linearGradient id="gold" x2="0" y2="1"><stop offset=".56" stop-color="#ffe548"/><stop offset=".57" stop-color="#ffc22a"/><stop offset="1" stop-color="#ff8521"/></linearGradient>
+              <g id="logo"><text x="31" y="166" textLength="452" lengthAdjust="spacingAndGlyphs">DECK</text><text x="-3" y="342" textLength="614" lengthAdjust="spacingAndGlyphs">PANIC!</text></g>
+            </defs>
+            <g transform="translate(40 -5) skewX(-10)" stroke-linejoin="round" stroke="#0e1029">
+              <use href="#logo" stroke-width="34" x="-4" y="24"/><use href="#logo" stroke-width="30" y="8"/>
+              <use href="#logo" fill="#fa395b" stroke="#fa395b" stroke-width="2" x="-4" y="21"/>
+              <use href="#logo" fill="#fe7040" stroke="#fe7040" stroke-width="2" y="12"/>
+              <use href="#logo" stroke-width="10"/>
+              <text x="31" y="166" textLength="452" lengthAdjust="spacingAndGlyphs" fill="url(#white)" stroke="none">DECK</text>
+              <text x="-3" y="342" textLength="614" lengthAdjust="spacingAndGlyphs" fill="url(#gold)" stroke="none">PANIC!</text>
+            </g>
+            <g fill="#fff9dd" stroke="#0e1029" stroke-width="5"><path d="M37 35l19-3 7-26 4 22 20 3-21 7-8 23-4-20zM533 132l17-5 10-27 2 23 19 5-20 6-8 24-2-21z"/></g>
+          </svg>
+        </h1>
+        <p>You’re the analyst. They need it <em>yesterday.</em></p>
+        <button id="start" class="action">Start shift <svg viewBox="0 0 40 32"><path d="M0 0h10l13 16-13 16H0l12-16zm17 0h10l13 16-13 16H17l12-16z"/></svg></button>
+      </section>
+    </div>
+    <footer>
+      <div class="desktop"><svg viewBox="0 0 24 32"><rect x="2" y="1" width="20" height="30" rx="10" stroke="currentColor" fill="none" stroke-width="2"/><path d="M4 13V9Q4 4 11 3v10z" fill="currentColor"/></svg> Click to fire</div>
+      <div class="desktop"><kbd>SPACE</kbd> Hold to cover &amp; reload</div>
+      <div class="desktop"><kbd>P</kbd> Pause</div>
+      <div class="touch">Tap to fire &nbsp; / &nbsp; Hold cover to reload</div>
+      <div class="best"><svg viewBox="0 0 30 30" fill="currentColor"><path d="M6 2h18v3h6v4q0 8-10 9l-3 3v3h6v4H7v-4h6v-3l-3-3Q0 17 0 9V5h6zm0 6H3q0 5 5 6zm18 0-2 6q5-1 5-6z"/></svg> Best <b id="best">000000</b></div>
+    </footer>
+  </main>
+  <main id="game" hidden>
+    <canvas id="office"></canvas>
+    <div id="targets"></div>
+    <div id="cover"><div class="note">Do not disturb.<br>In a meeting.</div></div>
+    <div id="files"><img id="file" alt=""><img src="./src/hand.svg" alt=""></div>
+    <div id="fx"></div><div id="damage"></div>
+    <header><div class="scoreboard">SCORE <b id="score"></b></div><div id="streak"></div><div id="location"></div></header>
+    <div id="status"><span>Reputation</span><div id="life"></div></div>
+    <div id="load"><span id="type"></span><b id="ammo"></b><div id="rounds"></div></div>
+    <button id="duck">Cover</button>
+    <div id="banner"></div><div id="hint"></div>
+    <div id="aim"><i></i></div>
+    <button id="pause" class="icon" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3h5v18H5zm9 0h5v18h-5z"/></svg></button>
+  </main>
+  <section id="overlay" hidden><div><small id="reason"></small><h2></h2><p id="summary"></p><button class="action" id="again"></button><button id="menu">Title screen</button></div></section>
+  <button class="icon" id="audio" aria-label="Mute sound"><svg viewBox="0 0 28 28" fill="currentColor"><path d="M2 10h5l7-6v20l-7-6H2z"/><g stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round"><path id="waves" d="M18 9q5 5 0 10m4-14q9 9 0 18"/><path id="muted" d="M18 10l8 8m-8 0 8-8"/></g></svg></button>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>
