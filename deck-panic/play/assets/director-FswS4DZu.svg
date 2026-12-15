@@ -41,7 +41,7 @@
 <path fill="none" stroke-width="5" d="M528 265l61-14m-56 38 55-6"/>
 </g>
 <!-- swept hair, ears and jaw -->
-<g transform="rotate(-9 291 174)">
+<g id="director-head" transform="rotate(-9 291 174)">
 <path fill="#9ba4c4" stroke-width="9" d="M177 179q-26-22-31-75l-22 4 18-31-26-16 41-6q35-47 120-44l-16 13Q334 0 370 51l15-11-2 21q59 3 28 105l-41 43z"/>
 <path fill="#fff9e8" stroke="none" d="M154 87l-19-21 30-4q23-36 97-45l-25 20q83-29 113 7l-51-7-74 20 6-11z"/>
 <path fill="#5a648d" stroke="none" d="M342 62l44 16 15-3-12 23 29-13-15 71-35 33zM148 94l47-22-28 32 43-13-27 69z"/>

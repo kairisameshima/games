@@ -22,7 +22,7 @@ function text(node: HTMLElement, value: string): void {
 }
 
 const sound = new Sound()
-const story = new Story(sound)
+const story = new Story()
 const journey = new Journey()
 const reactions = new Set<string>()
 let nextCall = 0
@@ -166,7 +166,7 @@ function travel(): void {
   const chapters = ['The Bullpen','The Roadshow','The Client Dinner','The Offsite','The Closing']
   locationLabel.textContent = `${beat?.chapter ?? 1} / 5   ${name}`
   const chapter = chapters[(beat?.chapter ?? 1)-1]
-  const subtitle = beat?.duration ? `${chapter} · Survive the timer` : `${chapter} · Project Atlas`
+  const subtitle = beat?.duration ? `${chapter} · Clear the bankers to advance` : `${chapter} · Project Atlas`
   banner.innerHTML = `<small>${subtitle}</small>${name}`
   banner.hidden = false
   journey.enter(beat)
@@ -386,7 +386,6 @@ element('menu').onclick = () => {
 }
 element('audio').onclick = () => {
   sound.toggle()
-  story.mute(sound.muted)
   element('audio').classList.toggle('off',sound.muted)
   element('audio').setAttribute('aria-label',sound.muted ? 'Enable sound' : 'Mute sound')
 }
@@ -399,7 +398,7 @@ game.onpointerdown = event => {
     coverPointer = event.pointerId
   } else if (event.button===0) {
     move(event)
-    shift.shoot(pointer.x,pointer.y)
+    shift.shoot(pointer.x,pointer.y,shift.beat ? journey.pick : undefined)
   }
 }
 window.onpointerup = release

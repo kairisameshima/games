@@ -46,7 +46,16 @@ test('the cart buys time for every active request and can only be used once',()=
   shift.travel = 1
   shift.propAim = {x:300,y:300,width:100,height:100}
   shift.start()
-  advance(shift,5.1)
+  advance(shift,2)
+  for (const target of shift.targets) {
+    target.aim.x = target.slot*100
+    target.aim.width = target.aim.height = 80
+    if (target.hits) {
+      shift.shoot(target.aim.x,0)
+      advance(shift,.2)
+    }
+  }
+  advance(shift,6)
   assert.ok(shift.propVisible)
   const active = shift.targets.filter(target=>target.hits)
   assert.ok(active.length>=2)
@@ -59,19 +68,37 @@ test('the cart buys time for every active request and can only be used once',()=
   assert.equal(cues.filter(cue=>cue==='slam').length,1)
 })
 
-test('timed escapes advance under cover but the cabin requires clearing Richard',()=>{
+test('travel waits for every banker, including multi-hit requests, while deadlines and reloads run',()=>{
   const cues: Cue[] = []
   const shift = new Shift(record.bind(null,cues))
-  shift.stop = 5
+  shift.stop = 7
+  shift.travel = 1
   shift.start()
+  advance(shift,2)
+  const stopped = shift.elapsed
+  const [vp,,banker] = shift.targets
+  vp.aim.x = 100
+  banker.aim.x = 300
+  shift.shoot(100,0)
+  advance(shift,.2)
+  shift.shoot(300,0)
   shift.hiding = true
-  advance(shift,180)
+  advance(shift,60)
+  assert.equal(shift.elapsed,stopped)
+  assert.equal(shift.beat?.id,'escalator')
   assert.equal(shift.life,reputation)
-  assert.equal(shift.beat?.id,'cabin')
-  assert.ok(shift.targets.some(target=>target.revision && target.hits>1))
+  assert.ok(cues.includes('dodged'))
+  assert.equal(shift.ammo,magazine)
+  assert.equal(vp.hits,1)
+  assert.equal(banker.hits,0)
   shift.hiding = false
-  advance(shift,20)
-  assert.equal(shift.mode,'lost')
+  advance(shift,5)
+  assert.equal(shift.life,reputation-1)
+  assert.equal(shift.elapsed,stopped)
+  shift.shoot(100,0)
+  advance(shift,1)
+  assert.ok(shift.elapsed>stopped)
+  assert.equal(shift.sent,2)
 })
 
 test('pause freezes the incoming hazard and an uncovered impact costs one reputation',()=>{
@@ -81,7 +108,14 @@ test('pause freezes the incoming hazard and an uncovered impact costs one reputa
   shift.travel = 1
   shift.hiding = true
   shift.start()
-  advance(shift,8.9)
+  for (let frame=0;frame<15/step && shift.elapsed<8.9;frame++) {
+    shift.hiding = false
+    shift.update(step)
+    for (const target of shift.targets) {
+      target.aim.x = target.slot*100
+      if (target.hits && target.rise>.7) shift.shoot(target.aim.x,0)
+    }
+  }
   assert.ok(shift.warning)
   shift.mode = 'pause'
   advance(shift,3)

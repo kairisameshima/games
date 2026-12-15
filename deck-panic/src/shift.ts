@@ -20,6 +20,22 @@ const railSeconds = 2.15
 const fireDelay = .12
 const popTime = .28
 
+// Rail seconds, not wall time. Stop between hazards and leave the gate turn clear.
+const encounters = {
+  checkin: [1.6,6.8,12,17.2,22.5,27.7],
+  walkway: [1,5,11,14.5,18,23,28],
+  escalator: [1,5,11,16,22,27],
+  chase: [5.6,11,14,17.8,23,27,34.5],
+  dining: [1,5,11,16,22],
+  courses: [1,5,11,16,22],
+  kitchen: [1,5,11,15,18,23],
+  lift: [1,5,11,16,22],
+  piste: [1,5,11,15,18,23],
+  pursuit: [2.4,6,11,15,18,23],
+  elevator: [1,5,11,16,22],
+  penthouse: [1,5,11,15,18,23],
+} satisfies Record<Exclude<Beat,{duration:0}>['id'],number[]>
+
 // Each pair is a desk position and a portrait. The last request spans several revisions.
 const stops: [number, number][][] = [
   [[0,0],[2,1],[1,0],[2,2]],
@@ -103,6 +119,9 @@ export class Shift {
   }
 
   get beat(): Beat | undefined { return route[this.stop-stops.length] }
+  get requestsLeft(): number {
+    return (this.beat?.wave.length ?? 0) - this.next + this.targets.reduce((count,target)=>count+Number(target.hits>0),0)
+  }
   get document(): number { return this.shots % documents.length }
   get moving(): boolean { return this.travel < 1 || this.departing }
 
@@ -111,7 +130,7 @@ export class Shift {
     this.feedback('travel')
   }
 
-  shoot(x: number,y: number): void {
+  shoot(x: number,y: number,pick?: (x: number,y: number)=>Target | undefined): void {
     if (this.mode!=='play' || this.hiding || this.cover>.25 || this.moving || this.cooldown>0) return
     if (this.ammo===0) {
       this.feedback('empty')
@@ -135,7 +154,7 @@ export class Shift {
       this.feedback('slam')
       return
     }
-    const target = this.targets.find(candidate => candidate.contains(x,y))
+    const target = pick ? pick(x,y) : this.targets.find(candidate => candidate.contains(x,y))
     if (!target) {
       this.combo = 0
       this.feedback('miss')
@@ -179,9 +198,12 @@ export class Shift {
     this.delay -= dt
     const beat = this.beat
     if (beat && !this.departing) {
-      this.elapsed += dt
-      if (beat.duration && this.elapsed>=beat.duration) {
-        for (const target of this.targets) target.hits = target.rise = 0
+      if (!beat.duration) this.elapsed += dt
+      else if (!this.targets.some(target=>target.hits || target.rise)) {
+        const stop = this.next===beat.wave.length ? beat.duration : encounters[beat.id][this.next/2]
+        this.elapsed = Math.min(stop,this.elapsed+dt)
+      }
+      if (beat.duration && this.elapsed>=beat.duration && this.next===beat.wave.length) {
         this.departing = true
         this.delay = .65
         this.propVisible = false
@@ -220,7 +242,6 @@ export class Shift {
         target.remaining = target.deadline
         this.escalate(target)
         if (this.mode!=='play') return
-        if (beat?.duration) target.hits = 0
       }
     }
     this.spawn()
@@ -242,12 +263,21 @@ export class Shift {
 
   private spawn(): void {
     const beat = this.beat
-    // Let the gate board turn away and the seat recline before the first request.
-    if (beat?.id==='chase' && this.elapsed<4) return
+    if (beat?.duration) {
+      if (this.next===beat.wave.length || this.elapsed<encounters[beat.id][this.next/2]) return
+      for (const slot of [0,2]) {
+        const target = this.targets[slot]
+        target.pop(Number(beat.wave[this.next]),beat.chapter-1,this.sent,false)
+        target.text = beat.lines[this.next%beat.lines.length]
+        this.feedback('request',target)
+        this.next++
+        if (this.next===beat.wave.length) break
+      }
+      return
+    }
     if (beat?.id==='cabin' && this.elapsed<1) return
     const lineup = beat?.wave ?? stops[this.stop]
     if (this.next===lineup.length) {
-      if (beat?.duration) return
       if (this.targets.every(target => !target.hits && !target.rise)) {
         this.departing = true
         this.delay = .85
@@ -259,14 +289,12 @@ export class Shift {
     const slot = typeof entry==='string' ? [0,2,1][this.next%3] : entry[0]
     const face = typeof entry==='string' ? Number(entry) : entry[1]
     const target = this.targets[slot]
-    const final = (beat ? !beat.duration : this.stop===stops.length-1) && this.next===lineup.length-1
+    const final = (!!beat || this.stop===stops.length-1) && this.next===lineup.length-1
     if (target.hits || target.rise || (final && this.targets.some(other => other.hits))) return
     target.pop(face,beat ? beat.chapter-1 : this.stop,this.sent+this.targets.filter(other => other.hits).length,final)
     if (beat && !final) target.text = beat.lines[this.next%beat.lines.length]
     this.next++
-    if (!beat) this.delay = 1.65 - this.stop*.21
-    else if (!beat.duration) this.delay = 1.7
-    else this.delay = (beat.duration-(beat.id==='chase' ? 8 : 4))/lineup.length
+    this.delay = beat ? 1.7 : 1.65 - this.stop*.21
     this.feedback('request',target)
   }
 

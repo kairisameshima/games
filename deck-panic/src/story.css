@@ -9,9 +9,6 @@
 .story-modal .controls{position:absolute;bottom:clamp(14px,3vh,26px);left:50%;translate:-50% 0;display:flex;gap:1em;z-index:1}
 .story-modal .controls button{display:flex;align-items:center;gap:.4em;background:#0e132bf0;border:2px solid #8194b7;color:#fff9e8;padding:.4em .9em;border-radius:.4em;text-transform:uppercase;letter-spacing:.06em;font:700 .85em 'Barlow Condensed',sans-serif;cursor:pointer}
 .story-modal .controls button:hover{border-color:var(--aqua,#43f3d3);color:var(--aqua,#43f3d3)}
-.story-modal .controls button svg{width:1.1em;height:1.1em;fill:none;stroke:currentColor;stroke-width:2.4}
-.story-modal .controls .mute.on path.loud{display:none}
-.story-modal .controls .mute:not(.on) path.off{display:none}
 
 .panel{position:relative;width:100%;opacity:0;transform:scale(.9) translateY(10px);transition:opacity .22s ease-out,transform .22s ease-out}
 .panel.in{opacity:1;transform:none}
@@ -35,7 +32,6 @@
 .panel.line.speaker-you{flex-direction:row-reverse;text-align:right}
 .panel.line .portrait{width:min(36vw,45vh,300px);flex:none;filter:drop-shadow(.35em .4em 0 #070e26);transition:transform .25s ease}
 .panel.line{font-size:clamp(18px,3vmin,28px);justify-content:center}
-.panel.line .portrait svg{display:block;width:100%}
 @media(max-aspect-ratio:1/1){
  .panel.line,.panel.line.speaker-you{flex-direction:column;gap:0}
  .panel.line .portrait{width:min(63vw,34vh)}
@@ -50,13 +46,6 @@
 .panel.line .bubble:before{content:'';position:absolute;top:50%;width:0;height:0;border:.6em solid transparent;translate:0 -50%}
 .panel.line:not(.speaker-you) .bubble:before{left:-1.1em;border-right-color:#101430}
 .panel.line.speaker-you .bubble:before{right:-1.1em;border-left-color:#43f3d3}
-
-.portrait .st-mouth{transform-box:fill-box;transform-origin:center}
-.portrait.talking .st-mouth{animation:flap .22s ease-in-out infinite alternate}
-@keyframes flap{to{transform:scaleY(.35)}}
-.portrait .st-eye{transform-box:fill-box;transform-origin:center}
-.portrait .st-eye{animation:blink 4.2s ease-in-out infinite}
-@keyframes blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}
 
 .mood-smug .portrait{transform:rotate(-4deg)}
 .mood-relaxed .portrait{transform:rotate(3deg)}
@@ -81,7 +70,6 @@ body:not([data-mode=play]) .story-phone{display:none}
 .story-phone .ring svg{width:100%;height:100%;fill:currentColor}
 @keyframes ring-tilt{0%,100%{rotate:0deg}25%{rotate:-14deg}75%{rotate:14deg}}
 .story-phone .portrait{flex:none;width:2.6em;filter:drop-shadow(.06em .08em 0 #00000070)}
-.story-phone .portrait svg{display:block;width:100%}
 .story-phone .info{min-width:0}
 .story-phone .name{display:block;font:900 .72em Anton,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:var(--gold,#ffce36)}
 .story-phone .sub{font:700 .92em/1.2 'Barlow Condensed',sans-serif;color:#fff9e8}
@@ -90,5 +78,5 @@ body:not([data-mode=play]) .story-phone{display:none}
 
 @media(prefers-reduced-motion:reduce){
   .panel.zoom.in{animation:none}
-  .portrait.talking .st-mouth,.portrait .st-eye,.mood-delirious .portrait,.mood-panic .portrait,.mood-urgent .portrait,.story-phone .ring{animation:none}
+  .mood-delirious .portrait,.mood-panic .portrait,.mood-urgent .portrait,.story-phone .ring{animation:none}
 }
