@@ -216,11 +216,19 @@ export class Pancake {
   private specks = specks(this.body, this.speckMaterial)
   private decor = [...this.puffs, ...this.berries, ...this.chips, ...this.specks]
   private palette = classicPalette
+  private splatter = new T.Group()
+  private drops = Array.from({ length: 18 }, (_, i) => {
+    const angle = i * 2.4
+    const drop = egg(this.splatter, this.bubbleMaterial, 0, 0, 0, 1)
+    drop.rotation.y = angle
+    return { drop, x: Math.sin(angle), z: Math.cos(angle), size: 0.045 + 0.045 * (i % 4) / 3,
+      distance: 0.48 + 0.082 * (i % 7), duration: 0.32 + 0.04 * (i % 6) }
+  })
   private vapor = new T.Group()
   private steam = Array.from({ length: 7 }, (_, i) => wisp(this.vapor, i))
 
   constructor(scene: Parent) {
-    scene.add(this.body, this.vapor)
+    scene.add(this.body, this.vapor, this.splatter)
     const rim = turn(this.body, this.side, [[0.912, -halfHeight], [0.963, -0.106], [cakeRadius, -0.045], [1.004, 0.043], [0.973, 0.097], [0.912, halfHeight]], 40)
     this.surfaces.push(new FlexibleSurface(rim.geometry))
     for (const b of this.berries) b.visible = false
@@ -243,6 +251,26 @@ export class Pancake {
     for (const s of this.specks) s.visible = flavor === 'pumpkin'
   }
 
+  private splat(elapsed: number, floor: number): void {
+    const squash = T.MathUtils.smoothstep(elapsed, 0, 0.085)
+    const rebound = Math.sin(clamp((elapsed - 0.085) / 0.19) * Math.PI)
+    const width = 1 + 0.33 * squash - 0.1 * rebound
+    const height = 1 - 0.71 * squash + 0.22 * rebound
+    this.body.scale.set(width, height, width)
+    this.body.position.y = floor + halfHeight * height
+    this.splatter.position.set(this.body.position.x, floor, 0)
+    for (const { drop, x, z, size, distance, duration } of this.drops) {
+      const age = clamp(elapsed / duration)
+      const radius = cakeRadius + distance * age
+      const arc = 4 * age * (1 - age)
+      const scale = size * (1 - T.MathUtils.smoothstep(age, 0.65, 1))
+      drop.position.set(x * radius, 0.1 + arc * duration * 1.65, z * radius)
+      drop.rotation.x = Math.atan2((2 * age - 1) * duration * 6.6, distance)
+      drop.rotation.order = 'YXZ'
+      drop.scale.set(scale, scale, scale * (2.25 - arc))
+    }
+  }
+
   update(game: Kitchen, time: number): void {
     const { cake, heat, doneness, phase } = game
     this.body.position.set(cake.x, cake.y, 0)
@@ -258,6 +286,8 @@ export class Pancake {
     this.body.position.y += served * (2.9 - 2 * served)
     this.body.position.x += served * served * 2.6
     this.body.scale.setScalar(1 - served * served)
+    this.splatter.visible = game.fault === 'hard'
+    if (this.splatter.visible) this.splat(game.elapsed, game.pan.y)
     this.bottom.uniforms.heat.value = heat[0]
     this.top.uniforms.heat.value = heat[1]
     this.top.uniforms.warmth.value = clamp(heat[0] * 1.2)

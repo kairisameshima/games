@@ -90,7 +90,7 @@ export class Kitchen {
         this.bend += this.bendSpeed * dt
         if (Math.abs(this.bend) < 0.001 && Math.abs(this.bendSpeed) < 0.01) this.bend = this.bendSpeed = 0
       }
-      if (this.phase === 'ready' || this.phase === 'served') continue
+      if (this.phase === 'ready' || this.phase === 'served' || this.fault === 'hard') continue
       pan.vx += (vx - pan.vx) * blend
       pan.vy += (vy - pan.vy) * blend
       pan.x += vx * dt
@@ -160,6 +160,13 @@ export class Kitchen {
     if (this.phase === 'air') {
       this.bendSpeed = cos * Math.min(2.8, Math.max(0, pan.vy - cake.vy) * 0.42)
       this.gradeLanding(offset)
+      if (this.fault === 'hard') {
+        cake.angle = (this.side + 1) * Math.PI
+        cake.y = pan.y + halfHeight
+        cake.spin = cake.vx = cake.vy = 0
+        this.bend = this.bendSpeed = 0
+        return
+      }
     }
     this.inContact = true
 
