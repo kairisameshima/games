@@ -26,6 +26,7 @@
       </div>
       <button id="sound" class="round" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 32 32"><path d="M3 12q0-2 2-2h4l7-6q2-1 2 2v20q0 3-2 2l-7-6H5q-2 0-2-2Z"/><g stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"><path class="on" d="M22 11q4 5 0 10M26 6q8 10 0 20"/><path class="off" d="m22 13 7 7m0-7-7 7"/></g></svg></button>
     </header>
+    <button id="wallet" aria-label="Kitchen shop" aria-haspopup="dialog"><span class="coin"></span><span data-balance></span><span id="shop-label">Shop</span><span id="gain" role="status"></span></button>
     <div id="intro">
       <h1 aria-label="Butterflip"><svg viewBox="0 0 500 150" aria-hidden="true">
         <defs>
@@ -62,10 +63,25 @@
           <li><b>✦</b>Return to the flame. When the edge turns golden and steam rises, flip again or tap to serve.</li>
         </ol>
         <button class="gold" id="resume"></button>
+        <button id="open-shop" class="text-button" aria-haspopup="dialog">Kitchen shop · <span data-balance></span> coins</button>
         <button id="show-board" class="text-button" aria-haspopup="dialog">Global leaderboard</button>
       </section>
     </div>
   </main>
+  <dialog id="shop" aria-labelledby="shop-title">
+    <div class="shop-heading">
+      <h2 id="shop-title">Kitchen shop</h2>
+      <span class="coin"></span><span data-balance></span>
+      <button class="round" id="close-shop" aria-label="Close shop" autofocus>×</button>
+    </div>
+    <div id="shelves"></div>
+    <div class="browse">
+      <button id="prev-item" class="round" aria-label="Previous item">‹</button>
+      <div><div id="item-name" aria-live="polite"></div><button class="gold" id="buy"></button></div>
+      <button id="next-item" class="round" aria-label="Next item">›</button>
+    </div>
+    <p id="rates"></p>
+  </dialog>
   <dialog id="leaderboard" aria-labelledby="board-title">
     <button class="round" id="close-board" aria-label="Close leaderboard" autofocus>×</button>
     <h2 id="board-title">Global top 10</h2>

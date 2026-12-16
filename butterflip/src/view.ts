@@ -3,6 +3,7 @@ import { clamp, halfHeight, type Kitchen } from './game.ts'
 import { kitchen } from './kitchen.ts'
 import { Pancake } from './pancake.ts'
 import { Pour } from './pour.ts'
+import { defaults, type Loadout } from './progression.ts'
 import { light, releaseRoom, shadow } from './shapes.ts'
 import { skillet, stove } from './stove.ts'
 
@@ -16,8 +17,10 @@ export class View {
   private backdrop = document.querySelector<HTMLCanvasElement>('#kitchen')!
   private scene = new T.Scene()
   private camera = new T.PerspectiveCamera(38, 1, 0.2, 60)
-  private fire = stove(this.scene)
-  private pan = skillet(this.scene)
+  private cookware = new T.Scene()
+  private equipped = defaults
+  private fire = stove(this.cookware, this.equipped.stove)
+  private pan = skillet(this.cookware, this.equipped.pan)
   private contact = shadow(this.pan, 0, 0.009, 0, 2.74, 2.74, 0.93)
   private pancake = new Pancake(this.scene)
   private pour = new Pour(this.scene)
@@ -28,6 +31,7 @@ export class View {
 
   constructor() {
     light(this.scene, false)
+    this.scene.add(this.cookware)
     this.dust.setAttribute('position', new T.BufferAttribute(this.positions, 3))
     const dust = new T.Points(this.dust, new T.PointsMaterial({ size: 0.051, color: '#fffaaf', transparent: true, opacity: 0.64, depthWrite: false }))
     dust.frustumCulled = false
@@ -35,6 +39,22 @@ export class View {
     this.camera.position.set(0, Math.sin(cameraTilt) * distance, Math.cos(cameraTilt) * distance)
     this.camera.rotation.x = -cameraTilt
     this.resize()
+  }
+
+  equip(next: Loadout): void {
+    const previous = this.equipped
+    this.equipped = next
+    if (previous.sill !== next.sill) this.resize()
+    if (previous.flavor !== next.flavor) {
+      this.pancake.setFlavor(next.flavor)
+      this.pour.setFlavor(next.flavor)
+    }
+    if (previous.pan === next.pan && previous.stove === next.stove) return
+    releaseRoom(this.cookware)
+    this.cookware.clear()
+    this.fire = stove(this.cookware, next.stove)
+    this.pan = skillet(this.cookware, next.pan)
+    this.contact = shadow(this.pan, 0, 0.009, 0, 2.74, 2.74, 0.93)
   }
 
   resize(): void {
@@ -50,7 +70,7 @@ export class View {
     const offset = this.playing ? 0.22 : 0.107
     camera.zoom = 1
     camera.setViewOffset(width, height, 0, -height * offset, width, height)
-    const room = kitchen(worldHeight * aspect, worldHeight)
+    const room = kitchen(worldHeight * aspect, worldHeight, this.equipped.sill)
     // The kitchen is stationary. Cache its shadows and depth blur outside the per-frame render.
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = T.PCFShadowMap

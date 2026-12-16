@@ -2,9 +2,11 @@ import './style.css'
 import { Kitchen, type Fault, type Phase } from './game.ts'
 import { View } from './view.ts'
 import { openBoard, resetRun } from './leaderboard.ts'
+import { earn, previewing, redrawPreview, setupShop } from './shop.ts'
 
 const game = new Kitchen()
 const view = new View()
+setupShop(view)
 const surface = document.querySelector<HTMLCanvasElement>('#skillet')!
 const intro = document.getElementById('intro')!
 const overlay = document.getElementById('overlay')!
@@ -87,7 +89,7 @@ function dialog(title: string, message: string, button: string): void {
 }
 
 function pause(): void {
-  if (paused || game.phase === 'failed') return
+  if (paused || game.phase === 'failed' || previewing()) return
   dx = dy = 0
   const home = game.phase === 'ready'
   dialog(home ? 'How to play' : 'Paused', '', home ? 'Got it' : 'Resume')
@@ -156,6 +158,8 @@ surface.onpointercancel = event => {
 function feedback(): void {
   const { phase, elapsed } = game
   if (phase !== previous) {
+    if (phase === 'second') earn(0, true)
+    if (phase === 'served') earn(game.streak, previous === 'air')
     previous = phase
     document.body.classList.toggle('airborne', phase === 'air')
     if (phase === 'air') note(225, 0.35, 925)
@@ -188,7 +192,7 @@ function feedback(): void {
 function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.1)
   last = now
-  if (!paused) {
+  if (!paused && !previewing()) {
     clock += dt
     game.advance(dt, dx, dy)
     dx = dy = 0
@@ -197,8 +201,10 @@ function frame(now: number): void {
   }
   requestAnimationFrame(frame)
 }
+document.getElementById('shop')!.addEventListener('close', () => view.draw(game, clock))
 window.addEventListener('resize', () => {
   view.resize()
-  view.draw(game, clock)
+  if (previewing()) redrawPreview()
+  else view.draw(game, clock)
 })
 requestAnimationFrame(frame)

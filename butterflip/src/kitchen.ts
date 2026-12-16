@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { box, canvasMap, cylinder, egg, group, light, mesh, ring, shadow, turn, type Parent } from './shapes.ts'
 import { clamp } from './game.ts'
+import type { Loadout } from './progression.ts'
 
 const vanilla = '#fff2d5'
 const oak = '#bd6841'
@@ -147,6 +148,63 @@ function towel(parent: Parent, x: number, z: number): void {
   box(fabric, new T.MeshStandardMaterial({ map }), 0, 0, 0, 2.46, 0.04, 3.7)
 }
 
+function sillDuck(parent: Parent, x: number, y: number, z: number): void {
+  const duck = group(parent, x, y, z)
+  const yellow = '#ffd23f'
+  const bill = '#ff9f1c'
+  shadow(duck, 0, 0.012, 0, 0.92, 0.6)
+  egg(duck, yellow, 0, 0.26, -0.05, 0.33, 0.28, 0.42)
+  egg(duck, yellow, 0, 0.1, -0.44, 0.19, 0.17, 0.22)
+  const head = group(duck, 0, 0.5, 0.22)
+  egg(head, yellow, 0, 0, 0, 0.24, 0.23, 0.25)
+  egg(head, bill, 0, -0.03, 0.22, 0.14, 0.065, 0.16)
+  for (const sign of [-1, 1]) egg(head, '#2b2320', sign * 0.1, 0.08, 0.19, 0.032)
+}
+
+function sillMushrooms(parent: Parent, x: number, y: number, z: number): void {
+  const patch = group(parent, x, y, z)
+  const moss = '#6f9850'
+  shadow(patch, 0, 0.012, 0, 0.95, 0.68)
+  cylinder(patch, moss, 0, 0.025, 0, 0.47, 0.05, 12, 0.52)
+  const caps: [number, number, number, string][] = [
+    [-0.2, 0, 1, red],
+    [0.14, 0.05, 0.68, '#c23b2f'],
+    [0.33, -0.08, 0.48, red],
+  ]
+  for (const [cx, cz, s, color] of caps) {
+    const shroom = group(patch, cx, 0.045, cz)
+    cylinder(shroom, vanilla, 0, 0.09 * s, 0, 0.045 * s, 0.18 * s, 7)
+    egg(shroom, color, 0, 0.2 * s, 0, 0.15 * s, 0.095 * s, 0.15 * s)
+    for (const [sx, sz] of [[0, 0], [0.07, 0.05], [-0.06, 0.04], [0.02, -0.08]]) {
+      egg(shroom, vanilla, sx * s, 0.25 * s, sz * s, 0.03 * s)
+    }
+  }
+}
+
+function sillLighthouse(parent: Parent, x: number, y: number, z: number): void {
+  const tower = group(parent, x, y, z)
+  shadow(tower, 0, 0.012, 0, 0.6, 0.6)
+  cylinder(tower, '#8a8f94', 0, 0.03, 0, 0.27, 0.06, 10, 0.3)
+  turn(tower, vanilla, [[0, 0], [0.24, 0], [0.21, 0.6], [0.17, 0.95], [0.17, 1]], 10)
+  for (let i = 0; i < 3; i++) {
+    cylinder(tower, red, 0, 0.18 + i * 0.26, 0, 0.24 - i * 0.014, 0.12, 10, 0.25 - i * 0.014)
+  }
+  cylinder(tower, '#452332', 0, 1, 0, 0.23, 0.05, 10)
+  cylinder(tower, '#bfe9ff', 0, 1.1, 0, 0.145, 0.19, 8)
+  for (let i = 0; i < 8; i++) {
+    box(tower, '#452332', 0.14 * Math.cos(i * Math.PI / 4), 1.1, 0.14 * Math.sin(i * Math.PI / 4), 0.012, 0.19, 0.012)
+  }
+  cylinder(tower, '#452332', 0, 1.2, 0, 0.16, 0.03, 8)
+  cylinder(tower, red, 0, 1.28, 0, 0.001, 0.14, 8, 0.145)
+  egg(tower, '#fff6cf', 0, 1.17, 0, 0.08)
+}
+
+function sillKnickKnack(parent: Parent, x: number, y: number, z: number, item: Loadout['sill']): void {
+  if (item === 'duck') sillDuck(parent, x, y, z)
+  else if (item === 'mushrooms') sillMushrooms(parent, x, y, z)
+  else if (item === 'lighthouse') sillLighthouse(parent, x, y, z)
+}
+
 function room(scene: T.Scene, sill: number): void {
   const wallZ = -4.86
   scene.background = new T.Color('#91dfff')
@@ -184,7 +242,7 @@ function room(scene: T.Scene, sill: number): void {
   }
 }
 
-export function kitchen(width: number, height: number): T.Scene {
+export function kitchen(width: number, height: number, sillItem: Loadout['sill']): T.Scene {
   const scene = new T.Scene()
   light(scene, true)
   const narrow = clamp((8 - width) / 3.6)
@@ -199,6 +257,7 @@ export function kitchen(width: number, height: number): T.Scene {
     }
   }
   kitten(scene, -3.23 + 1.53 * narrow, sill + 0.024, -4.38)
+  sillKnickKnack(scene, 0, sill, -4.42, sillItem)
   plant(scene, 2.97 - 1.13 * narrow, sill, -4.48, 1.05, true)
   plant(scene, -5.08, sill, -4.39, 1.37, false)
   plant(scene, 4.68, sill, -4.39, 1.41, false)

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { cakeRadius, clamp, golden, halfHeight, type Kitchen } from './game.ts'
 import { canvasMap, egg, group, mesh, turn, type Parent } from './shapes.ts'
+import type { Loadout } from './progression.ts'
 
 // Bake butter spots at several scales once. The shader browns the two faces independently.
 const spots = canvasMap(512, 512, ctx => {
@@ -52,24 +53,64 @@ class FlexibleSurface {
   }
 }
 
+// Per-flavor cook-progression colors. Shapes and doneness math stay shared; only these hues shift.
+interface Palette {
+  light: T.Color; dark: T.Color; toastColor: T.Color; char: T.Color; deepChar: T.Color
+  sidePale: T.Color; sideGold: T.Color; sideToast: T.Color
+}
+
+const classicPalette: Palette = {
+  light: new T.Color(1, 0.82, 0.47), dark: new T.Color(1, 0.565, 0.134), toastColor: new T.Color(0.93, 0.32, 0.027),
+  char: new T.Color(0.47, 0.096, 0.009), deepChar: new T.Color(0.112, 0.022, 0.015),
+  sidePale: new T.Color('#ffdc8a'), sideGold: new T.Color('#ffb039'), sideToast: new T.Color('#903917')
+}
+
+const chocolatePalette: Palette = {
+  light: new T.Color('#855138'), dark: new T.Color('#65301c'), toastColor: new T.Color('#421a0e'),
+  char: new T.Color('#210b06'), deepChar: new T.Color('#0b0402'),
+  sidePale: new T.Color('#8a5435'), sideGold: new T.Color('#5c2d16'), sideToast: new T.Color('#2a0f07')
+}
+
+const pumpkinPalette: Palette = {
+  light: new T.Color('#ff9938'), dark: new T.Color('#db6615'), toastColor: new T.Color('#943b0c'),
+  char: new T.Color('#4c1808'), deepChar: new T.Color('#170603'),
+  sidePale: new T.Color('#ffaa4d'), sideGold: new T.Color('#d9701b'), sideToast: new T.Color('#7a3410')
+}
+
+// Blueberry batter cooks like classic; the berries studded on top are what set it apart.
+const PALETTES: Record<Loadout['flavor'], Palette> = {
+  classic: classicPalette,
+  chocolate: chocolatePalette,
+  blueberry: classicPalette,
+  pumpkin: pumpkinPalette
+}
+
 function face(cake: Parent, sign: number, surfaces: FlexibleSurface[]): T.ShaderMaterial {
   const surface = new T.ShaderMaterial({
-    uniforms: { spots: { value: spots }, heat: { value: 0 }, warmth: { value: 0 } },
+    uniforms: {
+      spots: { value: spots }, heat: { value: 0 }, warmth: { value: 0 },
+      batterLight: { value: classicPalette.light },
+      batterDark: { value: classicPalette.dark },
+      toastColor: { value: classicPalette.toastColor },
+      charColor: { value: classicPalette.char },
+      deepCharColor: { value: classicPalette.deepChar }
+    },
     vertexShader: `varying vec2 p;
       void main(){ p = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
     fragmentShader: `varying vec2 p;
       uniform sampler2D spots;
       uniform float heat, warmth;
+      uniform vec3 batterLight, batterDark, toastColor, charColor, deepCharColor;
       void main(){
         float n = texture2D(spots,p).r;
         float r = length(p-.5)*2.;
         float grain = (n-.5)*.86;
         float edge = smoothstep(.79,.98,r+grain*.51);
         float toast = smoothstep(.36,.74,heat+grain*2.65-edge*.42);
-        vec3 batter = mix(vec3(1.,.82,.47),vec3(1.,.565,.134),warmth*.63+edge*.47+grain);
-        vec3 color = mix(batter,vec3(.93,.32,.027),toast);
-        color = mix(color,vec3(.47,.096,.009),smoothstep(.74,1.18,heat+grain*1.65));
-        color = mix(color,vec3(.112,.022,.015),smoothstep(1.01,1.22,heat+grain));
+        vec3 batter = mix(batterLight,batterDark,warmth*.63+edge*.47+grain);
+        vec3 color = mix(batter,toastColor,toast);
+        color = mix(color,charColor,smoothstep(.74,1.18,heat+grain*1.65));
+        color = mix(color,deepCharColor,smoothstep(1.01,1.22,heat+grain));
         color *= .98 + grain*.47 + (p.y-p.x)*.19;
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
@@ -82,14 +123,10 @@ function face(cake: Parent, sign: number, surfaces: FlexibleSurface[]): T.Shader
   return surface
 }
 
-const pale = new T.Color('#ffdc8a')
-const gold = new T.Color('#ffb039')
-const toast = new T.Color('#903917')
-const bubbleMaterial = new T.MeshStandardMaterial({ color: '#ffce68', roughness: 0.43 })
 const pitMaterial = new T.MeshBasicMaterial({ color: '#d88932' })
 const glint = new T.MeshBasicMaterial({ color: '#fff6bb' })
 
-function bubbles(cake: Parent): T.Group[] {
+function bubbles(cake: Parent, bubbleMaterial: T.MeshStandardMaterial): T.Group[] {
   const puffs = []
   for (let i = 0; i < 45; i++) {
     const angle = i * 2.4
@@ -103,6 +140,52 @@ function bubbles(cake: Parent): T.Group[] {
     puffs.push(puff)
   }
   return puffs
+}
+
+// Studded blueberries: faceted dark bodies with a small gloss highlight, scattered across the top.
+function berries(cake: Parent, material: T.Material, shine: T.Material): T.Group[] {
+  const drops: T.Group[] = []
+  for (let i = 0; i < 13; i++) {
+    const angle = i * 2.74 + 0.6
+    const r = 0.78 * Math.sqrt((i + 0.5) / 13)
+    const size = 0.064 + 0.02 * Math.cos(i * 5.1)
+    const drop = group(cake, r * Math.cos(angle), halfHeight, r * Math.sin(angle))
+    egg(drop, material, 0, size * 0.1, 0, size, size * 0.92, size, true)
+    egg(drop, shine, -size * 0.3, size * 0.42, -size * 0.3, size * 0.32, size * 0.32, size * 0.32)
+    drops.push(drop)
+  }
+  return drops
+}
+
+// Chocolate chips: glossy flattened blobs, fewer and larger than the cinnamon flecks below.
+function chips(cake: Parent, material: T.Material, shine: T.Material): T.Group[] {
+  const bits: T.Group[] = []
+  for (let i = 0; i < 9; i++) {
+    const angle = i * 1.94 + 2.1
+    const r = 0.74 * Math.sqrt((i + 0.5) / 9)
+    const size = 0.07 + 0.024 * Math.sin(i * 3.3)
+    const bit = group(cake, r * Math.cos(angle), halfHeight, r * Math.sin(angle))
+    bit.rotation.y = i * 0.9
+    egg(bit, material, 0, size * 0.22, 0, size, size * 0.62, size * 0.86)
+    egg(bit, shine, size * 0.18, size * 0.5, size * 0.1, size * 0.22, size * 0.14, size * 0.22)
+    bits.push(bit)
+  }
+  return bits
+}
+
+// Cinnamon specks: many tiny matte flecks for the pumpkin spice surface.
+function specks(cake: Parent, material: T.Material): T.Group[] {
+  const bits: T.Group[] = []
+  for (let i = 0; i < 28; i++) {
+    const angle = i * 1.26 + 0.3
+    const r = 0.86 * Math.sqrt((i + 0.5) / 28)
+    const size = 0.018 + 0.012 * Math.cos(i * 7.3)
+    const bit = group(cake, r * Math.cos(angle), halfHeight, r * Math.sin(angle))
+    bit.rotation.y = i * 1.7
+    egg(bit, material, 0, size * 0.3, 0, size, size * 0.26, size * 1.8)
+    bits.push(bit)
+  }
+  return bits
 }
 
 function wisp(parent: Parent, i: number): T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial> {
@@ -121,7 +204,18 @@ export class Pancake {
   private bottom = face(this.body, -1, this.surfaces)
   private top = face(this.body, 1, this.surfaces)
   private side = new T.MeshStandardMaterial({ flatShading: true })
-  private puffs = bubbles(this.body)
+  private bubbleMaterial = new T.MeshStandardMaterial({ color: '#ffce68', roughness: 0.43 })
+  private puffs = bubbles(this.body, this.bubbleMaterial)
+  private berryMaterial = new T.MeshStandardMaterial({ color: '#2a2152', roughness: 0.35 })
+  private berryShine = new T.MeshBasicMaterial({ color: '#9aa6ff' })
+  private berries = berries(this.body, this.berryMaterial, this.berryShine)
+  private chipMaterial = new T.MeshStandardMaterial({ color: '#1c0f08', roughness: 0.3 })
+  private chipShine = new T.MeshBasicMaterial({ color: '#7a5a3a' })
+  private chips = chips(this.body, this.chipMaterial, this.chipShine)
+  private speckMaterial = new T.MeshStandardMaterial({ color: '#6b3a1d', roughness: 0.95 })
+  private specks = specks(this.body, this.speckMaterial)
+  private decor = [...this.puffs, ...this.berries, ...this.chips, ...this.specks]
+  private palette = classicPalette
   private vapor = new T.Group()
   private steam = Array.from({ length: 7 }, (_, i) => wisp(this.vapor, i))
 
@@ -129,6 +223,24 @@ export class Pancake {
     scene.add(this.body, this.vapor)
     const rim = turn(this.body, this.side, [[0.912, -halfHeight], [0.963, -0.106], [cakeRadius, -0.045], [1.004, 0.043], [0.973, 0.097], [0.912, halfHeight]], 40)
     this.surfaces.push(new FlexibleSurface(rim.geometry))
+    for (const b of this.berries) b.visible = false
+    for (const c of this.chips) c.visible = false
+    for (const s of this.specks) s.visible = false
+  }
+
+  setFlavor(flavor: Loadout['flavor']): void {
+    const palette = PALETTES[flavor]
+    this.palette = palette
+    for (const uniforms of [this.bottom.uniforms, this.top.uniforms]) {
+      uniforms.batterLight.value = palette.light
+      uniforms.batterDark.value = palette.dark
+      uniforms.toastColor.value = palette.toastColor
+      uniforms.charColor.value = palette.char
+      uniforms.deepCharColor.value = palette.deepChar
+    }
+    for (const b of this.berries) b.visible = flavor === 'blueberry'
+    for (const c of this.chips) c.visible = flavor === 'chocolate'
+    for (const s of this.specks) s.visible = flavor === 'pumpkin'
   }
 
   update(game: Kitchen, time: number): void {
@@ -136,10 +248,10 @@ export class Pancake {
     this.body.position.set(cake.x, cake.y, 0)
     this.body.rotation.x = -cake.angle
     if (this.lastBend !== game.bend) {
-      for (const surface of this.surfaces) surface.flex(game.bend)
-      for (const { position } of this.puffs) {
+      for (const { position } of this.decor) {
         position.y = halfHeight + curvature(position.x, position.z) * game.bend
       }
+      for (const surface of this.surfaces) surface.flex(game.bend)
       this.lastBend = game.bend
     }
     const served = phase === 'served' ? clamp(game.elapsed * 1.78) : 0
@@ -149,8 +261,8 @@ export class Pancake {
     this.bottom.uniforms.heat.value = heat[0]
     this.top.uniforms.heat.value = heat[1]
     this.top.uniforms.warmth.value = clamp(heat[0] * 1.2)
-    this.side.color.copy(pale).lerp(gold, clamp(doneness / golden)).lerp(toast, clamp((doneness - 0.95) * 4))
-    bubbleMaterial.color.copy(pale).lerp(gold, clamp(heat[0]))
+    this.side.color.copy(this.palette.sidePale).lerp(this.palette.sideGold, clamp(doneness / golden)).lerp(this.palette.sideToast, clamp((doneness - 0.95) * 4))
+    this.bubbleMaterial.color.copy(this.palette.sidePale).lerp(this.palette.sideGold, clamp(heat[0]))
     for (let i = 0; i < this.puffs.length; i++) {
       const puff = this.puffs[i]
       const age = (i * 0.38 + time * (0.36 + i % 4 * 0.063)) % 1
