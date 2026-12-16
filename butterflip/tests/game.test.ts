@@ -15,6 +15,19 @@ function catchCake(game: Kitchen, steer = 0): void {
   game.advance(0.65)
 }
 
+test('the rim trails a toss, rebounds in flight and settles after a clean catch', () => {
+  const game = new Kitchen()
+  lift(game)
+  assert.ok(game.bend < -0.03)
+  game.advance(0.32)
+  assert.ok(game.bend > 0.04)
+  game.advance(0.38)
+  game.advance(0.32, 0, -1.25)
+  game.advance(0.65)
+  assert.equal(game.phase, 'second')
+  assert.ok(Math.abs(game.bend) < 0.01)
+})
+
 test('slow dragging follows the finger immediately and stays put without tossing', () => {
   const game = new Kitchen()
   game.start()

@@ -6,6 +6,9 @@ export const step = 1 / 240
 export const golden = 0.68
 export const burnt = 1.16
 const gravity = 14
+const bendStiffness = 155
+const airDamping = 3.8
+const contactDamping = 16
 const maxLift = 2.75
 const heatReach = 1.65
 const maxReach = 1.9
@@ -32,6 +35,8 @@ export class Kitchen {
   elapsed = 0
   pan = { x: 0, y: 0, vx: 0, vy: 0 }
   cake = { x: 0, y: halfHeight, vx: 0, vy: 0, angle: 0, spin: 0 }
+  bend = 0
+  private bendSpeed = 0
   private liftSpeed = 0
   private liftDrift = 0
   private stillTime = 0
@@ -44,6 +49,7 @@ export class Kitchen {
     if (this.phase !== 'served') this.streak = 0
     this.phase = 'first'
     this.side = 0
+    this.bend = this.bendSpeed = 0
     this.fault = null
     this.elapsed = this.liftSpeed = this.liftDrift = this.stillTime = 0
     this.inContact = true
@@ -77,6 +83,13 @@ export class Kitchen {
     const blend = 1 - Math.exp(-dt / velocityWindow)
     for (let i = 0; i < count; i++) {
       this.elapsed += dt
+      // A damped spring tracks rim displacement relative to the center in cake space.
+      if (this.bend || this.bendSpeed) {
+        const damping = this.phase === 'air' ? airDamping : contactDamping
+        this.bendSpeed -= (bendStiffness * this.bend + damping * this.bendSpeed) * dt
+        this.bend += this.bendSpeed * dt
+        if (Math.abs(this.bend) < 0.001 && Math.abs(this.bendSpeed) < 0.01) this.bend = this.bendSpeed = 0
+      }
       if (this.phase === 'ready' || this.phase === 'served') continue
       pan.vx += (vx - pan.vx) * blend
       pan.vy += (vy - pan.vy) * blend
@@ -104,6 +117,7 @@ export class Kitchen {
       const braking = this.stillTime >= sampleGap || vy < 0 || (vy > 0 && speed < this.liftSpeed * 0.72)
       if (braking && this.liftSpeed >= minimumTossSpeed) {
         cake.vy = this.liftSpeed
+        this.bendSpeed = -Math.cos(cake.angle) * Math.min(3.6, cake.vy * 0.37)
         cake.vx = this.liftDrift * 0.62
         cake.spin = cake.vy * impulseArm / inertiaPerMass
         this.liftSpeed = this.liftDrift = this.stillTime = 0
@@ -143,7 +157,10 @@ export class Kitchen {
     const floor = pan.y + rim
     if (bottom - cakeRadius * Math.abs(sin) > floor) return
     if (offset > panRadius) return this.fail('miss')
-    if (this.phase === 'air') this.gradeLanding(offset)
+    if (this.phase === 'air') {
+      this.bendSpeed = cos * Math.min(2.8, Math.max(0, pan.vy - cake.vy) * 0.42)
+      this.gradeLanding(offset)
+    }
     this.inContact = true
 
     // Impulses at the two ends of the tilted diameter transfer spin into lift and back.

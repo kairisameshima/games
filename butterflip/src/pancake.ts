@@ -24,7 +24,35 @@ const spots = canvasMap(512, 512, ctx => {
 })
 spots.colorSpace = T.NoColorSpace
 
-function face(cake: Parent, sign: number): T.ShaderMaterial {
+function curvature(x: number, z: number): number {
+  return 0.38 * x * x + z * z
+}
+
+class FlexibleSurface {
+  private positions: T.BufferAttribute
+  private rest: Float32Array
+  private weights: Float32Array
+
+  constructor(geometry: T.BufferGeometry) {
+    this.positions = geometry.getAttribute('position') as T.BufferAttribute
+    this.positions.setUsage(T.DynamicDrawUsage)
+    this.rest = new Float32Array(this.positions.count)
+    this.weights = new Float32Array(this.positions.count)
+    for (let i = 0; i < this.positions.count; i++) {
+      this.rest[i] = this.positions.getY(i)
+      this.weights[i] = curvature(this.positions.getX(i), this.positions.getZ(i))
+    }
+  }
+
+  flex(bend: number): void {
+    for (let i = 0; i < this.positions.count; i++) {
+      this.positions.setY(i, this.rest[i] + this.weights[i] * bend)
+    }
+    this.positions.needsUpdate = true
+  }
+}
+
+function face(cake: Parent, sign: number, surfaces: FlexibleSurface[]): T.ShaderMaterial {
   const surface = new T.ShaderMaterial({
     uniforms: { spots: { value: spots }, heat: { value: 0 }, warmth: { value: 0 } },
     vertexShader: `varying vec2 p;
@@ -47,8 +75,10 @@ function face(cake: Parent, sign: number): T.ShaderMaterial {
         #include <colorspace_fragment>
       }`
   })
-  const disk = mesh(cake, new T.CircleGeometry(0.918, 40), surface, 0, halfHeight * sign, 0)
-  disk.rotation.x = -sign * Math.PI / 2
+  const disk = new T.RingGeometry(0, 0.918, 40, 8)
+  disk.rotateX(-sign * Math.PI / 2)
+  mesh(cake, disk, surface, 0, halfHeight * sign, 0)
+  surfaces.push(new FlexibleSurface(disk))
   return surface
 }
 
@@ -86,8 +116,10 @@ function wisp(parent: Parent, i: number): T.Mesh<T.PlaneGeometry, T.MeshBasicMat
 
 export class Pancake {
   body = new T.Group()
-  private bottom = face(this.body, -1)
-  private top = face(this.body, 1)
+  private surfaces: FlexibleSurface[] = []
+  private lastBend = 0
+  private bottom = face(this.body, -1, this.surfaces)
+  private top = face(this.body, 1, this.surfaces)
   private side = new T.MeshStandardMaterial({ flatShading: true })
   private puffs = bubbles(this.body)
   private vapor = new T.Group()
@@ -95,13 +127,21 @@ export class Pancake {
 
   constructor(scene: Parent) {
     scene.add(this.body, this.vapor)
-    turn(this.body, this.side, [[0.912, -halfHeight], [0.963, -0.106], [cakeRadius, -0.045], [1.004, 0.043], [0.973, 0.097], [0.912, halfHeight]], 40)
+    const rim = turn(this.body, this.side, [[0.912, -halfHeight], [0.963, -0.106], [cakeRadius, -0.045], [1.004, 0.043], [0.973, 0.097], [0.912, halfHeight]], 40)
+    this.surfaces.push(new FlexibleSurface(rim.geometry))
   }
 
   update(game: Kitchen, time: number): void {
     const { cake, heat, doneness, phase } = game
     this.body.position.set(cake.x, cake.y, 0)
     this.body.rotation.x = -cake.angle
+    if (this.lastBend !== game.bend) {
+      for (const surface of this.surfaces) surface.flex(game.bend)
+      for (const { position } of this.puffs) {
+        position.y = halfHeight + curvature(position.x, position.z) * game.bend
+      }
+      this.lastBend = game.bend
+    }
     const served = phase === 'served' ? clamp(game.elapsed * 1.78) : 0
     this.body.position.y += served * (2.9 - 2 * served)
     this.body.position.x += served * served * 2.6
