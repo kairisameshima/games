@@ -115,7 +115,7 @@ export class Pancake {
       const puff = this.puffs[i]
       const age = (i * 0.38 + time * (0.36 + i % 4 * 0.063)) % 1
       const active = clamp(heat[0] * 1.32 - (i * 0.754 % 1), 0, 0.14) / 0.14
-      puff.visible = active > 0 && heat[1] === 0
+      puff.visible = active > 0 && heat[1] === 0 && heat[0] > 0.22
       const pop = heat[0] >= golden && age > 0.65
       puff.children[1].visible = !pop
       puff.scale.y = puff.scale.x * active * (pop ? 0.63 : 0.23 + Math.sin(age * Math.PI) * 0.91)

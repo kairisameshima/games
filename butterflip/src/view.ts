@@ -2,6 +2,7 @@ import * as T from 'three'
 import { clamp, halfHeight, type Kitchen } from './game.ts'
 import { kitchen } from './kitchen.ts'
 import { Pancake } from './pancake.ts'
+import { Pour } from './pour.ts'
 import { light, releaseRoom, shadow } from './shapes.ts'
 import { skillet, stove } from './stove.ts'
 
@@ -19,6 +20,7 @@ export class View {
   private pan = skillet(this.scene)
   private contact = shadow(this.pan, 0, 0.009, 0, 2.74, 2.74, 0.93)
   private pancake = new Pancake(this.scene)
+  private pour = new Pour(this.scene)
   private dust = new T.BufferGeometry()
   private positions = new Float32Array(90)
   panWidth = 0
@@ -69,6 +71,8 @@ export class View {
     }
     this.pan.position.set(pan.x, pan.y, 0)
     this.pancake.update(game, time)
+    const radius = this.pour.update(game.phase === 'first' ? game.elapsed : Infinity, this.pancake.body)
+    this.contact.scale.set(2.74 * radius, 2.74 * radius, 1)
     const lift = cake.y - halfHeight - pan.y
     this.contact.position.x = cake.x - pan.x
     this.contact.material.opacity = 0.94 * clamp(1 - lift * 0.51) * clamp(1 - Math.abs(cake.x - pan.x))
