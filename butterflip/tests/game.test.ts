@@ -92,7 +92,9 @@ test('a second toss still requires a cooked side and a gentle catch', () => {
   catchCake(game)
   game.advance(3.4)
   game.advance(0.125, 0, 1.25)
-  game.advance(1.5)
+  game.advance(0.3)
+  game.advance(0.2, 0, -1)
+  game.advance(1)
   assert.equal(game.fault, 'hard')
   assert.equal(game.streak, 0)
 })
@@ -116,14 +118,20 @@ test('two golden sides and a soft catch count once, then a loss ends the streak'
   assert.equal(game.streak, 0)
 })
 
-test('a stationary pan cannot soften the landing at either height', () => {
-  for (const drop of [0, -0.35]) {
-    const game = new Kitchen()
-    lift(game)
-    game.advance(0.2, 0, drop)
-    game.advance(1)
-    assert.equal(game.fault, 'hard')
-  }
+test('a steady pan catches a normal toss but a longer drop still needs cushioning', () => {
+  const game = new Kitchen()
+  lift(game)
+  game.advance(1.5)
+  assert.equal(game.phase, 'second')
+  game.advance(0.4, 0, -1.25)
+  game.advance(3.4)
+  game.advance(0.125, 0, 1.25)
+  game.advance(1.5)
+  assert.equal(game.streak, 1)
+  lift(game)
+  game.advance(0.2, 0, -1)
+  game.advance(1)
+  assert.equal(game.fault, 'hard')
 })
 
 test('a held drag can reverse and launch without releasing, even with gaps between samples', () => {
@@ -176,6 +184,9 @@ test('insufficient and excessive torque miss a clean half-turn', () => {
 test('lateral momentum requires steering under the cake', () => {
   const game = new Kitchen()
   lift(game, 10, 0.1)
+  catchCake(game)
+  assert.equal(game.phase, 'second')
+  lift(game, 10, 0.17)
   catchCake(game)
   assert.equal(game.fault, 'edge')
   lift(game, 10, 0.1)

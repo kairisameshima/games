@@ -16,10 +16,10 @@ const velocityWindow = 0.055
 const sampleGap = 0.04
 const minimumTossSpeed = 3.5
 const impulseArm = 0.14
-const maxOffset = 0.31
-const maxTilt = Math.PI / 7
-const maxClosingSpeed = 6.1
-const maxSlideSpeed = 2.3
+const maxOffset = 0.5
+const maxTilt = Math.PI / 4.5
+const maxClosingSpeed = 7.2
+const maxSlideSpeed = 3
 const inertiaPerMass = cakeRadius ** 2 / 4 + halfHeight ** 2 / 3
 const cookTime = [5.8, 4.6] as const
 
