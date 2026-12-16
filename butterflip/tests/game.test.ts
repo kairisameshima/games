@@ -1,82 +1,140 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Kitchen, halfHeight, step, type Stroke } from '../src/game.ts'
+import { Kitchen, halfHeight } from '../src/game.ts'
 
-const normal = { x: 0, y: 0.31, seconds: 0.2 }
-const tap = { x: 0, y: 0, seconds: 0.1 }
-
-function run(game: Kitchen, seconds: number): void {
-  for (let tick = 0; tick < Math.round(seconds / step); tick++) game.tick(step)
-}
-
-function toss(game: Kitchen, up: Stroke = normal, delay = 0.94, steer = 0, cook = 4.4): void {
+function lift(game: Kitchen, speed = 10, lateral = 0, cook = 4.4): void {
   game.start()
-  run(game, cook)
-  game.drag(up)
-  run(game, up.seconds)
-  game.release(up)
-  run(game, delay)
-  game.drag({ x: steer, y: -0.09, seconds: 0.06 })
-  run(game, 1.5 - delay)
+  game.advance(cook)
+  game.advance(1.25 / speed, lateral, 1.25)
+  game.advance(0.1)
 }
+
+function catchCake(game: Kitchen, steer = 0): void {
+  game.advance(0.7, steer)
+  game.advance(0.32, 0, -1.25)
+  game.advance(0.65)
+}
+
+test('slow dragging follows the finger immediately and stays put without tossing', () => {
+  const game = new Kitchen()
+  game.start()
+  game.advance(0.5, 0.32, 1)
+  assert.ok(Math.abs(game.pan.y - 1) < 1e-6)
+  game.advance(0.25, -0.6, -0.4)
+  game.advance(0.5)
+  assert.ok(Math.abs(game.pan.x + 0.28) < 1e-6)
+  assert.ok(Math.abs(game.pan.y - 0.6) < 1e-6)
+  assert.equal(game.phase, 'first')
+  assert.equal(game.cake.y, game.pan.y + halfHeight)
+})
+
+test('equal travel at higher speed produces more lift and spin, independent of later pan movements', () => {
+  const slow = new Kitchen()
+  const fast = new Kitchen()
+  lift(slow, 6)
+  lift(fast, 12)
+  assert.equal(slow.phase, 'air')
+  assert.ok(fast.cake.vy > slow.cake.vy + 1)
+  assert.ok(fast.cake.spin > slow.cake.spin)
+  const spin = fast.cake.spin
+  const altitude = fast.cake.y
+  fast.advance(0.12, 0.6, -0.8)
+  assert.ok(fast.cake.y > altitude)
+  assert.equal(fast.cake.spin, spin)
+  assert.ok(Math.abs(fast.pan.y - 0.45) < 1e-6)
+  assert.equal(fast.cake.x, 0)
+})
 
 test('two golden sides and a soft catch count once, then a loss ends the streak', () => {
   const game = new Kitchen()
   for (let count = 1; count <= 2; count++) {
-    toss(game)
+    lift(game)
+    catchCake(game)
     assert.equal(game.phase, 'second')
-    run(game, 3.4)
-    game.release(tap)
-    game.release(tap)
+    assert.equal(game.cake.angle, Math.PI)
+    game.advance(3.4)
+    game.serve()
+    game.serve()
     assert.equal(game.streak, count)
   }
   game.start()
-  run(game, 7)
+  game.advance(7)
   assert.equal(game.fault, 'burnt')
   game.start()
   assert.equal(game.streak, 0)
 })
 
-test('a stationary pan, an early drop and a late drop cannot cushion the landing', () => {
-  for (const delay of [0.5, 1.13, 1.5]) {
+test('a stationary pan cannot soften the landing at either height', () => {
+  for (const drop of [0, -0.35]) {
     const game = new Kitchen()
-    toss(game, normal, delay)
+    lift(game)
+    game.advance(0.2, 0, drop)
+    game.advance(1)
     assert.equal(game.fault, 'hard')
   }
 })
 
+test('a held drag can reverse and launch without releasing, even with gaps between samples', () => {
+  const game = new Kitchen()
+  game.start()
+  game.advance(4.4)
+  for (let i = 0; i < 5; i++) {
+    game.advance(1 / 60, 0, 0.25)
+    game.advance(1 / 60)
+    assert.equal(game.phase, 'first')
+  }
+  game.advance(1 / 60, 0, -0.1)
+  assert.equal(game.phase, 'air')
+  assert.ok(game.cake.vy > 0 && game.pan.y < 1.2)
+})
+
+test('lifting away from the burner reduces cooking and returning restores it', () => {
+  const game = new Kitchen()
+  game.start()
+  game.advance(1, 0, 1.65)
+  const before = game.doneness
+  game.advance(1)
+  assert.ok(Math.abs(game.doneness - before) < 0.001)
+  game.advance(1, 0, -1.65)
+  assert.ok(game.doneness > before + 0.08)
+})
+
 test('insufficient and excessive torque miss a clean half-turn', () => {
   const game = new Kitchen()
-  toss(game, { x: 0, y: 0.13, seconds: 0.45 })
+  lift(game, 5)
+  catchCake(game)
   assert.equal(game.fault, 'short')
-  toss(game, { x: 0, y: 0.66, seconds: 0.11 })
+  lift(game, 23)
+  catchCake(game)
   assert.equal(game.fault, 'over')
 })
 
-test('lateral momentum requires steering the pan under the cake', () => {
+test('lateral momentum requires steering under the cake', () => {
   const game = new Kitchen()
-  const diagonal = { ...normal, x: 0.077 }
-  toss(game, diagonal)
+  lift(game, 10, 0.1)
+  catchCake(game)
   assert.equal(game.fault, 'edge')
-  toss(game, diagonal, 0.94, 0.117)
+  lift(game, 10, 0.1)
+  catchCake(game, 0.48)
   assert.equal(game.phase, 'second')
-  run(game, 1)
   assert.ok(Math.abs(game.cake.x - game.pan.x) < 0.31)
-  assert.equal(game.cake.y, game.pan.y + halfHeight)
-  assert.equal(game.cake.angle, Math.PI)
-  toss(game, { ...normal, x: 0.39 })
+  lift(game, 10, 0.5)
+  catchCake(game)
   assert.equal(game.fault, 'miss')
 })
 
 test('each side must cook through without burning', () => {
   const game = new Kitchen()
-  toss(game, normal, 0.94, 0, 1)
+  lift(game, 10, 0, 1)
+  catchCake(game)
   assert.equal(game.fault, 'pale')
-  toss(game)
-  game.release(tap)
+  lift(game)
+  catchCake(game)
+  game.serve()
   assert.equal(game.fault, 'pale')
-  toss(game)
-  run(game, 6)
+  lift(game)
+  catchCake(game)
+  game.advance(6)
   assert.equal(game.fault, 'burnt')
   assert.equal(game.streak, 0)
 })

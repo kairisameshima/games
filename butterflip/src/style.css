@@ -48,8 +48,6 @@ h1 svg { width: 100%; overflow: visible; filter: drop-shadow(0 6px 0 #7431133b);
   #play { font-size: 6.45vw; padding: 0 .8em; }
 }
 #cue { display: flex; gap: .37em; align-items: center; top: 22%; left: 50%; transform: translate(-50%,-50%) rotate(-2deg); color: var(--cream); white-space: nowrap; font-size: clamp(23px, min(6vw,4.1vh),44px); -webkit-text-stroke: .22em var(--ink); paint-order: stroke fill; text-shadow: 0 .15em 0 var(--ink); pointer-events: none; }
-#gesture { color: #ffdf52; font: 900 1.6em/1 'Nunito', sans-serif; -webkit-text-stroke-width: .14em; }
-.airborne #cue { top: 85%; }
 .airborne .score { visibility: hidden; }
 #overlay { inset: 0; background: #48221668; display: grid; place-items: center; backdrop-filter: blur(4px); }
 section, dialog { color: var(--ink); text-align: center; width: min(92vw, 400px); padding: 1.5em 1.36em; background: #fff3cd; border: 5px solid var(--ink); border-radius: 2em; box-shadow: 0 7px var(--ink), inset 0 6px #fffdf2; font-size: clamp(15px, min(4vw,3.4vh),18px); }

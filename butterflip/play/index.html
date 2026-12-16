@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#693a27">
   <title>Butterflip</title>
-  <script type="module" crossorigin src="./assets/index-C6lNnW4z.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DQsXaUop.css">
+  <script type="module" crossorigin src="./assets/index-BPs0nOQc.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-C9ddFpum.css">
 </head>
 <body>
   <main id="game">
     <canvas id="kitchen" aria-hidden="true"></canvas>
-    <canvas id="skillet" aria-label="Pancake skillet. Swipe up to flip, then down to catch. Tap to serve the second side."></canvas>
+    <canvas id="skillet" aria-label="Drag the pan, flick up to toss and lower it to cushion the catch. Tap to serve."></canvas>
     <header>
       <button id="pause" class="round" aria-label="Pause"><svg viewBox="0 0 32 32"><rect x="6" y="5" width="7.5" height="22" rx="3"/><rect x="18.5" y="5" width="7.5" height="22" rx="3"/></svg></button>
       <div class="score">
@@ -54,14 +54,14 @@
         <button id="help" class="round" aria-label="How to play">?</button>
       </div>
     </div>
-    <div id="cue" hidden role="status"><span id="gesture"></span><span id="hint"></span></div>
+    <div id="cue" hidden role="status">Perfect!</div>
     <div id="overlay" hidden>
       <section role="dialog" aria-modal="true" aria-labelledby="heading">
         <h2 id="heading"></h2><p id="detail"></p>
         <ol id="instructions">
-          <li><b>↑</b>When bubbles pop, swipe up about a third of the pan’s width.</li>
-          <li><b>↓</b>Swipe down as it falls. Steer sideways to catch it in the center.</li>
-          <li><b>✦</b>Watch for steam and a golden edge. Tap to serve before it smokes.</li>
+          <li><b>↑</b>Drag to move the pan. When bubbles pop, lift briskly and stop to toss.</li>
+          <li><b>↓</b>Keep your finger down. Follow the pancake and lower the pan as it lands.</li>
+          <li><b>✦</b>Return to the flame. Tap to serve when the edge turns golden and steam rises.</li>
         </ol>
         <button class="gold" id="resume"></button>
         <button id="show-board" class="text-button" aria-haspopup="dialog">Global leaderboard</button>

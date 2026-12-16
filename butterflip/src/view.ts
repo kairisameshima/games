@@ -22,6 +22,7 @@ export class View {
   private dust = new T.BufferGeometry()
   private positions = new Float32Array(90)
   panWidth = 0
+  private zoom = 1
 
   constructor() {
     light(this.scene, false)
@@ -59,6 +60,13 @@ export class View {
 
   draw(game: Kitchen, time: number): void {
     const { pan, cake } = game
+    // Pull back around the burner for high throws without moving the control origin.
+    const zoom = Math.min(1, 1.45 * innerHeight / (this.panWidth * Math.max(1, cake.y + 0.95)))
+    if (zoom !== this.zoom) {
+      this.zoom = zoom
+      this.camera.zoom = zoom
+      this.camera.updateProjectionMatrix()
+    }
     this.pan.position.set(pan.x, pan.y, 0)
     this.pancake.update(game, time)
     const lift = cake.y - halfHeight - pan.y

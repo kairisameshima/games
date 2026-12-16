@@ -1,5 +1,5 @@
 import './style.css'
-import { Kitchen, golden, minimumStroke, step, type Stroke, type Fault, type Phase } from './game.ts'
+import { Kitchen, type Fault, type Phase } from './game.ts'
 import { View } from './view.ts'
 import { openBoard, resetRun } from './leaderboard.ts'
 
@@ -9,8 +9,6 @@ const surface = document.querySelector<HTMLCanvasElement>('#skillet')!
 const intro = document.getElementById('intro')!
 const overlay = document.getElementById('overlay')!
 const cue = document.getElementById('cue')!
-const hint = document.getElementById('hint')!
-const gesture = document.getElementById('gesture')!
 const resume = document.getElementById('resume')!
 const sound = document.getElementById('sound')!
 const bestLabel = document.getElementById('best')!
@@ -22,11 +20,11 @@ bestLabel.textContent = String(best)
 const mistakes: Record<Fault, [string, string]> = {
   pale: ['Not quite cooked!', 'Wait for the bubbles to pop on the first side and steam to rise on the second.'],
   burnt: ['A little too crispy!', 'Flip or serve while the steam is white, before it turns to smoke.'],
-  short: ['Halfway there!', 'Swipe up a little faster or farther to finish the flip.'],
-  over: ['Too much spin!', 'Try a shorter, gentler swipe up.'],
-  edge: ['Off center!', 'Steer the pan under the pancake as you swipe down.'],
-  miss: ['Missed the pan!', 'Swipe straight up. Drag sideways to line up the catch.'],
-  hard: ['Hard landing!', 'Swipe down just as the pancake starts to fall to soften the catch.']
+  short: ['Halfway there!', 'Lift faster and stop sharply to give the pancake more spin.'],
+  over: ['Too much spin!', 'Try a gentler lift.'],
+  edge: ['Off center!', 'Keep the pan centered under the pancake.'],
+  miss: ['Missed the pan!', 'Drag sideways to follow the pancake.'],
+  hard: ['Hard landing!', 'Lower the pan with the pancake as they touch.']
 }
 
 let audio: AudioContext | undefined
@@ -35,10 +33,12 @@ let paused = false
 let pointer: PointerEvent | undefined
 let touchPhase: Phase = 'ready'
 let lastX = 0
-let peak: PointerEvent | undefined
+let lastY = 0
+let dragged = false
+let dx = 0
+let dy = 0
 let previous: Phase = 'ready'
 let clock = 0
-let remainder = 0
 let last = performance.now()
 
 function note(hz: number, duration: number, end = hz, delay = 0): void {
@@ -63,7 +63,7 @@ function start(): void {
     void audio.resume()
   }
   intro.hidden = overlay.hidden = true
-  cue.hidden = false
+  cue.hidden = true
   paused = false
   pointer = undefined
   game.start()
@@ -88,7 +88,7 @@ function dialog(title: string, message: string, button: string): void {
 
 function pause(): void {
   if (paused || game.phase === 'failed') return
-  if (game.phase === 'first') game.release({ x: 0, y: 0, seconds: 1 })
+  dx = dy = 0
   const home = game.phase === 'ready'
   dialog(home ? 'How to play' : 'Paused', '', home ? 'Got it' : 'Resume')
 }
@@ -121,54 +121,40 @@ window.addEventListener('keydown', event => {
   else pause()
 })
 
-function stroke(from: PointerEvent, to: PointerEvent): Stroke {
-  return {
-    x: (to.clientX - (game.phase === 'air' ? lastX : from.clientX)) / view.panWidth,
-    y: (from.clientY - to.clientY) / view.panWidth,
-    seconds: Math.max(0.025, (to.timeStamp - from.timeStamp) / 1000)
-  }
-}
-
 surface.onpointerdown = event => {
   if (paused || pointer || event.button !== 0) return
   if (game.phase === 'ready' || game.phase === 'served' || game.phase === 'failed') return
   surface.setPointerCapture(event.pointerId)
-  pointer = peak = event
+  pointer = event
   touchPhase = game.phase
   lastX = event.clientX
-}
-surface.onpointermove = event => {
-  if (pointer?.pointerId !== event.pointerId || !peak) return
-  if (event.clientY < peak.clientY) peak = event
-  if (game.phase === 'first' && event.clientY - peak.clientY > 0.04 * view.panWidth && stroke(pointer, peak).y >= minimumStroke) {
-    game.release(stroke(pointer, peak))
-    pointer = peak
-    lastX = peak.clientX
-  }
-  game.drag(stroke(pointer, event))
-  lastX = event.clientX
-}
-surface.onpointerup = event => {
-  if (pointer?.pointerId !== event.pointerId) return
-  const motion = stroke(pointer, event)
-  game.drag(motion)
-  if (touchPhase === game.phase) game.release(motion)
-  pointer = undefined
-}
-surface.onpointercancel = () => {
-  pointer = undefined
-  if (game.phase === 'first') game.release({ x: 0, y: 0, seconds: 1 })
+  lastY = event.clientY
+  dragged = false
 }
 
-function prompt(text: string, icon = ''): void {
-  if (hint.textContent === text) return
-  hint.textContent = text
-  gesture.textContent = icon
-  gesture.hidden = !icon
+function movePan(event: PointerEvent): void {
+  if (!pointer || pointer.pointerId !== event.pointerId) return
+  const scale = 3.3 / view.panWidth
+  dx += (event.clientX - lastX) * scale
+  dy += (lastY - event.clientY) * scale / 0.83
+  lastX = event.clientX
+  lastY = event.clientY
+  if (Math.hypot(lastX - pointer.clientX, lastY - pointer.clientY) > 7) dragged = true
+}
+
+surface.onpointermove = movePan
+surface.onpointerup = event => {
+  if (pointer?.pointerId !== event.pointerId) return
+  movePan(event)
+  if (touchPhase === 'second' && !dragged) game.serve()
+  pointer = undefined
+}
+surface.onpointercancel = event => {
+  if (pointer?.pointerId === event.pointerId) pointer = undefined
 }
 
 function feedback(): void {
-  const { phase, doneness, elapsed } = game
+  const { phase, elapsed } = game
   if (phase !== previous) {
     previous = phase
     document.body.classList.toggle('airborne', phase === 'air')
@@ -194,20 +180,8 @@ function feedback(): void {
       dialog(title, `${reason} Streak: ${game.streak}`, 'Try again')
     }
   } else if (phase === 'served') {
-    prompt('Perfect!', '✦')
+    cue.hidden = false
     if (elapsed > 1.25) start()
-  } else if (phase === 'air') {
-    if (game.cake.vy < -1.34) prompt('Swipe down to catch', '↓')
-    else prompt('Line up the pan')
-  } else if (phase === 'first') {
-    if (game.streak) prompt('Flip when bubbles pop')
-    else if (doneness < golden) prompt('Wait for bubbles')
-    else prompt('Swipe up to flip', '↑')
-  } else if (phase === 'second') {
-    if (elapsed < 0.94) prompt('Soft catch!', '✦')
-    else if (game.streak) prompt('Serve when golden')
-    else if (doneness < golden) prompt('Watch for steam')
-    else prompt('Tap to serve', '✦')
   }
 }
 
@@ -216,12 +190,8 @@ function frame(now: number): void {
   last = now
   if (!paused) {
     clock += dt
-    // Ease time during descent so the player can steer and cushion the pan with one thumb.
-    remainder += dt * (game.phase === 'air' && game.cake.vy < 0 ? 0.62 : 1)
-    while (remainder >= step) {
-      game.tick(step)
-      remainder -= step
-    }
+    game.advance(dt, dx, dy)
+    dx = dy = 0
     feedback()
     view.draw(game, clock)
   }

@@ -6,18 +6,21 @@ export const step = 1 / 240
 export const golden = 0.68
 export const burnt = 1.16
 const gravity = 14
-const raised = 0.94
+const maxLift = 1.65
+const maxReach = 1.9
+const velocityWindow = 0.055
+const sampleGap = 0.04
+const minimumTossSpeed = 3.5
+const impulseArm = 0.14
 const maxOffset = 0.31
 const maxTilt = Math.PI / 7
 const maxClosingSpeed = 5.5
 const maxSlideSpeed = 2.3
 const inertiaPerMass = cakeRadius ** 2 / 4 + halfHeight ** 2 / 3
-export const minimumStroke = 0.1
 const cookTime = [5.8, 4.6] as const
 
 export type Phase = 'ready' | 'first' | 'air' | 'second' | 'served' | 'failed'
 export type Fault = 'pale' | 'burnt' | 'short' | 'over' | 'hard' | 'edge' | 'miss'
-export interface Stroke { x: number, y: number, seconds: number }
 export const clamp = (value: number, low = 0, high = 1): number => Math.min(high, Math.max(low, value))
 
 export class Kitchen {
@@ -26,9 +29,11 @@ export class Kitchen {
   streak = 0
   heat: [number, number] = [0.78, 0]
   elapsed = 0
-  pan = { x: 0, y: 0, vx: 0, vy: 0, targetX: 0, targetY: 0 }
+  pan = { x: 0, y: 0, vx: 0, vy: 0 }
   cake = { x: 0, y: halfHeight, vx: 0, vy: 0, angle: 0, spin: 0 }
-  private lowering = 0
+  private liftSpeed = 0
+  private liftDrift = 0
+  private stillTime = 0
   private inContact = true
 
   get side(): 0 | 1 { return this.phase === 'second' || this.heat[1] > 0 ? 1 : 0 }
@@ -38,82 +43,82 @@ export class Kitchen {
     if (this.phase !== 'served') this.streak = 0
     this.phase = 'first'
     this.fault = null
-    this.elapsed = this.lowering = 0
+    this.elapsed = this.liftSpeed = this.liftDrift = this.stillTime = 0
     this.inContact = true
     this.heat = [0, 0]
-    Object.assign(this.pan, { x: 0, y: 0, vx: 0, vy: 0, targetX: 0, targetY: 0 })
+    Object.assign(this.pan, { x: 0, y: 0, vx: 0, vy: 0 })
     Object.assign(this.cake, { x: 0, y: halfHeight, vx: 0, vy: 0, angle: 0, spin: 0 })
   }
 
-  // Distances are fractions of the pan diameter. In flight, x is the latest drag delta.
-  drag(stroke: Stroke): void {
-    if (this.phase === 'first') {
-      this.pan.targetX = clamp(stroke.x * 2, -0.8, 0.8)
-      this.pan.targetY = clamp(stroke.y, 0, 0.25)
-    } else if (this.phase === 'air') {
-      this.pan.targetX = clamp(this.pan.targetX + stroke.x * 4, -1.9, 1.9)
-      if (stroke.y < -0.045 && !this.lowering) {
-        this.lowering = clamp(-stroke.y / stroke.seconds, 0.6, 2.6)
-        this.pan.targetY = 0
-      }
-    }
-  }
-
-  release(stroke: Stroke): void {
-    if (this.phase === 'second' && Math.hypot(stroke.x, stroke.y) < 0.05) {
-      if (this.doneness < golden) return this.fail('pale')
-      this.phase = 'served'
-      this.elapsed = 0
-      this.streak++
-      return
-    }
-    if (this.phase !== 'first') return
-    const pan = this.pan
-    if (stroke.y < minimumStroke) {
-      pan.targetX = pan.targetY = 0
-      return
-    }
-    const speed = stroke.y / stroke.seconds
-    const reach = stroke.y - 0.31
-    const power = clamp(reach * (0.24 + Math.abs(reach) * 3.4) + (Math.min(speed, 3) - 1.55) * 0.031, -0.32, 0.42)
-    // The rim gives an off-center impulse. Stronger strokes add both lift and torque.
-    const cake = this.cake
-    cake.vy = 8.18 + power * 3.2
-    cake.vx = clamp(stroke.x * 5.2, -3.6, 3.6)
-    cake.spin = 2.81 + power * 1.6
-    pan.vy = cake.vy
-    pan.targetY = raised
-    pan.targetX = pan.x
+  serve(): void {
+    if (this.phase !== 'second') return
+    if (this.doneness < golden) return this.fail('pale')
+    this.phase = 'served'
     this.elapsed = 0
-    this.inContact = false
-    this.phase = 'air'
+    this.streak++
   }
 
-  tick(dt: number): void {
-    this.elapsed += dt
-    if (this.phase === 'ready' || this.phase === 'served') return
-    const { cake, pan } = this
-    // Return to the burner slowly enough that friction can keep the catch in place.
-    const response = this.phase === 'second' ? 2.8 : 20
-    pan.vx += (response ** 2 * (pan.targetX - pan.x) - 2 * response * pan.vx) * dt
-    pan.x += pan.vx * dt
-    if (this.lowering && pan.y > 0) {
-      const speed = 3.35 + 0.29 * this.lowering
-      pan.vy = Math.max(-speed, pan.vy - 14 * dt)
-      pan.y = Math.max(0, pan.y + pan.vy * dt)
-      if (!pan.y) pan.vy = 0
-    } else {
-      pan.vy += (175 * (pan.targetY - pan.y) - 25 * pan.vy) * dt
-      pan.y += pan.vy * dt
+  // Sweep the actual drag through collision substeps. Only velocity is filtered, never position.
+  advance(seconds: number, dx = 0, dy = 0): void {
+    if (seconds <= 0) return
+    const { pan } = this
+    const count = Math.ceil(seconds / step)
+    const dt = seconds / count
+    const x = clamp(pan.x + dx, -maxReach, maxReach)
+    const y = clamp(pan.y + dy, 0, maxLift)
+    const vx = (x - pan.x) / seconds
+    const vy = (y - pan.y) / seconds
+    const blend = 1 - Math.exp(-dt / velocityWindow)
+    for (let i = 0; i < count; i++) {
+      this.elapsed += dt
+      if (this.phase === 'ready' || this.phase === 'served') continue
+      pan.vx += (vx - pan.vx) * blend
+      pan.vy += (vy - pan.vy) * blend
+      pan.x += vx * dt
+      pan.y += vy * dt
+      this.tick(dt, vx, vy)
     }
+  }
+
+  private tick(dt: number, vx: number, vy: number): void {
+    const { cake, pan } = this
     if (this.phase === 'first') {
+      // The pan can push up but cannot pull the cake down when the hand brakes.
+      // Compress very fast flicks so small screens still have room for the arc.
+      const excess = Math.max(0, pan.vy - 4)
+      const speed = Math.min(4, pan.vy) + 4.5 * excess / (excess + 3.8)
+      // A display frame with no pointer sample isn't necessarily a stop.
+      this.stillTime = vy === 0 ? this.stillTime + dt : 0
+      if (speed >= this.liftSpeed) {
+        this.liftSpeed = speed
+        this.liftDrift = pan.vx
+      } else if (vy !== 0) {
+        this.liftSpeed = Math.max(0, this.liftSpeed - gravity * dt)
+      }
+      const braking = this.stillTime >= sampleGap || vy < 0 || (vy > 0 && speed < this.liftSpeed * 0.72)
+      if (braking && this.liftSpeed >= minimumTossSpeed) {
+        cake.vy = this.liftSpeed
+        cake.vx = this.liftDrift * 0.62
+        cake.spin = cake.vy * impulseArm / inertiaPerMass
+        this.elapsed = 0
+        this.inContact = false
+        this.phase = 'air'
+        return
+      }
+      if (braking) this.liftSpeed = 0
       cake.x = pan.x
       cake.y = pan.y + halfHeight
+    } else if (this.phase === 'second' && this.inContact && cake.spin === 0) {
+      cake.x += vx * dt
+      cake.y = pan.y + halfHeight
+      cake.vx = vx
+      cake.vy = vy
     } else {
       this.moveCake(dt)
     }
     if (this.phase === 'failed' || !this.inContact) return
-    this.heat[this.side] += dt / cookTime[this.side]
+    const heat = clamp(1 - pan.y / maxLift - Math.abs(pan.x) / maxReach)
+    this.heat[this.side] += heat * dt / cookTime[this.side]
     if (this.doneness >= burnt) this.fail('burnt')
   }
 
@@ -124,7 +129,7 @@ export class Kitchen {
     cake.y += cake.vy * dt
     cake.angle += cake.spin * dt
     this.inContact = false
-    if (this.fault === 'miss' || (this.phase === 'air' && cake.vy >= 0)) return
+    if (this.fault === 'miss') return
 
     const offset = Math.abs(cake.x - pan.x)
     const rim = offset + cakeRadius > panRadius - 0.1 ? rimHeight : 0
@@ -162,8 +167,6 @@ export class Kitchen {
   private gradeLanding(offset: number): void {
     const { cake, pan } = this
     this.elapsed = 0
-    pan.targetY = 0
-    pan.targetX = 0
     if (offset > maxOffset || Math.abs(cake.vx - pan.vx) > maxSlideSpeed) return this.fail('edge')
     if (cake.angle < Math.PI - maxTilt) return this.fail('short')
     if (cake.angle > Math.PI + maxTilt) return this.fail('over')
@@ -176,6 +179,5 @@ export class Kitchen {
     this.phase = 'failed'
     this.fault = reason
     this.elapsed = 0
-    this.pan.targetX = this.pan.targetY = 0
   }
 }
