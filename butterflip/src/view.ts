@@ -24,7 +24,7 @@ export class View {
   private dust = new T.BufferGeometry()
   private positions = new Float32Array(90)
   panWidth = 0
-  private zoom = 1
+  private playing = false
 
   constructor() {
     light(this.scene, false)
@@ -47,7 +47,9 @@ export class View {
     renderer.setPixelRatio(Math.min(2, devicePixelRatio, 2200 / Math.max(width, height)))
     renderer.setSize(width, height, false)
     camera.fov = T.MathUtils.radToDeg(2 * Math.atan(worldHeight / (2 * distance)))
-    camera.setViewOffset(width, height, 0, -height * 0.107, width, height)
+    const offset = this.playing ? 0.22 : 0.107
+    camera.zoom = 1
+    camera.setViewOffset(width, height, 0, -height * offset, width, height)
     const room = kitchen(worldHeight * aspect, worldHeight)
     // The kitchen is stationary. Cache its shadows and depth blur outside the per-frame render.
     renderer.shadowMap.enabled = true
@@ -62,10 +64,13 @@ export class View {
 
   draw(game: Kitchen, time: number): void {
     const { pan, cake } = game
+    if (!this.playing && game.phase !== 'ready') {
+      this.playing = true
+      this.resize()
+    }
     // Pull back around the burner for high throws without moving the control origin.
-    const zoom = Math.min(1, 1.45 * innerHeight / (this.panWidth * Math.max(1, cake.y + 0.95)))
-    if (zoom !== this.zoom) {
-      this.zoom = zoom
+    const zoom = Math.min(1, 1.78 * innerHeight / (this.panWidth * Math.max(1, cake.y + 0.95)))
+    if (zoom !== this.camera.zoom) {
       this.camera.zoom = zoom
       this.camera.updateProjectionMatrix()
     }

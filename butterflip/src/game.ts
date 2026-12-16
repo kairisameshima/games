@@ -6,7 +6,8 @@ export const step = 1 / 240
 export const golden = 0.68
 export const burnt = 1.16
 const gravity = 14
-const maxLift = 1.65
+const maxLift = 2.75
+const heatReach = 1.65
 const maxReach = 1.9
 const velocityWindow = 0.055
 const sampleGap = 0.04
@@ -120,7 +121,7 @@ export class Kitchen {
       this.moveCake(dt)
     }
     if (this.phase === 'failed' || !this.inContact) return
-    const heat = clamp(1 - pan.y / maxLift - Math.abs(pan.x) / maxReach)
+    const heat = clamp(1 - pan.y / heatReach - Math.abs(pan.x) / maxReach)
     this.heat[this.side] += heat * dt / cookTime[this.side]
     if (this.doneness >= burnt) this.fail('burnt')
   }

@@ -127,6 +127,18 @@ test('a held drag can reverse and launch without releasing, even with gaps betwe
   assert.ok(game.cake.vy > 0 && game.pan.y < 1.2)
 })
 
+test('a continuous drag can lift beyond the old ceiling and reverse at the new limit', () => {
+  const game = new Kitchen()
+  game.start()
+  game.advance(1, 0, 2.4)
+  assert.ok(Math.abs(game.pan.y - 2.4) < 0.001)
+  game.advance(1, 0, 1)
+  assert.ok(Math.abs(game.pan.y - 2.75) < 0.001)
+  game.advance(0.1, 0, -0.25)
+  assert.ok(Math.abs(game.pan.y - 2.5) < 0.001)
+  assert.equal(game.phase, 'first')
+})
+
 test('lifting away from the burner reduces cooking and returning restores it', () => {
   const game = new Kitchen()
   game.start()
