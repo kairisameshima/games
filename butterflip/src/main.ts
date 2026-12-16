@@ -1,6 +1,7 @@
 import './style.css'
 import { Kitchen, golden, minimumStroke, step, type Stroke, type Fault, type Phase } from './game.ts'
 import { View } from './view.ts'
+import { openBoard, resetRun } from './leaderboard.ts'
 
 const game = new Kitchen()
 const view = new View()
@@ -66,6 +67,7 @@ function start(): void {
   paused = false
   pointer = undefined
   game.start()
+  resetRun()
   streak.textContent = String(game.streak)
   note(360, 0.21, 690)
 }
@@ -79,6 +81,7 @@ function dialog(title: string, message: string, button: string): void {
   detail.textContent = message
   detail.hidden = !message
   document.getElementById('instructions')!.hidden = !!message
+  document.getElementById('show-board')!.textContent = game.fault && game.streak ? 'Rank my streak' : 'Global leaderboard'
   resume.textContent = button
   resume.focus({ preventScroll: true })
 }
@@ -91,6 +94,8 @@ function pause(): void {
 }
 
 document.getElementById('play')!.onclick = start
+document.getElementById('scores')!.onclick = () => openBoard()
+document.getElementById('show-board')!.onclick = () => openBoard(game.fault ? game.streak : 0)
 document.getElementById('help')!.onclick = pause
 document.getElementById('pause')!.onclick = pause
 resume.onclick = () => {
@@ -111,7 +116,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && game.phase !== 'ready') pause()
 })
 window.addEventListener('keydown', event => {
-  if (event.key !== 'Escape') return
+  if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return
   if (paused && !game.fault) resume.click()
   else pause()
 })

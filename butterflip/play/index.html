@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#693a27">
   <title>Butterflip</title>
-  <script type="module" crossorigin src="./assets/index-BsgqDNRW.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-HnEmbA0W.css">
+  <script type="module" crossorigin src="./assets/index-C6lNnW4z.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DQsXaUop.css">
 </head>
 <body>
   <main id="game">
@@ -40,7 +40,19 @@
         <use href="#name" fill="#eb8e32" y="5"/><use href="#name" fill="url(#butter)"/>
         <g stroke="#803b1e" stroke-width="5" stroke-linejoin="round" fill="#ffda4a"><use href="#spark" x="37" y="75"/><use href="#spark" x="466" y="87"/><use href="#spark" transform="translate(435 42) scale(.65)"/><use href="#spark" transform="translate(78 32) scale(.6)"/></g>
       </svg></h1>
-      <div class="actions"><button id="play" class="gold"><svg viewBox="0 0 28 30"><path d="M4 5Q4 0 9 3L24 12Q28 15 24 18L9 27Q4 30 4 25Z"/></svg>Start cooking</button><button id="help" class="round" aria-label="How to play">?</button></div>
+      <div class="actions">
+        <button id="scores" class="round" aria-label="Global leaderboard" aria-haspopup="dialog">
+          <svg viewBox="0 0 36 36" aria-hidden="true">
+            <g stroke="currentColor" stroke-linejoin="round" stroke-width="2.8">
+              <path d="M10 8H3q0 11 11 11m12-11h7q0 11-11 11" fill="none"/>
+              <path d="M9 4h18q0 16-7 18v5l6 2v3H10v-3l6-2v-5Q9 20 9 4Z" fill="#ffbc33"/>
+            </g>
+            <path d="m18 7 1.6 3.5 3.9.6-2.8 2.7.6 3.9-3.3-1.8-3.3 1.8.6-3.9-2.8-2.7 3.9-.6Z" fill="#fff9bc"/>
+          </svg>
+        </button>
+        <button id="play" class="gold"><svg viewBox="0 0 28 30"><path d="M4 5Q4 0 9 3L24 12Q28 15 24 18L9 27Q4 30 4 25Z"/></svg>Start cooking</button>
+        <button id="help" class="round" aria-label="How to play">?</button>
+      </div>
     </div>
     <div id="cue" hidden role="status"><span id="gesture"></span><span id="hint"></span></div>
     <div id="overlay" hidden>
@@ -52,8 +64,24 @@
           <li><b>✦</b>Watch for steam and a golden edge. Tap to serve before it smokes.</li>
         </ol>
         <button class="gold" id="resume"></button>
+        <button id="show-board" class="text-button" aria-haspopup="dialog">Global leaderboard</button>
       </section>
     </div>
   </main>
+  <dialog id="leaderboard" aria-labelledby="board-title">
+    <button class="round" id="close-board" aria-label="Close leaderboard" autofocus>×</button>
+    <h2 id="board-title">Global top 10</h2>
+    <p>Longest perfect streaks</p>
+    <form hidden>
+      <label for="initials"></label>
+      <div>
+        <input id="initials" type="text" required pattern="[A-Z]{3}" maxlength="3" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC" aria-label="Three initials">
+        <button class="gold" type="submit">Post streak</button>
+      </div>
+    </form>
+    <output role="status"></output>
+    <button class="text-button" id="retry" hidden>Retry</button>
+    <ol></ol>
+  </dialog>
 </body>
 </html>
