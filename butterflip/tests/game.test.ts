@@ -45,6 +45,45 @@ test('equal travel at higher speed produces more lift and spin, independent of l
   assert.equal(fast.cake.x, 0)
 })
 
+test('the same lift launches either side and a second clean catch serves once', () => {
+  const game = new Kitchen()
+  lift(game)
+  const firstSpeed = game.cake.vy
+  const firstSpin = game.cake.spin
+  catchCake(game)
+  game.advance(3.4)
+  game.advance(0.125, 0, 1.25)
+  game.advance(0.1)
+  assert.equal('air', game.phase)
+  assert.ok(Math.abs(game.cake.vy - firstSpeed) < 0.01)
+  assert.ok(Math.abs(game.cake.spin - firstSpin) < 0.01)
+  catchCake(game)
+  assert.equal(game.phase, 'served')
+  game.serve()
+  assert.equal(game.streak, 1)
+  lift(game)
+  catchCake(game)
+  assert.equal(game.phase, 'second')
+  assert.equal(game.streak, 1)
+})
+
+test('a second toss still requires a cooked side and a gentle catch', () => {
+  const game = new Kitchen()
+  lift(game)
+  catchCake(game)
+  game.advance(0.125, 0, 1.25)
+  game.advance(0.1)
+  catchCake(game)
+  assert.equal(game.fault, 'pale')
+  lift(game)
+  catchCake(game)
+  game.advance(3.4)
+  game.advance(0.125, 0, 1.25)
+  game.advance(1.5)
+  assert.equal(game.fault, 'hard')
+  assert.equal(game.streak, 0)
+})
+
 test('two golden sides and a soft catch count once, then a loss ends the streak', () => {
   const game = new Kitchen()
   for (let count = 1; count <= 2; count++) {

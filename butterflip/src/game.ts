@@ -36,12 +36,13 @@ export class Kitchen {
   private stillTime = 0
   private inContact = true
 
-  get side(): 0 | 1 { return this.phase === 'second' || this.heat[1] > 0 ? 1 : 0 }
+  side: 0 | 1 = 0
   get doneness(): number { return this.heat[this.side] }
 
   start(): void {
     if (this.phase !== 'served') this.streak = 0
     this.phase = 'first'
+    this.side = 0
     this.fault = null
     this.elapsed = this.liftSpeed = this.liftDrift = this.stillTime = 0
     this.inContact = true
@@ -52,6 +53,10 @@ export class Kitchen {
 
   serve(): void {
     if (this.phase !== 'second') return
+    this.finish()
+  }
+
+  private finish(): void {
     if (this.doneness < golden) return this.fail('pale')
     this.phase = 'served'
     this.elapsed = 0
@@ -82,7 +87,7 @@ export class Kitchen {
 
   private tick(dt: number, vx: number, vy: number): void {
     const { cake, pan } = this
-    if (this.phase === 'first') {
+    if ((this.phase === 'first' || this.phase === 'second') && this.inContact && cake.spin === 0) {
       // The pan can push up but cannot pull the cake down when the hand brakes.
       // Compress very fast flicks so small screens still have room for the arc.
       const excess = Math.max(0, pan.vy - 4)
@@ -100,15 +105,13 @@ export class Kitchen {
         cake.vy = this.liftSpeed
         cake.vx = this.liftDrift * 0.62
         cake.spin = cake.vy * impulseArm / inertiaPerMass
+        this.liftSpeed = this.liftDrift = this.stillTime = 0
         this.elapsed = 0
         this.inContact = false
         this.phase = 'air'
         return
       }
       if (braking) this.liftSpeed = 0
-      cake.x = pan.x
-      cake.y = pan.y + halfHeight
-    } else if (this.phase === 'second' && this.inContact && cake.spin === 0) {
       cake.x += vx * dt
       cake.y = pan.y + halfHeight
       cake.vx = vx
@@ -168,11 +171,14 @@ export class Kitchen {
     const { cake, pan } = this
     this.elapsed = 0
     if (offset > maxOffset || Math.abs(cake.vx - pan.vx) > maxSlideSpeed) return this.fail('edge')
-    if (cake.angle < Math.PI - maxTilt) return this.fail('short')
-    if (cake.angle > Math.PI + maxTilt) return this.fail('over')
+    const targetAngle = (this.side + 1) * Math.PI
+    if (cake.angle < targetAngle - maxTilt) return this.fail('short')
+    if (cake.angle > targetAngle + maxTilt) return this.fail('over')
     if (pan.vy - cake.vy > maxClosingSpeed) return this.fail('hard')
-    if (this.heat[0] < golden) return this.fail('pale')
+    if (this.side === 1) return this.finish()
+    if (this.doneness < golden) return this.fail('pale')
     this.phase = 'second'
+    this.side = 1
   }
 
   private fail(reason: Fault): void {
