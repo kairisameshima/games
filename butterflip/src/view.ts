@@ -1,0 +1,77 @@
+import * as T from 'three'
+import { clamp, halfHeight, type Kitchen } from './game.ts'
+import { kitchen } from './kitchen.ts'
+import { Pancake } from './pancake.ts'
+import { light, releaseRoom, shadow } from './shapes.ts'
+import { skillet, stove } from './stove.ts'
+
+const distance = 10.5
+const cameraTilt = 0.59
+const minimumHeight = 5.9
+const minimumWidth = 4.23
+
+export class View {
+  private renderer = new T.WebGLRenderer({ canvas: document.querySelector<HTMLCanvasElement>('#skillet')!, alpha: true, antialias: true })
+  private backdrop = document.querySelector<HTMLCanvasElement>('#kitchen')!
+  private scene = new T.Scene()
+  private camera = new T.PerspectiveCamera(38, 1, 0.2, 60)
+  private fire = stove(this.scene)
+  private pan = skillet(this.scene)
+  private contact = shadow(this.pan, 0, 0.009, 0, 2.74, 2.74, 0.93)
+  private pancake = new Pancake(this.scene)
+  private dust = new T.BufferGeometry()
+  private positions = new Float32Array(90)
+  panWidth = 0
+
+  constructor() {
+    light(this.scene, false)
+    this.dust.setAttribute('position', new T.BufferAttribute(this.positions, 3))
+    const dust = new T.Points(this.dust, new T.PointsMaterial({ size: 0.051, color: '#fffaaf', transparent: true, opacity: 0.64, depthWrite: false }))
+    dust.frustumCulled = false
+    this.scene.add(dust)
+    this.camera.position.set(0, Math.sin(cameraTilt) * distance, Math.cos(cameraTilt) * distance)
+    this.camera.rotation.x = -cameraTilt
+    this.resize()
+  }
+
+  resize(): void {
+    const { renderer, camera, backdrop } = this
+    const width = innerWidth
+    const height = innerHeight
+    const aspect = width / height
+    const worldHeight = Math.max(minimumHeight, minimumWidth / aspect)
+    this.panWidth = 3.3 * height / worldHeight
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio, 2200 / Math.max(width, height)))
+    renderer.setSize(width, height, false)
+    camera.fov = T.MathUtils.radToDeg(2 * Math.atan(worldHeight / (2 * distance)))
+    camera.setViewOffset(width, height, 0, -height * 0.107, width, height)
+    const room = kitchen(worldHeight * aspect, worldHeight)
+    // The kitchen is stationary. Cache its shadows and depth blur outside the per-frame render.
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = T.PCFShadowMap
+    renderer.render(room, camera)
+    backdrop.width = renderer.domElement.width
+    backdrop.height = renderer.domElement.height
+    backdrop.getContext('2d')!.drawImage(renderer.domElement, 0, 0)
+    renderer.shadowMap.enabled = false
+    releaseRoom(room)
+  }
+
+  draw(game: Kitchen, time: number): void {
+    const { pan, cake } = game
+    this.pan.position.set(pan.x, pan.y, 0)
+    this.pancake.update(game, time)
+    const lift = cake.y - halfHeight - pan.y
+    this.contact.position.x = cake.x - pan.x
+    this.contact.material.opacity = 0.94 * clamp(1 - lift * 0.51) * clamp(1 - Math.abs(cake.x - pan.x))
+    if (game.phase === 'served') this.contact.material.opacity *= clamp(1 - game.elapsed * 4)
+    for (let i = 0; i < this.fire.length; i++) this.fire[i].scale.y = 0.99 + Math.sin(time * 17 + i * 7.6) * 0.21
+    for (let i = 0; i < this.positions.length; i += 3) {
+      this.positions[i] = Math.sin(i * 21) * 5 + Math.sin(i + time * 0.46) * 0.36
+      this.positions[i + 1] = (12.33 * i + time * 0.102) % 4.8 - 0.2
+      this.positions[i + 2] = -3 + i % 5
+    }
+    this.dust.attributes.position.needsUpdate = true
+    this.renderer.render(this.scene, this.camera)
+  }
+}

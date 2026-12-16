@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#693a27">
+  <title>Butterflip</title>
+  <script type="module" crossorigin src="./assets/index-BsgqDNRW.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-HnEmbA0W.css">
+</head>
+<body>
+  <main id="game">
+    <canvas id="kitchen" aria-hidden="true"></canvas>
+    <canvas id="skillet" aria-label="Pancake skillet. Swipe up to flip, then down to catch. Tap to serve the second side."></canvas>
+    <header>
+      <button id="pause" class="round" aria-label="Pause"><svg viewBox="0 0 32 32"><rect x="6" y="5" width="7.5" height="22" rx="3"/><rect x="18.5" y="5" width="7.5" height="22" rx="3"/></svg></button>
+      <div class="score">
+        <svg class="stack" viewBox="0 0 76 62" fill="#ffa32f" stroke="#733412" stroke-width="3.3" stroke-linejoin="round">
+          <path d="M6 39q-2 17 32 18t32-18Z"/><ellipse cx="38" cy="39" rx="32" ry="12" fill="#ffdb75"/>
+          <path d="M7 29q-3 17 30 18t32-18Z"/><ellipse cx="38" cy="28" rx="31" ry="12" fill="#ffe697"/>
+          <path d="M8 19q-3 17 30 18t30-18Z"/><ellipse cx="38" cy="19" rx="30" ry="12" fill="#ffd354"/>
+          <path d="M15 18q3-10 23-9t23 9q1 3-5 5v12q-3 7-7 0v-6q-3-4-6 0v13q-4 7-8 0V29q0-4-7-4-13-1-13-7" fill="#ce531b" stroke="none"/>
+          <path d="m25 13 7-9 19 3v6l-7 7-19-3Z" fill="#fff4a1" stroke-width="2.4"/>
+        </svg>
+        <div>Streak<strong id="streak">0</strong></div><i></i>
+        <svg class="star" viewBox="0 0 48 48"><path d="M21 5q3-6 6 0l5 10 11 2q6 1 2 6l-8 8 1 11q1 6-5 3l-9-5-10 5q-6 3-5-4l2-10-8-8q-4-5 2-6l11-2Z" fill="#ffbd2e" stroke="#ffdf6b" stroke-width="2"/><path d="M22 12 19 19 10 21" fill="none" stroke="#fffaad" stroke-width="4" stroke-linecap="round"/></svg>
+        <div>Best<strong id="best">0</strong></div>
+      </div>
+      <button id="sound" class="round" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 32 32"><path d="M3 12q0-2 2-2h4l7-6q2-1 2 2v20q0 3-2 2l-7-6H5q-2 0-2-2Z"/><g stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"><path class="on" d="M22 11q4 5 0 10M26 6q8 10 0 20"/><path class="off" d="m22 13 7 7m0-7-7 7"/></g></svg></button>
+    </header>
+    <div id="intro">
+      <h1 aria-label="Butterflip"><svg viewBox="0 0 500 150" aria-hidden="true">
+        <defs>
+          <path id="arc" d="M45 124 Q250 50 455 124"/>
+          <linearGradient id="butter" x2="0" y2="1"><stop offset=".3" stop-color="#fffbd8"/><stop offset="1" stop-color="#ffd55e"/></linearGradient>
+          <text id="name" text-anchor="middle"><textPath href="#arc" startOffset="50%">Butterflip</textPath></text>
+          <path id="spark" d="M0-18 Q3-3 14 0 Q3 3 0 18 Q-3 3-14 0 Q-3-3 0-18Z"/>
+        </defs>
+        <g stroke="#612c19" stroke-width="17" stroke-linejoin="round"><use href="#name" y="7"/><use href="#name"/></g>
+        <use href="#name" fill="#eb8e32" y="5"/><use href="#name" fill="url(#butter)"/>
+        <g stroke="#803b1e" stroke-width="5" stroke-linejoin="round" fill="#ffda4a"><use href="#spark" x="37" y="75"/><use href="#spark" x="466" y="87"/><use href="#spark" transform="translate(435 42) scale(.65)"/><use href="#spark" transform="translate(78 32) scale(.6)"/></g>
+      </svg></h1>
+      <div class="actions"><button id="play" class="gold"><svg viewBox="0 0 28 30"><path d="M4 5Q4 0 9 3L24 12Q28 15 24 18L9 27Q4 30 4 25Z"/></svg>Start cooking</button><button id="help" class="round" aria-label="How to play">?</button></div>
+    </div>
+    <div id="cue" hidden role="status"><span id="gesture"></span><span id="hint"></span></div>
+    <div id="overlay" hidden>
+      <section role="dialog" aria-modal="true" aria-labelledby="heading">
+        <h2 id="heading"></h2><p id="detail"></p>
+        <ol id="instructions">
+          <li><b>↑</b>When bubbles pop, swipe up about a third of the pan’s width.</li>
+          <li><b>↓</b>Swipe down as it falls. Steer sideways to catch it in the center.</li>
+          <li><b>✦</b>Watch for steam and a golden edge. Tap to serve before it smokes.</li>
+        </ol>
+        <button class="gold" id="resume"></button>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
