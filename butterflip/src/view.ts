@@ -1,14 +1,16 @@
 import * as T from 'three'
 import { clamp, halfHeight, type Kitchen } from './game.ts'
-import { kitchen } from './kitchen.ts'
+import { kitchen, plateHeight, plateZ } from './kitchen.ts'
 import { Pancake } from './pancake.ts'
 import { Pour } from './pour.ts'
 import { defaults, type Loadout } from './progression.ts'
-import { light, releaseRoom, shadow } from './shapes.ts'
+import { cylinder, group, light, releaseRoom, shadow } from './shapes.ts'
 import { skillet, stove } from './stove.ts'
 
 const distance = 10.5
 const cameraTilt = 0.59
+const plateOrigin = new T.Vector3(0, plateHeight, plateZ)
+const cameraAxis = new T.Vector3(0, Math.sin(cameraTilt), Math.cos(cameraTilt))
 const minimumHeight = 5.9
 const minimumWidth = 4.23
 
@@ -22,6 +24,8 @@ export class View {
   private fire = stove(this.cookware, this.equipped.stove)
   private pan = skillet(this.cookware, this.equipped.pan)
   private contact = shadow(this.pan, 0, 0.009, 0, 2.74, 2.74, 0.93)
+  private stack = group(this.scene, 0, plateHeight, plateZ)
+  private servedCount = 0
   private pancake = new Pancake(this.scene)
   private pour = new Pour(this.scene)
   private dust = new T.BufferGeometry()
@@ -82,6 +86,40 @@ export class View {
     releaseRoom(room)
   }
 
+  private serve(game: Kitchen): void {
+    if (game.phase === 'first' && !game.streak && this.servedCount) {
+      this.servedCount = 0
+      this.stack.clear()
+    }
+    if (game.phase !== 'served') return
+    const flight = T.MathUtils.smoothstep(game.elapsed, 0, 0.68)
+    const count = game.streak - 1
+    const thickness = Math.min(0.2, 1.9 / Math.max(1, count + flight))
+    this.stack.scale.y = thickness / 0.2
+    if (flight < 1) {
+      const body = this.pancake.body
+      body.visible = true
+      body.position.set(game.cake.x * (1 - flight),
+        T.MathUtils.lerp(game.cake.y, plateHeight + thickness * (count + 0.5), flight) + 1.7 * Math.sin(Math.PI * flight),
+        plateZ * flight)
+      body.rotation.x = -T.MathUtils.lerp(game.cake.angle, Math.round(game.cake.angle / Math.PI) * Math.PI, flight)
+      body.scale.set(1 - 0.26 * flight, T.MathUtils.lerp(1, thickness / (2 * halfHeight), flight), 1 - 0.26 * flight)
+    }
+    if (flight === 1 && this.servedCount < game.streak) {
+      const layer = group(this.stack)
+      layer.position.set(0.038 * Math.sin(count * 4), count * 0.2, 0.03 * Math.cos(count * 2))
+      const flavor = this.equipped.flavor
+      const crust = flavor === 'chocolate' ? '#864126' : flavor === 'pumpkin' ? '#ec812a' : '#ffbc50'
+      const top = flavor === 'chocolate' ? '#492014' : flavor === 'pumpkin' ? '#af4813' : '#c96120'
+      cylinder(layer, crust, 0, 0.09, 0, 0.74, 0.18, 24)
+      cylinder(layer, top, 0, 0.18, 0, 0.69, 0.04, 24, 0.736)
+      if (flavor === 'blueberry') {
+        for (let i = 0; i < 7; i++) cylinder(layer, '#383763', 0.48 * Math.cos(i * 2.4), 0.2, 0.53 * Math.sin(i * 2.4), 0.058, 0.02, 8)
+      }
+      this.servedCount = game.streak
+    }
+  }
+
   draw(game: Kitchen, time: number): void {
     const { pan, cake } = game
     if (!this.playing && game.phase !== 'ready') {
@@ -94,8 +132,11 @@ export class View {
       this.camera.zoom = zoom
       this.camera.updateProjectionMatrix()
     }
+    // Keep the stack aligned with the cached, unzoomed kitchen.
+    this.stack.position.copy(plateOrigin).addScaledVector(cameraAxis, (1 - zoom) * (distance - plateOrigin.dot(cameraAxis)))
     this.pan.position.set(pan.x, pan.y, 0)
     this.pancake.update(game, time)
+    this.serve(game)
     const radius = this.pour.update(game.phase === 'first' ? game.elapsed : Infinity, this.pancake.body)
     this.contact.scale.set(2.74 * radius, 2.74 * radius, 1)
     const lift = cake.y - halfHeight - pan.y

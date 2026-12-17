@@ -74,25 +74,17 @@ function plant(parent: Parent, x: number, y: number, z: number, size: number, fl
   }
 }
 
-function breakfast(parent: Parent, x: number, z: number): void {
-  const plate = group(parent, x, counterY, z)
-  shadow(plate, 0, 0.012, 0, 2.7, 2.4, 0.64)
+export const plateZ = -3.52
+export const plateHeight = counterY + 0.76
+
+function breakfast(parent: Parent): void {
+  const stand = group(parent, 0, counterY, plateZ)
+  shadow(stand, 0, 0.012, 0, 2.7, 2.4, 0.64)
+  turn(stand, vanilla, [[0, 0], [0.66, 0], [0.63, 0.1], [0.29, 0.24], [0.29, 0.48], [0.77, 0.66]])
+  ring(stand, mint, 0, 0.08, 0, 0.62, 0.035)
+  const plate = group(stand, 0, 0.62, 0)
   turn(plate, vanilla, [[0, 0.03], [0.76, 0.03], [1.17, 0.16], [1.18, 0.21], [1.12, 0.23], [0.81, 0.14], [0, 0.14]])
   ring(plate, '#4ba3ae', 0, 0.226, 0, 1.1, 0.018)
-  shadow(plate, 0, 0.15, 0, 1.88, 1.88)
-  for (let i = 0; i < 4; i++) {
-    const cake = group(plate, 0.036 * Math.cos(i * 4), 0.14 + i * 0.177, -0.05 + 0.04 * Math.sin(i * 2))
-    turn(cake, '#ffbd57', [[0, 0], [0.66, 0], [0.74, 0.05], [0.75, 0.11], [0.69, 0.17], [0, 0.18]], 22)
-    cylinder(cake, '#c96120', 0, 0.166, 0, 0.685, 0.045, 22, 0.72)
-  }
-  egg(plate, '#913514', 0, 0.866, 0, 0.64, 0.046, 0.62)
-  for (let i = 0; i < 4; i++) {
-    const drip = group(plate, 0, 0.87, 0)
-    drip.rotation.y = i * 0.46 - 0.83
-    egg(drip, '#a33b12', 0, 0, 0.57, 0.101, 0.035, 0.2)
-    egg(drip, '#a33b12', 0, -0.139, 0.743, 0.08, i % 2 ? 0.17 : 0.29, 0.058)
-  }
-  box(plate, '#ffe676', 0, 0.987, 0, 0.41, 0.16, 0.37, 0.045).rotation.y = 0.4
   for (let i = 0; i < 8; i++) {
     const fruit = group(plate)
     fruit.rotation.y = -1.2 + i * 0.29
@@ -264,7 +256,7 @@ export function kitchen(width: number, height: number, sillItem: Loadout['sill']
   towel(scene, -3.57 + 0.65 * narrow, -0.95)
   mug(scene, -2.81 + 0.93 * narrow, -2.08 - 0.54 * narrow)
   syrup(scene, 3.85 - 1.68 * narrow, -3.32)
-  breakfast(scene, 2.67 - 0.79 * narrow, -1.82 - 0.59 * narrow)
+  breakfast(scene)
   const tools = group(scene, -4.87, counterY, -3.16)
   cylinder(tools, '#ffdf8d', 0, 0.61, 0, 0.53, 1.22, 12, 0.49)
   ring(tools, red, 0, 1.1, 0, 0.514, 0.05)

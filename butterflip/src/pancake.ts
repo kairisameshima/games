@@ -282,10 +282,9 @@ export class Pancake {
       for (const surface of this.surfaces) surface.flex(game.bend)
       this.lastBend = game.bend
     }
-    const served = phase === 'served' ? clamp(game.elapsed * 1.78) : 0
-    this.body.position.y += served * (2.9 - 2 * served)
-    this.body.position.x += served * served * 2.6
-    this.body.scale.setScalar(1 - served * served)
+    this.body.scale.setScalar(1)
+    this.body.position.z = 0
+    this.body.visible = phase !== 'served'
     this.splatter.visible = game.fault === 'hard'
     if (this.splatter.visible) this.splat(game.elapsed, game.pan.y)
     this.bottom.uniforms.heat.value = heat[0]
