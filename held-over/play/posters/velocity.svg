@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 240 336">
+<defs>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#241029"/>
+    <stop offset="0.35" stop-color="#5c1f3a"/>
+    <stop offset="0.62" stop-color="#c7401f"/>
+    <stop offset="0.82" stop-color="#f08f1a"/>
+    <stop offset="1" stop-color="#ffd35c"/>
+  </linearGradient>
+  <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+    <stop offset="0" stop-color="#fff6d2"/>
+    <stop offset="0.55" stop-color="#ffcf4a"/>
+    <stop offset="1" stop-color="#f0712a"/>
+  </radialGradient>
+  <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#3a2230"/>
+    <stop offset="1" stop-color="#0c0810"/>
+  </linearGradient>
+  <linearGradient id="car" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#2f2b3a"/>
+    <stop offset="1" stop-color="#0c0a10"/>
+  </linearGradient>
+  <linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#ffffff"/>
+    <stop offset="0.5" stop-color="#f3d9b0"/>
+    <stop offset="1" stop-color="#ffffff"/>
+  </linearGradient>
+  <filter id="grain" x="-20%" y="-20%" width="140%" height="140%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="4" result="n"/>
+    <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.06 0"/>
+  </filter>
+</defs>
+
+<rect width="240" height="336" fill="url(#sky)"/>
+<circle cx="120" cy="190" r="68" fill="url(#sun)"/>
+<path d="M192.00,178.00 L295.00,178.00 L294.57,190.21 L191.82,183.02 Z M187.66,202.63 L284.45,237.85 L279.87,249.18 L185.78,207.29 Z M175.16,224.28 L254.06,290.49 L245.88,299.57 L171.79,228.02 Z M156.00,240.35 L207.50,329.55 L196.71,335.29 L151.56,242.71 Z M132.50,248.91 L150.39,350.34 L138.29,352.04 L127.53,249.61 Z M107.50,248.91 L89.61,350.34 L77.66,347.80 L102.58,247.86 Z M84.00,240.35 L32.50,329.55 L22.14,323.08 L79.74,237.69 Z M64.84,224.28 L-14.06,290.49 L-21.58,280.86 L61.75,220.32 Z M52.34,202.63 L-44.45,237.85 L-48.22,226.24 L50.79,197.85 Z M48.00,178.00 L-55.00,178.00 L-54.57,165.79 L48.18,172.98 Z M52.34,153.37 L-44.45,118.15 L-39.87,106.82 L54.22,148.71 Z M64.84,131.72 L-14.06,65.51 L-5.88,56.43 L68.21,127.98 Z M84.00,115.65 L32.50,26.45 L43.29,20.71 L88.44,113.29 Z M107.50,107.09 L89.61,5.66 L101.71,3.96 L112.47,106.39 Z M132.50,107.09 L150.39,5.66 L162.34,8.20 L137.42,108.14 Z M156.00,115.65 L207.50,26.45 L217.86,32.92 L160.26,118.31 Z M175.16,131.72 L254.06,65.51 L261.58,75.14 L178.25,135.68 Z M187.66,153.37 L284.45,118.15 L288.22,129.76 L189.21,158.15 Z" fill="#ffdf8a" opacity="0.26"/>
+
+<!-- distant skyline silhouette -->
+<path d="M0,188 L14,188 L14,172 L24,172 L24,182 L36,182 L36,162 L48,162 L48,188 L70,188 L70,170 L82,170 L82,188
+         L100,188 L100,177 L240,177 L240,192 L0,192 Z" fill="#190d1a" opacity="0.75"/>
+
+<!-- road -->
+<path d="M102,188 L138,188 L290,336 L-50,336 Z" fill="url(#road)"/>
+<path d="M118,188 L122,188 L108,236 L96,236 Z" fill="#e8d9b0" opacity="0.8"/>
+<path d="M100,250 L140,250 L122,290 L84,290 Z" fill="#e8d9b0" opacity="0.8"/>
+
+<!-- speed streak lines -->
+<path d="M16.41,128.04 L-92.35,77.33 L-93.62,80.04 L15.14,130.76 Z M29.33,107.24 L-66.22,34.65 L-68.04,37.04 L27.52,109.63 Z M46.37,89.65 L-31.65,-1.52 L-33.93,0.43 L44.09,91.60 Z M66.74,76.06 L9.79,-29.56 L7.15,-28.14 L64.10,77.49 Z M89.53,67.10 L56.23,-48.19 L53.35,-47.35 L86.65,67.93 Z M113.70,63.16 L105.56,-56.56 L102.57,-56.36 L110.70,63.37 Z M138.15,64.43 L155.54,-54.30 L152.57,-54.74 L135.18,64.00 Z M161.78,70.85 L203.92,-41.51 L201.11,-42.56 L158.97,69.80 Z M183.52,82.12 L248.49,-18.77 L245.96,-20.39 L181.00,80.50 Z" fill="#ffd79a" opacity="0.45"/>
+
+<!-- car: side profile silhouette, speeding right -->
+<g>
+  <ellipse cx="118" cy="296" rx="104" ry="13" fill="#000000" opacity="0.38"/>
+
+  <path d="M212,268 L214,256 L208,238 L172,220 L150,200 L104,200 L86,218
+           L68,214 L62,220 L40,232 L24,250 L22,268 L22,284 L212,284 Z" fill="url(#car)"/>
+
+  <!-- spoiler -->
+  <path d="M62,220 L56,206 L70,206 L72,218 Z" fill="#171420"/>
+
+  <!-- cabin glass -->
+  <path d="M94,204 L140,204 L156,218 L108,222 L92,218 Z" fill="#8fd9e8" opacity="0.7"/>
+
+  <!-- rim light -->
+  <path d="M212,268 L214,256 L208,238 L172,220 L150,200" fill="none" stroke="#ffb15c" stroke-width="2.5" opacity="0.9"/>
+  <path d="M104,200 L86,218 L68,214" fill="none" stroke="#ffb15c" stroke-width="2" opacity="0.6"/>
+
+  <!-- wheels -->
+  <circle cx="72" cy="284" r="22" fill="#100e14" stroke="#55505e" stroke-width="3.5"/>
+  <circle cx="180" cy="284" r="22" fill="#100e14" stroke="#55505e" stroke-width="3.5"/>
+  <circle cx="72" cy="284" r="8" fill="#847e8c"/>
+  <circle cx="180" cy="284" r="8" fill="#847e8c"/>
+
+  <!-- lights -->
+  <ellipse cx="210" cy="250" rx="6" ry="9" fill="#fff6d2"/>
+  <rect x="21" y="244" width="8" height="10" rx="2" fill="#ff3b30"/>
+</g>
+
+<!-- motion trail -->
+<g stroke-linecap="round">
+  <path d="M20,228 L-30,220" stroke="#ffd79a" stroke-width="4" opacity="0.9"/>
+  <path d="M18,244 L-34,241" stroke="#ffb15c" stroke-width="5" opacity="0.9"/>
+  <path d="M20,260 L-32,261" stroke="#ff5a2e" stroke-width="4.5" opacity="0.9"/>
+  <path d="M18,274 L-28,278" stroke="#ffb15c" stroke-width="3.5" opacity="0.85"/>
+</g>
+
+<!-- checkered badge -->
+<circle cx="198" cy="46" r="26" fill="#161018"/>
+<path d="M218.00,46.00 L223.00,46.00 L221.10,55.57 L216.48,53.65 Z M212.14,60.14 L215.68,63.68 L207.57,69.10 L205.65,64.48 Z M198.00,66.00 L198.00,71.00 L188.43,69.10 L190.35,64.48 Z M183.86,60.14 L180.32,63.68 L174.90,55.57 L179.52,53.65 Z M178.00,46.00 L173.00,46.00 L174.90,36.43 L179.52,38.35 Z M183.86,31.86 L180.32,28.32 L188.43,22.90 L190.35,27.52 Z M198.00,26.00 L198.00,21.00 L207.57,22.90 L205.65,27.52 Z M212.14,31.86 L215.68,28.32 L221.10,36.43 L216.48,38.35 Z" fill="#101018"/>
+<path d="M216.48,53.65 L221.10,55.57 L215.68,63.68 L212.14,60.14 Z M205.65,64.48 L207.57,69.10 L198.00,71.00 L198.00,66.00 Z M190.35,64.48 L188.43,69.10 L180.32,63.68 L183.86,60.14 Z M179.52,53.65 L174.90,55.57 L173.00,46.00 L178.00,46.00 Z M179.52,38.35 L174.90,36.43 L180.32,28.32 L183.86,31.86 Z M190.35,27.52 L188.43,22.90 L198.00,21.00 L198.00,26.00 Z M205.65,27.52 L207.57,22.90 L215.68,28.32 L212.14,31.86 Z M216.48,38.35 L221.10,36.43 L223.00,46.00 L218.00,46.00 Z" fill="#f2ede0"/>
+<circle cx="198" cy="46" r="20" fill="#d8233a" stroke="#f2ede0" stroke-width="2"/>
+<text x="198" y="55" text-anchor="middle" font-family="'Arial Black',Arial,sans-serif" font-weight="900"
+      font-size="26" fill="#f2ede0">6</text>
+
+<!-- title -->
+<g font-family="'Arial Black',Arial,sans-serif" font-weight="900" transform="skewX(-8)">
+  <text x="18" y="54" font-size="28" fill="#7a0f14">EXIT</text>
+  <text x="16" y="51" font-size="28" fill="url(#chrome)">EXIT</text>
+</g>
+<g font-family="'Arial Black',Arial,sans-serif" font-weight="900" text-anchor="middle" transform="skewX(-8)">
+  <text x="130" y="102" font-size="33" fill="#7a0f14">VELOCITY</text>
+  <text x="127" y="99" font-size="33" fill="url(#chrome)">VELOCITY</text>
+</g>
+
+<rect width="240" height="336" filter="url(#grain)" opacity="0.5"/>
+</svg>

@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 240 336">
+<defs>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#0a0820"/>
+    <stop offset="0.5" stop-color="#201040"/>
+    <stop offset="1" stop-color="#3a1850"/>
+  </linearGradient>
+  <linearGradient id="trailGrad" gradientUnits="userSpaceOnUse" x1="168" y1="150" x2="-40" y2="340">
+    <stop offset="0" stop-color="#fff6d2"/>
+    <stop offset="0.25" stop-color="#ffb15c"/>
+    <stop offset="0.6" stop-color="#8a4ad6" stop-opacity="0.55"/>
+    <stop offset="1" stop-color="#201040" stop-opacity="0"/>
+  </linearGradient>
+  <radialGradient id="flame" cx="0.5" cy="0.5" r="0.5">
+    <stop offset="0" stop-color="#fff6d2"/>
+    <stop offset="0.5" stop-color="#ffb15c"/>
+    <stop offset="1" stop-color="#ff6a3c" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="chrome2" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#ffffff"/>
+    <stop offset="0.5" stop-color="#bfe8ff"/>
+    <stop offset="1" stop-color="#ffffff"/>
+  </linearGradient>
+  <filter id="grain" x="-20%" y="-20%" width="140%" height="140%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="15" result="n"/>
+    <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.05 0"/>
+  </filter>
+</defs>
+
+<rect width="240" height="336" fill="url(#sky)"/>
+<g><circle cx="42.3" cy="173.7" r="1.0" fill="#ffffff" opacity="0.75"/><circle cx="115.2" cy="57.1" r="1.2" fill="#ffffff" opacity="0.80"/><circle cx="191.4" cy="130.1" r="1.6" fill="#ffffff" opacity="0.90"/><circle cx="126.4" cy="197.9" r="0.6" fill="#ffffff" opacity="0.65"/><circle cx="90.1" cy="148.0" r="0.6" fill="#ffffff" opacity="0.65"/><circle cx="37.6" cy="188.8" r="0.8" fill="#ffffff" opacity="0.70"/><circle cx="165.0" cy="111.5" r="1.2" fill="#ffffff" opacity="0.80"/><circle cx="146.9" cy="12.4" r="1.0" fill="#ffffff" opacity="0.75"/><circle cx="129.3" cy="174.7" r="1.0" fill="#ffffff" opacity="0.75"/><circle cx="9.4" cy="186.3" r="0.6" fill="#ffffff" opacity="0.65"/><circle cx="33.0" cy="232.3" r="1.2" fill="#ffffff" opacity="0.80"/><circle cx="41.4" cy="183.2" r="1.2" fill="#ffffff" opacity="0.80"/><circle cx="116.5" cy="50.0" r="0.6" fill="#ffffff" opacity="0.65"/><circle cx="113.0" cy="205.8" r="0.6" fill="#ffffff" opacity="0.65"/><circle cx="185.0" cy="55.3" r="1.6" fill="#ffffff" opacity="0.90"/><circle cx="233.4" cy="21.4" r="1.6" fill="#ffffff" opacity="0.90"/><circle cx="114.5" cy="207.4" r="0.8" fill="#ffffff" opacity="0.70"/><circle cx="83.2" cy="40.0" r="1.6" fill="#ffffff" opacity="0.90"/><circle cx="99.0" cy="93.8" r="1.2" fill="#ffffff" opacity="0.80"/><circle cx="120.3" cy="82.2" r="1.2" fill="#ffffff" opacity="0.80"/><circle cx="93.7" cy="10.6" r="0.6" fill="#ffffff" opacity="0.65"/><circle cx="40.9" cy="180.1" r="1.2" fill="#ffffff" opacity="0.80"/><circle cx="4.7" cy="21.2" r="1.6" fill="#ffffff" opacity="0.90"/><circle cx="177.6" cy="58.6" r="1.6" fill="#ffffff" opacity="0.90"/><circle cx="77.9" cy="245.1" r="0.6" fill="#ffffff" opacity="0.65"/><circle cx="45.9" cy="45.8" r="1.0" fill="#ffffff" opacity="0.75"/><circle cx="197.4" cy="85.8" r="1.6" fill="#ffffff" opacity="0.90"/><circle cx="219.7" cy="64.5" r="0.8" fill="#ffffff" opacity="0.70"/><circle cx="19.2" cy="204.2" r="1.2" fill="#ffffff" opacity="0.80"/><circle cx="91.0" cy="172.1" r="1.6" fill="#ffffff" opacity="0.90"/><circle cx="212.5" cy="239.7" r="1.2" fill="#ffffff" opacity="0.80"/><circle cx="216.9" cy="44.1" r="1.6" fill="#ffffff" opacity="0.90"/><circle cx="7.3" cy="89.3" r="1.6" fill="#ffffff" opacity="0.90"/><circle cx="91.1" cy="64.8" r="0.8" fill="#ffffff" opacity="0.70"/><circle cx="41.7" cy="21.1" r="1.2" fill="#ffffff" opacity="0.80"/><circle cx="183.5" cy="122.9" r="1.0" fill="#ffffff" opacity="0.75"/><circle cx="16.1" cy="67.5" r="1.0" fill="#ffffff" opacity="0.75"/><circle cx="12.1" cy="65.2" r="1.2" fill="#ffffff" opacity="0.80"/><circle cx="20.1" cy="87.2" r="0.8" fill="#ffffff" opacity="0.70"/><circle cx="232.2" cy="187.5" r="1.2" fill="#ffffff" opacity="0.80"/><circle cx="15.5" cy="38.3" r="1.6" fill="#ffffff" opacity="0.90"/><circle cx="215.5" cy="121.9" r="0.8" fill="#ffffff" opacity="0.70"/><circle cx="212.7" cy="94.0" r="0.8" fill="#ffffff" opacity="0.70"/><circle cx="208.5" cy="151.9" r="1.2" fill="#ffffff" opacity="0.80"/><circle cx="116.4" cy="226.0" r="1.2" fill="#ffffff" opacity="0.80"/><circle cx="75.5" cy="135.4" r="1.0" fill="#ffffff" opacity="0.75"/><circle cx="36.3" cy="181.3" r="1.2" fill="#ffffff" opacity="0.80"/><circle cx="163.0" cy="238.7" r="0.6" fill="#ffffff" opacity="0.65"/><circle cx="65.3" cy="84.2" r="0.8" fill="#ffffff" opacity="0.70"/><circle cx="201.6" cy="147.7" r="1.0" fill="#ffffff" opacity="0.75"/><circle cx="162.5" cy="188.9" r="0.8" fill="#ffffff" opacity="0.70"/><circle cx="35.0" cy="27.3" r="0.6" fill="#ffffff" opacity="0.65"/><circle cx="47.3" cy="161.9" r="0.8" fill="#ffffff" opacity="0.70"/><circle cx="20.7" cy="33.3" r="1.0" fill="#ffffff" opacity="0.75"/><circle cx="33.4" cy="136.5" r="1.0" fill="#ffffff" opacity="0.75"/><circle cx="95.9" cy="222.4" r="1.6" fill="#ffffff" opacity="0.90"/><circle cx="42.5" cy="49.3" r="1.2" fill="#ffffff" opacity="0.80"/><circle cx="50.8" cy="187.1" r="0.6" fill="#ffffff" opacity="0.65"/><circle cx="144.1" cy="128.2" r="0.6" fill="#ffffff" opacity="0.65"/><circle cx="187.4" cy="5.9" r="1.2" fill="#ffffff" opacity="0.80"/><circle cx="204.6" cy="101.9" r="1.6" fill="#ffffff" opacity="0.90"/><circle cx="44.7" cy="179.0" r="1.0" fill="#ffffff" opacity="0.75"/><circle cx="227.6" cy="152.9" r="0.6" fill="#ffffff" opacity="0.65"/><circle cx="60.8" cy="42.4" r="1.0" fill="#ffffff" opacity="0.75"/><circle cx="193.7" cy="201.6" r="1.2" fill="#ffffff" opacity="0.80"/><circle cx="224.0" cy="28.2" r="1.6" fill="#ffffff" opacity="0.90"/><circle cx="17.9" cy="150.3" r="1.0" fill="#ffffff" opacity="0.75"/><circle cx="228.4" cy="80.3" r="1.6" fill="#ffffff" opacity="0.90"/><circle cx="126.0" cy="141.9" r="0.6" fill="#ffffff" opacity="0.65"/><circle cx="147.0" cy="84.1" r="0.8" fill="#ffffff" opacity="0.70"/></g>
+<g><path d="M25,40 L35,40 M30,35 L30,45" stroke="#ffffff" stroke-width="1" opacity="0.8"/><path d="M205,95 L215,95 M210,90 L210,100" stroke="#ffffff" stroke-width="1" opacity="0.8"/><path d="M145,30 L155,30 M150,25 L150,35" stroke="#ffffff" stroke-width="1" opacity="0.8"/><path d="M190,180 L200,180 M195,175 L195,185" stroke="#ffffff" stroke-width="1" opacity="0.8"/><path d="M20,210 L30,210 M25,205 L25,215" stroke="#ffffff" stroke-width="1" opacity="0.8"/></g>
+
+<g transform="translate(42,62)">
+  <ellipse rx="34" ry="10" fill="none" stroke="#f2b25a" stroke-width="4" opacity="0.85" transform="rotate(-18)"/>
+  <circle r="24" fill="#d8763a"/>
+  <circle r="24" fill="#b85530" opacity="0.5" cx="-6" cy="-6"/>
+  <ellipse rx="34" ry="10" fill="none" stroke="#ffd98a" stroke-width="2" opacity="0.6" transform="rotate(-18)"/>
+</g>
+
+
+<g transform="translate(203,52)">
+  <circle r="15" fill="#c7c2d6"/>
+  <circle cx="-5" cy="-4" r="3" fill="#9a94b0" opacity="0.7"/>
+  <circle cx="4" cy="5" r="2.2" fill="#9a94b0" opacity="0.7"/>
+  <circle cx="6" cy="-6" r="1.6" fill="#9a94b0" opacity="0.6"/>
+</g>
+
+
+<!-- comet trail -->
+<path d="M185.5,169.2 L-38.0,342.2 L-42.0,337.8 L150.5,130.8 Z" fill="url(#trailGrad)"/>
+<g><line x1="-19.4" y1="327.7" x2="-25.9" y2="320.6" stroke="#2a1a4a" stroke-width="1.6" opacity="0.28"/><line x1="-0.8" y1="313.3" x2="-9.8" y2="303.4" stroke="#2a1a4a" stroke-width="1.6" opacity="0.31"/><line x1="17.7" y1="298.8" x2="6.3" y2="286.2" stroke="#2a1a4a" stroke-width="1.6" opacity="0.34"/><line x1="36.3" y1="284.3" x2="22.4" y2="269.0" stroke="#2a1a4a" stroke-width="1.6" opacity="0.37"/><line x1="54.9" y1="269.8" x2="38.5" y2="251.9" stroke="#2a1a4a" stroke-width="1.6" opacity="0.40"/><line x1="73.4" y1="255.3" x2="54.6" y2="234.7" stroke="#2a1a4a" stroke-width="1.6" opacity="0.42"/><line x1="92.0" y1="240.9" x2="70.7" y2="217.5" stroke="#2a1a4a" stroke-width="1.6" opacity="0.45"/><line x1="110.6" y1="226.4" x2="86.8" y2="200.3" stroke="#2a1a4a" stroke-width="1.6" opacity="0.48"/><line x1="129.2" y1="211.9" x2="102.8" y2="183.1" stroke="#2a1a4a" stroke-width="1.6" opacity="0.51"/><line x1="147.7" y1="197.4" x2="118.9" y2="165.9" stroke="#2a1a4a" stroke-width="1.6" opacity="0.54"/><line x1="166.3" y1="182.9" x2="135.0" y2="148.7" stroke="#2a1a4a" stroke-width="1.6" opacity="0.57"/></g>
+<circle cx="168" cy="150" r="30" fill="url(#flame)" opacity="0.9"/>
+
+<!-- train riding the comet -->
+<g transform="translate(168,150) rotate(-42.41)">
+  <!-- trailing cars -->
+  <g transform="translate(-60,3) scale(0.8)">
+    <path d="M18,-12 L-15,-12 L-15,12 L18,12 C25,12 25,-12 18,-12 Z" fill="#262244" stroke="#0e0c1e" stroke-width="2"/>
+    <circle cx="2" cy="0" r="4" fill="#ffd98a" opacity="0.9"/>
+  </g>
+  <g transform="translate(-100,5) scale(0.62)">
+    <path d="M18,-12 L-15,-12 L-15,12 L18,12 C25,12 25,-12 18,-12 Z" fill="#201d3c" stroke="#0e0c1e" stroke-width="2"/>
+    <circle cx="2" cy="0" r="4" fill="#ffd98a" opacity="0.85"/>
+  </g>
+  <line x1="-22" y1="1" x2="-45" y2="2.5" stroke="#0e0c1e" stroke-width="3"/>
+  <line x1="-61" y1="4" x2="-82" y2="4.5" stroke="#0e0c1e" stroke-width="2.5"/>
+
+  <!-- exhaust flame -->
+  <path d="M-22,-10 C-40,-6 -52,0 -62,0 C-52,2 -40,8 -22,10 Z" fill="url(#flame)"/>
+
+  <!-- fins -->
+  <path d="M-16,-13 L-6,-28 L2,-13 Z" fill="#c8303a" stroke="#0e0c1e" stroke-width="1.5"/>
+  <path d="M-16,13 L-8,24 L0,13 Z" fill="#c8303a" stroke="#0e0c1e" stroke-width="1.5"/>
+
+  <!-- engine body -->
+  <path d="M42,0 C38,-12 18,-15 -4,-15 L-24,-15 L-24,15 L-4,15 C18,15 38,12 42,0 Z"
+        fill="#e7e2d4" stroke="#0e0c1e" stroke-width="2.5"/>
+  <path d="M42,0 C38,-12 18,-15 -4,-15 L-4,15 C18,15 38,12 42,0 Z" fill="#cfc8b4"/>
+  <circle cx="10" cy="-1" r="6" fill="#2a2740" stroke="#0e0c1e" stroke-width="1.5"/>
+  <circle cx="10" cy="-1" r="3" fill="#9fe8ff"/>
+  <circle cx="-10" cy="-2" r="5" fill="#2a2740" stroke="#0e0c1e" stroke-width="1.5"/>
+  <circle cx="-10" cy="-2" r="2.5" fill="#9fe8ff"/>
+  <ellipse cx="38" cy="-1" rx="4" ry="5" fill="#fff6d2"/>
+  <path d="M-4,-15 L-6,-24 L2,-16 Z" fill="#c8303a"/>
+</g>
+
+<!-- title band -->
+<path d="M0,278 L240,266 L240,336 L0,336 Z" fill="#0c0a1e"/>
+<path d="M0,278 L240,266 L240,271 L0,283 Z" fill="#8a4ad6" opacity="0.8"/>
+<g font-family="'Arial Black',Arial,sans-serif" font-weight="900" text-anchor="middle">
+  <text x="122" y="308" font-size="26" letter-spacing="2" fill="#3a1850">COMET</text>
+  <text x="120" y="306" font-size="26" letter-spacing="2" fill="url(#chrome2)">COMET</text>
+  <text x="122" y="330" font-size="20" letter-spacing="6" fill="#3a1850">EXPRESS</text>
+  <text x="120" y="328" font-size="20" letter-spacing="6" fill="#ffd98a">EXPRESS</text>
+</g>
+
+<rect width="240" height="336" filter="url(#grain)" opacity="0.4"/>
+</svg>
