@@ -27,7 +27,7 @@ const SWEEP_MS = 700;
 // Lifts text for a small region above its marker circle, in marker radii.
 const MARKER_TEXT_LIFT = 2.2;
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
-const TYPO_ADVANCE_MS = 1800;
+const FEEDBACK_ADVANCE_MS = 1800;
 const WRONG_FLASH_MS = 900;
 const TIMER_TICK_MS = 1000;
 
@@ -419,7 +419,7 @@ const app = {
   progress: null,
   mode: 'study',
   study: { selectedId: null, labelsVisible: false },
-  factsHidden: localStorage.getItem(FACTS_HIDDEN_KEY) === 'true',
+  factsHidden: localStorage.getItem(FACTS_HIDDEN_KEY) !== 'false',
   learn: null,
   quiz: null,
   pendingTimeout: null,
@@ -879,7 +879,7 @@ function answerLearnTyped(text) {
   }
   if (verdict === 'close') {
     showLearnCorrect(learn.id);
-    finishLearnQuestion(true, `Correct. It is spelled ${name}.`, { delay: TYPO_ADVANCE_MS });
+    finishLearnQuestion(true, `Correct. It is spelled ${name}.`, { delay: FEEDBACK_ADVANCE_MS });
     return;
   }
   mapView.showCallout(learn.id, regionName(learn.id));
@@ -936,7 +936,7 @@ function startQuiz() {
   Object.assign(quiz, {
     phase: 'ask', queue: shuffle(app.map.regions.map((region) => region.id)), index: 0, wrongClicks: 0,
     correctIds: [], missedIds: [], doneIds: new Set(), activeMs: 0, askStartedAt: 0,
-    feedback: '', feedbackTone: 'is-bad', revealPending: false,
+    feedback: '', feedbackTone: 'is-bad',
   });
   app.timerInterval = setInterval(updateQuizClock, TIMER_TICK_MS);
   presentQuizQuestion();
@@ -957,11 +957,10 @@ function presentQuizQuestion() {
   renderQuiz();
 }
 
-// Only time spent answering counts; reading the facts after an answer does not.
+// The feedback delay never counts toward the player's time.
 function quizElapsedMs() {
   const quiz = app.quiz;
-  const answering = quiz.phase === 'ask' || quiz.phase === 'reveal';
-  return quiz.activeMs + (answering ? Date.now() - quiz.askStartedAt : 0);
+  return quiz.activeMs + (quiz.phase === 'ask' ? Date.now() - quiz.askStartedAt : 0);
 }
 
 function updateQuizClock() {
@@ -969,20 +968,18 @@ function updateQuizClock() {
   if (clock && app.quiz?.queue) clock.textContent = formatDuration(quizElapsedMs());
 }
 
-// Every answer ends here: the clock pauses, the facts unblur, and the player moves on when ready.
-// With facts hidden there is nothing to read after a plain correct answer, so the quiz moves straight on.
 function completeQuizQuestion(feedbackHtml, feedbackTone, { plainCorrect = false } = {}) {
   const quiz = app.quiz;
   quiz.activeMs = quizElapsedMs();
+  quiz.phase = 'answered';
   if (app.factsHidden && plainCorrect) {
     advanceQuiz();
     return;
   }
-  quiz.phase = 'answered';
   quiz.feedback = feedbackHtml;
   quiz.feedbackTone = feedbackTone;
-  quiz.revealPending = true;
   renderQuiz();
+  schedule(advanceQuiz, FEEDBACK_ADVANCE_MS);
 }
 
 // A quiz answer also moves the learning boxes, so a strong quiz run skips drills you do not need.
@@ -1017,12 +1014,6 @@ function advanceQuiz() {
 function answerQuizFind(clickedId) {
   const quiz = app.quiz;
   const targetId = quizTargetId();
-  if (quiz.phase === 'reveal') {
-    if (clickedId !== targetId) return;
-    mapView.setState(targetId, 'is-reveal', false);
-    completeQuizQuestion(`That was ${escapeHtml(regionName(targetId))}.`, 'is-bad');
-    return;
-  }
   if (quiz.phase !== 'ask') return;
   if (quiz.doneIds.has(clickedId)) {
     mapView.flash(clickedId, 'is-wrong', WRONG_FLASH_MS);
@@ -1048,14 +1039,11 @@ function answerQuizFind(clickedId) {
 }
 
 function revealQuizFind() {
-  const quiz = app.quiz;
   const targetId = quizTargetId();
   recordQuizAnswer(targetId, false);
-  quiz.phase = 'reveal';
-  quiz.feedback = `${escapeHtml(regionName(targetId))} is flashing. Click it to continue.`;
   mapView.setState(targetId, 'is-reveal', true);
   mapView.showCallout(targetId, regionName(targetId));
-  renderQuiz();
+  completeQuizQuestion(`${escapeHtml(regionName(targetId))} is flashing.`, 'is-bad');
 }
 
 function answerQuizTyped(text) {
@@ -1086,7 +1074,7 @@ function skipQuizTyped() {
 
 function finishQuiz() {
   const quiz = app.quiz;
-  clearInterval(app.timerInterval);
+  cancelScheduled();
   quiz.elapsedMs = quizElapsedMs();
   quiz.phase = 'results';
   mapView.clearState('is-target', 'is-reveal');
@@ -1126,8 +1114,9 @@ function renderQuiz() {
         <button type="button" class="choice" data-action="quiz-kind" data-kind="${kind.id}" aria-pressed="${kind.id === quiz.kind}">
           ${kind.title}<span class="sub">Best: ${bestLine(kind.id)}</span>
         </button>`).join('')}</div>
+      <label><input type="checkbox" data-action="toggle-facts" ${app.factsHidden ? '' : 'checked'}> Show fun facts as hints</label>
       <div class="actions"><button type="button" class="primary" data-action="quiz-start" data-primary autofocus>Start quiz</button></div>
-      <p class="note">First-try answers count. Find gives ${QUIZ_MAX_WRONG_CLICKS} clicks per ${noun}. After each answer the fun facts unblur, and the clock pauses while you read them.</p>
+      <p class="note">First-try answers count. Find gives ${QUIZ_MAX_WRONG_CLICKS} clicks per ${noun}. The quiz advances automatically.</p>
     </section>`);
     return;
   }
@@ -1154,7 +1143,6 @@ function renderQuiz() {
   const answered = quiz.phase === 'answered';
   const status = `<div class="quiz-status"><span>${quiz.index + 1} / ${total}</span><span>${quiz.correctIds.length} correct</span><span data-clock>${formatDuration(quizElapsedMs())}</span></div>`;
   const feedback = quiz.feedback ? `<p class="feedback ${quiz.feedbackTone}">${quiz.feedback}</p>` : '';
-  const nextButton = `<div class="actions"><button type="button" class="primary" data-action="quiz-next" data-primary autofocus>Next</button></div>`;
   const skipButton = `<div class="actions"><button type="button" class="link" data-action="quiz-skip">Skip</button></div>`;
   let body;
   if (quiz.kind === 'find') {
@@ -1168,13 +1156,12 @@ function renderQuiz() {
       </form>
       ${answered ? '' : skipButton}`;
   }
-  renderPanel(`<section class="card">${status}${body}${feedback}${answered ? nextButton : ''}
-    ${renderFacts(target, answered && !quiz.revealPending)}
+  renderPanel(`<section class="card">${status}${body}${feedback}
+    ${renderFacts(target)}
     <div class="actions end"><button type="button" class="link" data-action="quiz-end">End quiz</button></div></section>
     <section class="card quiet"><div class="legend"><span><i class="swatch swatch-correct"></i>correct</span><span><i class="swatch swatch-missed"></i>missed</span></div></section>`);
   // Rendered blurred first, then unblurred on the next frame so the reveal animates.
-  if (quiz.revealPending) {
-    quiz.revealPending = false;
+  if (answered && !app.factsHidden) {
     const facts = elements.panel.querySelector('[data-facts]');
     requestAnimationFrame(() => requestAnimationFrame(() => revealFacts(facts)));
   }
@@ -1182,16 +1169,15 @@ function renderQuiz() {
 
 const HIDDEN_WORDS = /\[\[([^\[\]]+)\]\]/g;
 
-function renderFacts(region, revealed) {
+function renderFacts(region) {
   if (app.factsHidden) {
-    return `<section class="facts" data-facts><button type="button" class="link" data-action="toggle-facts">Show fun facts</button></section>`;
+    return `<section class="facts" data-facts><button type="button" class="link" data-action="toggle-facts">Show hints</button></section>`;
   }
   const items = region.facts.map((fact) => {
-    const hiddenWordAttributes = revealed ? '' : ' aria-hidden="true"';
-    return `<li>${escapeHtml(fact).replace(HIDDEN_WORDS, `<span class="hidden-word"${hiddenWordAttributes}>$1</span>`)}</li>`;
+    return `<li>${escapeHtml(fact).replace(HIDDEN_WORDS, '<span class="hidden-word" aria-hidden="true">$1</span>')}</li>`;
   }).join('');
-  return `<section class="facts${revealed ? ' is-revealed' : ''}" data-facts>
-    <div class="facts-head"><p class="eyebrow">Fun facts</p><button type="button" class="link" data-action="toggle-facts">Hide</button></div>
+  return `<section class="facts" data-facts>
+    <div class="facts-head"><p class="eyebrow">Fun facts</p><button type="button" class="link" data-action="toggle-facts">Hide hints</button></div>
     <ol>${items}</ol></section>`;
 }
 
@@ -1259,10 +1245,10 @@ const panelActions = {
     if (app.quiz.kind === 'find') revealQuizFind();
     else skipQuizTyped();
   },
-  'quiz-next': () => advanceQuiz(),
   'toggle-facts': () => {
     app.factsHidden = !app.factsHidden;
     localStorage.setItem(FACTS_HIDDEN_KEY, String(app.factsHidden));
+    if (app.quiz.phase === 'setup') return;
     const answerInput = elements.panel.querySelector('input[name="answer"]:not(:disabled)');
     if (answerInput) app.quiz.typed = answerInput.value;
     renderQuiz();
