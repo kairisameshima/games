@@ -36,6 +36,7 @@ const WHEEL_ZOOM_RATE = 0.0015;
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 16;
 const DRAG_THRESHOLD_PX = 5;
+const KEYBOARD_VIEWPORT_RATIO = 0.8;
 const MARKER_RADIUS_PX = 6;
 const LABEL_SIZE_PX = 11;
 const CALLOUT_SIZE_PX = 16;
@@ -93,7 +94,7 @@ class MapView {
     this.gesture = null;
     this.sweepTimers = new Set();
     this.sweepCount = 0;
-    window.addEventListener('resize', () => this.applyTransform());
+    new ResizeObserver(() => this.applyTransform()).observe(host);
   }
 
   load(map) {
@@ -405,9 +406,22 @@ class MapView {
 
 const elements = {
   mapTabs: document.getElementById('map-tabs'),
+  mapPicker: document.getElementById('map-picker'),
   modeTabs: document.getElementById('mode-tabs'),
   panel: document.getElementById('panel'),
 };
+
+for (const map of MAP_INDEX) elements.mapPicker.add(new Option(map.title, map.id));
+
+// Mobile browsers can shrink only the visual viewport when the keyboard appears.
+function fitToKeyboard() {
+  const viewport = window.visualViewport;
+  const keyboardOpen = viewport.scale === 1 && viewport.height < window.innerHeight * KEYBOARD_VIEWPORT_RATIO;
+  document.body.classList.toggle('keyboard-open', keyboardOpen);
+  document.body.style.setProperty('--visible-height', keyboardOpen ? `${viewport.height}px` : '');
+}
+
+window.visualViewport?.addEventListener('resize', fitToKeyboard);
 
 const app = {
   map: null,
@@ -630,20 +644,24 @@ function selectMode(modeId) {
 }
 
 function renderTabs() {
+  elements.mapPicker.value = app.requestedMapId;
   elements.mapTabs.innerHTML = MAP_INDEX.map((map) => `<button type="button" data-map="${map.id}" aria-pressed="${map.id === app.requestedMapId}" title="${escapeHtml(map.title)}">${escapeHtml(map.shortTitle)}</button>`).join('');
   elements.modeTabs.innerHTML = MODES.map((mode) => `<button type="button" data-mode="${mode.id}" aria-pressed="${mode.id === app.mode}">${mode.title}</button>`).join('');
 }
 
-function renderPanel(body) {
+function updateMeter() {
   const { mastered, learning, total } = progressCounts();
   const masteredPercent = (mastered / total) * 100;
   const learningPercent = (learning / total) * 100;
-  elements.panel.innerHTML = `
-    <div class="meter">
-      <div class="meter-text"><span><strong>${mastered}</strong> / ${total} ${app.map.nounPlural} mastered</span><span>${learning} learning</span></div>
-      <div class="meter-bar"><span class="meter-mastered" style="width:${masteredPercent}%"></span><span class="meter-learning" style="width:${learningPercent}%"></span></div>
-    </div>
-    ${body}`;
+  elements.panel.querySelector('.meter').innerHTML = `
+    <div class="meter-text"><span><strong>${mastered}</strong> / ${total} ${app.map.nounPlural} mastered</span><span>${learning} learning</span></div>
+    <div class="meter-bar"><span class="meter-mastered" style="width:${masteredPercent}%"></span><span class="meter-learning" style="width:${learningPercent}%"></span></div>`;
+}
+
+function renderPanel(body) {
+  elements.panel.innerHTML = `<div class="meter"></div>${body}`;
+  updateMeter();
+  elements.panel.scrollTop = 0;
   elements.panel.querySelector('[autofocus]')?.focus({ preventScroll: true });
 }
 
@@ -939,6 +957,7 @@ function startQuiz() {
     feedback: '', feedbackTone: 'is-bad',
   });
   app.timerInterval = setInterval(updateQuizClock, TIMER_TICK_MS);
+  renderQuizCard();
   presentQuizQuestion();
 }
 
@@ -950,11 +969,18 @@ function presentQuizQuestion() {
   const quiz = app.quiz;
   quiz.phase = 'ask';
   quiz.wrongClicks = 0;
-  quiz.typed = '';
   quiz.askStartedAt = Date.now();
   mapView.clearState('is-target', 'is-reveal');
-  if (quiz.kind === 'type') mapView.setState(quizTargetId(), 'is-target', true);
-  renderQuiz();
+  if (quiz.kind === 'type') {
+    mapView.setState(quizTargetId(), 'is-target', true);
+    const input = elements.panel.querySelector('input[name="answer"]');
+    input.value = '';
+    input.focus({ preventScroll: true });
+  } else {
+    elements.panel.querySelector('.prompt').innerHTML = regionTitle(app.regionsById.get(quizTargetId()));
+  }
+  elements.panel.scrollTop = 0;
+  updateQuizQuestion();
 }
 
 // The feedback delay never counts toward the player's time.
@@ -972,13 +998,14 @@ function completeQuizQuestion(feedbackHtml, feedbackTone, { plainCorrect = false
   const quiz = app.quiz;
   quiz.activeMs = quizElapsedMs();
   quiz.phase = 'answered';
+  updateMeter();
   if (app.factsHidden && plainCorrect) {
     advanceQuiz();
     return;
   }
   quiz.feedback = feedbackHtml;
   quiz.feedbackTone = feedbackTone;
-  renderQuiz();
+  updateQuizQuestion();
   schedule(advanceQuiz, FEEDBACK_ADVANCE_MS);
 }
 
@@ -1032,7 +1059,7 @@ function answerQuizFind(clickedId) {
   setTimeout(() => mapView.removeCallout(callout), WRONG_FLASH_MS);
   if (quiz.wrongClicks < QUIZ_MAX_WRONG_CLICKS) {
     quiz.feedback = `That is ${escapeHtml(regionName(clickedId))}. ${QUIZ_MAX_WRONG_CLICKS - quiz.wrongClicks} ${QUIZ_MAX_WRONG_CLICKS - quiz.wrongClicks === 1 ? 'try' : 'tries'} left.`;
-    renderQuiz();
+    updateQuizQuestion();
     return;
   }
   revealQuizFind();
@@ -1051,7 +1078,6 @@ function answerQuizTyped(text) {
   if (quiz.phase !== 'ask' || !text.trim()) return;
   const targetId = quizTargetId();
   const { verdict } = judgeTypedAnswer(text, targetId);
-  quiz.typed = text;
   if (verdict === 'exact') {
     recordQuizAnswer(targetId, true);
     completeQuizQuestion('Correct.', 'is-good', { plainCorrect: true });
@@ -1114,7 +1140,7 @@ function renderQuiz() {
         <button type="button" class="choice" data-action="quiz-kind" data-kind="${kind.id}" aria-pressed="${kind.id === quiz.kind}">
           ${kind.title}<span class="sub">Best: ${bestLine(kind.id)}</span>
         </button>`).join('')}</div>
-      <label><input type="checkbox" data-action="toggle-facts" ${app.factsHidden ? '' : 'checked'}> Show fun facts as hints</label>
+      <label class="hint-option"><input type="checkbox" data-action="toggle-facts" ${app.factsHidden ? '' : 'checked'}> Show fun facts as hints</label>
       <div class="actions"><button type="button" class="primary" data-action="quiz-start" data-primary autofocus>Start quiz</button></div>
       <p class="note">First-try answers count. Find gives ${QUIZ_MAX_WRONG_CLICKS} clicks per ${noun}. The quiz advances automatically.</p>
     </section>`);
@@ -1139,49 +1165,71 @@ function renderQuiz() {
     </section>`);
     return;
   }
-  const target = app.regionsById.get(quizTargetId());
-  const answered = quiz.phase === 'answered';
-  const status = `<div class="quiz-status"><span>${quiz.index + 1} / ${total}</span><span>${quiz.correctIds.length} correct</span><span data-clock>${formatDuration(quizElapsedMs())}</span></div>`;
-  const feedback = quiz.feedback ? `<p class="feedback ${quiz.feedbackTone}">${quiz.feedback}</p>` : '';
-  const skipButton = `<div class="actions"><button type="button" class="link" data-action="quiz-skip">Skip</button></div>`;
-  let body;
-  if (quiz.kind === 'find') {
-    body = `<p class="eyebrow">Find</p><h2 class="prompt">${regionTitle(target)}</h2>
-      ${quiz.phase === 'ask' ? skipButton : ''}`;
-  } else {
-    body = `<p class="eyebrow">Name the black ${noun}</p>
+}
+
+// Keep the same input mounted and focused so mobile keyboards stay open between guesses.
+function renderQuizCard() {
+  const question = app.quiz.kind === 'find'
+    ? `<p class="eyebrow">Find</p><h2 class="prompt"></h2>`
+    : `<p class="eyebrow">Name the black ${app.map.noun}</p>
       <form class="answer-form" data-form="quiz-type">
-        <input name="answer" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Type a name" ${answered ? 'disabled' : 'autofocus'} value="${escapeHtml(quiz.typed ?? '')}">
-        <button type="submit" class="primary" ${answered ? 'disabled' : ''}>Check</button>
-      </form>
-      ${answered ? '' : skipButton}`;
-  }
-  renderPanel(`<section class="card">${status}${body}${feedback}
-    ${renderFacts(target)}
-    <div class="actions end"><button type="button" class="link" data-action="quiz-end">End quiz</button></div></section>
+        <input name="answer" aria-label="Place name" autocomplete="off" autocapitalize="words" autocorrect="off" enterkeyhint="go" spellcheck="false" placeholder="Type a name">
+        <button type="submit" class="primary">Check</button>
+      </form>`;
+  renderPanel(`<section class="card">
+    <div class="quiz-status"></div>
+    ${question}
+    <p class="feedback" hidden></p>
+    <div class="quiz-actions">
+      <button type="button" class="link" data-action="quiz-skip">Skip</button>
+      <button type="button" class="link" data-action="toggle-facts"></button>
+      <button type="button" class="link" data-action="quiz-end">End quiz</button>
+    </div>
+    <section class="facts" data-facts hidden></section>
+    </section>
     <section class="card quiet"><div class="legend"><span><i class="swatch swatch-correct"></i>correct</span><span><i class="swatch swatch-missed"></i>missed</span></div></section>`);
-  // Rendered blurred first, then unblurred on the next frame so the reveal animates.
-  if (answered && !app.factsHidden) {
-    const facts = elements.panel.querySelector('[data-facts]');
-    requestAnimationFrame(() => requestAnimationFrame(() => revealFacts(facts)));
+}
+
+function updateQuizQuestion() {
+  const quiz = app.quiz;
+  const answered = quiz.phase === 'answered';
+  const panel = elements.panel;
+  panel.querySelector('.quiz-status').innerHTML = `<span>${quiz.index + 1} / ${quiz.queue.length}</span><span>${quiz.correctIds.length} correct</span><span data-clock>${formatDuration(quizElapsedMs())}</span>`;
+  const feedback = panel.querySelector('.feedback');
+  feedback.hidden = !quiz.feedback;
+  feedback.className = `feedback ${quiz.feedbackTone}`;
+  feedback.innerHTML = quiz.feedback;
+  panel.querySelector('[data-action="quiz-skip"]').disabled = answered;
+  if (quiz.kind === 'type') panel.querySelector('[type="submit"]').disabled = answered;
+  updateHints();
+}
+
+function updateHints() {
+  const answered = app.quiz.phase === 'answered';
+  elements.panel.querySelector('[data-action="toggle-facts"]').textContent = app.factsHidden ? 'Show hints' : 'Hide hints';
+  const facts = elements.panel.querySelector('[data-facts]');
+  facts.hidden = app.factsHidden;
+  facts.classList.remove('is-revealed');
+  if (app.factsHidden) {
+    facts.replaceChildren();
+    return;
   }
+  facts.innerHTML = renderFacts(app.regionsById.get(quizTargetId()));
+  // Rendered blurred first, then unblurred on the next frame so the reveal animates.
+  if (answered) requestAnimationFrame(() => requestAnimationFrame(() => revealFacts(facts)));
 }
 
 const HIDDEN_WORDS = /\[\[([^\[\]]+)\]\]/g;
 
 function renderFacts(region) {
-  if (app.factsHidden) {
-    return `<section class="facts" data-facts><button type="button" class="link" data-action="toggle-facts">Show hints</button></section>`;
-  }
   const items = region.facts.map((fact) => {
     return `<li>${escapeHtml(fact).replace(HIDDEN_WORDS, '<span class="hidden-word" aria-hidden="true">$1</span>')}</li>`;
   }).join('');
-  return `<section class="facts" data-facts>
-    <div class="facts-head"><p class="eyebrow">Fun facts</p><button type="button" class="link" data-action="toggle-facts">Hide hints</button></div>
-    <ol>${items}</ol></section>`;
+  return `<p class="eyebrow">Fun facts</p><ol>${items}</ol>`;
 }
 
 function revealFacts(facts) {
+  if (app.quiz.phase !== 'answered') return;
   facts.classList.add('is-revealed');
   for (const word of facts.querySelectorAll('.hidden-word')) word.removeAttribute('aria-hidden');
 }
@@ -1237,7 +1285,9 @@ const panelActions = {
   continue: () => startLearnStep(),
   'quiz-kind': (button) => {
     app.quiz.kind = button.dataset.kind;
-    renderQuiz();
+    for (const choice of elements.panel.querySelectorAll('[data-action="quiz-kind"]')) {
+      choice.setAttribute('aria-pressed', String(choice === button));
+    }
   },
   'quiz-start': () => startQuiz(),
   'quiz-setup': () => enterQuizSetup(),
@@ -1248,10 +1298,7 @@ const panelActions = {
   'toggle-facts': () => {
     app.factsHidden = !app.factsHidden;
     localStorage.setItem(FACTS_HIDDEN_KEY, String(app.factsHidden));
-    if (app.quiz.phase === 'setup') return;
-    const answerInput = elements.panel.querySelector('input[name="answer"]:not(:disabled)');
-    if (answerInput) app.quiz.typed = answerInput.value;
-    renderQuiz();
+    if (app.quiz.phase !== 'setup') updateHints();
   },
   'quiz-end': () => finishQuiz(),
   'quiz-practice': () => practiceMissed(),
@@ -1262,12 +1309,25 @@ elements.panel.addEventListener('click', (event) => {
   if (button && !button.disabled) panelActions[button.dataset.action](button);
 });
 
+// Tapping Check should not dismiss the keyboard before the form submits.
+elements.panel.addEventListener('mousedown', (event) => {
+  if (event.target.matches('[data-form="quiz-type"] button') && document.activeElement === event.target.form.elements.answer) {
+    event.preventDefault();
+  }
+});
+
+elements.panel.addEventListener('beforeinput', (event) => {
+  if (event.target.form?.dataset.form === 'quiz-type' && app.quiz.phase === 'answered') event.preventDefault();
+});
+
 elements.panel.addEventListener('submit', (event) => {
   event.preventDefault();
   const text = event.target.elements.answer.value;
   if (event.target.dataset.form === 'learn-type') answerLearnTyped(text);
   else answerQuizTyped(text);
 });
+
+elements.mapPicker.addEventListener('change', () => selectMap(elements.mapPicker.value));
 
 elements.mapTabs.addEventListener('click', (event) => {
   const button = event.target.closest('[data-map]');
