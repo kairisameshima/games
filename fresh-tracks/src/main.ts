@@ -1,27 +1,32 @@
-import { Color } from "three";
 import { Sound } from "./audio/sound.ts";
 import { Hud } from "./hud.ts";
 import { Controls, type ActionKey } from "./input.ts";
 import { ChaseCamera } from "./render/chaseCamera.ts";
-import { GLINT_STYLE, ParticlePool, POWDER_STYLE } from "./render/effects.ts";
+import type { FilmLook } from "./render/film.ts";
+import { Landmarks } from "./render/landmarks.ts";
+import { trackCamera } from "./render/motion.ts";
 import { PALETTES, clonePalette, paletteAt } from "./render/palette.ts";
+import { detectQuality } from "./render/quality.ts";
+import { RideEffects } from "./render/rideEffects.ts";
 import { RiderModel } from "./render/riderModel.ts";
 import { Stage } from "./render/scene.ts";
 import { Snowfall } from "./render/snowfall.ts";
 import { TerrainView } from "./render/terrainView.ts";
-import { RIDER, normalizeAngle, riderSpeed, travelHeading, type RiderInput } from "./sim/rider.ts";
-import type { Obstacle } from "./sim/terrain.ts";
+import { normalizeAngle, riderSpeed, travelHeading, type RiderInput } from "./sim/rider.ts";
 import { World, type WorldEvent } from "./sim/world.ts";
 
 const PHYSICS_DT = 1 / 240;
 const MAX_FRAME_SECONDS = 0.1;
 const BEST_SCORE_KEY = "fresh-tracks:best-score";
-const CARVE_SPRAY_PER_SECOND = 90;
-const SKID_SPRAY_PER_SECOND = 320;
-const TUMBLE_SPRAY_PER_SECOND = 140;
-const GLINT_SHARE = 0.3;
-const DEEP_SPRAY_PER_SECOND = 360;
 const STUCK_HINT_SECONDS = 3;
+/** Speeds over which the edges of the frame start to streak, m/s. */
+const RUSH_FROM = 16;
+const RUSH_FULL = 30;
+/** Menus put the mountains out of focus and bring them back at this rate. */
+const FOCUS_RESPONSE = 5;
+const TITLE_DEFOCUS = 0.55;
+/** The title shows the scarf at a good length, whatever the attract run has earned. */
+const TITLE_FLOW = 0.45;
 /** Attract mode on the title screen: weave gently around the run's centre line. */
 const ATTRACT_WEAVE_METRES = 9;
 const ATTRACT_WEAVE_RATE = 0.8;
@@ -37,19 +42,20 @@ const titleOverlay = document.getElementById("title")!;
 const pauseOverlay = document.getElementById("pause")!;
 
 const world = new World(Math.floor(Math.random() * 1_000_000_000));
-const stage = new Stage(canvas);
-const terrainView = new TerrainView(stage.scene, world.terrain);
+const quality = detectQuality();
+const stage = new Stage(canvas, quality);
+const terrainView = new TerrainView(stage.scene, world.terrain, quality);
+const landmarks = new Landmarks(stage.scene, world.terrain);
 const riderModel = new RiderModel();
-stage.scene.add(riderModel.root);
-const powder = new ParticlePool(stage.scene, POWDER_STYLE);
-const glints = new ParticlePool(stage.scene, GLINT_STYLE);
-const snowfall = new Snowfall(stage.scene);
+stage.scene.add(...riderModel.objects);
+const effects = new RideEffects(world.terrain);
+const snowfall = new Snowfall(effects.grains);
 const chase = new ChaseCamera();
 const hud = new Hud();
 const controls = new Controls(canvas, titleOverlay);
 const sound = new Sound();
 const palette = clonePalette(PALETTES[0]);
-const glintColor = new Color();
+const look: FilmLook = { exposure: 1, defocus: TITLE_DEFOCUS, rush: 0, shade: 1 };
 const attractInput: RiderInput = { steer: 0, tuck: false, brake: 0, jump: false };
 const events: WorldEvent[] = [];
 
@@ -60,7 +66,6 @@ let clock = 0;
 let bestScore = Number(localStorage.getItem(BEST_SCORE_KEY) ?? 0) || 0;
 let shownZone = palette.name;
 let shownLevel = 0;
-let sprayDebt = 0;
 let stuckSeconds = 0;
 let titleRun = true;
 
@@ -127,68 +132,28 @@ function updateAttractInput(): RiderInput {
   return attractInput;
 }
 
-/** A burst of powder thrown outward from a point, for landings, wipeouts and pops. */
-function burst(x: number, y: number, z: number, count: number, spread: number, rise: number): void {
-  const rider = world.rider;
-  for (let index = 0; index < count; index++) {
-    const angle = Math.random() * Math.PI * 2;
-    const outward = spread * (0.4 + Math.random() * 0.6);
-    powder.emit(
-      x + Math.cos(angle) * 0.4,
-      y + 0.15,
-      z + Math.sin(angle) * 0.4,
-      rider.vx * 0.3 + Math.cos(angle) * outward,
-      rise * (0.5 + Math.random()),
-      rider.vz * 0.3 + Math.sin(angle) * outward,
-      0.8 + Math.random() * 0.8,
-      0.2 + Math.random() * 0.2,
-      0.8 + Math.random() * 0.8,
-      0.45,
-    );
-  }
-}
-
-/** Snow shaken loose from a pine's branches when the rider clips it. */
-function shakePine(obstacle: Obstacle): void {
-  const ground = world.terrain.height(obstacle.x, obstacle.z);
-  for (let index = 0; index < 36; index++) {
-    powder.emit(
-      obstacle.x + (Math.random() - 0.5) * 3 * obstacle.scale,
-      ground + (1.5 + Math.random() * 4) * obstacle.scale,
-      obstacle.z + (Math.random() - 0.5) * 3 * obstacle.scale,
-      (Math.random() - 0.5) * 1.5,
-      -0.5 - Math.random(),
-      (Math.random() - 0.5) * 1.5,
-      1.4 + Math.random() * 1.2,
-      0.3,
-      1 + Math.random(),
-      0.55,
-    );
-  }
-}
-
 function handleEvent(event: WorldEvent): void {
   const rider = world.rider;
   switch (event.kind) {
     case "pop":
       sound.pop(event.strength);
-      burst(rider.x, rider.y, rider.z, 8 + Math.round(event.strength * 10), 2, 1.5);
+      effects.burst(rider, 0.12 + event.strength * 0.2, 1.4);
       break;
     case "land":
       if (event.airTime < 0.3) break;
       sound.land(event.impact);
       chase.addShake(Math.min(0.6, event.impact * 0.06));
-      burst(rider.x, rider.y, rider.z, 14 + Math.round(event.impact * 5), 3 + event.impact * 0.4, 2.5);
+      effects.burst(rider, Math.min(1, 0.2 + event.impact * 0.09), 2.6);
       break;
     case "wipeout":
       hud.popup("wipeout", "wipeout");
       sound.wipeout();
       chase.addShake(0.8);
-      burst(rider.x, rider.y, rider.z, 70, 5, 4);
+      effects.burst(rider, 1, 3.8);
       break;
     case "hit":
       if (!event.wipeout) sound.bump(event.speed);
-      if (event.obstacle.kind === "pine") shakePine(event.obstacle);
+      if (event.obstacle.kind === "pine") effects.shakePine(event.obstacle);
       chase.addShake(Math.min(0.5, event.speed * 0.08));
       break;
     case "carve":
@@ -214,59 +179,12 @@ function handleEvent(event: WorldEvent): void {
   }
 }
 
-/** Return the same carve and skid strengths for the sound mix. */
-function updateSnowEffects(dt: number): { carve: number; skid: number } {
-  const rider = world.rider;
-  const speed = riderSpeed(rider);
-  const onSnow = !rider.airborne;
-  const tumbling = rider.wipeoutSeconds > 0;
-  const depth = rider.powder;
-  const carve = onSnow && !tumbling ? Math.min(1, rider.carveAccel / RIDER.carveAccelLimit) * Math.min(1, speed / 14) : 0;
-  const skid = onSnow && !tumbling ? Math.min(1, rider.skidSpeed / 6) : 0;
-
-  const plume = onSnow && !tumbling ? depth * (carve + skid * .6 + rider.burial * .5 + .12) : 0;
-
-  const rate =
-    (carve * CARVE_SPRAY_PER_SECOND * (0.35 + depth) + skid * SKID_SPRAY_PER_SECOND * (0.6 + depth) + plume * DEEP_SPRAY_PER_SECOND) * Math.min(1, speed / 6) +
-    (tumbling && onSnow ? TUMBLE_SPRAY_PER_SECOND * Math.min(1, speed / 5) : 0);
-  sprayDebt += rate * dt;
-  if (sprayDebt < 1) return { carve, skid };
-
-  // Carves throw snow off the outside of the turn; skids push it ahead along the slide.
-  const sinH = Math.sin(rider.heading);
-  const cosH = Math.cos(rider.heading);
-  const turnOutside = rider.yawRate > 0 ? -1 : 1;
-  const travelX = speed > 0.1 ? rider.vx / speed : 0;
-  const travelZ = speed > 0.1 ? rider.vz / speed : 0;
-  const skidShare = skid / Math.max(0.001, skid + carve);
-  const outwardX = cosH * turnOutside * (1 - skidShare) + travelX * skidShare;
-  const outwardZ = -sinH * turnOutside * (1 - skidShare) + travelZ * skidShare;
-  const tailX = rider.x - sinH * 0.4;
-  const tailZ = rider.z - cosH * 0.4;
-  const throwSpeed = 2 + speed * 0.28 + skid * 3;
-  while (sprayDebt >= 1) {
-    sprayDebt--;
-    const along = (Math.random() - 0.5) * 1.2;
-    const x = tailX + sinH * along;
-    const z = tailZ + cosH * along;
-    const kick = throwSpeed * (0.4 + Math.random() * 0.8);
-    const vx = rider.vx * 0.45 + outwardX * kick + (Math.random() - 0.5) * 2;
-    const vy = 1.2 + Math.random() * (2.5 + skid * 3 + plume * 4);
-    const vz = rider.vz * 0.45 + outwardZ * kick + (Math.random() - 0.5) * 2;
-    const lifetime = .65 + plume * .55 + Math.random() * .55;
-    const spread = .45 + plume * 1.1 + skid * .45 + Math.random() * .4;
-    powder.emit(x, rider.y + .1, z, vx, vy, vz, lifetime, .12 + Math.random() * .14, spread, .36 + .16 * depth);
-    if (Math.random() < GLINT_SHARE) glints.emit(x, rider.y + 0.2, z, vx * 1.1, vy * 1.2, vz * 1.1, 0.4 + Math.random() * 0.6, 0.09, 0.05, 0.9);
-  }
-  return { carve, skid };
-}
-
 function updatePalette(): void {
   paletteAt(world.distance, palette);
-  stage.applyPalette(palette);
+  stage.applyPalette(palette, clock);
   terrainView.applyPalette(palette);
-  powder.color.copy(palette.spray);
-  glints.color.copy(glintColor.copy(palette.sun).multiplyScalar(1.6));
+  snowfall.setDensity(palette.snowfall);
+  look.exposure = palette.exposure;
   if (palette.name !== shownZone) {
     shownZone = palette.name;
     hud.announceZone(palette.name);
@@ -281,12 +199,26 @@ function updateStuckHint(dt: number): void {
   hud.popup(window.matchMedia("(pointer: coarse)").matches ? "drag up to push off" : "hold W to push off", "flow");
 }
 
+function focusOn(defocus: number, shade: number, dt: number): void {
+  const blend = 1 - Math.exp(-FOCUS_RESPONSE * dt);
+  look.defocus += (defocus - look.defocus) * blend;
+  look.shade += (shade - look.shade) * blend;
+  if (Math.abs(defocus - look.defocus) < 0.01) look.defocus = defocus;
+}
+
 function frame(now: number): void {
   requestAnimationFrame(frame);
-  const dt = Math.min(MAX_FRAME_SECONDS, (now - lastFrame) / 1000);
+  // A frame's timestamp can be older than the moment the clock was started, and a negative step wrecks the rider's pose.
+  const dt = Math.max(0, Math.min(MAX_FRAME_SECONDS, (now - lastFrame) / 1000));
   lastFrame = now;
   for (const action of controls.takeActions()) handleAction(action);
-  if (state === "paused") return;
+  if (state === "paused") {
+    // Keep drawing only until the frozen scene has gone soft behind the menu.
+    if (look.defocus === 1) return;
+    focusOn(1, 0, dt);
+    stage.render(effects, look, dt);
+    return;
+  }
 
   clock += dt;
   controls.update(dt);
@@ -308,19 +240,24 @@ function frame(now: number): void {
   updateStuckHint(dt);
 
   const rider = world.rider;
-  const snow = updateSnowEffects(dt);
-  sound.update({ speed: riderSpeed(rider), carve: snow.carve, skid: snow.skid, powder: rider.powder, airTime: rider.airTime, airborne: rider.airborne });
+  const speed = riderSpeed(rider);
+  updatePalette();
+  const snow = effects.update(rider, dt);
+  sound.update({ speed, carve: snow.carve, skid: snow.skid, powder: rider.powder, airTime: rider.airTime, airborne: rider.airborne });
 
   terrainView.update(rider.x, rider.z);
-  updatePalette();
-  riderModel.update(rider, world.terrain, dt, state === "title");
+  landmarks.update(rider.x, rider.z, clock);
+  riderModel.update(rider, world.terrain, state === "title" ? TITLE_FLOW : world.style.flow, dt, state === "title");
   chase.update(stage.camera, rider, world.terrain, dt, state === "title");
-  stage.follow(rider.x, rider.y, rider.z);
-  powder.update(dt, stage.fog, world.terrain);
-  glints.update(dt, stage.fog, world.terrain);
-  snowfall.update(clock, stage.camera.position, palette.spray, palette.snowfall, stage.renderer.domElement.height);
-  hud.update(world.style, Math.max(bestScore, world.style.total), world.distance, riderSpeed(rider));
-  stage.render();
+  trackCamera(stage.camera.position, dt);
+  stage.follow(world.terrain);
+  effects.flush();
+  terrainView.drawTracks(stage.renderer, rider);
+  hud.update(world.style, Math.max(bestScore, world.style.total), world.distance, speed);
+  if (state === "title") focusOn(TITLE_DEFOCUS, 1, dt);
+  else focusOn(0, 0, dt);
+  look.rush = Math.max(0, Math.min(1, (speed - RUSH_FROM) / (RUSH_FULL - RUSH_FROM)));
+  stage.render(effects, look, dt);
 }
 
 requestAnimationFrame(frame);

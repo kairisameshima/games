@@ -1,24 +1,27 @@
-export const TILE = 4;
-export const DIVISIONS = 32;
-export const SPACING = TILE / DIVISIONS;
-export const STRIDE = DIVISIONS + 1;
+const TILE = 4;
+const DIVISIONS = 32;
+const SPACING = TILE / DIVISIONS;
+const STRIDE = DIVISIONS + 1;
 const MAX_BANK = .24;
 const BANK_WIDTH = .19;
 const CUT_FLOOR_SHARE = .58;
 const COMPACTION = .84;
 
-export class SnowTile {
-  readonly displacement = new Float32Array(STRIDE * STRIDE);
-  readonly packed = new Float32Array(STRIDE * STRIDE);
-  revision = 0;
-
+/** One mark of the board on the snow, kept so the renderer can draw the track at its own resolution. */
+export interface SnowCut {
   readonly x: number;
   readonly z: number;
+  readonly heading: number;
+  /** Half the width of the groove, metres. */
+  readonly width: number;
+  readonly depth: number;
+  /** -1..1: which side the snow is thrown to, and how hard the board is on edge. */
+  readonly outside: number;
+}
 
-  constructor(x: number, z: number) {
-    this.x = x;
-    this.z = z;
-  }
+class SnowTile {
+  readonly displacement = new Float32Array(STRIDE * STRIDE);
+  readonly packed = new Float32Array(STRIDE * STRIDE);
 }
 
 function key(x: number, z: number): number {
@@ -37,10 +40,11 @@ function interpolate(values: Float32Array, x: number, z: number): number {
 
 /** Only disturbed patches need storage. Border samples belong to both adjoining tiles. */
 export class SnowPack {
-  readonly tiles = new Map<number, SnowTile>();
+  private readonly tiles = new Map<number, SnowTile>();
   private lastPruned = -Infinity;
+  private marks: SnowCut[] = [];
 
-  tile(x: number, z: number): SnowTile | undefined {
+  private tile(x: number, z: number): SnowTile | undefined {
     return this.tiles.get(key(x, z));
   }
 
@@ -50,6 +54,17 @@ export class SnowPack {
     const tile = this.tile(tx, tz);
     if (!tile) return 0;
     return interpolate(tile[field], (x - tx * TILE) / SPACING, (z - tz * TILE) / SPACING);
+  }
+
+  mark(cut: SnowCut): void {
+    this.marks.push(cut);
+  }
+
+  /** Hands over the marks made since the last call. */
+  takeMarks(): SnowCut[] {
+    const marks = this.marks;
+    this.marks = [];
+    return marks;
   }
 
   cut(x: number, z: number, heading: number, width: number, depth: number, outside: number): void {
@@ -65,7 +80,6 @@ export class SnowPack {
         const top = Math.max(0, Math.ceil((localZ - radius) / SPACING));
         const bottom = Math.min(DIVISIONS, Math.floor((localZ + radius) / SPACING));
         let tile = this.tile(tx, tz);
-        let changed = false;
         for (let row = top; row <= bottom; row++) {
           for (let col = left; col <= right; col++) {
             const dx = col * SPACING - localX;
@@ -76,13 +90,12 @@ export class SnowPack {
             const side = Math.abs(across);
             if (side >= radius) continue;
             if (!tile) {
-              tile = new SnowTile(tx * TILE, tz * TILE);
+              tile = new SnowTile();
               this.tiles.set(key(tx, tz), tile);
             }
             const index = row * STRIDE + col;
             const weight = 1 - along * along;
             const old = tile.displacement[index];
-            const packed = tile.packed[index];
             if (side < width) {
               // Leave a flat board imprint with a short, steep bevel at each edge.
               const pressure = weight * Math.min(1, (1 - side / width) / (1 - CUT_FLOOR_SHARE));
@@ -94,10 +107,8 @@ export class SnowPack {
               const bank = depth * (.54 + Math.sign(across) * outside * .36);
               tile.displacement[index] = Math.max(old, Math.min(MAX_BANK, bank * lip * weight));
             }
-            changed ||= old !== tile.displacement[index] || packed !== tile.packed[index];
           }
         }
-        if (tile && changed) tile.revision++;
       }
     }
   }

@@ -1,14 +1,15 @@
+import { CABIN_CLEARING, CABIN_RADIUS, cabinAt, LIFT_CLEARING, liftX, ROW_LENGTH, TOWER_RADIUS, towerAt, type Spot } from "./landmarks.ts";
 import { fractalNoise, latticeValue, valueNoise } from "./noise.ts";
 import { createRandom, randomBetween } from "./rng.ts";
 import { SnowPack } from "./snow.ts";
 
 // World axes: +z runs down the fall line, +x is to the rider's left when facing downhill, +y is up.
 
-export const CHUNK_SIZE = 64;
+export const CHUNK_SIZE = ROW_LENGTH;
 /** Open snow guaranteed either side of the run's centre line, so there is always a way down. */
 export const CLEAR_LANE_HALF_WIDTH = 5;
 
-const BASE_GRADE = 0.3;
+export const BASE_GRADE = 0.3;
 /** Slow swells in steepness: the grade wanders by about ±0.07. */
 const GRADE_SWELL_HEIGHT = 22;
 const GRADE_SWELL_LENGTH = 320;
@@ -23,7 +24,16 @@ const RUN_WIDTH_LENGTH = 270;
 const BOWL_CURVE = 0.0022;
 const WALL_HEIGHT = 30;
 const WALL_RAMP = 55;
-const WALL_CLIMB = 0.55;
+/** Partway up the ramp the walls start climbing to a wandering ridgeline, then fall away behind it. */
+const RIDGE_START = 22;
+const RIDGE_HEIGHT = 42;
+const RIDGE_HEIGHT_SWING = 24;
+const RIDGE_REACH = 92;
+const RIDGE_REACH_SWING = 18;
+const RIDGE_LENGTH = 130;
+const RIDGE_FALLOFF = 0.5;
+const CRAG_HEIGHT = 7;
+const CRAG_SCALE = 24;
 const ROLLER_HEIGHT = 1.4;
 const ROLLER_SCALE = 30;
 const SWELL_HEIGHT = 4;
@@ -31,6 +41,15 @@ const SWELL_SCALE = 150;
 const GRADIENT_STEP = 0.3;
 
 const OBSTACLE_CANDIDATES = 70;
+/** Extra trees tried only outside the run, so the forest is dense while the run's own layout is unchanged. */
+const FOREST_CANDIDATES = 110;
+const FOREST_MARGIN = 5;
+/** Trees thin out over this stretch below the ridgeline. */
+const TREELINE_START = 78;
+const TREELINE_LENGTH = 40;
+/** Nothing grows where the ridge hides it from the run. */
+const LAST_TREE = 140;
+const OBSTACLE_ID_SPAN = 256;
 const START_CLEAR_LENGTH = 90;
 const OPEN_RUN_DENSITY = 0.025;
 const RUN_EDGE_DENSITY = 0.08;
@@ -44,7 +63,7 @@ const ROCK_SHARE_IN_FOREST = 0.08;
 const PINE_RADIUS = 0.7;
 const ROCK_RADIUS = 0.9;
 
-export type ObstacleKind = "pine" | "rock";
+export type ObstacleKind = "pine" | "rock" | "tower" | "cabin";
 
 export interface Obstacle {
   readonly id: number;
@@ -69,6 +88,10 @@ interface Chunk {
 
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
+}
+
+function smooth(value: number): number {
+  return value * value * (3 - 2 * value);
 }
 
 /** An endless mountainside: a meandering groomed run in a valley between forested walls. */
@@ -99,17 +122,28 @@ export class Terrain {
   }
 
   height(x: number, z: number): number {
-    const offset = Math.abs(x - this.runCenter(z));
+    const fromCenter = x - this.runCenter(z);
+    const offset = Math.abs(fromCenter);
     const halfWidth = this.runHalfWidth(z);
-    const fall = -BASE_GRADE * z + GRADE_SWELL_HEIGHT * Math.sin(z / GRADE_SWELL_LENGTH + this.gradePhase);
-    const bowl = BOWL_CURVE * offset * offset;
-    const wallProgress = clamp01((offset - halfWidth) / WALL_RAMP);
-    const wall =
-      WALL_HEIGHT * wallProgress * wallProgress * (3 - 2 * wallProgress) +
-      WALL_CLIMB * Math.max(0, offset - halfWidth - WALL_RAMP);
+    const bowl = BOWL_CURVE * Math.min(offset, halfWidth + WALL_RAMP) ** 2;
+    const wall = WALL_HEIGHT * smooth(clamp01((offset - halfWidth) / WALL_RAMP)) + this.ridge(x, z, offset - halfWidth - RIDGE_START, Math.sign(fromCenter));
     const rollers = ROLLER_HEIGHT * fractalNoise(x / ROLLER_SCALE, z / ROLLER_SCALE, this.seed, 2);
     const swell = SWELL_HEIGHT * valueNoise(x / SWELL_SCALE, z / SWELL_SCALE, this.seed + 1);
-    return fall + bowl + wall + rollers + swell + this.cover(offset, halfWidth, x, z) * .55;
+    return this.floorHeight(z) - BASE_GRADE * z + bowl + wall + rollers + swell + this.cover(offset, halfWidth, x, z) * .55;
+  }
+
+  /** How far the run's floor swells above or below an even fall line. */
+  floorHeight(z: number): number {
+    return GRADE_SWELL_HEIGHT * Math.sin(z / GRADE_SWELL_LENGTH + this.gradePhase);
+  }
+
+  private ridge(x: number, z: number, beyond: number, side: number): number {
+    if (beyond <= 0) return 0;
+    const reach = RIDGE_REACH + RIDGE_REACH_SWING * valueNoise(z / RIDGE_LENGTH, side * 7.5, this.seed + 13);
+    const crest = RIDGE_HEIGHT + RIDGE_HEIGHT_SWING * fractalNoise(z / RIDGE_LENGTH, side * 3.5, this.seed + 17, 3);
+    const climbed = clamp01(beyond / reach);
+    const crag = 1 - Math.abs(fractalNoise(x / CRAG_SCALE, z / CRAG_SCALE, this.seed + 19, 2)) * 2;
+    return crest * smooth(climbed) + CRAG_HEIGHT * climbed * climbed * crag - RIDGE_FALLOFF * Math.max(0, beyond - reach);
   }
 
   gradient(x: number, z: number, out: SlopeGradient): SlopeGradient {
@@ -156,7 +190,10 @@ export class Terrain {
   private generateObstacles(cx: number, cz: number): Obstacle[] {
     const random = createRandom(Math.floor(latticeValue(cx, cz, this.seed ^ 0x51ed) * 4294967296));
     const obstacles: Obstacle[] = [];
-    for (let candidate = 0; candidate < OBSTACLE_CANDIDATES; candidate++) {
+    const cabin = cabinAt(this, cz);
+    this.placeLandmark(obstacles, cx, cz, towerAt(this, cz), "tower", TOWER_RADIUS);
+    if (cabin) this.placeLandmark(obstacles, cx, cz, cabin, "cabin", CABIN_RADIUS);
+    for (let candidate = 0; candidate < OBSTACLE_CANDIDATES + FOREST_CANDIDATES; candidate++) {
       // Draw every value up front so a skipped candidate never shifts the ones after it.
       const x = (cx + random()) * CHUNK_SIZE;
       const z = (cz + random()) * CHUNK_SIZE;
@@ -170,11 +207,14 @@ export class Terrain {
       const inRun = offset < halfWidth;
       if (offset < CLEAR_LANE_HALF_WIDTH + PINE_RADIUS * 1.5) continue;
       if (inRun && z < START_CLEAR_LENGTH) continue;
+      if (candidate >= OBSTACLE_CANDIDATES && offset < halfWidth + FOREST_MARGIN) continue;
       if (keepRoll >= this.obstacleDensity(x, z, offset, halfWidth)) continue;
+      if (Math.abs(x - liftX(this, z)) < LIFT_CLEARING) continue;
+      if (cabin && Math.hypot(x - cabin.x, z - cabin.z) < CABIN_CLEARING) continue;
 
       const kind: ObstacleKind = kindRoll < (inRun ? ROCK_SHARE_IN_RUN : ROCK_SHARE_IN_FOREST) ? "rock" : "pine";
       obstacles.push({
-        id: (cz * 65536 + cx + 32768) * 128 + candidate,
+        id: (cz * 65536 + cx + 32768) * OBSTACLE_ID_SPAN + candidate,
         kind,
         x,
         z,
@@ -186,8 +226,19 @@ export class Terrain {
     return obstacles;
   }
 
+  private placeLandmark(obstacles: Obstacle[], cx: number, cz: number, spot: Spot, kind: "tower" | "cabin", radius: number): void {
+    if (Math.floor(spot.x / CHUNK_SIZE) !== cx) return;
+    const id = (cz * 65536 + cx + 32768) * OBSTACLE_ID_SPAN + OBSTACLE_CANDIDATES + FOREST_CANDIDATES + obstacles.length;
+    obstacles.push({ id, kind, x: spot.x, z: spot.z, radius, scale: 1, yaw: 0 });
+  }
+
   private obstacleDensity(x: number, z: number, offset: number, halfWidth: number): number {
-    if (offset > halfWidth) return Math.min(FOREST_DENSITY, RUN_EDGE_DENSITY + ((offset - halfWidth) / 40) * FOREST_DENSITY);
+    const outside = offset - halfWidth;
+    if (outside > LAST_TREE) return 0;
+    if (outside > 0) {
+      const thinning = 1 - 0.7 * clamp01((outside - TREELINE_START) / TREELINE_LENGTH);
+      return Math.min(FOREST_DENSITY, RUN_EDGE_DENSITY + (outside / 40) * FOREST_DENSITY) * thinning;
+    }
     if (fractalNoise(x / ISLAND_SCALE, z / ISLAND_SCALE, this.seed + 7, 2) > ISLAND_THRESHOLD) return ISLAND_DENSITY;
     return offset > halfWidth * 0.75 ? RUN_EDGE_DENSITY : OPEN_RUN_DENSITY;
   }

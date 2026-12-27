@@ -285,10 +285,12 @@ function stepGround(rider: RiderState, input: RiderInput, terrain: Snowfield, dt
   }
   rider.jumpHeld = input.jump;
 
-  // Stay glued to the snow unless the ground falls away faster than gravity can follow.
+  // Stay glued to the snow unless the ground falls away faster than gravity can follow. Falling has to be
+  // integrated exactly as in `stepAir`, or a gentle roll launches and lands the board on alternate steps.
   const ground = terrain.height(rider.x, rider.z);
   const groundVy = (ground - rider.y) / dt;
-  const ballisticY = rider.y + rider.vy * dt - 0.5 * RIDER.gravity * dt * dt;
+  const fallingVy = rider.vy - RIDER.gravity * dt;
+  const ballisticY = rider.y + fallingVy * dt;
   if (pop > 0) {
     takeOff(rider);
     rider.popped = true;
@@ -297,7 +299,7 @@ function stepGround(rider: RiderState, input: RiderInput, terrain: Snowfield, dt
   } else if (ballisticY > ground) {
     takeOff(rider);
     rider.y = ballisticY;
-    rider.vy -= RIDER.gravity * dt;
+    rider.vy = fallingVy;
   } else {
     rider.y = ground;
     rider.vy = groundVy;
@@ -320,10 +322,6 @@ function groundYawRate(rider: RiderState, vx: number, vz: number): number {
 }
 
 function takeOff(rider: RiderState): void {
-  rider.sink = 0;
-  rider.noseLift = 0;
-  rider.burial = 0;
-  rider.setback = 0;
   rider.airborne = true;
   rider.popped = false;
   rider.airTime = 0;
@@ -334,6 +332,11 @@ function takeOff(rider: RiderState): void {
 
 function stepAir(rider: RiderState, input: RiderInput, terrain: Snowfield, dt: number, events: EventSink<RiderEvent>): void {
   rider.airTime += dt;
+  // The board climbs out of the snow over a few steps, so skimming a crest does not end its trench.
+  rider.sink = approach(rider.sink, 0, FLOTATION_RESPONSE, dt);
+  rider.noseLift = approach(rider.noseLift, 0, FLOTATION_RESPONSE, dt);
+  rider.burial = approach(rider.burial, 0, FLOTATION_RESPONSE, dt);
+  rider.setback = approach(rider.setback, 0, WEIGHT_RESPONSE, dt);
   const canSpin = rider.popped || rider.airTime > RIDER.airControlDelay;
   const spinRate = canSpin ? -input.steer * RIDER.airSpinRate : 0;
   rider.spin += spinRate * dt;

@@ -9,23 +9,13 @@
   </head>
   <body>
     <canvas id="game"></canvas>
-    <div class="grain" aria-hidden="true"></div>
-    <div class="vignette" aria-hidden="true"></div>
 
     <div class="hud">
       <div class="totals">
         <div class="label">style</div>
-        <div id="score" class="score">0</div>
+        <div class="tally"><span id="score" class="score">0</span><span id="flow-multiplier" class="flow-multiplier">×1</span></div>
+        <div id="flow-pips" class="flow-pips" role="img" aria-label="flow"><i></i><i></i><i></i><i></i><i></i></div>
         <div class="sub"><span id="distance">0</span> m · best <span id="best">0</span></div>
-      </div>
-
-      <div class="flow-meter">
-        <div class="flow-row">
-          <span class="label">flow</span>
-          <span id="flow-pips" class="flow-pips"><i></i><i></i><i></i><i></i><i></i></span>
-          <span id="flow-multiplier" class="flow-multiplier">×1</span>
-        </div>
-        <div class="flow-track"><div id="flow-fill" class="flow-fill"></div></div>
       </div>
 
       <div id="popups" class="popups"></div>
@@ -61,7 +51,7 @@
           <span><kbd>M</kbd> Mute</span>
           <span><kbd>Esc</kbd> Pause</span>
         </div>
-        <p class="tips"><span class="keyboard-hint">Arrow keys work too. </span>Steer in the air to spin. Link carves to build flow and bring in more of the band.</p>
+        <p class="tips"><span class="keyboard-hint">Arrow keys work too. </span>Steer in the air to spin. Link carves to build flow: the band fills out and your scarf grows.</p>
         <p class="gestures">Drag left or right to carve, up to tuck, down to brake.<br>Tap to jump. Hold and release a second finger for more air.</p>
       </div>
     </div>

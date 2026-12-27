@@ -11,6 +11,12 @@ function fade(t: number): number {
   return t * t * t * (t * (t * 6 - 15) + 10);
 }
 
+/** Height at an offset from a lattice point whose slope points in a random direction. */
+function lean(ix: number, iz: number, dx: number, dz: number, seed: number): number {
+  const angle = latticeValue(ix, iz, seed) * Math.PI * 2;
+  return Math.cos(angle) * dx + Math.sin(angle) * dz;
+}
+
 /** Smooth value noise in [-1, 1] with one lattice cell per unit. */
 export function valueNoise(x: number, z: number, seed: number): number {
   const ix = Math.floor(x);
@@ -20,6 +26,19 @@ export function valueNoise(x: number, z: number, seed: number): number {
   const nearRow = latticeValue(ix, iz, seed) + (latticeValue(ix + 1, iz, seed) - latticeValue(ix, iz, seed)) * blendX;
   const farRow = latticeValue(ix, iz + 1, seed) + (latticeValue(ix + 1, iz + 1, seed) - latticeValue(ix, iz + 1, seed)) * blendX;
   return (nearRow + (farRow - nearRow) * blendZ) * 2 - 1;
+}
+
+/** Smooth gradient noise, roughly in [-0.7, 0.7]. Unlike value noise it leaves no grid-aligned blobs in ridges. */
+export function gradientNoise(x: number, z: number, seed: number): number {
+  const ix = Math.floor(x);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fz = z - iz;
+  const blendX = fade(fx);
+  const blendZ = fade(fz);
+  const near = lean(ix, iz, fx, fz, seed) * (1 - blendX) + lean(ix + 1, iz, fx - 1, fz, seed) * blendX;
+  const far = lean(ix, iz + 1, fx, fz - 1, seed) * (1 - blendX) + lean(ix + 1, iz + 1, fx - 1, fz - 1, seed) * blendX;
+  return near * (1 - blendZ) + far * blendZ;
 }
 
 /** Octaves of value noise, each half the size and strength of the last; stays in [-1, 1]. */

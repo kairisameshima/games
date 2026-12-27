@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   createRider,
   normalizeAngle,
+  RIDER,
   riderSpeed,
   stepRider,
   travelHeading,
@@ -11,6 +12,7 @@ import {
   type RiderState,
   type Snowfield,
 } from "../src/sim/rider.ts";
+import { CABIN_CLEARING, cabinAt, LIFT_CLEARING, liftX, towerAt } from "../src/sim/landmarks.ts";
 import { StyleScore, type StyleEvent } from "../src/sim/style.ts";
 import { CHUNK_SIZE, CLEAR_LANE_HALF_WIDTH, Terrain, type SlopeGradient } from "../src/sim/terrain.ts";
 import { World, type WorldEvent } from "../src/sim/world.ts";
@@ -159,6 +161,28 @@ test("a slash throws the board sideways and scrubs off speed", () => {
   assert.ok(widestSkid > 8, `widest skid ${widestSkid} m/s`);
 });
 
+test("a board stays on rolling ground that falls away slower than gravity", () => {
+  const waveNumber = 0.314;
+  const amplitude = 0.145;
+  const rolling: Snowfield = {
+    height: (_x, z) => -GRADE * z + amplitude * Math.cos(waveNumber * z),
+    gradient: (_x, z, out: SlopeGradient) => {
+      out.x = 0;
+      out.z = -GRADE - amplitude * waveNumber * Math.sin(waveNumber * z);
+      return out;
+    },
+    powderDepth: () => 0,
+  };
+  const rider = createRider(rolling, 0, 0, 0, 20);
+  let sharpest = 0;
+  for (let step = 0; step < 8 / DT; step++) {
+    stepRider(rider, idle, rolling, DT, []);
+    sharpest = Math.max(sharpest, amplitude * waveNumber ** 2 * rider.vz ** 2);
+    assert.ok(!rider.airborne, `left the ground at z=${rider.z.toFixed(1)}`);
+  }
+  assert.ok(sharpest > 0.55 * RIDER.gravity && sharpest < RIDER.gravity, `crests fall away at ${sharpest} m/s²`);
+});
+
 test("a charged pop leaves the snow and lands clean", () => {
   const rider = riderOnPlane(12);
   const events = ride(rider, 3, (time) => ({ ...idle, jump: time < 0.4 }));
@@ -229,6 +253,52 @@ test("riding head-on into a pine wipes out, brushing it slowly does not", () => 
   for (let step = 0; step < 480; step++) world.step(idle, DT, slow);
   assert.ok(slow.some((event) => event.kind === "hit" && !event.wipeout));
   assert.ok(!slow.some((event) => event.kind === "wipeout"));
+});
+
+test("lift towers and cabins stop a rider, and no tree grows under the cable or against a cabin", () => {
+  const world = new World(21);
+  const { terrain } = world;
+  const cabinRow = [...Array(20).keys()].find((row) => cabinAt(terrain, row))!;
+  for (const spot of [towerAt(terrain, 6), cabinAt(terrain, cabinRow)!]) {
+    Object.assign(world.rider, createRider(terrain, spot.x, spot.z - 9, 0, 16));
+    const events: WorldEvent[] = [];
+    for (let step = 0; step < 240; step++) world.step(idle, DT, events);
+    assert.ok(events.some((event) => event.kind === "hit" && event.wipeout), `rode through the landmark at z=${spot.z}`);
+  }
+
+  let trees = 0;
+  for (let cz = 0; cz < 24; cz++) {
+    const cabin = cabinAt(terrain, cz);
+    for (let cx = -4; cx <= 4; cx++) {
+      for (const tree of terrain.chunkObstacles(cx, cz)) {
+        if (tree.kind !== "pine") continue;
+        trees++;
+        assert.ok(Math.abs(tree.x - liftX(terrain, tree.z)) >= LIFT_CLEARING, `tree ${tree.id} under the lift`);
+        if (cabin) assert.ok(Math.hypot(tree.x - cabin.x, tree.z - cabin.z) >= CABIN_CLEARING, `tree ${tree.id} against a cabin`);
+      }
+    }
+  }
+  assert.ok(trees > 2000, `only ${trees} trees checked`);
+});
+
+test("the visible track runs unbroken under a sliding board and stops while it is in the air", () => {
+  const world = new World(7);
+  for (let step = 0; step < 120; step++) world.step(idle, DT, []);
+  const marks = world.terrain.snow.takeMarks();
+  assert.ok(marks.length > 10);
+  for (let index = 1; index < marks.length; index++) {
+    assert.ok(Math.hypot(marks[index].x - marks[index - 1].x, marks[index].z - marks[index - 1].z) < 0.2, `gap at mark ${index}`);
+  }
+  const { rider } = world;
+  const last = marks[marks.length - 1];
+  assert.ok(Math.hypot(last.x - rider.x, last.z - rider.z) < 0.5, "the track ends away from the board");
+
+  world.step({ ...idle, jump: true }, DT, []);
+  world.step(idle, DT, []);
+  world.terrain.snow.takeMarks();
+  for (let step = 0; step < 40; step++) world.step(idle, DT, []);
+  assert.ok(rider.airborne);
+  assert.equal(world.terrain.snow.takeMarks().length, 0);
 });
 
 test("a rider following the centre line gets 2 km down any seed without wiping out", () => {

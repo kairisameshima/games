@@ -1,83 +1,90 @@
-import { AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, Points, ShaderMaterial, Vector3, type Scene } from "three";
+import { Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3, type Scene } from "three";
+import { atmosphere, atmosphereGlsl } from "./atmosphere.ts";
+import { motion } from "./motion.ts";
+import { clearanceGlsl, keepDepthBlending, SHUTTER, solids } from "./spray.ts";
 
-const FLAKES = 5000;
+const FLAKES = 3200;
 /** Flakes live in a box that wraps around the camera, so the same few thousand fill the whole sky. */
-const BOX = new Vector3(90, 50, 90);
-const FALL_SPEED = 1.6;
+const BOX = new Vector3(46, 26, 46);
+const FALL_SPEED = 1.4;
+/** The box sits ahead of the camera, where the flakes can be seen. */
+const AHEAD = 0.32;
 
 const vertexShader = /* glsl */ `
-  uniform vec3 origin;
-  uniform vec3 box;
-  uniform float time;
-  uniform float pointScale;
-  uniform float density;
+  uniform vec3 uBox;
+  uniform float uDensity;
+  uniform float uTime;
+  uniform vec3 uCameraVelocity;
   attribute vec4 flake;
+  varying vec2 vCorner;
   varying float vAlpha;
+  varying vec3 vWorldAt;
+  varying vec2 vScreen;
   void main() {
-    // flake.xyz is a fixed spot in the box, flake.w a per-flake phase for size, sway and thinning.
-    vec3 drift = vec3(sin(time * 0.7 + flake.w * 6.28) * 0.8, -time * FALL_SPEED * (0.7 + flake.w * 0.6), cos(time * 0.5 + flake.w * 4.0) * 0.6);
-    vec3 world = mod(flake.xyz + drift - origin + box * 0.5, box) + origin - box * 0.5;
-    vec4 viewPosition = modelViewMatrix * vec4(world, 1.0);
-    gl_Position = projectionMatrix * viewPosition;
-    float depth = -viewPosition.z;
-    gl_PointSize = pointScale * (0.6 + flake.w) / max(depth, 0.5);
-    // Fade with distance and at the box edges so wrapping never pops.
-    vAlpha = step(flake.w, density) * (1.0 - smoothstep(25.0, 45.0, depth)) * smoothstep(0.4, 2.0, depth);
+    if (flake.w > uDensity) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    float own = fract(flake.w * 91.7);
+    vec3 velocity = vec3(0.7 * sin(uTime * 0.6 + own * 6.28), -${FALL_SPEED.toFixed(1)} * (0.7 + own * 0.7), 0.5 * cos(uTime * 0.4 + own * 9.0));
+    vec3 drift = vec3(-cos(uTime * 0.6 + own * 6.28) * 1.1, velocity.y * uTime, sin(uTime * 0.4 + own * 9.0) * 1.2);
+    vec3 ahead = -vec3(viewMatrix[0][2], 0.0, viewMatrix[2][2]) * uBox.x * ${AHEAD.toFixed(2)};
+    vec3 corner = cameraPosition + ahead - uBox * 0.5;
+    vec3 at = mod(flake.xyz * uBox + drift - corner, uBox) + corner;
+    vec4 viewAt = viewMatrix * vec4(at, 1.0);
+    float depth = -viewAt.z;
+    // Moving past a flake draws it out into a line, which is what makes falling snow feel fast.
+    vec2 streak = (viewMatrix * vec4(velocity - uCameraVelocity, 0.0)).xy * ${SHUTTER.toFixed(4)} * 1.6;
+    vec2 along = length(streak) > 0.0001 ? normalize(streak) : vec2(1.0, 0.0);
+    float size = 0.012 + 0.022 * own * own;
+    float width = max(size, depth * 0.0017);
+    viewAt.xy += along * position.x * (width + length(streak)) + vec2(-along.y, along.x) * position.y * width;
+    vCorner = position.xy * 2.0;
+    vWorldAt = at;
+    vAlpha = min(1.0, size / width * 1.4) * smoothstep(0.6, 2.2, depth) * (1.0 - smoothstep(uBox.x * 0.55, uBox.x * 0.78, depth));
+    gl_Position = projectionMatrix * viewAt;
+    vScreen = gl_Position.xy / gl_Position.w * 0.5 + 0.5;
   }
-`.replace("FALL_SPEED", FALL_SPEED.toFixed(2));
+`;
 
 const fragmentShader = /* glsl */ `
-  uniform vec3 color;
-  uniform float opacity;
+  varying vec2 vCorner;
   varying float vAlpha;
+  varying vec3 vWorldAt;
+  ${atmosphereGlsl}
+  ${clearanceGlsl}
   void main() {
-    float radius = length(gl_PointCoord - 0.5) * 2.0;
-    float shape = 1.0 - smoothstep(0.2, 1.0, radius);
-    gl_FragColor = vec4(color, shape * vAlpha * opacity);
+    if (clearance(vWorldAt) < 0.0) discard;
+    float body = 1.0 - smoothstep(0.2, 1.0, length(vCorner));
+    float against = max(dot(normalize(vWorldAt - cameraPosition), uSunDirection), 0.0);
+    vec3 color = uSkylight * 0.42 + uSunlight * (0.16 + 0.5 * pow(against, 4.0));
+    gl_FragColor = vec4(color, body * vAlpha * 0.9);
   }
 `;
 
 export class Snowfall {
-  private readonly material: ShaderMaterial;
+  private readonly density = { value: 0 };
 
   constructor(scene: Scene) {
-    const flakes = new Float32Array(FLAKES * 4);
-    for (let index = 0; index < FLAKES; index++) {
-      flakes.set([Math.random() * BOX.x, Math.random() * BOX.y, Math.random() * BOX.z, Math.random()], index * 4);
-    }
-    const geometry = new BufferGeometry();
-    // Points need a position attribute to draw; the shader places every flake from `flake`.
-    geometry.setAttribute("position", new Float32BufferAttribute(new Float32Array(FLAKES * 3), 3));
-    geometry.setAttribute("flake", new Float32BufferAttribute(flakes, 4));
-    this.material = new ShaderMaterial({
+    const flakes = new Float32Array(FLAKES * 4).map(() => Math.random());
+    const geometry = new InstancedBufferGeometry();
+    geometry.setAttribute("position", new Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
+    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    geometry.setAttribute("flake", new InstancedBufferAttribute(flakes, 4));
+    geometry.instanceCount = FLAKES;
+    const material = new ShaderMaterial({
       vertexShader,
       fragmentShader,
-      transparent: true,
-      depthWrite: false,
-      blending: AdditiveBlending,
-      uniforms: {
-        origin: { value: new Vector3() },
-        box: { value: BOX },
-        time: { value: 0 },
-        pointScale: { value: 60 },
-        density: { value: 0.5 },
-        color: { value: new Color() },
-        opacity: { value: 0.7 },
-      },
+      ...keepDepthBlending,
+      uniforms: { ...atmosphere, ...motion, ...solids, uBox: { value: BOX }, uDensity: this.density },
     });
-    const points = new Points(geometry, this.material);
-    points.frustumCulled = false;
-    points.renderOrder = 3;
-    scene.add(points);
+    const flurry = new Mesh(geometry, material);
+    flurry.frustumCulled = false;
+    scene.add(flurry);
   }
 
   /** `density` 0..1 is the share of flakes shown. */
-  update(time: number, cameraPosition: Vector3, color: Color, density: number, pixelHeight: number): void {
-    const uniforms = this.material.uniforms;
-    uniforms.time.value = time;
-    (uniforms.origin.value as Vector3).copy(cameraPosition);
-    (uniforms.color.value as Color).copy(color);
-    uniforms.density.value = density;
-    uniforms.pointScale.value = pixelHeight * 0.05;
+  setDensity(density: number): void {
+    this.density.value = density;
   }
 }

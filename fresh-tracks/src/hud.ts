@@ -1,17 +1,19 @@
 import type { StyleScore } from "./sim/style.ts";
 
 const POPUP_SECONDS = 1.6;
-const ZONE_SECONDS = 3.2;
+const ZONE_SECONDS = 4.2;
+/** The meter only redraws when it has moved by this fraction of a segment. */
+const FLOW_STEPS = 40;
 const numberFormat = new Intl.NumberFormat("en-US");
 
 export type PopupTone = "carve" | "trick" | "close" | "wipeout" | "flow";
 
 export class Hud {
+  private readonly totals = document.querySelector<HTMLElement>(".totals")!;
   private readonly score = document.getElementById("score")!;
   private readonly best = document.getElementById("best")!;
   private readonly distance = document.getElementById("distance")!;
   private readonly speed = document.getElementById("speed")!;
-  private readonly flowFill = document.getElementById("flow-fill")!;
   private readonly flowMultiplier = document.getElementById("flow-multiplier")!;
   private readonly flowPips = [...document.querySelectorAll<HTMLElement>("#flow-pips i")];
   private readonly popups = document.getElementById("popups")!;
@@ -19,7 +21,7 @@ export class Hud {
   private readonly track = document.getElementById("track")!;
   private readonly nowPlaying = document.getElementById("now-playing")!;
   private zoneTimer = 0;
-  private shown = { score: -1, best: -1, distance: -1, speed: -1, level: -1 };
+  private shown = { score: -1, best: -1, distance: -1, speed: -1, filled: -1 };
 
   update(style: StyleScore, best: number, distance: number, speed: number): void {
     const score = style.total;
@@ -29,14 +31,13 @@ export class Hud {
     if (metres !== this.shown.distance) this.distance.textContent = numberFormat.format((this.shown.distance = metres));
     const kmh = Math.round(speed * 3.6);
     if (kmh !== this.shown.speed) this.speed.textContent = String((this.shown.speed = kmh));
-    // Progress inside the current flow level.
-    const levels = this.flowPips.length;
-    const within = Math.min(1, style.flow * levels - style.level);
-    this.flowFill.style.transform = `scaleX(${style.level >= levels - 1 ? 1 : Math.max(0, within)})`;
-    if (style.level !== this.shown.level) {
-      this.shown.level = style.level;
+    // One segment per level; the one being earned fills as flow builds.
+    const filled = Math.round(style.flow * this.flowPips.length * FLOW_STEPS) / FLOW_STEPS;
+    if (filled !== this.shown.filled) {
+      this.shown.filled = filled;
+      this.flowPips.forEach((pip, index) => pip.style.setProperty("--fill", String(Math.max(0, Math.min(1, filled - index)))));
       this.flowMultiplier.textContent = `×${style.multiplier}`;
-      this.flowPips.forEach((pip, index) => pip.classList.toggle("lit", index <= style.level));
+      this.totals.classList.toggle("flowing", style.level === this.flowPips.length - 1);
     }
   }
 

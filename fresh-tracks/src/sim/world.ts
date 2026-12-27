@@ -18,7 +18,11 @@ const PASSED_MEMORY = 256;
 const CUT_STEP = .085;
 const HALF_BOARD = .78;
 const WAKE_OFFSET = .94;
+/** The visible track starts under the back foot, where the board still covers its end. */
+const MARK_OFFSET = .3;
 const HALF_WAIST = .16;
+/** On hard snow a carving board only touches down along its edge. */
+const EDGE_WAIST = .075;
 
 export interface ObstacleHit {
   kind: "hit";
@@ -71,11 +75,21 @@ export class World {
     const slip = Math.abs(Math.sin(rider.heading - travel));
     const width = HALF_WAIST + HALF_BOARD * slip;
     const depth = .025 + rider.sink + rider.powder * (.06 + .1 * Math.abs(rider.edge));
+    const outside = -Math.sign(rider.yawRate) * Math.abs(rider.edge);
     // Stamp behind the bindings so the board doesn't plane on its own compacted wake.
     this.terrain.snow.cut(
       rider.x - Math.sin(travel) * WAKE_OFFSET, rider.z - Math.cos(travel) * WAKE_OFFSET,
-      travel, width, depth, -Math.sign(rider.yawRate) * Math.abs(rider.edge),
+      travel, width, depth, outside,
     );
+    const onEdge = Math.abs(rider.edge) * Math.max(0, 1 - rider.powder * 4);
+    this.terrain.snow.mark({
+      x: rider.x - Math.sin(travel) * MARK_OFFSET,
+      z: rider.z - Math.cos(travel) * MARK_OFFSET,
+      heading: travel,
+      width: width - (HALF_WAIST - EDGE_WAIST) * onEdge,
+      depth,
+      outside,
+    });
   }
 
   /** Puts the rider back on the centre of the run, facing down the hill. */

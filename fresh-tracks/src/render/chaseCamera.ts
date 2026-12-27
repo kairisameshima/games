@@ -6,6 +6,17 @@ const BASE_DISTANCE = 4.1;
 const DISTANCE_PER_SPEED = 0.025;
 const TITLE_DISTANCE = 3.7;
 const TITLE_ANGLE = 0.55;
+/** The title camera drifts slowly round the rider, which is what gives the still valley its depth. */
+const TITLE_DRIFT = 0.13;
+const TITLE_DRIFT_RATE = 0.16;
+/** The horizon tips with the turn: enough to feel, too little to unsettle. */
+const TURN_ROLL = 0.055;
+const ROLL_RESPONSE = 3.5;
+/** Landings push the camera down; it springs back once. */
+const DIP_STIFFNESS = 90;
+const DIP_DAMPING = 11;
+const DIP_PER_SHAKE = 2.6;
+const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)");
 const TITLE_FRAME_OFFSET = 0.21;
 const TITLE_PORTRAIT = window.matchMedia("(max-width: 700px) and (orientation: portrait), (max-aspect-ratio: 4/5)");
 const PORTRAIT_DISTANCE = 4.45;
@@ -34,6 +45,9 @@ export class ChaseCamera {
   private readonly target = new Vector3();
   private fov = BASE_FOV;
   private shake = 0;
+  private dip = 0;
+  private dipSpeed = 0;
+  private roll = 0;
   private time = 0;
 
   snap(rider: RiderState, terrain: Terrain): void {
@@ -43,6 +57,7 @@ export class ChaseCamera {
 
   addShake(amount: number): void {
     this.shake = Math.min(1, this.shake + amount);
+    this.dipSpeed -= amount * DIP_PER_SHAKE;
   }
 
   update(camera: PerspectiveCamera, rider: RiderState, terrain: Terrain, dt: number, title: boolean): void {
@@ -63,29 +78,37 @@ export class ChaseCamera {
     this.position.y = Math.max(this.position.y, terrain.height(this.position.x, this.position.z) + 1.2);
     this.target.lerp(wantedTarget, follow);
 
+    const step = Math.min(dt, 0.05);
+    this.dipSpeed += (-this.dip * DIP_STIFFNESS - this.dipSpeed * DIP_DAMPING) * step;
+    this.dip += this.dipSpeed * step;
+    const lean = rider.airborne || title || REDUCED_MOTION.matches ? 0 : rider.edge * Math.min(1, speed / 14) * TURN_ROLL;
+    this.roll += (lean - this.roll) * (1 - Math.exp(-ROLL_RESPONSE * dt));
+
     this.shake *= Math.exp(-SHAKE_DECAY * dt);
     const rumble = this.shake * this.shake * 0.5 + Math.min(1, speed / 30) * 0.015;
     camera.position.set(
       this.position.x + Math.sin(this.time * 41) * rumble,
-      this.position.y + Math.sin(this.time * 53 + 1.1) * rumble * 0.7,
+      this.position.y + this.dip + Math.sin(this.time * 53 + 1.1) * rumble * 0.7,
       this.position.z,
     );
     // Keep tracking the chase pose behind the title so the cut to gameplay starts at riding speed.
     if (title) {
       const portrait = TITLE_PORTRAIT.matches;
-      const angle = this.yaw - (portrait ? TITLE_ANGLE * .75 : TITLE_ANGLE);
+      const drift = REDUCED_MOTION.matches ? 0 : TITLE_DRIFT * Math.sin(this.time * TITLE_DRIFT_RATE);
+      const angle = this.yaw - (portrait ? TITLE_ANGLE * .75 : TITLE_ANGLE) + drift;
       const distance = portrait ? PORTRAIT_DISTANCE : TITLE_DISTANCE;
       const x = rider.x - Math.sin(angle) * distance;
       const z = rider.z - Math.cos(angle) * distance;
       camera.position.set(x, Math.max(rider.y + 1.75, terrain.height(x, z) + 0.8), z);
-      const lean = rider.edge * .4;
-      camera.lookAt(rider.x - Math.cos(this.yaw) * lean, rider.y + (portrait ? 1.17 : 1.05), rider.z + Math.sin(this.yaw) * lean);
+      const beside = rider.edge * .4;
+      camera.lookAt(rider.x - Math.cos(this.yaw) * beside, rider.y + (portrait ? 1.17 : 1.05), rider.z + Math.sin(this.yaw) * beside);
       const width = window.innerWidth;
       const height = window.innerHeight;
       camera.setViewOffset(width, height, portrait ? 0 : -width * TITLE_FRAME_OFFSET, 0, width, height);
     } else {
       if (camera.view?.enabled) camera.clearViewOffset();
       camera.lookAt(this.target);
+      camera.rotateZ(-this.roll);
     }
 
     const targetFov = Math.min(MAX_FOV, BASE_FOV + speed * FOV_PER_SPEED);
