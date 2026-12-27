@@ -15,13 +15,17 @@
     <symbol id="pause" viewBox="0 0 32 32"><path d="M6 5H13V27H6ZM19 5H26V27H19Z" fill="currentColor"/></symbol>
     <symbol id="go" viewBox="0 0 32 32"><path d="M1 5H10L18 16L10 27H1L9 16ZM14 5H23L31 16L23 27H14L22 16Z" fill="currentColor"/></symbol>
     <symbol id="arrow" viewBox="0 0 32 32"><path d="M4 17L16 5L28 17M16 5V28" stroke="currentColor" stroke-width="5" stroke-linejoin="round" fill="none"/></symbol>
+    <symbol id="hanger" viewBox="0 0 32 32"><path d="M12 8.5A4 4 0 1 1 17.5 12.2Q16 13 16 15L29 23.2Q31 26 27.6 26H4.4Q1 26 3 23.2L16 15" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="lock" viewBox="0 0 32 32"><path d="M9.5 15V10.5A6.5 6.5 0 0 1 22.5 10.5V15" fill="none" stroke="currentColor" stroke-width="3.6"/><rect x="5" y="14" width="22" height="15" rx="4" fill="currentColor"/></symbol>
     <symbol id="gold" viewBox="0 0 32 32"><path d="M16 1L21 11L32 12L24 20L26 31L16 26L6 31L8 20L0 12L11 11Z" fill="#ffcf26" stroke="#fff399" stroke-linejoin="round"/></symbol>
   </svg>
   <main>
-    <canvas aria-label="Third-person roller skating. Steer left and right, jump over gaps and barriers, grind rails and slide under signs."></canvas>
+    <canvas aria-label="Third-person roller skating. Steer left and right, jump over gaps and barriers, grind rails and slide under signs. In the wardrobe, drag to turn the skater."></canvas>
     <div id="prompt"></div>
     <div class="corner best"><svg><use href="#trophy"/></svg><span>Best</span><strong id="best">0 m</strong></div>
+    <button id="back" class="corner pill"><svg><use href="#arrow"/></svg><span>Back</span></button>
     <div class="corner tools">
+      <button id="outfits" class="pill"><svg><use href="#hanger"/></svg><span>Outfits</span></button>
       <button id="audio" class="round" aria-label="Mute sound"><svg><use href="#sound"/></svg></button>
       <button id="hold" class="round" aria-label="Pause game"><svg><use href="#pause"/></svg></button>
     </div>
@@ -29,20 +33,32 @@
       <div class="score"><span id="distance">0 m</span><span id="timer">0:00</span></div>
       <div class="meter"><svg><use href="#gold"/></svg><b id="stars">0</b><div class="track"><div id="fill"></div></div><span id="power">Shield</span></div>
       <div id="trick"></div>
+      <div id="unlocked"><img alt="" draggable="false"><span>New outfit<b></b></span></div>
     </div>
     <div class="center">
       <img class="logo" src="/src/logo.svg" alt="Roller Rush" draggable="false">
+      <div id="caption" aria-live="polite">
+        <h2 id="outfit"></h2>
+        <div class="card">
+          <div id="task"></div>
+          <div id="goal"><svg><use href="#lock"/></svg><i class="bar"></i><span></span></div>
+        </div>
+      </div>
       <div id="result" aria-live="polite">
         <h1 id="headline"></h1>
         <div id="stats"></div>
         <div id="reason"></div>
+        <button id="reward"><img alt="" draggable="false"><span><small></small><b></b><i class="bar"></i></span><em></em></button>
       </div>
       <div id="loading" role="status"><i></i><span>Loading</span></div>
+      <div id="rail"></div>
       <button id="play"><span>Start run</span><svg><use href="#go"/></svg></button>
     </div>
     <div class="legend">
-      <div class="desktop"><kbd>←</kbd><kbd>→</kbd>Steer<i></i><kbd>Space</kbd>Jump<i></i><kbd>Space ×2</kbd>Flip<i></i><kbd>↓</kbd>Slide</div>
-      <div class="touch">Swipe to steer, jump or slide<br><span>Tap twice to flip</span></div>
+      <div class="desktop skating"><kbd>←</kbd><kbd>→</kbd>Steer<i></i><kbd>Space</kbd>Jump<i></i><kbd>Space ×2</kbd>Flip<i></i><kbd>↓</kbd>Slide</div>
+      <div class="touch skating">Swipe to steer, jump or slide<br><span>Tap twice to flip</span></div>
+      <div class="desktop dressing"><kbd>←</kbd><kbd>→</kbd>Change<i></i>Drag to turn<i></i><kbd>Esc</kbd>Back</div>
+      <div class="touch dressing">Drag to turn her</div>
     </div>
     <div class="pads">
       <button class="round" id="left" aria-label="Steer left"><svg><use href="#arrow"/></svg></button>

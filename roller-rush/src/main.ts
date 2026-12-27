@@ -1,18 +1,23 @@
 import './style.css'
+import { Career } from './career.ts'
 import { handheld } from './device.ts'
 import { watchLoading } from './library.ts'
 import { ChaseView } from './view.ts'
 import { TRICK_NAMES } from './moves.ts'
+import type { Outfit } from './outfits.ts'
 import { clamp, openingAt, Run, SHIELD_COST, STEP, type Crash, type Cue } from './run.ts'
 import { Sounds } from './sound.ts'
+import { Wardrobe } from './wardrobe.ts'
 
-type Mode = 'loading' | 'failed' | 'ready' | 'playing' | 'paused' | 'over'
+type Mode = 'loading' | 'failed' | 'ready' | 'wardrobe' | 'playing' | 'paused' | 'over'
 /** How long the wipeout keeps moving, and how much of that is slow motion. */
 const WIPEOUT = 4200
 const SLOW_MOTION = 480
 /** Milliseconds between frames. Phones with fast displays draw every other frame, which keeps them cool. */
 const SHORTEST_FRAME = handheld ? 10 : 0
 const SOONEST_RELOAD = 10_000
+/** Radians the skater turns per pixel of dragging on the wardrobe screen. */
+const TURN_PER_PIXEL = 0.012
 const canvas = document.querySelector('canvas')!
 const play = document.querySelector<HTMLButtonElement>('#play')!
 const hold = document.querySelector<HTMLButtonElement>('#hold')!
@@ -28,6 +33,9 @@ const sounds = new Sounds()
 const prompt = document.querySelector<HTMLElement>('#prompt')!
 const loading = document.querySelector<HTMLElement>('#loading')!
 const legend = document.querySelector('.legend')!
+const caption = document.querySelector('#caption')!
+const rail = document.querySelector('#rail')!
+const reward = document.querySelector<HTMLButtonElement>('#reward')!
 const hints: Record<Crash, string> = { gap: 'Jump at the arrows. Flip for extra distance', barrier: 'Dodge or jump over striped barriers', gate: 'Slide under the arrows', wall: 'Steer into the open lane' }
 const tricks: Partial<Record<Cue, string>> = { grind: 'Rail grind!', launch: 'Big air!', shield: 'Shield up!', save: 'Saved!' }
 let mode: Mode = 'loading'
@@ -37,15 +45,29 @@ let clock = 0
 let last = 0
 let accumulated = 0
 let trickStart = -1
-let best = 0
 let pauseTime = 0
 let slidePointer: number | null = null
+let turning: { id: number; x: number } | null = null
+/** Longest run before the current one. */
+let previousBest = 0
+/** Outfits unlocked in the current run. */
+let fresh: Outfit[] = []
+/** Where the row under the results leads. */
+let offered: Outfit | null = null
+/** The outfit she is waiting for. */
+let dressing: Outfit | null = null
 
-try {
-  best = Number(localStorage.getItem('roller-rush.best')) || 0
-  sounds.muted = localStorage.getItem('roller-rush.mute') === 'true'
-} catch (error) {
-  console.warn('Local scores and sound settings unavailable', error)
+const career = new Career(recall('career'), Number(recall('best')))
+sounds.muted = recall('mute') === 'true'
+
+/** Saved values, or null in browsers that keep none. */
+function recall(key: string): string | null {
+  try {
+    return localStorage.getItem(`roller-rush.${key}`)
+  } catch (error) {
+    console.warn('Saved progress and settings are unavailable', error)
+    return null
+  }
 }
 
 function save(key: string, value: string): void {
@@ -67,53 +89,124 @@ function resize(): void {
   render(0)
 }
 
-/** Upright screens stack the logo, the skater and the legend, so the camera needs to know how much room is left between them. */
+/** Upright screens stack the interface above and below the skater, so the camera needs to know how much room is left between. */
 function frameTitle(): void {
-  if (mode !== 'ready') return
+  if (mode !== 'ready' && mode !== 'wardrobe') return
   const { width, height } = canvas.getBoundingClientRect()
-  view.frameTitle(width < height ? { top: play.getBoundingClientRect().bottom / height + 0.015, bottom: legend.getBoundingClientRect().top / height - 0.02 } : null)
+  const [above, below, gap] = mode === 'ready' ? [play, legend, 0.02] : [caption, rail, 0.034]
+  view.frameTitle(width < height ? { top: above.getBoundingClientRect().bottom / height + 0.015, bottom: below.getBoundingClientRect().top / height - gap } : null)
 }
 
 function elapsed(): string {
   return `${Math.floor(run.elapsed / 60)}:${String(Math.floor(run.elapsed) % 60).padStart(2, '0')}`
 }
 
-function show(next: Mode): void {
+function enter(next: Mode): void {
   mode = next
   document.body.dataset.mode = mode
   accumulated = 0
-  if (mode === 'playing') return
+}
+
+function show(next: 'playing' | 'paused' | 'over'): void {
+  enter(next)
+  if (next === 'playing') return
   pauseTime = performance.now()
   slidePointer = null
   swipe = null
   run.slide(false)
   sounds.roll(0, false, false)
-  const record = run.distance > best
-  if (mode === 'over') keepBest()
-  bestLabel.textContent = `${best} m`
-  play.querySelector('span')!.textContent = mode === 'paused' ? 'Resume' : 'Try again'
-  document.querySelector('#headline')!.textContent = mode === 'paused' ? 'Paused' : record ? 'New best!' : 'Wipeout!'
+  remember()
+  bestLabel.textContent = `${career.totals.best} m`
+  label(next === 'paused' ? 'Resume' : 'Try again')
+  document.querySelector('#headline')!.textContent = next === 'paused' ? 'Paused' : run.distance > previousBest ? 'New best!' : 'Wipeout!'
   document.querySelector('#stats')!.textContent = `${run.distance} m  /  ${elapsed()}  /  ${run.stars} ${run.stars === 1 ? 'star' : 'stars'}`
   document.querySelector('#reason')!.textContent = run.crash ? hints[run.crash] : `Collect ${SHIELD_COST} stars for a shield`
-  if (mode === 'paused') render(0)
+  if (next === 'paused') render(0)
+  else {
+    offered = wardrobe.report(fresh)
+    wardrobe.refresh()
+    // Ready before the player gets to try it on.
+    for (const outfit of fresh) view.prepare(outfit).catch(unavailable)
+  }
 }
 
-function keepBest(): void {
-  if (run.distance <= best) return
-  best = run.distance
-  save('best', String(best))
+function label(text: string): void {
+  play.querySelector('span')!.textContent = text
+}
+
+function remember(): void {
+  save('best', String(career.totals.best))
+  save('career', career.serialize())
+}
+
+function begin(title: boolean): void {
+  run = new Run(Math.floor(Math.random() * 4294967296))
+  view.reset(title)
+  trickStart = -1
+  fresh = []
 }
 
 function start(): void {
-  if (mode === 'playing' || mode === 'loading' || mode === 'failed' || (mode === 'over' && performance.now() - pauseTime < 450)) return
+  if (mode === 'playing' || mode === 'loading' || mode === 'failed' || play.disabled || (mode === 'over' && performance.now() - pauseTime < 450)) return
   sounds.unlock()
-  if (mode === 'over') {
-    run = new Run(Math.floor(Math.random() * 4294967296))
-    view.reset()
-    trickStart = -1
-  }
+  if (mode === 'over') begin(false)
+  if (mode !== 'paused') previousBest = career.totals.best
   show('playing')
   updateHud()
+}
+
+/** Opens the wardrobe, on a certain outfit if there is one. */
+function openWardrobe(outfit: Outfit | null): void {
+  if (mode !== 'ready' && mode !== 'over') return
+  sounds.unlock()
+  if (mode === 'over') begin(true)
+  enter('wardrobe')
+  wardrobe.refresh()
+  updateStart()
+  frameTitle()
+  if (outfit) wardrobe.pick(outfit)
+}
+
+function closeWardrobe(): void {
+  if (mode !== 'wardrobe') return
+  wardrobe.leave()
+  remember()
+  enter('ready')
+  updateStart()
+  frameTitle()
+}
+
+/** She changes as soon as the outfit has arrived. Until then the run cannot start. */
+async function change(outfit: Outfit): Promise<void> {
+  dressing = outfit
+  updateStart()
+  try {
+    await view.wear(outfit, true)
+    if (dressing === outfit) {
+      sounds.swish()
+      wardrobe.arrived(outfit)
+    }
+  } catch (error) {
+    unavailable(error)
+    if (dressing === outfit) wardrobe.failed(outfit)
+  }
+  // The player has picked something else since.
+  if (dressing !== outfit) return
+  dressing = null
+  remember()
+  updateStart()
+}
+
+function unavailable(error: unknown): void {
+  console.warn('This outfit did not load', error)
+}
+
+function updateStart(): void {
+  const locked = mode === 'wardrobe' && wardrobe.locked
+  play.disabled = locked || dressing !== null
+  play.classList.toggle('locked', locked)
+  play.querySelector('use')!.setAttribute('href', locked ? '#lock' : '#go')
+  label(locked ? 'Locked' : dressing ? 'Changing' : 'Start run')
 }
 
 function pause(): void {
@@ -131,9 +224,13 @@ function key(event: KeyboardEvent): void {
   event.preventDefault()
   if (event.repeat) return
   if (left || right) {
-    if (event.type === 'keydown' && mode === 'playing') run.steer(left ? -1 : 1)
+    if (event.type !== 'keydown') return
+    if (mode === 'playing') run.steer(left ? -1 : 1)
+    else if (mode === 'wardrobe') wardrobe.step(left ? -1 : 1)
   } else if (code === 'KeyP' || code === 'Escape') {
-    if (event.type === 'keydown') pause()
+    if (event.type !== 'keydown') return
+    if (mode === 'wardrobe') closeWardrobe()
+    else pause()
   } else if (code === 'ArrowDown' || code === 'KeyS') {
     if (mode === 'playing') run.slide(event.type === 'keydown')
   } else if (event.type === 'keydown') {
@@ -143,7 +240,9 @@ function key(event: KeyboardEvent): void {
 }
 
 function press(event: PointerEvent): void {
-  if (mode !== 'playing' || event.button !== 0) return
+  if (event.button !== 0) return
+  if (mode === 'wardrobe') turning = { id: event.pointerId, x: event.clientX }
+  if (mode !== 'playing') return
   const id = (event.currentTarget as HTMLElement).id
   if (id === 'duck') {
     slidePointer = event.pointerId
@@ -154,6 +253,10 @@ function press(event: PointerEvent): void {
 }
 
 function drag(event: PointerEvent): void {
+  if (turning?.id === event.pointerId) {
+    view.turn((event.clientX - turning.x) * TURN_PER_PIXEL)
+    turning.x = event.clientX
+  }
   if (!swipe || event.pointerId !== swipe.id) return
   const dx = event.clientX - swipe.x
   const dy = event.clientY - swipe.y
@@ -168,6 +271,7 @@ function drag(event: PointerEvent): void {
 }
 
 function release(event: PointerEvent): void {
+  if (turning?.id === event.pointerId) turning = null
   if (swipe?.id === event.pointerId) {
     swipe = null
     if (event.type === 'pointerup') run.jump()
@@ -183,6 +287,7 @@ function step(): void {
   for (const cue of run.events) {
     sounds.play(cue, run.stars)
     view.burst(run, cue)
+    career.record(cue, run)
     const name = cue === 'flip' ? TRICK_NAMES[view.trick] : tricks[cue]
     if (name) {
       trick.textContent = name
@@ -190,6 +295,14 @@ function step(): void {
     }
   }
   run.events.length = 0
+  career.reach(run.distance)
+  const unlocked = career.claim()
+  if (unlocked.length) {
+    fresh.push(...unlocked)
+    wardrobe.announce(unlocked[unlocked.length - 1])
+    sounds.fanfare()
+    view.celebrate(run)
+  }
   if (run.crash) show('over')
 }
 
@@ -245,16 +358,17 @@ function updateHud(): void {
 }
 
 function render(dt: number): void {
-  view.draw(run, clock, dt, mode === 'ready')
+  view.draw(run, clock, dt, mode === 'ready' || mode === 'wardrobe')
 }
 
 function tick(now: number): void {
   requestAnimationFrame(tick)
   if (now - last < SHORTEST_FRAME) return
-  if (mode === 'playing' || mode === 'ready') view.adapt((now - last) / 1000)
+  const live = mode === 'playing' || mode === 'ready' || mode === 'wardrobe'
+  if (live) view.adapt((now - last) / 1000)
   const dt = Math.min(0.075, (now - last) / 1000)
   last = now
-  if (mode === 'playing' || mode === 'ready') {
+  if (live) {
     clock += dt
     if (mode === 'playing') {
       accumulated += dt
@@ -274,16 +388,15 @@ function tick(now: number): void {
 }
 
 function fail(reason: string): void {
-  mode = 'failed'
-  document.body.dataset.mode = mode
+  enter('failed')
   loading.querySelector('span')!.textContent = reason
-  play.querySelector('span')!.textContent = 'Try again'
+  label('Try again')
   play.addEventListener('click', () => location.reload())
 }
 
 /** Phones may take back the graphics memory of a page they put in the background, and everything drawn lives there. */
 function restore(): void {
-  if (mode === 'playing') keepBest()
+  remember()
   // Reloading straight away again would loop on a device that cannot hold the game at all.
   if (performance.now() < SOONEST_RELOAD) fail('This device ran out of graphics memory')
   else if (!document.hidden) location.reload()
@@ -295,16 +408,20 @@ function claim(event: TouchEvent): void {
   if (mode === 'playing') event.preventDefault()
 }
 
-bestLabel.textContent = `${best} m`
+bestLabel.textContent = `${career.totals.best} m`
 updateSound()
+const wardrobe = new Wardrobe(career, change)
 watchLoading(share => loading.style.setProperty('--loaded', String(share)))
-const view = await ChaseView.load(canvas).catch((error: unknown) => {
+const view = await ChaseView.load(canvas, career.worn).catch((error: unknown) => {
   const supported = document.createElement('canvas').getContext('webgl2') !== null
   fail(supported ? 'The game did not load. Check your connection' : 'This game needs WebGL 2, which this browser lacks')
   throw error
 })
 play.addEventListener('click', start)
 hold.addEventListener('click', pause)
+document.querySelector('#outfits')!.addEventListener('click', () => openWardrobe(null))
+document.querySelector('#back')!.addEventListener('click', closeWardrobe)
+reward.addEventListener('click', () => openWardrobe(offered))
 audio.addEventListener('click', () => {
   sounds.muted = !sounds.muted
   sounds.unlock()
@@ -331,5 +448,5 @@ render(0)
 document.body.dataset.mode = mode
 // Both also call back once right away. The second one covers the logo and the fonts, which can arrive late.
 new ResizeObserver(resize).observe(canvas)
-new ResizeObserver(frameTitle).observe(document.querySelector('.center')!)
+for (const box of [document.querySelector('.center')!, caption, rail]) new ResizeObserver(frameTitle).observe(box)
 requestAnimationFrame(tick)

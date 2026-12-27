@@ -1,11 +1,12 @@
 import * as T from 'three'
 import { Body } from './motion.ts'
 import {
-  APEX, CARVE_RIGHT, CHANNELS, DUCK, GRIND, IDLE, LAND, LAUNCH, mirror, mix, REACH, smooth, STAND, stride, TRICKS, trickShape, waver,
+  APEX, CARVE_RIGHT, CHANNELS, DUCK, GRIND, IDLE, LAND, LAUNCH, mirror, mix, REACH, smooth, STAND, stride, TRICKS, trickShape, TWIRL, waver,
   type Channel, type Pose, type Trick,
 } from './moves.ts'
+import type { Outfit } from './outfits.ts'
 import { center, curvature, heading } from './path.ts'
-import { Rig } from './rig.ts'
+import type { Rig } from './rig.ts'
 import { clamp, HALF_TRACK, HEIGHT, LANE_WIDTH, METER, rampRise, type Run } from './run.ts'
 import type { Skater } from './skater.ts'
 import { Strands } from './strands.ts'
@@ -17,6 +18,9 @@ const Y = new T.Vector3(0, 1, 0)
 const Z = new T.Vector3(0, 0, 1)
 const CENTRE_OF_MASS = 1.02
 const TURN_TIME = 0.62
+/** Seconds for the turn in which she changes clothes. */
+const TWIRL_TIME = 0.72
+const FULL_TURN = Math.PI * 2
 /** Seconds from touching down to skating on. */
 const LANDING_TIME = 0.46
 
@@ -47,14 +51,21 @@ function eased(t: number): number {
 
 export class Performer {
   readonly root = new T.Group()
-  readonly rig: Rig
-  readonly body: Body
+  rig: Rig
   /** Centre of the body in world space, for the camera, motion blur and effects. */
   readonly middle = new T.Vector3()
   trick: Trick = 'front'
   tumble: Tumble | null = null
-  private readonly skater: Skater
-  private readonly strands: Strands
+  /** Angle at which the player has turned her on the wardrobe screen. */
+  heading = 0
+  private skater: Skater
+  private body: Body
+  private strands: Strands
+  /** Clothes to change into at the far side of a twirl. */
+  private next: Skater | null = null
+  private twirl = 1
+  /** An outfit to free as soon as she has changed out of it. */
+  private discarded: Skater | null = null
   private state: State = 'idle'
   private shown: Pose = { ...STAND }
   private readonly offset: Pose = { ...STAND }
@@ -88,19 +99,60 @@ export class Performer {
   private readonly eyes = new T.Quaternion()
 
   constructor(skater: Skater) {
-    this.skater = skater
-    this.root.add(skater.root)
     this.root.rotation.order = 'YXZ'
-    this.rig = new Rig(skater.root, skater.bones)
+    this.root.add(skater.root)
+    this.skater = skater
+    this.rig = skater.rig
     this.body = new Body(this.rig)
     this.strands = new Strands(this.rig)
   }
 
-  reset(): void {
+  get outfit(): Outfit {
+    return this.skater.outfit
+  }
+
+  get height(): number {
+    return this.skater.height
+  }
+
+  /** Changes clothes. With `twirl` it happens while her back is turned, otherwise at once. */
+  wear(skater: Skater, twirl: boolean): void {
+    this.next = skater === this.skater ? null : skater
+    if (!twirl) this.change()
+  }
+
+  /** Frees an outfit that is no longer needed, once she has changed out of it. */
+  release(skater: Skater): void {
+    if (skater !== this.skater) skater.dispose()
+    else this.discarded = skater
+  }
+
+  /** True once, in the frame in which the clothes change. */
+  private change(): boolean {
+    if (!this.next) return false
+    this.root.remove(this.skater.root)
+    this.root.add(this.next.root)
+    this.skater = this.next
+    this.next = null
+    this.rig = this.skater.rig
+    const { wheelSpin } = this.body
+    this.body = new Body(this.rig)
+    this.body.wheelSpin = wheelSpin
+    this.strands = new Strands(this.rig)
+    this.discarded?.dispose()
+    this.discarded = null
+    return true
+  }
+
+  /** Back to the start of a run, or to the title screen where she faces the player. */
+  reset(title: boolean): void {
+    this.change()
+    this.twirl = 1
+    this.heading = 0
     this.tumble = null
-    this.state = 'stride'
-    this.facing = 0
-    this.started = 1
+    this.state = title ? 'idle' : 'stride'
+    this.facing = title ? Math.PI : 0
+    this.started = title ? 0 : 1
     this.bounce = this.bounceRate = this.joy = 0
     this.landing = LANDING_TIME
     this.phase = 0.12
@@ -132,16 +184,22 @@ export class Performer {
     this.joy = Math.max(this.joy, amount)
   }
 
-  /** `gaze` is where the title screen pointer sits, -1..1 on both axes. */
-  update(run: Run, time: number, dt: number, ready: boolean, gaze: T.Vector2): void {
+  /** `gaze` is where the title screen pointer sits, -1..1 on both axes. Returns whether she changed clothes in this frame. */
+  update(run: Run, time: number, dt: number, ready: boolean, gaze: T.Vector2): boolean {
     if (run.crash && this.tumble) {
       this.fall(dt)
-      return
+      return false
     }
+    // Clothes that arrive in the second half of a twirl wait for another one.
+    if (this.next && this.twirl === 1) this.twirl = 0
+    const before = this.twirl
+    this.twirl = Math.min(1, this.twirl + dt / TWIRL_TIME)
+    const changed = ((before < 0.5 && this.twirl >= 0.5) || !ready) && this.change()
+    if (!ready) this.heading = T.MathUtils.damp(this.heading, 0, 9, dt)
     const s = run.x / METER
     const speed = run.speed / METER
     if (!ready) this.started = Math.min(1, this.started + dt / TURN_TIME)
-    this.facing = Math.PI * (1 - eased(this.started))
+    this.facing = Math.PI * (1 - eased(this.started)) + FULL_TURN * eased(this.twirl) + this.heading
     const rolling = smooth(0.35, 1, this.started)
 
     // Rising drive early in a run reads as acceleration.
@@ -162,7 +220,8 @@ export class Performer {
     this.wasSpinning = run.spin > 0
 
     const state = this.choose(run, ready)
-    const target = ready || rolling < 1 ? mix(this.idle(time), this.ground(run, drive), rolling) : this.shape(run, state, drive, time)
+    const pulledIn = Math.sin(Math.PI * this.twirl)
+    const target = ready || rolling < 1 ? mix(mix(this.idle(time), TWIRL, pulledIn), this.ground(run, drive), rolling) : this.shape(run, state, drive, time)
     this.blend(state, target, dt)
 
     this.bounceRate += (-150 * this.bounce - 13 * this.bounceRate) * dt
@@ -178,6 +237,7 @@ export class Performer {
     this.face(run, ready, dt, time)
     this.sway(speed, dt)
     this.rig.apply()
+    return changed
   }
 
   private choose(run: Run, ready: boolean): State {

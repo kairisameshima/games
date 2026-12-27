@@ -8,6 +8,7 @@ import { handheld } from './device.ts'
 import { Effects } from './effects.ts'
 import { Kit } from './kit.ts'
 import { loadTexture } from './library.ts'
+import type { Outfit, OutfitId } from './outfits.ts'
 import { Pace } from './pace.ts'
 import { center } from './path.ts'
 import { Performer } from './performer.ts'
@@ -16,6 +17,7 @@ import { clamp, HEIGHT, LANE_WIDTH, METER, rampRise, type Cue, type Run } from '
 import { heroFill, Skater } from './skater.ts'
 import { Sky } from './sky.ts'
 import { Track } from './track.ts'
+import { Trail } from './trail.ts'
 import { Water } from './water.ts'
 
 const SHADOW_REACH = handheld ? 46 : 62
@@ -38,9 +40,12 @@ const LADDER: readonly (Extras & { scale: number })[] = handheld ? [
   { scale: 0.55, depth: false, mirror: false },
 ]
 const HALF_DAY = 465
+/** Outfits that stay in memory, so that changing back and forth is instant. */
+const CLOSET_SIZE = handheld ? 2 : 4
 const GOLD = new T.Color(5.2, 3.1, 0.5)
 const TEAL = new T.Color(0.5, 4.2, 4.6)
 const FILL = new T.Color(1, 0.86, 0.78)
+const STILL = new T.Vector3()
 
 /** Darkness from 0 (sunset) to 1 (night) along the course. */
 function duskAt(s: number): number {
@@ -56,6 +61,7 @@ export class ChaseView {
   private readonly sky: Sky
   private readonly camera = new ChaseCamera()
   private readonly effects: Effects
+  private readonly trail = new Trail()
   private readonly track: Track
   private readonly boardwalk: Boardwalk
   private readonly coast: Coast
@@ -67,9 +73,14 @@ export class ChaseView {
   /** 1 when a shield appears, fading as it settles around the skater. */
   private charge = 0
   private readonly pace = new Pace(LADDER.length)
+  /** Loaded outfits, the one used longest ago first. */
+  private readonly closet = new Map<OutfitId, Promise<Skater>>()
+  private wanted: OutfitId
 
-  private constructor(renderer: T.WebGLRenderer, clouds: T.Texture, track: Track, boardwalk: Boardwalk, coast: Coast, skater: Skater) {
+  private constructor(renderer: T.WebGLRenderer, clouds: T.Texture, track: Track, boardwalk: Boardwalk, coast: Coast, skater: Skater, outfit: Outfit) {
     this.renderer = renderer
+    this.wanted = outfit.id
+    this.closet.set(outfit.id, Promise.resolve(skater))
     this.pipeline = new Pipeline(renderer, coast.water.waves)
     this.sky = new Sky(renderer, clouds)
     this.effects = new Effects(coast.water.waves)
@@ -87,17 +98,17 @@ export class ChaseView {
     this.scene.environment = this.sky.light
     // Front to back, so that a GPU without hidden surface removal skips what is behind the skater and the track.
     for (const [order, { root }] of [this.performer, track, boardwalk, coast].entries()) root.renderOrder = order - 4
-    this.scene.add(this.sun, this.sky.dome, coast.root, track.root, boardwalk.root, this.performer.root, this.effects.root)
+    this.scene.add(this.sun, this.sky.dome, coast.root, track.root, boardwalk.root, this.performer.root, this.effects.root, this.trail.mesh)
     this.resize()
   }
 
-  static async load(canvas: HTMLCanvasElement): Promise<ChaseView> {
+  static async load(canvas: HTMLCanvasElement, outfit: Outfit): Promise<ChaseView> {
     const renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' })
     renderer.shadowMap.enabled = true
     renderer.toneMapping = T.NoToneMapping
     renderer.info.autoReset = false
     const [kit, skater, water, clouds, court, courtSurface, planks, planksSurface] = await Promise.all([
-      Kit.load(), Skater.load(), Water.load(), loadTexture('clouds', 'data'),
+      Kit.load(), Skater.load(outfit), Water.load(), loadTexture('clouds', 'data'),
       loadTexture('court_c', 'color', true), loadTexture('court_n', 'data', true), loadTexture('planks_c', 'color', true), loadTexture('planks_n', 'data', true),
     ])
     // Drawn close to one texel per pixel, and its horizon mapping would confuse mip selection.
@@ -105,7 +116,53 @@ export class ChaseView {
     clouds.minFilter = T.LinearFilter
     clouds.wrapS = T.MirroredRepeatWrapping
     const ground = { uCourt: { value: court }, uCourtSurface: { value: courtSurface }, uPlanks: { value: planks }, uPlanksSurface: { value: planksSurface }, uGrunge: kit.layers.uGrunge }
-    return new ChaseView(renderer, clouds, new Track(kit, ground), new Boardwalk(kit, ground), new Coast(kit, water), skater)
+    return new ChaseView(renderer, clouds, new Track(kit, ground), new Boardwalk(kit, ground), new Coast(kit, water), skater, outfit)
+  }
+
+  /** Fetches an outfit ahead of time. */
+  prepare(outfit: Outfit): Promise<Skater> {
+    const { closet } = this
+    const skater = closet.get(outfit.id) ?? this.unpack(outfit)
+    // Moves it to the end, away from the next one to go.
+    closet.delete(outfit.id)
+    closet.set(outfit.id, skater)
+    // A failed download may succeed next time.
+    skater.catch(() => closet.delete(outfit.id))
+    return skater
+  }
+
+  private async unpack(outfit: Outfit): Promise<Skater> {
+    const skater = await Skater.load(outfit)
+    for (const texture of skater.textures) {
+      // One upload per frame, so that the picture keeps moving.
+      await new Promise(requestAnimationFrame)
+      this.renderer.initTexture(texture)
+    }
+    return skater
+  }
+
+  /** Changes her clothes, with a twirl if she is on screen facing the player. Of several quick requests only the last one counts. */
+  async wear(outfit: Outfit, twirl: boolean): Promise<void> {
+    this.wanted = outfit.id
+    const skater = await this.prepare(outfit)
+    if (this.wanted !== outfit.id) return
+    this.performer.wear(skater, twirl)
+    this.tidy()
+  }
+
+  /** Lets go of outfits that were not used for a while. */
+  private tidy(): void {
+    for (const [id, skater] of this.closet) {
+      if (this.closet.size <= CLOSET_SIZE) return
+      if (id === this.wanted) continue
+      this.closet.delete(id)
+      void skater.then(old => this.performer.release(old))
+    }
+  }
+
+  /** Turns her by hand, in radians. */
+  turn(angle: number): void {
+    this.performer.heading += angle
   }
 
   /** Fits the render targets to the size of the canvas on the page. */
@@ -132,9 +189,10 @@ export class ChaseView {
     this.camera.room = room
   }
 
-  reset(): void {
-    this.performer.reset()
-    this.camera.reset()
+  /** Cuts to the start of a run, or to the title screen. */
+  reset(title: boolean): void {
+    this.performer.reset(title)
+    this.camera.reset(title)
     this.effects.reset()
     this.pipeline.cut()
     this.splashed = false
@@ -179,6 +237,13 @@ export class ChaseView {
     }
   }
 
+  /** Confetti for something bigger than a trick. */
+  celebrate(run: Run): void {
+    const { performer, effects } = this
+    effects.confetti(performer.middle, performer.travel(run.speed / METER), 32)
+    performer.cheer(1)
+  }
+
   get trick(): Performer['trick'] {
     return this.performer.trick
   }
@@ -218,10 +283,14 @@ export class ChaseView {
     setTimeOfDay(duskAt(s), time)
     this.sun.position.copy(keyDirection)
     this.sun.color.copy(keyColor)
-    performer.update(run, time, dt, ready, this.pointer)
+    if (performer.update(run, time, dt, ready, this.pointer) && ready) {
+      effects.confetti(performer.middle, STILL, 26)
+      effects.burst(performer.middle, STILL, GOLD, 16)
+    }
     camera.update(run, performer, dt, time, ready)
     atmosphere.uHero.value.copy(performer.middle)
     performer.soles(atmosphere.uFeet.value)
+    this.trail.update(dt, atmosphere.uFeet.value, performer.outfit.trail)
     this.track.update(run, time)
     this.boardwalk.update(s, time)
     this.coast.update(s, time, camera.lens)

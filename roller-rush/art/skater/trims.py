@@ -38,6 +38,28 @@ def loops_by_height(obj: bpy.types.Object) -> list[np.ndarray]:
     return sorted((co[loop] for loop in parts.border_loops(obj)), key=lambda p: p[:, 2].mean())
 
 
+# Outward and upward steps from the edge of the neckline, over the top and a little way down inside.
+COLLAR = [(-0.003, -0.008), (0.005, -0.001), (0.008, 0.008), (0.008, 0.02), (0.0065, 0.033), (0.003, 0.041), (-0.001, 0.0425), (-0.004, 0.038), (-0.005, 0.025)]
+
+
+def stand_collar(neck: np.ndarray, coat: str, profile: list[tuple[float, float]]) -> bpy.types.Object:
+    """Collar that leans in toward the neck and dips at the front."""
+    bones = rig.joints()
+    throat = np.array(bones['neck'][1]) * 0.35 + np.array(bones['neck'][2]) * 0.65
+    skin = parts.surface_tree(bpy.data.objects['body'])
+
+    def lean(row: np.ndarray, i: int) -> np.ndarray:
+        t = [0, 0.05, 0.25, 0.5, 0.75, 0.95, 1.0, 0.93, 0.7][i]
+        front = rig.smoothstep(0.0, -0.07, row[:, 1])
+        centre = np.array([throat[0], throat[1] - 0.004])
+        flat = row.copy()
+        flat[:, :2] = centre + (row[:, :2] - centre) * (1 - 0.2 * t)
+        flat[:, 2] = row[:, 2] - 0.013 * front * t
+        return parts.clear(flat, skin, 0.006)
+
+    return parts.band('collar', coat, parts.resample(neck, 72, 6), UP, profile, lean)
+
+
 def jacket_trims(jacket: bpy.types.Object, shorts: bpy.types.Object) -> list[bpy.types.Object]:
     bones = rig.joints()
     body = bpy.data.objects['body']
@@ -52,22 +74,9 @@ def jacket_trims(jacket: bpy.types.Object, shorts: bpy.types.Object) -> list[bpy
                           [(-0.004, -0.014), (0.003, -0.004), (0.008, 0.004), (0.0105, 0.016), (0.011, 0.03), (0.0095, 0.043), (0.005, 0.051), (-0.001, 0.052), (-0.004, 0.044)],
                           lambda row, i: parts.clear(row, inner, 0.0045 if i < 6 else 0.002)))
 
-    throat = np.array(bones['neck'][1]) * 0.35 + np.array(bones['neck'][2]) * 0.65
+    out.append(stand_collar(neck, 'rib', COLLAR))
+
     skin = parts.surface_tree(body)
-
-    def stand(row: np.ndarray, i: int) -> np.ndarray:
-        # Leans the collar in toward the neck and dips it at the zip.
-        t = [0, 0.05, 0.25, 0.5, 0.75, 0.95, 1.0, 0.93, 0.7][i]
-        front = rig.smoothstep(0.0, -0.07, row[:, 1])
-        centre = np.array([throat[0], throat[1] - 0.004, 0])
-        flat = row.copy()
-        flat[:, :2] = centre[:2] + (row[:, :2] - centre[:2]) * (1 - 0.2 * t)
-        flat[:, 2] = row[:, 2] - 0.013 * front * t
-        return parts.clear(flat, skin, 0.006)
-
-    out.append(parts.band('collar', 'rib', parts.resample(neck, 72, 6), UP,
-                          [(-0.003, -0.008), (0.005, -0.001), (0.008, 0.008), (0.008, 0.02), (0.0065, 0.033), (0.003, 0.041), (-0.001, 0.0425), (-0.004, 0.038), (-0.005, 0.025)], stand))
-
     for loop in cuffs:
         side = 'L' if loop[:, 0].mean() > 0 else 'R'
         axis = unit(np.array(bones['foreTwist' + side][2]) - np.array(bones['foreTwist' + side][1]))
@@ -127,9 +136,10 @@ def shorts_trims(shorts: bpy.types.Object) -> list[bpy.types.Object]:
     return out
 
 
-def legwear(body: bpy.types.Object) -> list[bpy.types.Object]:
-    """Tube sock and knee pad for the left leg."""
-    skin = parts.surface_tree(body)
+def legwear(under: bpy.types.Object) -> list[bpy.types.Object]:
+    """Tube sock and knee pad for the left leg, over the skin or over a suit."""
+    # A suit may end above the boots, and from there on the skin is all there is to follow.
+    skin = parts.surface_tree(under, bpy.data.objects['body'])
     knee, ankle = np.array(rig.joints()['shinL'][1]), np.array(rig.joints()['footL'][1])
     hip = np.array(rig.joints()['thighL'][1])
     x, y = np.array([1.0, 0, 0]), np.array([0, 1.0, 0])

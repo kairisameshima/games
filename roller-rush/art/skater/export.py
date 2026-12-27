@@ -15,9 +15,10 @@ import kit
 import parts
 import rig
 from cloth_tools import neighbours
-from unwrap import GEAR, coat_of
+from coats import GEAR, LACQUERED
+from unwrap import coat_of
 
-GLB = Path(__file__).parent.parent.parent / 'src' / 'assets' / 'skater.glb'
+GLB = Path(__file__).parent.parent.parent / 'src' / 'assets' / f'skater_{rig.OUTFIT}.glb'
 
 
 class Eye:
@@ -75,6 +76,8 @@ class Eye:
 
 
 LID_REACH = 1.42
+# Where the skin of the head ends and the skin of the body begins.
+NECKLINE = 1.3
 
 
 def lid_motion(co: np.ndarray, eyes: list[Eye], mesh: bpy.types.Mesh) -> np.ndarray:
@@ -174,6 +177,10 @@ def loose_cloth(obj: bpy.types.Object, coat: str) -> np.ndarray:
         out[:, 0] = 0.45 * rig.smoothstep(0.83, 0.7, z)
     elif coat == 'denim_trim':
         out[:, 0] = np.where(z < 0.75, 0.45, 0)
+    elif 'loose' in obj.data.attributes:
+        loose = np.empty(len(co), dtype=np.float32)
+        obj.data.attributes['loose'].data.foreach_get('value', loose)
+        out[:, 0] = loose
     out[:, 1] = (np.sin(z * 31 + x * 17) * 0.5 + 0.5)
     return out
 
@@ -183,7 +190,9 @@ def main() -> None:
     armature = bpy.data.objects['rig']
     armature.data.pose_position = 'REST'
     body = bpy.data.objects['body']
-    for obj in [o for o in bpy.data.objects if '.mirror' in o.name]:
+    mirrored = [o for o in bpy.data.objects if '.mirror' in o.name]
+    paired = {o.name.replace('.mirror', '') for o in mirrored}
+    for obj in mirrored:
         bpy.data.objects.remove(obj)
     eyes = [Eye(side, body) for side in 'LR']
 
@@ -194,12 +203,9 @@ def main() -> None:
             groups['eyes'].append(obj)
             continue
         coat = coat_of(obj)
-        key = 'hair' if coat == 'hair' else 'head' if coat in ('brow', 'lash') else 'shell' if coat == 'shell' else 'gear' if coat in GEAR else 'cloth'
+        key = 'hair' if coat == 'hair' else 'head' if coat in ('brow', 'lash') else 'shell' if coat in LACQUERED else 'gear' if coat in GEAR else 'cloth'
         members = [obj]
-        rigid_head = {g.name for g in obj.vertex_groups} == {'head'}
-        one_sided = any(g.name[-1] == 'L' and g.name not in ('tailL',) and not g.name.startswith('tail') for g in obj.vertex_groups)
-        whole = coat in ('jacket', 'denim', 'rib', 'zip', 'denim_trim', 'scrunchie', 'hair', 'brow', 'lash') or rigid_head or obj.name.startswith('zipPull')
-        if one_sided and not whole:
+        if obj.name in paired:
             table, names = rig.weights(obj), [g.name for g in obj.vertex_groups]
             twin = parts.mirrored(obj, obj.name + '.twin')
             rig.assign(twin, [n[:-1] + swap[n[-1]] if n[-1] in swap else n for n in names], table)
@@ -218,20 +224,25 @@ def main() -> None:
 
     # Split the skin so that only the head pays for morph targets.
     jaw = jaw_weight(body)
-    co = rig.positions(body.data)
-    for name, keep in (('head', co[:, 2] > 1.3), ('limbs', co[:, 2] <= 1.3)):
+    normals = np.array([v.normal for v in body.data.vertices])
+    body.data.attributes.new('source', 'INT', 'POINT').data.foreach_set('value', np.arange(len(normals), dtype=np.int32))
+    for name, upper in (('head', True), ('limbs', False)):
         piece = bpy.data.objects.new('skin_' + name, body.data.copy())
         bpy.context.scene.collection.objects.link(piece)
         for group in body.vertex_groups:
             piece.vertex_groups.new(name=group.name)
         piece.data.attributes.new('jaw', 'FLOAT', 'POINT').data.foreach_set('value', jaw.astype(np.float32))
-        paint_masks(piece, np.tile([0, 0, 0, 1.0], (len(co), 1)))
+        paint_masks(piece, np.tile([0, 0, 0, 1.0], (len(normals), 1)))
         mesh = bmesh.new()
         mesh.from_mesh(piece.data)
-        mesh.verts.ensure_lookup_table()
-        bmesh.ops.delete(mesh, geom=[mesh.verts[i] for i in np.nonzero(~keep)[0]], context='VERTS')
+        bmesh.ops.delete(mesh, geom=[f for f in mesh.faces if (f.calc_center_median().z > NECKLINE) != upper], context='FACES')
+        bmesh.ops.delete(mesh, geom=[v for v in mesh.verts if not v.link_faces], context='VERTS')
         mesh.to_mesh(piece.data)
         mesh.free()
+        # Both sides of the cut keep the shading they had in one piece, or bare skin would show a seam.
+        source = np.empty(len(piece.data.vertices), dtype=np.int32)
+        piece.data.attributes['source'].data.foreach_get('value', source)
+        piece.data.normals_split_custom_set_from_vertices(normals[source])
         groups[name].insert(0, piece)
     bpy.data.objects.remove(body)
     skin_head = groups['head'][0]
@@ -253,7 +264,7 @@ def main() -> None:
             member.modifiers.clear()
             member.data.materials.clear()
             member.data.materials.append(bpy.data.materials.get(name) or bpy.data.materials.new(name))
-            for attribute in [a.name for a in member.data.attributes if a.name in ('coat', 'part', 'region', 'jaw', '.sculpt_face_set', '.sculpt_mask', 'crease_edge')]:
+            for attribute in [a.name for a in member.data.attributes if a.name in ('coat', 'part', 'region', 'jaw', 'loose', 'source', '.sculpt_face_set', '.sculpt_mask', 'crease_edge')]:
                 member.data.attributes.remove(member.data.attributes[attribute])
         joined = parts.join(name, members)
         joined.data.polygons.foreach_set('material_index', np.zeros(len(joined.data.polygons), dtype=np.int32))
@@ -267,6 +278,11 @@ def main() -> None:
     for obj in finals:
         obj.data.transform(move, shape_keys=True)
     armature.data.pose_position = 'POSE'
+    # Labels left over from the file the body came from.
+    for obj in finals:
+        for owner in (obj, obj.data):
+            for key in list(owner.keys()):
+                del owner[key]
     bpy.ops.object.select_all(action='DESELECT')
     for obj in (armature, *finals):
         obj.select_set(True)
@@ -275,7 +291,7 @@ def main() -> None:
     raw = Path(bpy.app.tempdir) / GLB.name
     bpy.ops.export_scene.gltf(filepath=str(raw), export_format='GLB', use_selection=True, export_apply=False, export_animations=False, export_skins=True,
                               export_influence_nb=4, export_morph=True, export_morph_normal=True, export_try_sparse_sk=True, export_vertex_color='ACTIVE',
-                              export_all_vertex_colors=False, export_image_format='NONE', export_rest_position_armature=True, export_yup=True)
+                              export_all_vertex_colors=False, export_image_format='NONE', export_rest_position_armature=True, export_extras=True, export_yup=True)
     # The helmet and boots are glossy enough to show coarse normals.
     kit.pack(raw, GLB, position_bits=16, normal_bits=12)
     triangles = {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in finals}

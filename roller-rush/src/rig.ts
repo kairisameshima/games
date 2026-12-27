@@ -59,6 +59,10 @@ export class Rig {
     visit(bones.get('hips')!, -1)
   }
 
+  has(name: string): boolean {
+    return this.index.has(name)
+  }
+
   private at(name: string): Joint {
     const slot = this.index.get(name)
     if (slot === undefined) throw new Error(`Unknown joint ${name}`)

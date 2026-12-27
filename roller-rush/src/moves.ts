@@ -135,6 +135,13 @@ export const IDLE = pose({
   R: { footX: 0.055, footZ: 0.03, footYaw: 8, knee: 4, swing: -14, out: 46, elbow: 78, twist: 74, wrist: -30, palm: -30, fist: 22 },
 })
 
+/** Pulled in tight on one skate, for the turn in which she changes clothes. */
+export const TWIRL = pose({
+  hipY: -0.01, hipPitch: 2, spinePitch: -4, headPitch: -4,
+  L: { footX: 0.05, footY: 0.2, footZ: 0.1, footPitch: 38, footYaw: 24, knee: 30, swing: 62, out: 8, elbow: 118, twist: 34, wrist: 10, fist: 30 },
+  R: { footX: 0.03, footZ: -0.01, footYaw: 6, knee: 6, swing: 54, out: 6, elbow: 124, twist: 38, wrist: 10, fist: 30 },
+})
+
 /** Both skates down, weight low, arms open. Used while a hard turn is on. */
 export const CARVE_RIGHT = pose({
   hipX: 0.02, hipY: -0.21, hipPitch: 20, hipYaw: -12, spinePitch: 16, spineYaw: -10, spineRoll: 7, headPitch: -24, headYaw: -4, headRoll: 8,

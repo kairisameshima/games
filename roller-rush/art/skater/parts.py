@@ -15,13 +15,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(Path(__file__).parent))
 import rig
-
-# Paint recipes. The number travels through the bakes so the painter knows what each texel is.
-COATS = [
-    'skin', 'jacket', 'rib', 'zip', 'denim', 'denim_trim', 'sock', 'neoprene', 'cap', 'strap', 'glove', 'plate',
-    'shell', 'shell_trim', 'liner', 'buckle', 'leather', 'sole', 'heel', 'lace', 'metal', 'wheel', 'hub', 'rubber', 'tongue',
-]
-
+from coats import COATS
 
 def face_outward(obj: bpy.types.Object) -> None:
     """Turns a closed part the right way out. The game skips back faces, and occlusion baked from inside is black."""

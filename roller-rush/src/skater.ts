@@ -2,23 +2,56 @@ import * as T from 'three'
 import { weather } from './atmosphere.ts'
 import { addLightSurface, castLightly, detailReady } from './detail.ts'
 import { loadModel, loadTexture } from './library.ts'
+import type { Outfit } from './outfits.ts'
+import { Rig } from './rig.ts'
 
-// Metres covered by one atlas unit, used to tile fabric detail at its true size.
-const WEAR_METRES = 1.78
 const WEAVE_TILE = 0.06
+const SEQUIN = 0.008
 
 /** Soft light from the lens, for the skater only. Keeps her readable against the sun. */
 export const heroFill = { uFill: { value: new T.Color(0, 0, 0) } }
 const fillPars = 'uniform vec3 uFill;'
 const fill = 'outgoingLight += diffuseColor.rgb * uFill * occlusion * (0.35 + 0.65 * saturate(dot(normal, normalize(vViewPosition))));'
 
+// Lit areas are see-through in the masks and take their colour from the paint.
 const atlas = /* glsl */`
 uniform sampler2D uColor;
 uniform sampler2D uRelief;
 uniform sampler2D uMasks;
 varying vec2 vAtlas;
+varying float vTall;
+// A pulse climbs from the skates to the helmet and fades behind its front.
+vec3 shine(vec3 tint, float seeThrough) {
+  float pulse = exp(-5.0 * fract(uTime * 0.62 - vTall * 0.55));
+  return tint * (1.0 - seeThrough) * (1.5 + 3.5 * uDusk) * (0.8 + 1.3 * pulse);
+}
 `
-const atlasVertex = 'varying vec2 vAtlas;'
+const atlasVertex = 'varying vec2 vAtlas; varying float vTall;'
+const atlasPlace = 'vAtlas = uv; vTall = position.y;'
+
+// Sequins and mirror tiles. Every cell is tilted its own way and flashes when it catches one of the lights around her.
+// Cells grow with distance, so a flash always covers about a pixel instead of shimmering.
+const glitter = /* glsl */`
+uniform float uGlitter;
+uniform float uMetres;
+vec3 cellTilt(vec2 cell) {
+  return fract(sin(vec3(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(419.2, 371.9)))) * 43758.5453) - 0.5;
+}
+float flash(vec2 at, vec3 n, vec3 halfway) { return pow(max(dot(normalize(n + cellTilt(floor(at)) * 1.25), halfway), 0.0), 220.0); }
+vec3 sparkle(vec2 at, vec3 n, vec3 v) {
+  vec2 cells = at * uMetres / ${SEQUIN};
+  float level = max(log2(max(length(dFdx(cells)), length(dFdy(cells))) * 1.4), 0.0);
+  float scale = exp2(-floor(level));
+  vec3 total = vec3(0.0);
+  for (int i = 0; i < 3; i++) {
+    vec3 from = i == 0 ? uSunDirection : i == 1 ? vec3(0.72, 0.5, 0.48) : vec3(-0.52, 0.68, 0.52);
+    vec3 tint = i == 0 ? vec3(1.0, 0.78, 0.5) : i == 1 ? vec3(1.0, 0.5, 0.78) : vec3(0.55, 0.9, 1.0);
+    vec3 halfway = normalize((viewMatrix * vec4(from, 0.0)).xyz + v);
+    total += tint * mix(flash(cells * scale, n, halfway), flash(cells * scale * 0.5, n, halfway), fract(level));
+  }
+  return total * 7.0;
+}
+`
 
 // Wrapped, reddened falloff stands in for light scattering under the skin.
 const skinLighting = /* glsl */`
@@ -69,15 +102,23 @@ float eyeNoise(float a) { return sin(a * 23.0) * 0.5 + sin(a * 41.0 + 1.7) * 0.3
 type Expression = 'blink' | 'smile' | 'shout' | 'focus'
 
 export class Skater {
+  readonly outfit: Outfit
   readonly root: T.Object3D
-  readonly bones = new Map<string, T.Bone>()
+  readonly rig: Rig
+  readonly textures: readonly T.Texture[]
+  /** From the wheels to the top of whatever is on her helmet. */
+  readonly height: number
   private readonly face: T.SkinnedMesh
 
-  private constructor(scene: T.Object3D, materials: Record<string, T.Material>) {
+  private constructor(outfit: Outfit, scene: T.Object3D, materials: Record<string, T.Material>, textures: readonly T.Texture[]) {
+    this.outfit = outfit
     this.root = scene
+    this.textures = textures
+    const bones = new Map<string, T.Bone>()
     let face: T.SkinnedMesh | null = null
+    let height = 0
     scene.traverse(node => {
-      if (node instanceof T.Bone) this.bones.set(node.name, node)
+      if (node instanceof T.Bone) bones.set(node.name, node)
       if (!(node instanceof T.SkinnedMesh)) return
       const kind = (node.material as T.Material).name
       node.material = materials[kind]
@@ -85,32 +126,63 @@ export class Skater {
       castLightly(node, addLightSurface(node.geometry))
       node.frustumCulled = false
       if (kind === 'head') face = node
+      node.geometry.computeBoundingBox()
+      height = Math.max(height, node.geometry.boundingBox!.max.y)
     })
+    this.height = height
     if (!face) throw new Error('The skater model has no head mesh')
     this.face = face
+    // Reads the rest pose, so it has to exist before she moves for the first time.
+    this.rig = new Rig(scene, bones)
+  }
+
+  /** Frees the graphics memory of an outfit that nobody wears. */
+  dispose(): void {
+    this.root.traverse(node => {
+      if (!(node instanceof T.SkinnedMesh)) return
+      node.geometry.dispose()
+      node.skeleton.dispose()
+      ;(node.material as T.Material).dispose()
+    })
+    for (const texture of this.textures) {
+      texture.dispose()
+      ;(texture.image as ImageBitmap).close()
+    }
   }
 
   express(expression: Expression, amount: number): void {
     this.face.morphTargetInfluences![this.face.morphTargetDictionary![expression]] = amount
   }
 
-  static async load(): Promise<Skater> {
+  static async load(outfit: Outfit): Promise<Skater> {
+    const name = `skater_${outfit.id}`
     const [model, wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks, weave] = await Promise.all([
-      loadModel('skater'), loadTexture('skater_wear_c', 'color'), loadTexture('skater_wear_n', 'data'), loadTexture('skater_wear_m', 'data'),
-      loadTexture('skater_gear_c', 'color'), loadTexture('skater_gear_n', 'data'), loadTexture('skater_gear_m', 'data'), loadTexture('weave_n', 'data', true),
+      loadModel(name), loadTexture(`${name}_wear_c`, 'color'), loadTexture(`${name}_wear_n`, 'data'), loadTexture(`${name}_wear_m`, 'data'),
+      loadTexture(`${name}_gear_c`, 'color'), loadTexture(`${name}_gear_n`, 'data'), loadTexture(`${name}_gear_m`, 'data'), sharedWeave(),
     ])
-    const wear = { uColor: { value: wearColor }, uRelief: { value: wearRelief }, uMasks: { value: wearMasks }, uWeave: { value: weave } }
-    const gear = { uColor: { value: gearColor }, uRelief: { value: gearRelief }, uMasks: { value: gearMasks } }
+    const { scene } = model
+    // Size of the whole clothing atlas, for tiling fabric detail at its true size.
+    const metres = { value: scene.getObjectByName('rig')!.userData.metres as number }
+    const sparkles = { uGlitter: { value: outfit.glitters ? 1 : 0 }, uMetres: metres }
+    const wear = { uColor: { value: wearColor }, uRelief: { value: wearRelief }, uMasks: { value: wearMasks }, uWeave: { value: weave }, ...sparkles }
+    const gear = { uColor: { value: gearColor }, uRelief: { value: gearRelief }, uMasks: { value: gearMasks }, uWheels: { value: new T.Color(outfit.wheels) }, ...sparkles }
     await detailReady
-    const eye = model.scene.getObjectByName('eyeL')!
-    const ball = new T.Box3().setFromBufferAttribute((model.scene.getObjectByName('eyes') as T.SkinnedMesh).geometry.getAttribute('position') as T.BufferAttribute)
-    model.scene.updateMatrixWorld(true)
+    const eye = scene.getObjectByName('eyeL')!
+    const ball = new T.Box3().setFromBufferAttribute((scene.getObjectByName('eyes') as T.SkinnedMesh).geometry.getAttribute('position') as T.BufferAttribute)
+    scene.updateMatrixWorld(true)
     const centre = eye.getWorldPosition(new T.Vector3())
-    return new Skater(model.scene, {
+    return new Skater(outfit, scene, {
       cloth: clothMaterial(wear), head: skinMaterial(wear, true), limbs: skinMaterial(wear, false), gear: gearMaterial(gear), shell: shellMaterial(gear),
-      hair: hairMaterial(), eyes: eyeMaterial(centre, (ball.max.y - ball.min.y) / 2),
-    })
+      hair: hairMaterial(outfit.dye), eyes: eyeMaterial(centre, (ball.max.y - ball.min.y) / 2),
+    }, [wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks])
   }
+}
+
+let weave: Promise<T.Texture> | null = null
+
+/** The weave of the fabric is the same for every outfit. */
+function sharedWeave(): Promise<T.Texture> {
+  return weave ??= loadTexture('weave_n', 'data', true)
 }
 
 type Textures = Record<string, T.IUniform>
@@ -122,15 +194,15 @@ function clothMaterial(uniforms: Textures): T.Material {
     vertexPars: `${atlasVertex}
       attribute vec4 color;`,
     // Loose panels ripple in the airflow. The mask is painted per vertex.
-    displace: `vAtlas = uv;
+    displace: `${atlasPlace}
       float ripple = sin(uTime * 31.0 + position.y * 38.0 + color.g * 6.0) * 0.55 + sin(uTime * 47.0 - position.y * 61.0 + position.x * 40.0) * 0.45;
       transformed += objectNormal * color.r * uWind * (0.0022 + 0.0038 * ripple);`,
-    fragmentPars: `${atlas} ${fillPars} uniform sampler2D uWeave;`,
+    fragmentPars: `${atlas} ${glitter} ${fillPars} uniform sampler2D uWeave;`,
     surface: /* glsl */`
       vec3 tint = texture2D(uColor, vAtlas).rgb;
       vec3 packed = texture2D(uRelief, vAtlas).rgb;
-      vec3 masks = texture2D(uMasks, vAtlas).rgb;
-      vec2 weaveUv = vAtlas * ${(WEAR_METRES / WEAVE_TILE).toFixed(2)};
+      vec4 masks = texture2D(uMasks, vAtlas);
+      vec2 weaveUv = vAtlas * uMetres / ${WEAVE_TILE};
       vec3 weave = texture2D(uWeave, weaveUv).rgb;
       diffuseColor.rgb = tint * mix(1.0, 0.82 + 0.36 * weave.b, masks.b * 0.6);
       slope = slopeOf(packed.rg) + slopeOf(weave.rg) * masks.b * 0.55;
@@ -138,11 +210,13 @@ function clothMaterial(uniforms: Textures): T.Material {
       surfaceRoughness = packed.b;
       surfaceMetal = masks.g;
       occlusion = masks.r;
+      glow = shine(tint, masks.a);
       float fuzz = masks.b;`,
     // Fibres catch light at grazing angles.
     finish: /* glsl */`
       float graze = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.2);
       outgoingLight += diffuseColor.rgb * (reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * 0.35) / max(diffuseColor.rgb, vec3(0.04)) * graze * fuzz * 0.55 * occlusion;
+      if (uGlitter > 0.0) outgoingLight += sparkle(vAtlas, normal, normalize(vViewPosition)) * masks.g * occlusion;
       ${fill}`,
   })
 }
@@ -154,7 +228,7 @@ function skinMaterial(uniforms: Textures, head: boolean): T.Material {
     vertexPars: `${atlasVertex}
       varying float vHair;
       attribute vec4 color;`,
-    displace: 'vAtlas = uv; vHair = color.b;',
+    displace: `${atlasPlace} vHair = color.b;`,
     fragmentPars: `${atlas} ${fillPars} varying float vHair;`,
     finish: fill,
     surface: /* glsl */`
@@ -179,12 +253,12 @@ function gearMaterial(uniforms: Textures): T.Material {
   return weather(material, {
     key: 'skater-gear', uniforms: { ...uniforms, ...heroFill },
     vertexPars: atlasVertex,
-    displace: 'vAtlas = uv;',
-    fragmentPars: `${atlas} ${fillPars}`,
+    displace: atlasPlace,
+    fragmentPars: `${atlas} ${fillPars} uniform vec3 uWheels;`,
     finish: fill,
     surface: /* glsl */`
       vec3 packed = texture2D(uRelief, vAtlas).rgb;
-      vec3 masks = texture2D(uMasks, vAtlas).rgb;
+      vec4 masks = texture2D(uMasks, vAtlas);
       diffuseColor.rgb = texture2D(uColor, vAtlas).rgb;
       slope = slopeOf(packed.rg);
       slopeUv = vAtlas;
@@ -192,7 +266,7 @@ function gearMaterial(uniforms: Textures): T.Material {
       surfaceMetal = masks.g;
       occlusion = masks.r;
       // Light-up wheels take over once the sun is gone.
-      glow = vec3(0.25, 0.95, 1.0) * masks.b * (0.12 + 3.4 * uDusk);`,
+      glow = uWheels * masks.b * (0.12 + 3.4 * uDusk) + shine(diffuseColor.rgb, masks.a);`,
   })
 }
 
@@ -201,35 +275,42 @@ function shellMaterial(uniforms: Textures): T.Material {
   return weather(material, {
     key: 'skater-shell', uniforms: { ...uniforms, ...heroFill },
     vertexPars: atlasVertex,
-    displace: 'vAtlas = uv;',
-    fragmentPars: `${atlas} ${fillPars}`,
-    finish: fill,
+    displace: atlasPlace,
+    fragmentPars: `${atlas} ${glitter} ${fillPars}`,
+    finish: `
+      if (uGlitter > 0.0) outgoingLight += sparkle(vAtlas * 0.4, normal, normalize(vViewPosition)) * masks.g * occlusion;
+      ${fill}`,
     surface: /* glsl */`
       vec3 packed = texture2D(uRelief, vAtlas).rgb;
+      vec4 masks = texture2D(uMasks, vAtlas);
       diffuseColor.rgb = texture2D(uColor, vAtlas).rgb;
       slope = slopeOf(packed.rg);
       slopeUv = vAtlas;
-      surfaceRoughness = packed.b + 0.18;
-      occlusion = texture2D(uMasks, vAtlas).r;`,
+      surfaceRoughness = packed.b + 0.18 * (1.0 - masks.g);
+      surfaceMetal = masks.g;
+      occlusion = masks.r;
+      glow = shine(diffuseColor.rgb, masks.a);`,
   })
 }
 
-function hairMaterial(): T.Material {
+function hairMaterial([root, middle, tip]: Outfit['dye']): T.Material {
   const material = new T.MeshStandardMaterial({ roughness: 0.55, side: T.DoubleSide })
   return weather(material, {
-    key: 'skater-hair', uniforms: heroFill, finish: fill,
+    key: 'skater-hair', uniforms: { uRoot: { value: new T.Color(root) }, uMiddle: { value: new T.Color(middle) }, uTip: { value: new T.Color(tip) }, ...heroFill }, finish: fill,
     vertexPars: `varying vec2 vStrand;
       varying vec4 vLock;
       attribute vec4 color;`,
     displace: 'vStrand = uv; vLock = color;',
-    fragmentPars: `${fillPars} varying vec2 vStrand;
+    fragmentPars: `${fillPars} uniform vec3 uRoot;
+      uniform vec3 uMiddle;
+      uniform vec3 uTip;
+      varying vec2 vStrand;
       varying vec4 vLock;
       float line(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(fract(sin(i * 91.7) * 4375.5), fract(sin((i + 1.0) * 91.7) * 4375.5), f); }`,
     surface: /* glsl */`
       float fine = line(vStrand.x * 1900.0 + vLock.g * 97.0), broad = line(vStrand.x * 420.0 + vLock.g * 31.0 + vStrand.y * 6.0);
-      vec3 root = vec3(0.052, 0.012, 0.085), middle = vec3(0.17, 0.035, 0.29), tip = vec3(0.52, 0.11, 0.44);
-      vec3 dye = mix(root, middle, smoothstep(0.0, 0.42, vLock.r));
-      dye = mix(dye, tip, smoothstep(0.5, 1.0, vLock.r + (vLock.g - 0.5) * 0.35));
+      vec3 dye = mix(uRoot, uMiddle, smoothstep(0.0, 0.42, vLock.r));
+      dye = mix(dye, uTip, smoothstep(0.5, 1.0, vLock.r + (vLock.g - 0.5) * 0.35));
       diffuseColor.rgb = dye * (0.62 + 0.5 * fine + 0.32 * broad);
       occlusion = mix(0.55, 1.0, fine) * mix(0.62, 1.0, smoothstep(0.0, 0.25, vLock.r));
       slopeUv = vStrand;

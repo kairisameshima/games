@@ -302,7 +302,7 @@ def pack(raw: Path, path: Path, position_bits: int = 14, normal_bits: int = 8) -
     """
     settings = ['-cz', '-kn', '-km', '-ke', '-kv', '-vpf', '-vtf', '-vp', str(position_bits), '-vt', '14', '-vn', str(normal_bits), '-vc', '8']
     subprocess.run([PACKER, '-i', raw, '-o', path, *settings], check=True)
-    subprocess.run([PACKER, '-i', raw, '-o', path.with_stem(f'{path.stem}_lite'), *settings, '-sp', '-sv', '-si', str(LITE_SHARE), '-se', str(LITE_ERROR[path.stem])], check=True)
+    subprocess.run([PACKER, '-i', raw, '-o', path.with_stem(f'{path.stem}_lite'), *settings, '-sp', '-sv', '-si', str(LITE_SHARE), '-se', str(LITE_ERROR[path.stem.split('_')[0]])], check=True)
 
 
 def export(path: Path, objects: Sequence[bpy.types.Object]) -> None:

@@ -58,15 +58,42 @@ export class Sounds {
       hit.start(now, 0, duration)
       return
     }
-    const tone = audio.createOscillator()
     const pitch = 955 + (count % 5) * 105
     const frequencies = { star: [pitch, pitch * 1.35], pop: [190, 470], flip: [380, 850], launch: [160, 850], shield: [650, 1840], save: [1120, 122] }
     const [from, to] = frequencies[cue]
+    const tone = audio.createOscillator()
     tone.type = cue === 'star' ? 'sine' : 'triangle'
     tone.frequency.value = from
     tone.frequency.exponentialRampToValueAtTime(to, now + duration * 0.55)
     tone.connect(gain)
     tone.start()
     tone.stop(now + duration)
+  }
+
+  /** Four rising notes, for an outfit that was just unlocked. */
+  fanfare(): void {
+    for (const [i, frequency] of [523, 659, 784, 1047].entries()) this.note(frequency, frequency, i * 0.095, i === 3 ? 0.55 : 0.2)
+  }
+
+  /** For the twirl in which she changes clothes. */
+  swish(): void {
+    this.note(320, 1250, 0.18, 0.26)
+  }
+
+  private note(from: number, to: number, delay: number, duration: number): void {
+    const audio = this.context
+    if (!audio || this.muted) return
+    const start = audio.currentTime + delay
+    const gain = audio.createGain()
+    gain.gain.setValueAtTime(0.0001, start)
+    gain.gain.exponentialRampToValueAtTime(0.085, start + 0.012)
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration)
+    const tone = audio.createOscillator()
+    tone.type = 'triangle'
+    tone.frequency.setValueAtTime(from, start)
+    tone.frequency.exponentialRampToValueAtTime(to, start + duration)
+    tone.connect(gain).connect(audio.destination)
+    tone.start(start)
+    tone.stop(start + duration)
   }
 }

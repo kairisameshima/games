@@ -1,4 +1,5 @@
 """Joint table and proportions shared by every stage of the skater build."""
+import os
 import sys
 from pathlib import Path
 
@@ -8,9 +9,12 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-WORK = Path('/tmp/rr-art/skater')
+OUTFIT = os.environ.get('OUTFIT', 'classic')
+WORK = Path(__file__).parent.parent / '.work'
 # Human Base Meshes 1.4.1, unpacked. Source and licence are in public/Assets-LICENSE.
-BUNDLE = Path('/tmp/rr-art/base/human-base-meshes-bundle-v1.4.1/human_base_meshes_bundle.blend')
+BUNDLE = WORK / 'base' / 'human-base-meshes-bundle-v1.4.1' / 'human_base_meshes_bundle.blend'
+# The body and the simulated jacket and shorts are the same whatever she wears.
+COMMON = ('body', 'cloth')
 HEAD_SCALE = 0.88
 LEG_STRETCH = 1.07
 HIP_LINE = 0.84
@@ -113,14 +117,19 @@ def append_base(gender: str) -> tuple[bpy.types.Object, dict[str, bpy.types.Obje
     return objects[0], {'L': objects[1], 'R': objects[2]}
 
 
+def stage_file(stage: str) -> Path:
+    return WORK / ('common' if stage in COMMON else OUTFIT) / f'{stage}.blend'
+
+
 def save(stage: str) -> None:
-    WORK.mkdir(parents=True, exist_ok=True)
+    path = stage_file(stage)
+    path.parent.mkdir(parents=True, exist_ok=True)
     bpy.context.preferences.filepaths.save_version = 0
-    bpy.ops.wm.save_as_mainfile(filepath=str(WORK / f'{stage}.blend'), compress=False)
+    bpy.ops.wm.save_as_mainfile(filepath=str(path), compress=False)
 
 
 def load(stage: str) -> None:
-    bpy.ops.wm.open_mainfile(filepath=str(WORK / f'{stage}.blend'))
+    bpy.ops.wm.open_mainfile(filepath=str(stage_file(stage)))
 
 
 def positions(mesh: bpy.types.Mesh) -> np.ndarray:

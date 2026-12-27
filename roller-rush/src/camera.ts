@@ -5,16 +5,16 @@ import { clamp, HEIGHT, LANE_WIDTH, METER, type Run } from './run.ts'
 
 const { damp, lerp, smoothstep, DEG2RAD } = T.MathUtils
 const TITLE_BLEND = 1.05
-/** From the wheels to the top of the helmet, in the title pose. */
-const SKATER_HEIGHT = 1.75
+/** Her knees are not quite straight in the title pose. */
+const SLOUCH = 0.03
 
 /** A band of the screen the skater has to herself, as heights from 0 at the top to 1 at the bottom. */
 export type Room = { top: number; bottom: number }
 
 /** Slope of the view and tangent of half its angle that make her fill the band, seen from `eye` metres up. */
-function fitted(room: Room, eye: number, distance: number): { slope: number; spread: number } {
+function fitted(room: Room, eye: number, distance: number, height: number): { slope: number; spread: number } {
   const a = 1 - 2 * room.top, b = 1 - 2 * room.bottom
-  const head = (SKATER_HEIGHT - eye) / distance, feet = -eye / distance
+  const head = (height - eye) / distance, feet = -eye / distance
   // Both ends have to land on their line, which leaves one quadratic for the slope. This form of the root survives a tiny square term.
   const square = a * head - b * feet, linear = (a - b) * (1 - head * feet), rest = b * head - a * feet
   const slope = -2 * rest / (linear + Math.sqrt(linear ** 2 - 4 * square * rest))
@@ -29,6 +29,9 @@ export class ChaseCamera {
   reveal = 1
   /** Set when the title is stacked above the skater. */
   room: Room | null = null
+  /** The band in use, on its way to `room`. */
+  private band: Room | null = null
+  private tall = 0
   private lane = 0
   private lift = 0
   private floor = 0
@@ -54,10 +57,12 @@ export class ChaseCamera {
     this.lens.updateProjectionMatrix()
   }
 
-  reset(): void {
+  /** Cuts to the chase, or to the title screen. */
+  reset(title: boolean): void {
     this.lane = this.lift = this.floor = this.air = this.dip = this.dipRate = this.roll = this.trauma = this.surge = this.kicked = this.wreck = 0
-    this.blend = 1
-    this.reveal = 0
+    this.blend = title ? 0 : 1
+    this.reveal = title ? 1 : 0
+    this.band = null
   }
 
   shake(amount: number): void {
@@ -111,8 +116,12 @@ export class ChaseCamera {
     const titleFocus = new T.Vector3(center(s) - 0.92 * (1 - portrait) + drift * 0.5, 0.93, -s)
     let titleFov = 40
     if (this.room) {
+      const { top, bottom } = this.room
+      const tall = performer.height - SLOUCH
+      this.tall = this.band ? damp(this.tall, tall, 11, dt) : tall
+      this.band = this.band ? { top: damp(this.band.top, top, 11, dt), bottom: damp(this.band.bottom, bottom, 11, dt) } : { top, bottom }
       const distance = title.z - titleFocus.z
-      const { slope, spread } = fitted(this.room, title.y, distance)
+      const { slope, spread } = fitted(this.band, title.y, distance, this.tall)
       titleFocus.y = title.y + slope * distance
       titleFov = 2 * Math.atan(spread) / DEG2RAD
     }

@@ -1,4 +1,4 @@
-"""Review renders: blender -b --python look.py -- <stage> <out.jpg> <pose> <view,view,...> [size]"""
+"""Review renders: OUTFIT=<name> blender -b --python look.py -- <stage> <out.jpg> <pose> <view,view,...> [size]"""
 import math
 import subprocess
 import sys
@@ -7,9 +7,10 @@ from pathlib import Path
 import bpy
 from mathutils import Euler, Matrix, Vector
 
-sys.path.insert(0, str(Path(__file__).parent))
-import rig
+sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 import kit
+import rig
+from coats import COATS
 
 # Rotations in degrees about character axes: x pitches forward, y rolls, z yaws.
 POSES = {
@@ -45,15 +46,16 @@ SWATCH = {
     'shell': (0xD91F3A, 0.12), 'shell_trim': (0x201C30, 0.5), 'liner': (0x3A3650, 0.9), 'buckle': (0x1B1828, 0.4), 'leather': (0xF3EDE0, 0.42), 'sole': (0x241F2E, 0.6),
     'heel': (0x2A2430, 0.5), 'lace': (0xE02845, 0.8), 'metal': (0xC9CDD6, 0.25), 'wheel': (0xE0283E, 0.3), 'hub': (0xF5F0E8, 0.4), 'rubber': (0xF0A52A, 0.6), 'tongue': (0xE9E0CE, 0.6),
     'hair': (0x3A2350, 0.38), 'scrunchie': (0x25C9C4, 0.8), 'brow': (0x2A1A35, 0.7), 'lash': (0x140E1C, 0.6),
+    'suit': (0xD8DCE6, 0.5), 'tights': (0x3A3346, 0.8), 'cape': (0x2A4FC0, 0.6), 'collar': (0xE0405A, 0.6), 'belt': (0x35507A, 0.5), 'clasp': (0xE8C060, 0.25),
+    'stud': (0xC9CDD6, 0.25), 'float': (0xFF7A1A, 0.15), 'duck': (0xFFD21F, 0.35), 'crest': (0xA8E020, 0.7), 'headset': (0x25C9C4, 0.3), 'peak': (0xF4EFE3, 0.2),
 }
 
 
 def color_parts() -> None:
-    import hair
     for obj in bpy.data.objects:
         if obj.type != 'MESH' or 'part' not in obj.data.attributes:
             continue
-        coat = hair.parts.COATS[obj.data.attributes['part'].data[0].value]
+        coat = COATS[obj.data.attributes['part'].data[0].value]
         tint, roughness = SWATCH[coat]
         mat = bpy.data.materials.get('swatch_' + coat) or bpy.data.materials.new('swatch_' + coat)
         mat.use_nodes = True
@@ -95,7 +97,7 @@ def main() -> None:
         focus = next((z for key, z in FOCUS.items() if name.startswith(key)), 0.9)
         x = 0.33 if name == 'hand' else 0
         fill.rotation_euler = Euler((math.radians(70), 0, math.radians(azimuth + 25)))
-        path = f'/tmp/rr-art/skater/shot_{i}.png'
+        path = str(rig.WORK / rig.OUTFIT / f'shot_{i}.png')
         kit.render(path, (x, 0, focus), 4.6 * scale, azimuth, elevation, lens=85, size=(int(height * 0.62), height), samples=24, floor_height=-0.105)
         shots.append(path)
     subprocess.run(['/opt/homebrew/bin/magick', 'montage', *shots, '-tile', f'{len(shots)}x1', '-geometry', '+3+3', '-quality', '92', out], check=True)

@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#21183f">
   <title>Roller Rush</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2321183f'/%3E%3Cpath fill='%23ffcc29' d='M16 2L21 11L31 12L24 20L26 30L16 25L6 30L8 20L1 12L11 11Z'/%3E%3C/svg%3E">
-  <script type="module" crossorigin src="./assets/index-Bn-oBfX7.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-ByBvfFHH.css">
+  <script type="module" crossorigin src="./assets/index-B03VZRB2.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Dl-EhDZt.css">
 </head>
 <body data-mode="loading">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -17,13 +17,17 @@
     <symbol id="pause" viewBox="0 0 32 32"><path d="M6 5H13V27H6ZM19 5H26V27H19Z" fill="currentColor"/></symbol>
     <symbol id="go" viewBox="0 0 32 32"><path d="M1 5H10L18 16L10 27H1L9 16ZM14 5H23L31 16L23 27H14L22 16Z" fill="currentColor"/></symbol>
     <symbol id="arrow" viewBox="0 0 32 32"><path d="M4 17L16 5L28 17M16 5V28" stroke="currentColor" stroke-width="5" stroke-linejoin="round" fill="none"/></symbol>
+    <symbol id="hanger" viewBox="0 0 32 32"><path d="M12 8.5A4 4 0 1 1 17.5 12.2Q16 13 16 15L29 23.2Q31 26 27.6 26H4.4Q1 26 3 23.2L16 15" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="lock" viewBox="0 0 32 32"><path d="M9.5 15V10.5A6.5 6.5 0 0 1 22.5 10.5V15" fill="none" stroke="currentColor" stroke-width="3.6"/><rect x="5" y="14" width="22" height="15" rx="4" fill="currentColor"/></symbol>
     <symbol id="gold" viewBox="0 0 32 32"><path d="M16 1L21 11L32 12L24 20L26 31L16 26L6 31L8 20L0 12L11 11Z" fill="#ffcf26" stroke="#fff399" stroke-linejoin="round"/></symbol>
   </svg>
   <main>
-    <canvas aria-label="Third-person roller skating. Steer left and right, jump over gaps and barriers, grind rails and slide under signs."></canvas>
+    <canvas aria-label="Third-person roller skating. Steer left and right, jump over gaps and barriers, grind rails and slide under signs. In the wardrobe, drag to turn the skater."></canvas>
     <div id="prompt"></div>
     <div class="corner best"><svg><use href="#trophy"/></svg><span>Best</span><strong id="best">0 m</strong></div>
+    <button id="back" class="corner pill"><svg><use href="#arrow"/></svg><span>Back</span></button>
     <div class="corner tools">
+      <button id="outfits" class="pill"><svg><use href="#hanger"/></svg><span>Outfits</span></button>
       <button id="audio" class="round" aria-label="Mute sound"><svg><use href="#sound"/></svg></button>
       <button id="hold" class="round" aria-label="Pause game"><svg><use href="#pause"/></svg></button>
     </div>
@@ -31,20 +35,32 @@
       <div class="score"><span id="distance">0 m</span><span id="timer">0:00</span></div>
       <div class="meter"><svg><use href="#gold"/></svg><b id="stars">0</b><div class="track"><div id="fill"></div></div><span id="power">Shield</span></div>
       <div id="trick"></div>
+      <div id="unlocked"><img alt="" draggable="false"><span>New outfit<b></b></span></div>
     </div>
     <div class="center">
       <img class="logo" src="data:image/svg+xml,%3csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20698%20316'%20stroke-linejoin='round'%3e%3cdefs%3e%3cpath%20id='r'%20fill-rule='evenodd'%20d='M0%20101V1H58Q83%201%2083%2023V41Q83%2056%2067%2060L86%20101H50L36%2066H31V101ZM31%2024V45H43Q52%2045%2052%2038V30Q52%2024%2043%2024Z'/%3e%3cpath%20id='o'%20fill-rule='evenodd'%20d='M0%2027Q0%20-1%2032%20-1H52Q84%20-1%2084%2027V75Q84%20103%2052%20103H32Q0%20103%200%2075ZM32%2031V72Q32%2079%2041%2079Q52%2079%2052%2072V31Q52%2023%2042%2023Q32%2023%2032%2031Z'/%3e%3cpath%20id='l'%20d='M0%201H32V74H69V101H0Z'/%3e%3cpath%20id='e'%20d='M0%201H72V26H31V39H64V60H31V75H72V101H0Z'/%3e%3cpath%20id='u'%20d='M0%201H32V70Q32%2078%2042%2078Q52%2078%2052%2070V1H84V75Q84%20103%2051%20103H32Q0%20103%200%2075Z'/%3e%3cpath%20id='s'%20d='M76%201V26H37Q30%2026%2031%2032Q32%2036%2041%2038L61%2043Q80%2048%2080%2065V77Q80%20101%2053%20101H1V76H43Q50%2076%2049%2070Q48%2066%2040%2064L19%2059Q0%2053%200%2036V25Q0%201%2026%201Z'/%3e%3cpath%20id='h'%20d='M0%201H32V39H53V1H85V101H53V64H32V101H0Z'/%3e%3cg%20id='top'%3e%3cuse%20href='%23r'/%3e%3cuse%20href='%23o'%20x='89'/%3e%3cuse%20href='%23l'%20x='179'/%3e%3cuse%20href='%23l'%20x='253'/%3e%3cuse%20href='%23e'%20x='327'/%3e%3cuse%20href='%23r'%20x='404'/%3e%3c/g%3e%3cg%20id='bottom'%20transform='translate(50%20100)%20scale(1.21%201.23)'%3e%3cuse%20href='%23r'/%3e%3cuse%20href='%23u'%20x='89'/%3e%3cuse%20href='%23s'%20x='179'/%3e%3cuse%20href='%23h'%20x='265'/%3e%3c/g%3e%3cg%20id='both'%3e%3cuse%20href='%23top'/%3e%3cuse%20href='%23bottom'/%3e%3c/g%3e%3clinearGradient%20id='ice'%20x2='0'%20y2='1'%3e%3cstop%20stop-color='%23fff'/%3e%3cstop%20offset='.63'%20stop-color='%23fffce2'/%3e%3cstop%20offset='.64'%20stop-color='%23ffeebc'/%3e%3cstop%20offset='1'%20stop-color='%23ffcea3'/%3e%3c/linearGradient%3e%3clinearGradient%20id='heat'%20x2='0'%20y2='1'%3e%3cstop%20stop-color='%23fff67d'/%3e%3cstop%20offset='.18'%20stop-color='%23ffe735'/%3e%3cstop%20offset='.6'%20stop-color='%23ffbf17'/%3e%3cstop%20offset='.61'%20stop-color='%23ffa51d'/%3e%3cstop%20offset='1'%20stop-color='%23ff6b2d'/%3e%3c/linearGradient%3e%3cpath%20id='spark'%20d='M0%20-37Q3%20-5%2027%200Q3%204%200%2037Q-3%204%20-27%200Q-3%20-5%200%20-37'/%3e%3c/defs%3e%3cg%20transform='translate(136%2056)%20rotate(-5)%20skewX(-15)'%3e%3cpath%20d='M-99%2071L60%2052L18%2084L-70%2093L114%2095L110%20139L-87%20148L86%20157L52%20190L-29%20195L115%20204L466%20198L536%20179L490%20164L548%20133L493%20139L567%20100L416%20128L479%2054L-10%2056Z'%20fill='%23ff3e5c'%20stroke='%2322163f'%20stroke-width='8'/%3e%3cpath%20d='M-70%20113L126%20103L128%20129L-9%20134L19%20122Z%20M470%20147L535%20135L469%20162Z%20M-55%20166L97%20169L48%20182Z'%20fill='%23ffe239'/%3e%3cg%20fill='%2324193e'%20stroke='%2324193e'%3e%3cuse%20href='%23both'%20transform='translate(-5%2016)'%20stroke-width='22'/%3e%3cuse%20href='%23both'%20transform='translate(-4%2010)'%20stroke-width='15'%20stroke='%23fb385d'/%3e%3cuse%20href='%23both'%20stroke-width='20'/%3e%3c/g%3e%3cuse%20href='%23top'%20stroke='%2324193e'%20stroke-width='9'/%3e%3cuse%20href='%23top'%20fill='url(%23ice)'/%3e%3cuse%20href='%23bottom'%20stroke='%2324193e'%20stroke-width='15'/%3e%3cuse%20href='%23bottom'%20fill='url(%23heat)'%20stroke='%2324193e'%20stroke-width='1.4'/%3e%3cpath%20d='M56%20130V107H100M164%20141V107H191M274%20125Q274%20107%20301%20107H350M377%20132V107H404M441%20145V107H468'%20fill='none'%20stroke='%23fffdd0'%20stroke-width='4'/%3e%3c/g%3e%3cg%20fill='%23fffad5'%20stroke='%2324193e'%20stroke-width='5'%3e%3cuse%20href='%23spark'%20transform='translate(120%2061)%20scale(.85)'/%3e%3cuse%20href='%23spark'%20transform='translate(563%20222)%20scale(.7)'/%3e%3c/g%3e%3cuse%20href='%23spark'%20fill='%23fff'%20transform='translate(627%2071)%20scale(.44)'/%3e%3cuse%20href='%23spark'%20fill='%23fff'%20transform='translate(99%20213)%20scale(.38)'/%3e%3c/svg%3e" alt="Roller Rush" draggable="false">
+      <div id="caption" aria-live="polite">
+        <h2 id="outfit"></h2>
+        <div class="card">
+          <div id="task"></div>
+          <div id="goal"><svg><use href="#lock"/></svg><i class="bar"></i><span></span></div>
+        </div>
+      </div>
       <div id="result" aria-live="polite">
         <h1 id="headline"></h1>
         <div id="stats"></div>
         <div id="reason"></div>
+        <button id="reward"><img alt="" draggable="false"><span><small></small><b></b><i class="bar"></i></span><em></em></button>
       </div>
       <div id="loading" role="status"><i></i><span>Loading</span></div>
+      <div id="rail"></div>
       <button id="play"><span>Start run</span><svg><use href="#go"/></svg></button>
     </div>
     <div class="legend">
-      <div class="desktop"><kbd>←</kbd><kbd>→</kbd>Steer<i></i><kbd>Space</kbd>Jump<i></i><kbd>Space ×2</kbd>Flip<i></i><kbd>↓</kbd>Slide</div>
-      <div class="touch">Swipe to steer, jump or slide<br><span>Tap twice to flip</span></div>
+      <div class="desktop skating"><kbd>←</kbd><kbd>→</kbd>Steer<i></i><kbd>Space</kbd>Jump<i></i><kbd>Space ×2</kbd>Flip<i></i><kbd>↓</kbd>Slide</div>
+      <div class="touch skating">Swipe to steer, jump or slide<br><span>Tap twice to flip</span></div>
+      <div class="desktop dressing"><kbd>←</kbd><kbd>→</kbd>Change<i></i>Drag to turn<i></i><kbd>Esc</kbd>Back</div>
+      <div class="touch dressing">Drag to turn her</div>
     </div>
     <div class="pads">
       <button class="round" id="left" aria-label="Steer left"><svg><use href="#arrow"/></svg></button>

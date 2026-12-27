@@ -25,7 +25,7 @@ main, canvas { position: absolute; inset: 0; width: 100%; height: 100%; overflow
 canvas { display: block; transition: opacity .5s }
 main { background: linear-gradient(#5b7fe0, #b98ae0 34%, #ff9486 62%, #ffb35e 80%, #2f6f86 81%, #1d4a63) }
 body:is([data-mode=loading], [data-mode=failed]) canvas { opacity: 0 }
-body:is([data-mode=loading], [data-mode=failed]) :is(.corner, .legend), body[data-mode=loading] #play, body:not([data-mode=loading], [data-mode=failed]) #loading { display: none }
+body:is([data-mode=loading], [data-mode=failed]) :is(.corner, .legend, #caption, #rail), body[data-mode=loading] #play, body:not([data-mode=loading], [data-mode=failed]) #loading { display: none }
 #loading { margin-top: 2.4vh; font-size: clamp(15px, 2.3vh, 28px); letter-spacing: .12em; text-align: center }
 #loading i { display: block; width: 11em; height: .5em; margin: 0 auto .7em; border-radius: 1em; background: #21183f8c; overflow: hidden }
 #loading i::before { content: ''; display: block; height: 100%; border-radius: inherit; background: var(--gold); translate: calc(var(--loaded, 0) * 100% - 100%); transition: translate .25s }
@@ -36,24 +36,67 @@ svg { width: 1.3em; height: 1.3em; pointer-events: none }
 button { border: 0; cursor: pointer; font: inherit; color: inherit; text-transform: inherit; touch-action: none }
 button:focus-visible { outline: 4px solid white; outline-offset: 5px }
 .corner, .hud { position: absolute; top: var(--top); z-index: 2 }
-.best, .hud { left: var(--left) }
+.best, .hud, #back { left: var(--left) }
 .tools { right: var(--right); display: flex; gap: 12px }
-.best, .round, .meter { display: flex; align-items: center; justify-content: center; color: var(--paper); background: var(--ink); border: 2px solid var(--ink); box-shadow: 0 3px 0 #33214955; border-radius: 99px }
-.best { gap: .5em; font-size: clamp(14px, 2.4vh, 26px); padding: .46em .96em; min-height: 42px }
-.best span { font-size: .76em; letter-spacing: .08em; color: #ffdd6c }
-.best svg { color: var(--gold) }
+.best, .pill, .round, .meter { display: flex; align-items: center; justify-content: center; color: var(--paper); background: var(--ink); border: 2px solid var(--ink); box-shadow: 0 3px 0 #33214955; border-radius: 99px }
+.best, .pill { gap: .5em; font-size: clamp(14px, 2.4vh, 26px); padding: .46em .96em; min-height: 42px }
+.best span, .pill span { font-size: .76em; letter-spacing: .08em; color: #ffdd6c }
+.best svg, .pill svg { color: var(--gold) }
+.pill { position: relative }
+.pill:active { transform: scale(.94) }
+#back { position: absolute }
+#back svg { transform: rotate(-90deg) }
 .best strong { font-weight: 900; font-style: italic }
 .round { width: clamp(44px, 6.3vh, 76px); aspect-ratio: 1; padding: 0; font-size: clamp(19px, 2.6vh, 30px) }
 .round:hover { color: var(--gold) }
+/* Something here has not been looked at yet. */
+.new:is(.pill, .outfit)::after { content: ''; position: absolute; top: -3px; right: -3px; width: 15px; height: 15px; background: #ff3d8b; border: 3px solid var(--paper); border-radius: 50% }
+.bar { display: block; height: .5em; border-radius: 1em; background: #574571; overflow: hidden }
+.bar::before { content: ''; display: block; height: 100%; width: calc(var(--share, 0) * 100%); background: var(--gold); border-radius: inherit }
 .round:active { transform: scale(.9) }
 .center { position: absolute; top: 18%; width: 100%; display: flex; flex-direction: column; align-items: center; pointer-events: none }
-body:is([data-mode=loading], [data-mode=failed], [data-mode=ready]) .center { width: 54%; left: max(env(safe-area-inset-left), 2vw) }
+body:is([data-mode=loading], [data-mode=failed], [data-mode=ready], [data-mode=wardrobe]) .center { width: 54%; left: max(env(safe-area-inset-left), 2vw) }
 .logo { width: min(100%, 88vh); filter: drop-shadow(0 .7vh 0 #64205f3d) }
 #play { display: flex; align-items: center; justify-content: center; gap: .55em; margin-top: 2.1vh; padding: .29em .92em .36em 1.05em; font-style: italic; font-weight: 900; font-size: clamp(24px, 4.15vh, 64px); color: var(--ink); letter-spacing: -.025em; background: linear-gradient(#ffe956, #ffd52d 69%, #ffbc29 70%); border: .13em solid var(--ink); border-radius: .38em; transform: skew(-9deg); box-shadow: 0 .16em 0 var(--ink), inset 0 .085em 0 #ffffae; pointer-events: auto; transition: scale .12s }
 #play span { transform: skew(9deg); word-spacing: .1em; margin-right: .12em }
 #play svg { width: 1.05em; height: 1.05em }
 @media (hover:hover) { #play:hover { scale: 1.055; filter: brightness(1.08) } }
 #play:active { translate: 0 .1em; scale: .98 }
+#play:disabled { background: linear-gradient(#8c80ab, #766a96 69%, #655a84 70%); box-shadow: 0 .16em 0 var(--ink); color: #2b2150; cursor: default; scale: 1; filter: none }
+#caption { text-align: center }
+#outfit { margin: 0 0 .18em; paint-order: stroke fill; -webkit-text-stroke: .15em var(--ink); text-shadow: 0 .09em 0 var(--ink); font-size: clamp(36px, 9.6vh, 118px); font-weight: 900; font-style: italic; letter-spacing: -.035em; line-height: 1; transform: rotate(-3deg) }
+.card { width: fit-content; min-width: 15em; margin: 0 auto; padding: .62em 1.25em .72em; background: #1f183deb; border-radius: 1.1em; font-size: clamp(14px, 2.35vh, 28px); letter-spacing: .03em }
+#goal { display: flex; align-items: center; gap: .7em; margin-top: .42em; color: var(--gold); font-size: .86em; white-space: nowrap }
+#goal svg { width: 1.05em; height: 1.05em; color: var(--paper) }
+#goal .bar { flex: 1 }
+#goal.done { justify-content: center }
+#goal.done :is(svg, .bar) { display: none }
+#rail { display: flex; justify-content: center; gap: .62em; width: 100%; margin-top: 3vh; font-size: clamp(13px, 2.75vh, 34px); pointer-events: auto }
+.outfit { position: relative; flex: 0 1 4.9em; aspect-ratio: .8; padding: 0; border: .19em solid var(--ink); border-radius: .75em; background: linear-gradient(#a98be0, #ffab7a); box-shadow: 0 .2em 0 #33214955; transition: translate .14s }
+.outfit img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: .52em }
+.outfit svg, .outfit .bar { display: none; position: absolute }
+/* On the corner, where it hides nothing of the outfit. */
+.outfit svg { top: -.55em; left: -.5em; width: 1.85em; height: 1.85em; padding: .36em; color: var(--paper); background: var(--ink); border-radius: 50% }
+.outfit .bar { left: 12%; right: 12%; bottom: 8%; height: .4em; box-shadow: 0 0 0 .14em var(--ink) }
+.outfit.locked :is(svg, .bar) { display: block }
+.outfit.locked img { filter: brightness(.74) saturate(.66) }
+.outfit[aria-pressed=true] { border-color: var(--gold); translate: 0 -.42em }
+/* Gold is for what she can wear in a run. */
+.outfit.locked[aria-pressed=true] { border-color: var(--paper) }
+.outfit.locked[aria-pressed=true] img { filter: none }
+#reward { display: flex; align-items: center; gap: .8em; min-width: min(24em, 90vw); margin: 1em auto 0; padding: .36em 1em .36em .36em; background: #39295f; border: 2px solid #7462a8; border-radius: .8em; text-align: left; letter-spacing: .02em; font-size: .8em; pointer-events: auto }
+#reward[hidden], body[data-mode=paused] #reward { display: none }
+#reward img { width: 2.9em; height: 2.9em; object-fit: cover; object-position: 50% 12%; border-radius: .5em }
+#reward span { flex: 1 }
+#reward small { display: block; margin-bottom: .12em; font-size: .78em; letter-spacing: .08em; color: #c5b4ee }
+#reward b { display: block; margin-bottom: .32em }
+#reward em { font-style: normal; color: var(--gold); white-space: nowrap }
+#reward.new { background: linear-gradient(100deg, #7b2f8f, #c93f7c); border-color: var(--gold) }
+#reward.new .bar { display: none }
+#reward.new small { color: var(--paper) }
+#reward.new b { margin: 0; font-size: 1.25em }
+#reward.new em { padding: .28em .7em; color: var(--ink); background: var(--gold); border-radius: 2em }
+@media (hover:hover) { #reward:hover, .outfit:hover { filter: brightness(1.12) } }
 .legend { position: absolute; bottom: max(env(safe-area-inset-bottom), 5.8%); width: 100%; display: flex; justify-content: center; pointer-events: none; font-size: clamp(14px, 2.25vh, 27px); letter-spacing: .04em }
 .legend > div { display: flex; align-items: center; gap: .65em; padding: .6em 1.3em; background: #1f183deb; border-radius: 99px }
 .legend i { height: 1.1em; border-left: 2px solid #ffffff59; margin: 0 .32em }
@@ -70,7 +113,10 @@ body[data-mode=playing] #prompt:not(:empty) { display: block }
 .track { width: 4em; height: .52em; background: #574571; border-radius: 1em; overflow: hidden }
 #fill { height: 100%; background: var(--gold); transform-origin: left }
 #power { font-size: .68em; letter-spacing: .06em; color: #f9dfb8 }
-#trick { color: var(--gold); margin: .65em 0 0 .15em; font-size: clamp(20px, 4vh, 42px); transform: rotate(-6deg) }
+#trick { color: var(--gold); min-height: 1em; margin: .65em 0 0 .15em; font-size: clamp(20px, 4vh, 42px); transform: rotate(-6deg) }
+#unlocked { display: flex; align-items: center; gap: .7em; width: fit-content; margin-top: .9em; padding: .32em 1.2em .32em .32em; background: linear-gradient(100deg, #7b2f8f, #c93f7c); border: 2px solid var(--gold); border-radius: .8em; box-shadow: 0 .2em 0 #33214955; font-size: clamp(13px, 2.3vh, 28px); opacity: 0 }
+#unlocked img { width: 3.1em; height: 3.1em; object-fit: cover; object-position: 50% 12%; border-radius: .5em }
+#unlocked b { display: block; margin-top: .12em; font-size: 1.5em; font-weight: 900; letter-spacing: -.02em; color: var(--gold) }
 #result { text-align: center; display: none; font-size: clamp(16px, 2.7vh, 34px) }
 #headline { margin: 0; font-weight: 900; font-style: italic; font-size: min(12vh, 14vw); text-transform: uppercase; transform: rotate(-5deg) }
 #stats { margin: .55em 0 .33em; font-size: 1.4em; color: var(--gold); font-weight: 900; font-style: italic }
@@ -84,11 +130,23 @@ body[data-mode=playing] #prompt:not(:empty) { display: block }
 }
 body:is([data-mode=over], [data-mode=paused]) .center { top: 46%; transform: translateY(-50%); padding: 5vh; background: linear-gradient(transparent, #22163ef2 35%, #22163ef2 80%, transparent) }
 body:is([data-mode=over], [data-mode=paused]) #result { display: block }
+body:not([data-mode=wardrobe]) :is(#back, #caption, #rail), body[data-mode=wardrobe] :is(.best, .skating), body:not([data-mode=wardrobe]) .dressing, body:not([data-mode=ready], [data-mode=over]) #outfits,
 body:not([data-mode=loading], [data-mode=failed], [data-mode=ready]) .logo, body:not([data-mode=playing]) #hold, body[data-mode=playing] :is(.best,.center,.legend), .pads, .legend .touch { display: none }
 body[data-mode=playing] .hud { display: block }
 @media (max-aspect-ratio: 1/1) {
   :root { --left: 4vw; --right: 4vw; --top: max(env(safe-area-inset-top), 2.4vh) }
   body:is([data-mode=loading], [data-mode=failed], [data-mode=ready]) .center { width: 100%; top: max(env(safe-area-inset-top) + 7vh, 10.5%); left: 0 }
+  body[data-mode=wardrobe] .center { width: 100%; top: max(env(safe-area-inset-top) + 7.4vh, 10%); bottom: max(env(safe-area-inset-bottom) + 1.5vh, 3.4vh); left: 0 }
+  #outfit { font-size: min(13.5vw, 7vh) }
+  /* Three buttons share the top of the screen, and the trophy speaks for itself. */
+  .best span { display: none }
+  .card { font-size: min(3.9vw, 2.2vh) }
+  /* The skater stands between the caption and the row of outfits. */
+  #rail { width: 100%; margin-top: auto; padding: 0 4vw; gap: 1.9vw; font-size: min(3.7vw, 2.1vh) }
+  .outfit { flex: 1 1 0; max-width: 5.6em }
+  /* The row of outfits takes its place. */
+  body[data-mode=wardrobe] .legend { display: none }
+  #reward { font-size: min(3.7vw, 2.1vh) }
   .logo { width: min(91vw, 43vh) }
   #prompt { top: 18%; font-size: min(6vw, 3.3vh) }
   .legend { bottom: 9% }
@@ -96,6 +154,8 @@ body[data-mode=playing] .hud { display: block }
   .legend > div { font-size: 2.66vw; gap: .36em }
   #distance { font-size: min(12vw, 6.3vh) }
   #timer { font-size: 5vw }
+  /* Above the buttons and below her skates, where no obstacle is ever hidden. */
+  #unlocked { position: fixed; left: 50%; bottom: max(env(safe-area-inset-bottom) + 6px, 4%); margin: 0 0 calc(min(18vw, 92px) + 2.4vh); transform: translateX(-50%); font-size: min(3.9vw, 2.3vh) }
   .meter { font-size: min(4.4vw, 2.5vh) }
   .legend .touch { font-size: min(3.5vw, 2.1vh); max-width: 91%; border-radius: 1em; flex-wrap: wrap; justify-content: center; padding: .9em 1em }
   .touch span { flex-basis: 100%; text-align: center; color: #ffda65 }
@@ -114,14 +174,16 @@ body[data-mode=playing] .hud { display: block }
 }
 /* Under the logo, clear of the skates. */
 @media (min-aspect-ratio: 3/2) {
-  body[data-mode=ready] .legend { width: 54%; left: max(env(safe-area-inset-left), 2vw) }
+  body:is([data-mode=ready], [data-mode=wardrobe]) .legend { width: 54%; left: max(env(safe-area-inset-left), 2vw) }
 }
 @media (min-aspect-ratio: 1/1) {
   .touch span { padding-left: 1em; border-left: 2px solid #ffffff59; color: #ffda65 }
 }
 @media (max-height: 500px) {
   :root { --top: 3vh }
-  .best { font-size: 12px; min-height: 35px }
+  .best, .pill { font-size: 12px; min-height: 35px }
+  #reward { margin-top: .6em; font-size: 3.5vh }
+  body[data-mode=wardrobe] .center { top: 15% }
   #play { font-size: 5vh; margin-top: 1vh }
-  .legend { bottom: max(env(safe-area-inset-bottom), 3%); font-size: 3.3vh }
+  .legend { bottom: max(env(safe-area-inset-bottom), 3%); font-size: min(3.3vh, 1.62vw) }
 }

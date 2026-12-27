@@ -7,21 +7,20 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-import hair
 import parts
 import rig
+from coats import COATS, GEAR, UNPAINTED
 
-MAPS = rig.WORK / 'maps'
+MAPS = rig.WORK / rig.OUTFIT / 'maps'
 SIZE = 2048
-GEAR = ('shell', 'shell_trim', 'liner', 'cap', 'plate', 'buckle', 'leather', 'sole', 'heel', 'lace', 'metal', 'wheel', 'hub', 'rubber', 'tongue')
-LOOSE = ('hair', 'brow', 'lash')
 # Texel budget relative to clothing.
-DENSITY = {'liner': 0.35, 'lace': 0.8, 'metal': 0.8, 'sole': 0.8, 'heel': 0.8, 'rubber': 0.7, 'scrunchie': 0.7, 'strap': 0.8, 'neoprene': 0.8}
+DENSITY = {'liner': 0.35, 'lace': 0.8, 'metal': 0.8, 'sole': 0.8, 'heel': 0.8, 'rubber': 0.7, 'scrunchie': 0.7, 'strap': 0.8, 'neoprene': 0.8,
+           'duck': 0.7, 'stud': 0.6, 'crest': 0.7}
 FACE_DENSITY = 1.75
 
 
 def coat_of(obj: bpy.types.Object) -> str:
-    return parts.COATS[obj.data.attributes['part'].data[0].value]
+    return COATS[obj.data.attributes['part'].data[0].value]
 
 
 def graph(mesh: bpy.types.Mesh) -> dict[int, list[tuple[int, int]]]:
@@ -83,6 +82,21 @@ def jacket_seams(obj: bpy.types.Object) -> set[int]:
         axis = (b - a) / np.linalg.norm(b - a)
         off = np.linalg.norm((co - a) - np.outer((co - a) @ axis, axis), axis=1)
         seams.update(cut_line(mesh, links, co, lowest, under, off * 60))
+        seams.update(cut_line(mesh, links, co, lowest, nearest(co, hem, (sign, 0.0, None)), np.abs(co[:, 1] - co[lowest, 1] * 0.5) * 40))
+        seams.update(cut_line(mesh, links, co, highest, nearest(co, neck, (sign, None, None)), np.zeros(len(co))))
+    return seams
+
+
+def vest_seams(obj: bpy.types.Object) -> set[int]:
+    """Front opening, sides and shoulders."""
+    mesh, co, links = obj.data, rig.positions(obj.data), graph(obj.data)
+    loops = parts.border_loops(obj)
+    middle = [l for l in loops if abs(co[l][:, 0].mean()) < 0.03]
+    hem, neck = min(middle, key=lambda l: co[l][:, 2].mean()), max(middle, key=lambda l: co[l][:, 2].mean())
+    seams = set(cut_line(mesh, links, co, nearest(co, neck, (0, -1, None)), nearest(co, hem, (0, -1, None)), np.abs(co[:, 0]) * 220))
+    for sign in (1, -1):
+        hole = next(l for l in loops if co[l][:, 0].mean() * sign > 0.03)
+        lowest, highest = min(hole, key=lambda i: co[i, 2]), max(hole, key=lambda i: co[i, 2])
         seams.update(cut_line(mesh, links, co, lowest, nearest(co, hem, (sign, 0.0, None)), np.abs(co[:, 1] - co[lowest, 1] * 0.5) * 40))
         seams.update(cut_line(mesh, links, co, highest, nearest(co, neck, (sign, None, None)), np.zeros(len(co))))
     return seams
@@ -162,9 +176,27 @@ def metric(obj: bpy.types.Object, factor: float, faces: np.ndarray | None = None
     layer.foreach_set('uv', uv.ravel())
 
 
+def metres_per_unit(obj: bpy.types.Object) -> float:
+    """Size of the whole atlas in the scale of the clothes. The game tiles the weave of the fabric with it."""
+    uv = np.empty(len(obj.data.loops) * 2, dtype=np.float32)
+    obj.data.uv_layers['UVMap'].data.foreach_get('uv', uv)
+    uv = uv.reshape(-1, 2)
+    flat = sum(abs(np.dot(r[:, 0], np.roll(r[:, 1], -1)) - np.dot(r[:, 1], np.roll(r[:, 0], -1))) / 2 for r in (uv[list(p.loop_indices)] for p in obj.data.polygons))
+    return float(np.sqrt(sum(p.area for p in obj.data.polygons) / flat))
+
+
 def tag_seams(obj: bpy.types.Object, seams: set[int]) -> np.ndarray:
     """Dense samples along the seams: position and distance walked, for drawing stitches."""
     co = rig.positions(obj.data)
+    # The cuts follow the edges of the mesh, but a sewing machine runs straight.
+    along = np.array([obj.data.edges[index].vertices[:] for index in seams])
+    neighbours = np.bincount(along.ravel(), minlength=len(co))
+    inner = np.nonzero(neighbours == 2)[0]
+    for _ in range(30):
+        total = np.zeros_like(co)
+        np.add.at(total, along[:, 0], co[along[:, 1]])
+        np.add.at(total, along[:, 1], co[along[:, 0]])
+        co[inner] = (co[inner] + total[inner] / 2) / 2
     samples = []
     walked = 0.0
     for index in seams:
@@ -265,16 +297,19 @@ def main() -> None:
     armature = bpy.data.objects['rig']
     armature.data.pose_position = 'REST'
     mirrored = [o for o in bpy.data.objects if '.mirror' in o.name]
-    meshes = [o for o in bpy.data.objects if o.type == 'MESH' and o not in mirrored and not o.name.startswith('eye')]
-    jacket, shorts, body = (bpy.data.objects[n] for n in ('jacket', 'shorts', 'body'))
-    seams = {'jacket': jacket_seams(jacket), 'shorts': shorts_seams(shorts)}
-    for name, edges in seams.items():
-        np.save(MAPS / f'{name}_seams.npy', tag_seams(bpy.data.objects[name], edges))
-        unwrap(bpy.data.objects[name], edges)
+    meshes = [o for o in bpy.data.objects if o.type == 'MESH' and o not in mirrored and o.name not in ('eyeL', 'eyeR')]
+    body = bpy.data.objects['body']
+    # Suits were unwrapped while they were cut. The simulated garments get their tailoring seams here.
+    for name, find_seams in (('jacket', jacket_seams), ('vest', vest_seams), ('shorts', shorts_seams)):
+        garment = bpy.data.objects.get(name)
+        if garment:
+            seams = find_seams(garment)
+            np.save(MAPS / f'{name}_seams.npy', tag_seams(garment, seams))
+            unwrap(garment, seams)
 
     for obj in meshes:
         coat = coat_of(obj)
-        if coat in LOOSE:
+        if coat in UNPAINTED:
             continue
         if obj is body:
             centres = np.array([p.center[2] for p in body.data.polygons])
@@ -286,10 +321,11 @@ def main() -> None:
             metric(obj, 1.0)
         else:
             metric(obj, DENSITY.get(coat, 1.0))
-    wear = [o for o in meshes if coat_of(o) not in GEAR + LOOSE]
+    wear = [o for o in meshes if coat_of(o) not in GEAR + UNPAINTED]
     gear = [o for o in meshes if coat_of(o) in GEAR]
     pack(wear)
     pack(gear)
+    armature['metres'] = metres_per_unit(max(wear, key=lambda o: sum(p.area for p in o.data.polygons)))
     bake('wear', wear, meshes + mirrored)
     bake('gear', gear, meshes + mirrored)
     armature.data.pose_position = 'POSE'

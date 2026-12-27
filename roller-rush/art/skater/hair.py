@@ -11,8 +11,6 @@ import cloth_tools as cut
 import parts
 import rig
 
-parts.COATS.extend(name for name in ('hair', 'scrunchie', 'brow', 'lash') if name not in parts.COATS)
-
 ROOT = np.array([0, 0.088, 1.474])
 # Rest curve of the ponytail. Each chain follows it with its own sideways offset.
 SPINE = np.array([(0, 0.088, 1.474), (0, 0.128, 1.448), (0, 0.153, 1.392), (0, 0.160, 1.322), (0, 0.156, 1.250), (0, 0.150, 1.178), (0, 0.146, 1.106)])
