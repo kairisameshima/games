@@ -51,7 +51,7 @@ void main() {
   float settle = 1.0 / (1.0 + range * 0.02);
   vec2 slope = sea.xy * mix(0.42, 1.0, settle);
   vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
-  float facing = max(dot(-ray, n), 0.0);
+  float facing = clamp(dot(-ray, n), 0.0, 1.0);
   float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0) * mix(0.72, 1.0, settle);
   vec3 mirror = reflect(ray, n);
   mirror.y = abs(mirror.y) + 0.015;

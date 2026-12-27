@@ -117,7 +117,7 @@ void main() {
   vec3 v = normalize(p);
   float noise = dither(gl_FragCoord.xy);
   vec3 r = normalize(reflect(v, up) + (vec3(noise, fract(noise * 13.7), fract(noise * 31.1)) - 0.5) * 0.035);
-  float fresnel = 0.05 + 0.95 * pow(1.0 - max(dot(-v, up), 0.0), 5.0);
+  float fresnel = 0.05 + 0.95 * pow(1.0 - clamp(dot(-v, up), 0.0, 1.0), 5.0);
   // Seen from above, water mirrors too little to be worth the smears of a ray that only grazes something.
   if (sea) fresnel *= smoothstep(0.052, 0.09, fresnel);
   if (fresnel < 0.01) { gl_FragColor = vec4(0.0); return; }
@@ -295,10 +295,15 @@ varying vec2 vUv;
 uniform sampler2D uSource;
 uniform vec2 uTexel;
 uniform float uFirst;
+// Tests the bits, because compilers may assume that a float is always a number.
+bool broken(float x) { return (floatBitsToUint(x) & 0x7f800000u) == 0x7f800000u; }
 vec3 tap(vec2 o) {
   vec3 c = texture2D(uSource, vUv + o * uTexel).rgb;
-  // Karis weight on the first level stops single hot pixels from flickering.
-  return uFirst > 0.5 ? c / (1.0 + max(c.r, max(c.g, c.b)) * 0.18) : c;
+  if (uFirst < 0.5) return c;
+  // One pixel that is infinite or not a number would spread through the levels and black out the screen.
+  if (broken(c.r) || broken(c.g) || broken(c.b)) return vec3(0.0);
+  // Karis weight stops single hot pixels from flickering.
+  return c / (1.0 + max(c.r, max(c.g, c.b)) * 0.18);
 }
 void main() {
   vec3 a = tap(vec2(-1.0, -1.0)) + tap(vec2(1.0, -1.0)) + tap(vec2(-1.0, 1.0)) + tap(vec2(1.0, 1.0));

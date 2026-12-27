@@ -4240,7 +4240,8 @@ uniform vec2 uHaze;
 vec3 skyToward(vec3 dir, vec3 glowDir) {
   float h = max(dir.y, 0.0);
   vec2 flatDir = dir.xz / max(length(dir.xz), 1e-4);
-  float facing = dot(flatDir, normalize(uSunDirection.xz)) * 0.5 + 0.5;
+  // Rounding can land just below zero here. Phones raise to a power through a logarithm, which has no value there.
+  float facing = max(dot(flatDir, normalize(uSunDirection.xz)) * 0.5 + 0.5, 0.0);
   vec3 low = mix(uHorizon, uSunward, pow(facing, 7.0));
   vec3 color = mix(low, uLower, smoothstep(0.0, 0.17, h));
   color = mix(color, uUpper, smoothstep(0.07, 0.4, h));
@@ -4627,7 +4628,7 @@ void main() {
   float settle = 1.0 / (1.0 + range * 0.02);
   vec2 slope = sea.xy * mix(0.42, 1.0, settle);
   vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
-  float facing = max(dot(-ray, n), 0.0);
+  float facing = clamp(dot(-ray, n), 0.0, 1.0);
   float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0) * mix(0.72, 1.0, settle);
   vec3 mirror = reflect(ray, n);
   mirror.y = abs(mirror.y) + 0.015;
@@ -4780,7 +4781,7 @@ float cell(vec2 p) {
   return max(dot(g, vec2(0.5, 0.8660254)), g.x);
 }
 void main() {
-  float rim = pow(1.0 - abs(dot(normalize(vNormalView), vView)), 2.6);
+  float rim = pow(max(1.0 - abs(dot(normalize(vNormalView), vView)), 0.0), 2.6);
   vec3 dir = normalize(vLocal);
   vec2 around = vec2(atan(dir.x, dir.z) * 3.2, asin(clamp(dir.y, -1.0, 1.0)) * 3.2) * 1.55;
   float line = smoothstep(0.41, 0.49, cell(around));
@@ -4907,7 +4908,7 @@ void main() {
   vec3 v = normalize(p);
   float noise = dither(gl_FragCoord.xy);
   vec3 r = normalize(reflect(v, up) + (vec3(noise, fract(noise * 13.7), fract(noise * 31.1)) - 0.5) * 0.035);
-  float fresnel = 0.05 + 0.95 * pow(1.0 - max(dot(-v, up), 0.0), 5.0);
+  float fresnel = 0.05 + 0.95 * pow(1.0 - clamp(dot(-v, up), 0.0, 1.0), 5.0);
   // Seen from above, water mirrors too little to be worth the smears of a ray that only grazes something.
   if (sea) fresnel *= smoothstep(0.052, 0.09, fresnel);
   if (fresnel < 0.01) { gl_FragColor = vec4(0.0); return; }
@@ -5170,10 +5171,15 @@ varying vec2 vUv;
 uniform sampler2D uSource;
 uniform vec2 uTexel;
 uniform float uFirst;
+// Tests the bits, because compilers may assume that a float is always a number.
+bool broken(float x) { return (floatBitsToUint(x) & 0x7f800000u) == 0x7f800000u; }
 vec3 tap(vec2 o) {
   vec3 c = texture2D(uSource, vUv + o * uTexel).rgb;
-  // Karis weight on the first level stops single hot pixels from flickering.
-  return uFirst > 0.5 ? c / (1.0 + max(c.r, max(c.g, c.b)) * 0.18) : c;
+  if (uFirst < 0.5) return c;
+  // One pixel that is infinite or not a number would spread through the levels and black out the screen.
+  if (broken(c.r) || broken(c.g) || broken(c.b)) return vec3(0.0);
+  // Karis weight stops single hot pixels from flickering.
+  return c / (1.0 + max(c.r, max(c.g, c.b)) * 0.18);
 }
 void main() {
   vec3 a = tap(vec2(-1.0, -1.0)) + tap(vec2(1.0, -1.0)) + tap(vec2(-1.0, 1.0)) + tap(vec2(1.0, 1.0));

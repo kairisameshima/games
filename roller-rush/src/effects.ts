@@ -105,7 +105,7 @@ float cell(vec2 p) {
   return max(dot(g, vec2(0.5, 0.8660254)), g.x);
 }
 void main() {
-  float rim = pow(1.0 - abs(dot(normalize(vNormalView), vView)), 2.6);
+  float rim = pow(max(1.0 - abs(dot(normalize(vNormalView), vView)), 0.0), 2.6);
   vec3 dir = normalize(vLocal);
   vec2 around = vec2(atan(dir.x, dir.z) * 3.2, asin(clamp(dir.y, -1.0, 1.0)) * 3.2) * 1.55;
   float line = smoothstep(0.41, 0.49, cell(around));

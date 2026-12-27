@@ -112,7 +112,8 @@ uniform vec2 uHaze;
 vec3 skyToward(vec3 dir, vec3 glowDir) {
   float h = max(dir.y, 0.0);
   vec2 flatDir = dir.xz / max(length(dir.xz), 1e-4);
-  float facing = dot(flatDir, normalize(uSunDirection.xz)) * 0.5 + 0.5;
+  // Rounding can land just below zero here. Phones raise to a power through a logarithm, which has no value there.
+  float facing = max(dot(flatDir, normalize(uSunDirection.xz)) * 0.5 + 0.5, 0.0);
   vec3 low = mix(uHorizon, uSunward, pow(facing, 7.0));
   vec3 color = mix(low, uLower, smoothstep(0.0, 0.17, h));
   color = mix(color, uUpper, smoothstep(0.07, 0.4, h));
