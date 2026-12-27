@@ -1,0 +1,153 @@
+import * as T from 'three'
+
+export type Side = 'L' | 'R'
+export const SIDES: readonly Side[] = ['L', 'R']
+
+/** -1 for the skater's left, which is -X because she faces -Z. */
+export function sideSign(side: Side): number {
+  return side === 'L' ? -1 : 1
+}
+
+type Joint = {
+  bone: T.Bone
+  parent: number
+  rest: T.Vector3
+  restTurn: T.Quaternion
+  parentRestInverse: T.Quaternion
+  /** Rotation away from rest in the skater's own axes. */
+  turn: T.Quaternion
+  position: T.Vector3
+  posed: boolean
+}
+
+const RIGHT = new T.Vector3(1, 0, 0)
+
+function basis(out: T.Matrix4, direction: T.Vector3, axis: T.Vector3): T.Matrix4 {
+  const a = scratchA.copy(axis).addScaledVector(direction, -axis.dot(direction)).normalize()
+  return out.makeBasis(direction, a, scratchB.crossVectors(direction, a))
+}
+
+const scratchA = new T.Vector3()
+const scratchB = new T.Vector3()
+const scratchC = new T.Vector3()
+const scratchD = new T.Vector3()
+const scratchQ = new T.Quaternion()
+const from = new T.Matrix4()
+const to = new T.Matrix4()
+
+/**
+ * Poses the skeleton with rotations measured from rest in the skater's axes: +X right, +Y up, -Z forward.
+ * Joints left alone in a frame follow their parent.
+ */
+export class Rig {
+  private readonly joints: Joint[] = []
+  private readonly index = new Map<string, number>()
+
+  constructor(root: T.Object3D, bones: ReadonlyMap<string, T.Bone>) {
+    root.updateMatrixWorld(true)
+    const visit = (bone: T.Bone, parent: number): void => {
+      const restTurn = bone.getWorldQuaternion(new T.Quaternion())
+      const rest = bone.getWorldPosition(new T.Vector3())
+      const slot = this.joints.length
+      this.index.set(bone.name, slot)
+      this.joints.push({
+        bone, parent, rest, restTurn, turn: new T.Quaternion(), position: rest.clone(), posed: false,
+        parentRestInverse: (parent < 0 ? bone.parent!.getWorldQuaternion(new T.Quaternion()) : this.joints[parent].restTurn.clone()).invert(),
+      })
+      for (const child of bone.children) if (child instanceof T.Bone) visit(child, slot)
+    }
+    visit(bones.get('hips')!, -1)
+  }
+
+  private at(name: string): Joint {
+    const slot = this.index.get(name)
+    if (slot === undefined) throw new Error(`Unknown joint ${name}`)
+    return this.joints[slot]
+  }
+
+  rest(name: string): T.Vector3 {
+    return this.at(name).rest
+  }
+
+  position(name: string): T.Vector3 {
+    return this.settle(this.at(name)).position
+  }
+
+  turn(name: string): T.Quaternion {
+    return this.settle(this.at(name)).turn
+  }
+
+  /** Starts a new pose from the hips. */
+  begin(position: T.Vector3, turn: T.Quaternion): void {
+    for (const joint of this.joints) joint.posed = false
+    const hips = this.joints[0]
+    hips.position.copy(position)
+    hips.turn.copy(turn)
+    hips.posed = true
+  }
+
+  private settle(joint: Joint): Joint {
+    if (joint.posed) return joint
+    const parent = this.settle(this.joints[joint.parent])
+    joint.turn.copy(parent.turn)
+    joint.position.copy(joint.rest).sub(parent.rest).applyQuaternion(parent.turn).add(parent.position)
+    joint.posed = true
+    return joint
+  }
+
+  /** Rotates a joint relative to its parent. */
+  bend(name: string, rotation: T.Quaternion): void {
+    const joint = this.settle(this.at(name))
+    joint.turn.copy(this.settle(this.joints[joint.parent]).turn).multiply(rotation)
+  }
+
+  /** Rotates a joint in the skater's axes, ignoring what its parent does. */
+  orient(name: string, rotation: T.Quaternion): void {
+    this.settle(this.at(name)).turn.copy(rotation)
+  }
+
+  /** Points the segment that starts at `name` along `direction`, with `axis` as its hinge. */
+  aim(name: string, end: string, direction: T.Vector3, axis: T.Vector3): void {
+    const joint = this.settle(this.at(name))
+    const rest = scratchC.copy(this.at(end).rest).sub(joint.rest).normalize()
+    basis(from, rest, RIGHT)
+    basis(to, scratchD.copy(direction).normalize(), axis)
+    joint.turn.setFromRotationMatrix(to.multiply(from.transpose()))
+  }
+
+  /**
+   * Two-bone reach. `pole` is where the middle joint should point.
+   * Returns how far the target lies beyond full extension.
+   */
+  reach(upper: string, lower: string, end: string, target: T.Vector3, pole: T.Vector3): number {
+    const start = this.position(upper)
+    const first = this.at(upper).rest.distanceTo(this.at(lower).rest)
+    const second = this.at(lower).rest.distanceTo(this.at(end).rest)
+    const span = new T.Vector3().subVectors(target, start)
+    const wanted = span.length()
+    const distance = T.MathUtils.clamp(wanted, Math.abs(first - second) + 0.02, (first + second) * 0.9985)
+    span.normalize()
+    const axis = new T.Vector3().crossVectors(span, pole).normalize()
+    const angle = Math.acos(T.MathUtils.clamp((first * first + distance * distance - second * second) / (2 * first * distance), -1, 1))
+    const upperDirection = span.clone().applyAxisAngle(axis, angle)
+    const middle = start.clone().addScaledVector(upperDirection, first)
+    const tip = start.clone().addScaledVector(span, distance)
+    this.aim(upper, lower, upperDirection, axis)
+    this.aim(lower, end, tip.sub(middle), axis)
+    return wanted - distance
+  }
+
+  /** Writes the pose to the scene graph. */
+  apply(): void {
+    for (const joint of this.joints) {
+      this.settle(joint)
+      const relative = scratchQ
+      if (joint.parent < 0) relative.copy(joint.turn)
+      else relative.copy(this.joints[joint.parent].turn).invert().multiply(joint.turn)
+      joint.bone.quaternion.copy(joint.parentRestInverse).multiply(relative).multiply(joint.restTurn)
+    }
+    const hips = this.joints[0]
+    // The armature object carries no rotation or scale, so skater space equals its local space.
+    hips.bone.position.copy(hips.position)
+  }
+}

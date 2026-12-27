@@ -1,0 +1,230 @@
+import { clamp } from './run.ts'
+
+// Angles are in degrees and distances in metres. `Out` values point away from the body on both sides.
+const BODY = ['hipX', 'hipY', 'hipZ', 'hipPitch', 'hipYaw', 'hipRoll', 'spinePitch', 'spineYaw', 'spineRoll', 'headPitch', 'headYaw', 'headRoll'] as const
+const LIMBS = ['swing', 'out', 'twist', 'elbow', 'wrist', 'palm', 'fist', 'shrug', 'footX', 'footY', 'footZ', 'footPitch', 'footYaw', 'footRoll', 'knee'] as const
+type Limb = (typeof LIMBS)[number]
+export type Channel = (typeof BODY)[number] | `${Limb}${'L' | 'R'}`
+export type Pose = Record<Channel, number>
+export const CHANNELS = [...BODY, ...LIMBS.flatMap(limb => [`${limb}L`, `${limb}R`] as const)] as readonly Channel[]
+
+type Values = Partial<Record<(typeof BODY)[number], number>> & { L?: Partial<Record<Limb, number>>; R?: Partial<Record<Limb, number>>; both?: Partial<Record<Limb, number>> }
+
+export const STAND: Pose = Object.fromEntries(CHANNELS.map(channel => [channel, 0])) as Pose
+
+export function pose(values: Values, base: Pose = STAND): Pose {
+  const out = { ...base }
+  for (const channel of BODY) out[channel] = values[channel] ?? out[channel]
+  for (const limb of LIMBS) {
+    for (const side of ['L', 'R'] as const) out[`${limb}${side}`] = values[side]?.[limb] ?? values.both?.[limb] ?? out[`${limb}${side}`]
+  }
+  return out
+}
+
+export function mix(a: Pose, b: Pose, t: number): Pose {
+  const out = { ...a }
+  for (const channel of CHANNELS) out[channel] += (b[channel] - a[channel]) * t
+  return out
+}
+
+/** Swaps left and right, so every asymmetric pose is authored once. */
+export function mirror(source: Pose): Pose {
+  const out = { ...source }
+  for (const channel of ['hipX', 'hipYaw', 'hipRoll', 'spineYaw', 'spineRoll', 'headYaw', 'headRoll'] as const) out[channel] = -source[channel]
+  for (const limb of LIMBS) {
+    out[`${limb}L`] = source[`${limb}R`]
+    out[`${limb}R`] = source[`${limb}L`]
+  }
+  return out
+}
+
+export function smooth(low: number, high: number, x: number): number {
+  const t = clamp((x - low) / (high - low))
+  return t * t * (3 - 2 * t)
+}
+
+type Key = readonly [time: number, value: number]
+
+/** Periodic cubic through unevenly spaced keys. Time runs 0..1. */
+function loop(keys: readonly Key[]): (time: number) => number {
+  const count = keys.length
+  const key = (i: number): Key => {
+    const turns = Math.floor(i / count)
+    const [t, v] = keys[i - turns * count]
+    return [t + turns, v]
+  }
+  const slopes = keys.map((_, i) => {
+    const [a, b] = [key(i - 1), key(i + 1)]
+    return (b[1] - a[1]) / (b[0] - a[0])
+  })
+  return time => {
+    const t = time - Math.floor(time)
+    let i = count - 1
+    while (i >= 0 && keys[i][0] > t) i--
+    const [t0, v0] = key(i), [t1, v1] = key(i + 1)
+    const span = t1 - t0
+    const u = (t - t0) / span
+    const m0 = slopes[(i + count) % count] * span, m1 = slopes[(i + 1) % count] * span
+    const u2 = u * u, u3 = u2 * u
+    return (2 * u3 - 3 * u2 + 1) * v0 + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * v1 + (u3 - u2) * m1
+  }
+}
+
+// One leg through a stride. 0 sets the skate down, the push peaks near 0.55, then the heel swings through behind.
+const leg = {
+  footX: loop([[0, 0.03], [0.12, 0.05], [0.3, 0.1], [0.42, 0.21], [0.52, 0.39], [0.6, 0.53], [0.68, 0.575], [0.77, 0.4], [0.87, 0.13], [0.95, 0.03]]),
+  footY: loop([[0, 0], [0.12, 0], [0.3, 0], [0.42, 0], [0.52, 0], [0.6, 0.004], [0.68, 0.055], [0.77, 0.14], [0.87, 0.135], [0.95, 0.042]]),
+  footZ: loop([[0, -0.13], [0.12, -0.1], [0.3, -0.03], [0.42, 0.03], [0.52, 0.12], [0.6, 0.22], [0.68, 0.34], [0.77, 0.43], [0.87, 0.26], [0.95, 0]]),
+  footPitch: loop([[0, -3], [0.12, 0], [0.42, 0], [0.52, 0], [0.6, 5], [0.68, 20], [0.77, 40], [0.87, 28], [0.95, 2]]),
+  footYaw: loop([[0, 3], [0.15, 4], [0.3, 9], [0.42, 20], [0.52, 31], [0.62, 36], [0.77, 22], [0.9, 7]]),
+}
+// The arm on the same side as the pushing leg drives forward.
+const arm = {
+  swing: loop([[0, -36], [0.14, -30], [0.3, -4], [0.46, 32], [0.58, 44], [0.7, 34], [0.86, -12]]),
+  out: loop([[0, 27], [0.14, 25], [0.32, 15], [0.5, 7], [0.62, 8], [0.8, 16]]),
+  elbow: loop([[0, 26], [0.16, 30], [0.36, 52], [0.54, 84], [0.66, 86], [0.84, 44]]),
+  wrist: loop([[0, 12], [0.25, -8], [0.55, 6], [0.8, -10]]),
+  // Fingers open on the way back and close as the arm drives through.
+  fist: loop([[0, 16], [0.2, 14], [0.45, 34], [0.6, 46], [0.85, 26]]),
+}
+const body = {
+  hipX: loop([[0, -0.016], [0.12, 0.07], [0.27, 0.112], [0.42, 0.072], [0.5, 0.016], [0.62, -0.07], [0.77, -0.112], [0.92, -0.072]]),
+  hipRoll: loop([[0, -5], [0.15, -8], [0.32, -2], [0.5, 5], [0.65, 8], [0.82, 2]]),
+  hipYaw: loop([[0, 9], [0.1, 12], [0.3, 3], [0.5, -9], [0.6, -12], [0.8, -3]]),
+  hipY: loop([[0, -0.19], [0.12, -0.215], [0.27, -0.12], [0.42, -0.145], [0.5, -0.19], [0.62, -0.215], [0.77, -0.12], [0.92, -0.145]]),
+}
+
+/** Small corrections that never quite repeat, so a held pose stays alive. `amount` 1 is a hard balance. */
+export function waver(out: Pose, time: number, amount: number): Pose {
+  const wobble = Math.sin(time * 7.1) * 0.6 + Math.sin(time * 11.3 + 1) * 0.4
+  const drift = Math.sin(time * 4.3 + 2) * 0.7 + Math.sin(time * 9.7) * 0.3
+  out.spineRoll += wobble * 5 * amount
+  out.hipX += drift * 0.018 * amount
+  out.outL += wobble * 13 * amount
+  out.outR -= wobble * 13 * amount
+  out.swingL += drift * 9 * amount
+  out.swingR -= drift * 9 * amount
+  out.headRoll -= wobble * 4 * amount
+  return out
+}
+
+/** `phase` 0.55 is the peak of the right push. `drive` is effort, 0 for a lazy cruise and 1 for a sprint. */
+export function stride(phase: number, drive: number): Pose {
+  const right = phase, left = phase + 0.5
+  const push = 0.82 + 0.18 * drive
+  const limb = (q: number, twistPhase: number): Partial<Record<Limb, number>> => ({
+    footX: 0.06 + (leg.footX(q) - 0.06) * push, footY: leg.footY(q), footZ: leg.footZ(q) * push, footPitch: leg.footPitch(q), footYaw: leg.footYaw(q), knee: 6,
+    swing: arm.swing(q) * (0.72 + 0.4 * drive), out: arm.out(q), elbow: arm.elbow(q - 0.03), wrist: arm.wrist(q - 0.08), palm: 12, fist: arm.fist(q - 0.04),
+    twist: 10 * Math.sin((twistPhase - 0.2) * Math.PI * 2) - 8,
+  })
+  const lean = 13 + 7 * drive
+  const yaw = body.hipYaw(phase)
+  return pose({
+    hipX: body.hipX(phase), hipY: body.hipY(phase) - 0.03 * drive, hipZ: 0.03, hipPitch: lean, hipYaw: yaw, hipRoll: body.hipRoll(phase),
+    // The ribcage answers the pelvis a beat later, which keeps the shoulders level and square.
+    spinePitch: 15 + 5 * drive - 2.5 * Math.cos(phase * Math.PI * 4 - 0.8), spineYaw: -2.25 * body.hipYaw(phase - 0.045), spineRoll: -0.85 * body.hipRoll(phase - 0.04),
+    headPitch: -22 - 9 * drive, headYaw: 1.2 * body.hipYaw(phase - 0.05), headRoll: -0.25 * body.hipRoll(phase - 0.08),
+    L: limb(left, left), R: limb(right, right),
+  })
+}
+
+/** Weight on the right skate, right hand on the hip, left skate loose in front. */
+export const IDLE = pose({
+  hipX: 0.04, hipY: -0.03, hipPitch: 1, hipYaw: 7, hipRoll: 5.5, spinePitch: -3, spineYaw: -5, spineRoll: -7.5, headPitch: -1, headRoll: 5, headYaw: -3,
+  L: { footX: 0.17, footZ: -0.13, footYaw: 22, knee: 12, swing: 3, out: 13, elbow: 20, twist: 10, wrist: 8, palm: 18, fist: 34 },
+  R: { footX: 0.055, footZ: 0.03, footYaw: 8, knee: 4, swing: -14, out: 46, elbow: 78, twist: 74, wrist: -30, palm: -30, fist: 22 },
+})
+
+/** Both skates down, weight low, arms open. Used while a hard turn is on. */
+export const CARVE_RIGHT = pose({
+  hipX: 0.02, hipY: -0.21, hipPitch: 20, hipYaw: -12, spinePitch: 16, spineYaw: -10, spineRoll: 7, headPitch: -24, headYaw: -4, headRoll: 8,
+  L: { footX: 0.24, footZ: 0.13, footYaw: -3, swing: 34, out: 46, elbow: 40, twist: -14, fist: 14, palm: 6, wrist: -14, knee: 4 },
+  R: { footX: 0.08, footZ: -0.15, footYaw: 5, swing: -26, out: 38, elbow: 32, twist: -10, fist: 14, palm: 4, wrist: -10, knee: 10 },
+})
+
+export const LAUNCH = pose({
+  hipY: 0.0, hipPitch: 3, spinePitch: -7, headPitch: -6,
+  L: { footX: 0.09, footZ: 0.12, footY: 0.02, footPitch: 34, swing: 112, out: 30, elbow: 52, fist: 30 },
+  R: { footX: 0.09, footZ: -0.02, footY: 0.05, footPitch: 26, swing: 124, out: 26, elbow: 44, fist: 30 },
+})
+
+/** Apex shapes, one per jump, so repeated jumps never look stamped. */
+export const APEX: readonly Pose[] = [
+  // Stag: lead knee high, back heel kicked up.
+  pose({
+    hipY: 0.02, hipPitch: 14, hipYaw: -8, spinePitch: 14, spineYaw: 14, headPitch: -14,
+    L: { footX: 0.14, footY: 0.36, footZ: 0.42, footPitch: 62, footYaw: 14, knee: 10, swing: 58, out: 52, elbow: 34, fist: 10, wrist: -20 },
+    R: { footX: 0.09, footY: 0.43, footZ: -0.26, footPitch: -6, footYaw: 4, knee: 4, swing: -38, out: 62, elbow: 26, fist: 10, wrist: -18 },
+  }),
+  // Tuck with one hand reaching for the skates.
+  pose({
+    hipY: 0.0, hipPitch: 24, hipYaw: 10, hipRoll: 6, spinePitch: 26, spineRoll: 6, spineYaw: 8, headPitch: -20,
+    L: { footX: 0.12, footY: 0.42, footZ: -0.1, footPitch: 12, knee: 20, swing: 46, out: 14, elbow: 22, fist: 60, wrist: 10 },
+    R: { footX: 0.12, footY: 0.4, footZ: -0.04, footPitch: 16, knee: 24, swing: 28, out: 108, elbow: 18, fist: 8, wrist: -24, shrug: 8 },
+  }),
+  // Wide star, legs apart, chest proud.
+  pose({
+    hipY: 0.03, hipPitch: 8, spinePitch: 4, headPitch: -10,
+    L: { footX: 0.36, footY: 0.33, footZ: -0.12, footPitch: 20, footYaw: 28, knee: 34, swing: 26, out: 98, elbow: 24, fist: 6, wrist: -14, shrug: 8 },
+    R: { footX: 0.36, footY: 0.33, footZ: -0.12, footPitch: 20, footYaw: 28, knee: 34, swing: 26, out: 98, elbow: 24, fist: 6, wrist: -14, shrug: 8 },
+  }),
+]
+
+export const REACH = pose({
+  hipY: -0.1, hipPitch: 14, hipYaw: -6, hipRoll: 3, spinePitch: 13, spineYaw: 10, spineRoll: -4, headPitch: 4,
+  L: { footX: 0.12, footY: 0.0, footZ: -0.19, footPitch: -6, footYaw: 5, knee: 8, swing: 12, out: 70, elbow: 34, fist: 18, wrist: -16, shrug: 6 },
+  R: { footX: 0.14, footY: 0.05, footZ: 0.13, footPitch: 12, footYaw: 14, knee: 14, swing: -30, out: 46, elbow: 40, fist: 20, wrist: -14, shrug: 3 },
+})
+
+export const LAND = pose({
+  hipY: -0.4, hipZ: 0.09, hipPitch: 38, spinePitch: 20, headPitch: -40,
+  L: { footX: 0.15, footZ: -0.14, footYaw: 8, knee: 18, swing: 16, out: 50, elbow: 50, fist: 34, wrist: -12 },
+  R: { footX: 0.15, footZ: 0.09, footYaw: 10, knee: 20, swing: -34, out: 44, elbow: 44, fist: 34, wrist: -12 },
+})
+
+/** Tight ball for the somersaults. */
+const TUCK = pose({
+  hipY: 0.03, hipPitch: 34, spinePitch: 46, headPitch: 18,
+  both: { footX: 0.09, footY: 0.52, footZ: 0.0, footPitch: 30, knee: 12, swing: 62, out: 14, elbow: 66, fist: 60, wrist: 20 },
+})
+
+/** Long and proud, for the laid-out half of a backflip. */
+const LAYOUT = pose({
+  hipY: 0.02, hipPitch: -16, spinePitch: -24, headPitch: -26,
+  L: { footX: 0.08, footY: 0.05, footZ: 0.24, footPitch: 50, swing: 14, out: 86, elbow: 16, fist: 6 },
+  R: { footX: 0.08, footY: 0.12, footZ: 0.12, footPitch: 44, swing: 14, out: 86, elbow: 16, fist: 6 },
+})
+
+/** Knees out, right hand on the right skate, left arm thrown high. */
+const GRAB = pose({
+  hipY: 0.0, hipPitch: 26, hipRoll: -12, spinePitch: 24, spineRoll: -16, spineYaw: -14, headPitch: -8, headYaw: 14,
+  L: { footX: 0.15, footY: 0.46, footZ: 0.06, footPitch: 20, footYaw: 10, knee: 34, swing: 24, out: 128, elbow: 12, fist: 6, wrist: -20, shrug: 14 },
+  R: { footX: 0.24, footY: 0.5, footZ: 0.02, footPitch: 12, footYaw: 24, knee: 44, swing: 18, out: 22, elbow: 14, fist: 70 },
+})
+
+/** Side-on over the rail, looking down the line. Faces the skater's right. She stands about 69 degrees off the rail, so the feet are staggered to meet it. */
+export const GRIND = pose({
+  hipY: -0.25, hipPitch: 12, spinePitch: 14, spineYaw: 28, headYaw: 42, headPitch: -8,
+  L: { footX: 0.27, footZ: -0.105, footYaw: 8, knee: 22, swing: 18, out: 78, elbow: 24, fist: 8, wrist: -16, shrug: 5 },
+  R: { footX: 0.25, footZ: 0.097, footYaw: 10, knee: 22, swing: -20, out: 84, elbow: 38, fist: 8, wrist: -16, shrug: 6 },
+})
+
+/** Shoot the duck: sitting on the left skate, right leg straight ahead. */
+export const DUCK = pose({
+  hipX: -0.035, hipY: -0.565, hipZ: 0.15, hipPitch: 22, hipYaw: 4, spinePitch: 30, spineYaw: 6, headPitch: -34, headYaw: -4,
+  L: { footX: 0.055, footZ: 0.02, footPitch: 0, footYaw: 0, knee: 16, swing: -42, out: 58, elbow: 14, fist: 10, wrist: -20 },
+  R: { footX: 0.09, footY: 0.13, footZ: -0.66, footPitch: -16, footYaw: 4, knee: 0, swing: 74, out: 6, elbow: 12, fist: 26, wrist: 0 },
+})
+
+export type Trick = 'front' | 'back' | 'spin' | 'cork'
+export const TRICKS: readonly Trick[] = ['front', 'spin', 'back', 'cork']
+export const TRICK_NAMES: Readonly<Record<Trick, string>> = { front: 'Front flip!', spin: '360 grab!', back: 'Backflip!', cork: 'Cork 720!' }
+
+/** Shape of the body `t` of the way (0..1) through a trick. */
+export function trickShape(trick: Trick, t: number): Pose {
+  const held = smooth(0.02, 0.2, t) * (1 - smooth(0.72, 0.96, t))
+  if (trick === 'spin') return mix(REACH, GRAB, held)
+  if (trick === 'back') return mix(mix(REACH, LAYOUT, held), TUCK, smooth(0.3, 0.5, t) * (1 - smooth(0.66, 0.88, t)))
+  if (trick === 'cork') return mix(REACH, mix(TUCK, GRAB, 0.55), held)
+  return mix(REACH, TUCK, held)
+}

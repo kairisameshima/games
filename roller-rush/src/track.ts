@@ -1,0 +1,420 @@
+import * as T from 'three'
+import { contactShadow, groundLighting, weather } from './atmosphere.ts'
+import { Stamp, type Kit } from './kit.ts'
+import { center, heading } from './path.ts'
+import { sweep } from './sweep.ts'
+import {
+  clamp, HALF_TRACK, HEIGHT, LANE_WIDTH, METER, openingAt, rampRise, RAMP_LENGTH, type Deck, type Hazard, type Rail, type Run,
+} from './run.ts'
+
+const BEHIND = 14 * METER
+const FASCIA = 0.62
+const PYLON_SPACING = 7.4
+const POST_SPACING = 3.4
+const RAIL_RADIUS = 0.072
+const RAIL_SIDES = 20
+const STAR_LIMIT = 200
+const WRECK_SPACE = 11
+const SHADOW_RANGE = 80
+/** Distance between refreshes of what is near enough to cast shadows. */
+const REFRESH = 20
+/** What the arrows before an edge ask for. */
+const SIGNALS = { jump: 0, double: 1, boost: 2, none: 3 }
+
+const deckPaint = /* glsl */`
+float hash1(float n) { return fract(sin(n * 78.233) * 43758.5453); }
+// Antialiased coverage of the region where a signed distance is negative. Repeating marks jump at each repeat,
+// which would draw a hairline there, so they pass the size of a pixel measured on something continuous.
+float inkAt(float d, float pixel) { return 1.0 - smoothstep(-0.75, 0.75, d / max(pixel, 1e-4)); }
+float ink(float d) { return inkAt(d, fwidth(d)); }
+// Chevron pointing down the course. \`t\` is the arm thickness.
+float chevron(vec2 p, float width, float t) {
+  float d = abs(p.y + abs(p.x) * 0.78) - t;
+  return max(d, abs(p.x) - width);
+}
+`
+
+/** Sport-court acrylic: colour fields, lane markings, warnings and years of wheel wear. */
+function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
+  return weather(new T.MeshStandardMaterial(), {
+    key: 'deck', uniforms,
+    vertexPars: /* glsl */`
+      attribute vec2 deckAt;
+      attribute vec4 deckInfo;
+      varying vec2 vDeck;
+      flat varying vec4 vInfo;`,
+    displace: 'vDeck = deckAt; vInfo = deckInfo;',
+    fragmentPars: /* glsl */`
+      varying vec2 vDeck;
+      flat varying vec4 vInfo;
+      uniform sampler2D uCourt;
+      uniform sampler2D uCourtSurface;
+      uniform sampler2D uGrunge;
+      ${contactShadow}
+      ${deckPaint}`,
+    surface: /* glsl */`
+      float o = vDeck.x, along = vDeck.y;
+      float left = vInfo.y - along, since = along - vInfo.x;
+      float kind = vInfo.z, scheme = vInfo.w;
+      vec2 courtUv = vec2(o, along) / 3.0;
+      vec3 grain = texture2D(uCourt, courtUv).rgb;
+      vec3 packed = texture2D(uCourtSurface, courtUv).rgb;
+      vec3 grime = texture2D(uGrunge, vec2(o * 0.11, along * 0.021)).rgb;
+      vec3 fine = texture2D(uGrunge, vec2(o * 0.43 + 0.3, along * 0.075)).rgb;
+
+      // Three related colour stories, one per deck.
+      vec3 base = scheme < 0.5 ? vec3(0.030, 0.235, 0.300) : scheme < 1.5 ? vec3(0.225, 0.060, 0.215) : vec3(0.060, 0.090, 0.290);
+      vec3 field = scheme < 0.5 ? vec3(0.045, 0.420, 0.430) : scheme < 1.5 ? vec3(0.560, 0.095, 0.235) : vec3(0.050, 0.290, 0.470);
+      vec3 pop = scheme < 0.5 ? vec3(0.880, 0.205, 0.120) : scheme < 1.5 ? vec3(0.960, 0.420, 0.080) : vec3(0.880, 0.120, 0.260);
+      vec3 cream = vec3(0.86, 0.78, 0.63);
+      // Long lazy waves in the lower half of the palette. They give speed something to run over.
+      float sway = 1.25 * sin(along * 0.21 + scheme) + 0.55 * sin(along * 0.083 + 1.3);
+      float wave = o - sway;
+      vec3 color = mix(base, field, ink(wave));
+      color = mix(color, mix(base, field, 0.5) * 1.12, ink(abs(wave - 0.62) - 0.2));
+      color = mix(color, cream * 0.9, ink(abs(wave - 0.16) - 0.045));
+      // Painted shoulders.
+      float shoulder = abs(o) - 3.12;
+      color = mix(color, pop, ink(-shoulder));
+      color = mix(color, cream, ink(abs(abs(o) - 3.06) - 0.055));
+      // Dashed lane lines.
+      float dash = abs(fract(along / 3.2) - 0.5) * 3.2 - 0.62;
+      color = mix(color, cream, 0.82 * ink(max(abs(abs(o) - 1.125) - 0.034, dash)));
+
+      float lit = 0.0, fresh = 0.0;
+      if (kind < 2.5) {
+        // Warning field: chevrons in every lane, then a hazard strip along the lip.
+        vec3 signal = kind < 0.5 ? vec3(1.0, 0.66, 0.05) : kind < 1.5 ? vec3(1.0, 0.24, 0.07) : vec3(0.08, 0.92, 0.84);
+        float reach = kind < 1.5 ? 4.6 : 6.6;
+        float lane = o - 2.25 * clamp(floor(o / 2.25 + 0.5), -1.0, 1.0);
+        float start = kind < 1.5 ? 0.62 : 0.25;
+        float inside = step(start, left) * step(left, reach);
+        float pitch = kind > 0.5 && kind < 1.5 ? 1.32 : 1.66;
+        float cell = mod(left - start, pitch) - pitch * 0.5;
+        float mark = chevron(vec2(lane, -cell - 0.33), 0.86, kind > 0.5 && kind < 1.5 ? 0.15 : 0.21);
+        float paint = inkAt(mark, fwidth(along) + 0.78 * fwidth(o)) * inside;
+        float backing = ink(max(abs(lane) - 1.0, abs(left - (reach + start) * 0.5) - (reach - start) * 0.5));
+        color = mix(color, vec3(0.026, 0.02, 0.055), backing * 0.9);
+        fresh = backing;
+        color = mix(color, signal, paint);
+        // Lamps under the paint run toward the edge.
+        float runner = fract(left * 0.22 + uTime * 1.5);
+        lit = paint * (0.35 + 0.65 * smoothstep(0.45, 0.85, runner) * smoothstep(1.0, 0.85, runner));
+        float strip = step(left, 0.42) * step(0.0, left) * step(kind, 1.5);
+        color = mix(color, mix(vec3(0.02), signal, ink(abs(fract((o + left) * 1.35) - 0.5) - 0.25)), strip);
+        glow = signal * lit * mix(0.16, 1.5, uDusk);
+      }
+
+      // Wear: scuffed traffic lines and dark wheel marks, both drawn out along the direction of travel.
+      float traffic = 0.35 + 0.65 * max(0.0, cos(o * 2.792));
+      float worn = smoothstep(0.5, 0.86, grime.r * 0.6 + fine.g * 0.55) * traffic;
+      color = mix(color, color * 0.62 + vec3(0.16, 0.14, 0.12), worn * mix(0.3, 0.08, fresh));
+      float marks = smoothstep(0.7, 0.95, texture2D(uGrunge, vec2(o * 0.62, along * 0.021 + scheme * 0.3)).b) * traffic;
+      color *= 1.0 - 0.36 * marks;
+      color *= grain * mix(0.82, 1.1, grime.g);
+      // Expansion joints every six metres.
+      float joint = abs(fract(along / 6.0) - 0.5) * 6.0 - 2.985;
+      float seam = smoothstep(0.0, 0.016, joint);
+      color *= 1.0 - 0.7 * seam;
+      diffuseColor.rgb = color;
+      slope = slopeOf(packed.rg) * mix(0.55, 1.1, worn);
+      slopeUv = vDeck;
+      surfaceRoughness = clamp(mix(0.24, 0.46, packed.b) + worn * 0.22 + (grime.b - 0.5) * 0.16 + seam * 0.3, 0.1, 0.9);
+      float polish = 1.0 - smoothstep(0.24, 0.62, surfaceRoughness);
+      float contact = contactAt(vWorld);
+      diffuseColor.rgb *= 1.0 - contact;
+      polish *= 1.0 - contact;
+      occlusion = 1.0 - 0.3 * smoothstep(3.3, 3.6, abs(o));`,
+    lighting: groundLighting,
+    mirror: 'polish * 0.85',
+  })
+}
+
+/** Painted steel tube with a light line running along both flanks. */
+function railMaterial(): T.Material {
+  return weather(new T.MeshStandardMaterial({ roughness: 0.2, metalness: 1 }), {
+    key: 'rail',
+    vertexPars: 'attribute vec2 railAt; varying vec2 vRail;',
+    displace: 'vRail = railAt;',
+    fragmentPars: 'varying vec2 vRail;',
+    surface: /* glsl */`
+      float turnAt = vRail.x;
+      float band = step(0.5, fract(vRail.y / 1.7));
+      vec3 coat = mix(vec3(0.01, 0.42, 0.45), vec3(0.85, 0.2, 0.12), band);
+      // Grinding keeps the crown bare and bright.
+      float crown = smoothstep(0.86, 0.94, cos(turnAt));
+      diffuseColor.rgb = mix(coat, vec3(0.5, 0.52, 0.56), crown);
+      surfaceMetal = crown;
+      surfaceRoughness = mix(0.36, 0.3 + 0.05 * sin(vRail.y * 2.3) * sin(vRail.y * 5.9 + 1.3), crown);
+      float line = smoothstep(0.12, 0.06, abs(abs(turnAt) - 1.72));
+      float pulse = 0.45 + 0.55 * smoothstep(0.6, 1.0, fract(vRail.y * 0.11 - uTime * 0.9));
+      glow = vec3(0.12, 1.0, 0.94) * line * pulse * mix(0.9, 5.0, uDusk);`,
+  })
+}
+
+function edgeMaterial(): T.Material {
+  return weather(new T.MeshStandardMaterial({ roughness: 0.42, metalness: 0 }), {
+    key: 'edge',
+    vertexPars: 'attribute vec2 edgeAt; varying vec2 vEdge;',
+    displace: 'vEdge = edgeAt;',
+    fragmentPars: 'varying vec2 vEdge;',
+    surface: /* glsl */`
+      float down = vEdge.x;
+      float bolt = length(vec2(fract(vEdge.y / 0.75) - 0.5, (down - 0.34) / 0.75) * 0.75);
+      vec3 steel = vec3(0.115, 0.095, 0.2);
+      diffuseColor.rgb = mix(vec3(0.72, 0.74, 0.78), steel, smoothstep(0.055, 0.062, down));
+      surfaceMetal = 1.0 - smoothstep(0.055, 0.062, down);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.2, 0.13), smoothstep(0.11, 0.118, down) * smoothstep(0.215, 0.207, down));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55), smoothstep(0.034, 0.026, bolt));
+      occlusion = mix(1.0, 0.55, smoothstep(0.3, 0.62, down));
+      glow = vec3(0.1, 0.95, 0.95) * smoothstep(0.03, 0.012, abs(down - 0.555)) * mix(0.5, 4.2, uDusk);`,
+  })
+}
+
+/** Lines that open a path through a pair of walls. */
+function guideMaterial(): T.Material {
+  const material = new T.MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+  return weather(material, {
+    key: 'guide',
+    vertexPars: 'attribute vec2 deckAt; attribute vec4 deckInfo; varying vec2 vDeck; flat varying vec4 vInfo;',
+    displace: 'vDeck = deckAt; vInfo = deckInfo;',
+    fragmentPars: `varying vec2 vDeck; flat varying vec4 vInfo; ${deckPaint}`,
+    surface: /* glsl */`
+      float across = vDeck.x - vInfo.z;
+      float ahead = vInfo.y - vDeck.y;
+      float side = ink(abs(abs(across) - 0.98) - 0.05);
+      float arrow = inkAt(chevron(vec2(across, -(mod(ahead, 1.9) - 0.95) + 0.2), 0.52, 0.12), fwidth(ahead) + 0.78 * fwidth(across));
+      float runner = fract(ahead * 0.16 + uTime * 1.4);
+      float run = 0.4 + 0.6 * smoothstep(0.4, 0.85, runner) * smoothstep(1.0, 0.85, runner);
+      float fade = smoothstep(0.0, 1.4, vDeck.y - vInfo.x) * smoothstep(0.0, 0.5, ahead);
+      diffuseColor = vec4(vec3(0.05, 0.85, 0.8), max(side, arrow) * fade);
+      glow = vec3(0.05, 1.0, 0.92) * run * mix(0.35, 2.4, uDusk);`,
+  })
+}
+
+/** The skirt below both sides and both ends of a deck, facing outward. */
+function skirt(deck: Deck, rise: (x: number) => number): T.BufferGeometry {
+  const positions: number[] = [], normals: number[] = [], at: number[] = [], faces: number[] = []
+  const steps = Math.max(2, Math.ceil((deck.end - deck.start) / METER * 1.25))
+  for (const side of [-1, 1]) {
+    const first = positions.length / 3
+    for (let i = 0; i <= steps; i++) {
+      const x = deck.start + (deck.end - deck.start) * i / steps
+      const s = x / METER
+      for (const down of [0, FASCIA]) {
+        positions.push(center(s) + side * HALF_TRACK, rise(x) - down, (deck.start - x) / METER)
+        const yaw = heading(s)
+        normals.push(side * Math.cos(yaw), 0, -side * Math.sin(yaw))
+        at.push(down, s)
+      }
+      if (i === steps) continue
+      const a = first + i * 2
+      if (side > 0) faces.push(a, a + 1, a + 2, a + 2, a + 1, a + 3)
+      else faces.push(a, a + 2, a + 1, a + 1, a + 2, a + 3)
+    }
+  }
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
+  geometry.setAttribute('edgeAt', new T.Float32BufferAttribute(at, 2))
+  geometry.setIndex(faces)
+  return geometry
+}
+
+/** Painted board across the leading edge, the face she skates and jumps toward. */
+function brow(): T.BufferGeometry {
+  const half = HALF_TRACK
+  const geometry = new T.PlaneGeometry(half * 2, FASCIA, 1, 1).translate(0, -FASCIA / 2, 0)
+  const position = geometry.getAttribute('position')
+  const at = new Float32Array(position.count * 2)
+  for (let i = 0; i < position.count; i++) at.set([-position.getY(i), position.getX(i)], i * 2)
+  geometry.setAttribute('edgeAt', new T.BufferAttribute(at, 2))
+  return geometry
+}
+
+function railGeometry(rail: Rail): T.BufferGeometry {
+  const positions: number[] = [], normals: number[] = [], at: number[] = [], faces: number[] = []
+  const length = (rail.end - rail.start) / METER
+  const lane = rail.lane * LANE_WIDTH
+  const crown = -rail.y / HEIGHT
+  const rings: [x: number, y: number, z: number][] = []
+  const steps = Math.ceil(length * 1.6)
+  // Both ends turn down into the frame.
+  for (const drop of [0.5, 0.3, 0.12, 0.03]) rings.push([center(rail.start / METER) + lane, crown - drop, 0.06 - 0.12 * (0.5 - drop)])
+  for (let i = 0; i <= steps; i++) {
+    const s = rail.start / METER + length * i / steps
+    rings.push([center(s) + lane, crown, -length * i / steps])
+  }
+  for (const drop of [0.03, 0.12, 0.3, 0.5]) rings.push([center(rail.end / METER) + lane, crown - drop, -length - 0.12 * drop])
+  let travelled = 0
+  rings.forEach(([x, y, z], i) => {
+    const before = rings[Math.max(0, i - 1)], after = rings[Math.min(rings.length - 1, i + 1)]
+    const forward = new T.Vector3(after[0] - before[0], after[1] - before[1], after[2] - before[2]).normalize()
+    const side = new T.Vector3().crossVectors(forward, new T.Vector3(0, 1, 0)).normalize()
+    const up = new T.Vector3().crossVectors(side, forward)
+    if (i) travelled += Math.hypot(x - rings[i - 1][0], y - rings[i - 1][1], z - rings[i - 1][2])
+    for (let j = 0; j <= RAIL_SIDES; j++) {
+      const a = (j / RAIL_SIDES * 2 - 1) * Math.PI
+      const n = up.clone().multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a))
+      positions.push(x + n.x * RAIL_RADIUS, y - RAIL_RADIUS + n.y * RAIL_RADIUS, z + n.z * RAIL_RADIUS)
+      normals.push(n.x, n.y, n.z)
+      at.push(a, travelled)
+    }
+    if (!i) return
+    const width = RAIL_SIDES + 1
+    for (let j = 0; j < RAIL_SIDES; j++) {
+      const a = i * width + j
+      faces.push(a - width, a - width + 1, a, a, a - width + 1, a + 1)
+    }
+  })
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
+  geometry.setAttribute('railAt', new T.Float32BufferAttribute(at, 2))
+  geometry.setIndex(faces)
+  return geometry
+}
+
+function model(h: Hazard): string {
+  if (h.kind === 'wall') return Math.floor(h.x) % 2 ? 'wall_a' : 'wall_b'
+  if (h.span === 3) return h.kind === 'gate' ? 'gate_wide' : 'barrier_wide'
+  if (h.kind === 'gate') return 'gate_a'
+  return Math.floor(h.x) % 2 ? 'barrier_a' : 'barrier_b'
+}
+
+export class Track {
+  readonly root = new T.Group()
+  private readonly surfaces = new Map<Deck | Rail, T.Object3D>()
+  private readonly stamps: Record<string, Stamp> = {}
+  private readonly stars: Stamp
+  private readonly deck: T.Material
+  private readonly rail = railMaterial()
+  private readonly edge = edgeMaterial()
+  private readonly guide = guideMaterial()
+  private course: Run['course'] | null = null
+  private layout = ''
+  private wreckedAt: number | null = null
+
+  constructor(kit: Kit, ground: Record<string, T.IUniform>) {
+    this.deck = deckMaterial(ground)
+    const limits: Record<string, number> = {
+      barrier_a: 16, barrier_b: 16, barrier_wide: 16, gate_a: 16, gate_wide: 16, wall_a: 24, wall_b: 24, rail_post: 48, pylon: 56, deck_lip: 40, arch: 1,
+    }
+    for (const [name, limit] of Object.entries(limits)) this.stamps[name] = new Stamp(kit.asset(name), limit, this.root)
+    this.stars = new Stamp(kit.asset('star'), STAR_LIMIT, this.root)
+  }
+
+  update(run: Run, time: number): void {
+    const { course } = run
+    if (course !== this.course) {
+      for (const [part, group] of this.surfaces) this.drop(part, group)
+      this.course = course
+    }
+    for (const [part, group] of this.surfaces) if (part.end < run.x - BEHIND) this.drop(part, group)
+    for (const deck of course.decks) if (deck.end >= run.x - BEHIND && !this.surfaces.has(deck)) this.add(deck, this.platform(deck, course))
+    for (const rail of course.rails) {
+      if (rail.end < run.x - BEHIND || this.surfaces.has(rail)) continue
+      const mesh = new T.Mesh(railGeometry(rail), this.rail)
+      mesh.position.z = -rail.start / METER
+      mesh.castShadow = mesh.receiveShadow = true
+      const group = new T.Group()
+      group.add(mesh)
+      this.add(rail, group)
+    }
+    const layout = `${Math.floor(run.x / METER / REFRESH)} ${course.decks[0].id} ${course.decks.length} ${course.hazards[0]?.x} ${course.hazards.length} ${course.rails[0]?.start} ${course.rails.length}`
+    if (layout !== this.layout) {
+      this.layout = layout
+      this.arrange(course, run.x / METER + SHADOW_RANGE)
+    }
+    this.placeStars(run, time)
+  }
+
+  private add(part: Deck | Rail, group: T.Object3D): void {
+    this.surfaces.set(part, group)
+    this.root.add(group)
+  }
+
+  private drop(part: Deck | Rail, group: T.Object3D): void {
+    this.root.remove(group)
+    for (const child of group.children) (child as T.Mesh).geometry.dispose()
+    this.surfaces.delete(part)
+  }
+
+  private platform(deck: Deck, course: Run['course']): T.Group {
+    const group = new T.Group()
+    const rise = (x: number): number => (rampRise(deck, x) - deck.y) / HEIGHT
+    const toRail = course.rails.some(r => r.start > deck.end && r.start < deck.end + 180)
+    const kind = deck.ramp || toRail ? SIGNALS.boost : deck.wide ? SIGNALS.double : SIGNALS.jump
+    const info = [deck.start / METER, deck.end / METER, kind, deck.id % 3]
+    const top = new T.Mesh(sweep(deck.start, deck.end, rise, [{ x1: -HALF_TRACK, y1: 0, x2: HALF_TRACK, y2: 0 }], info, 4), this.deck)
+    const sides = new T.Mesh(skirt(deck, rise), this.edge)
+    const front = new T.Mesh(brow(), this.edge)
+    front.position.set(center(deck.start / METER), rise(deck.start) - 0.012, 0.062)
+    front.rotation.y = heading(deck.start / METER)
+    for (const mesh of [top, sides, front]) mesh.castShadow = mesh.receiveShadow = true
+    group.add(top, sides, front)
+    let marked = -1
+    for (const wall of course.hazards) {
+      if (wall.kind !== 'wall' || wall.x === marked || wall.x < deck.start || wall.x > deck.end) continue
+      marked = wall.x
+      const middle = openingAt(course.hazards, wall.x) * LANE_WIDTH
+      const from = wall.x - 7.2 * METER, to = wall.x + 1.2 * METER
+      const lines = new T.Mesh(sweep(from, to, x => rise(x) + 0.006, [{ x1: middle - 1.1, y1: 0, x2: middle + 1.1, y2: 0 }], [from / METER, to / METER, middle, 0], 1), this.guide)
+      lines.position.z = (deck.start - from) / METER
+      lines.receiveShadow = true
+      group.add(lines)
+    }
+    group.position.z = -deck.start / METER
+    return group
+  }
+
+  private arrange(course: Run['course'], shadowsUntil: number): void {
+    const { stamps } = this
+    const matrix = new T.Matrix4(), turn = new T.Quaternion(), at = new T.Vector3(), size = new T.Vector3(1, 1, 1)
+    const up = new T.Vector3(0, 1, 0)
+    const put = (name: string, x: number, across: number, height: number, flipped = false): void => {
+      const s = x / METER
+      turn.setFromAxisAngle(up, heading(s) + (flipped ? Math.PI : 0))
+      at.set(center(s) + across, height, -s)
+      stamps[name].add(matrix.compose(at, turn, size), s > shadowsUntil)
+    }
+    for (const stamp of Object.values(stamps)) stamp.clear()
+    for (const deck of course.decks) {
+      const top = -deck.y / HEIGHT
+      put('deck_lip', deck.start, 0, top)
+      put('deck_lip', deck.end, 0, top + (deck.ramp ? rampRise(deck, deck.end) / HEIGHT : 0), true)
+      const length = (deck.end - deck.start) / METER
+      const count = Math.max(2, Math.round(Math.min(length, 150) / PYLON_SPACING))
+      for (let i = 0; i < count; i++) {
+        const x = deck.end - (0.9 + (Math.min(length, 150) - 1.8) * i / (count - 1)) * METER
+        if (deck.ramp && x > deck.end - RAMP_LENGTH) continue
+        put('pylon', x, 0, top)
+      }
+      if (deck.id === 0) put('arch', 23 * METER, 0, top)
+    }
+    for (const rail of course.rails) {
+      for (let x = rail.start + 6; x < rail.end; x += POST_SPACING * METER) put('rail_post', x, rail.lane * LANE_WIDTH, -rail.y / HEIGHT - RAIL_RADIUS * 2)
+    }
+    for (const h of course.hazards) put(model(h), h.x, h.lane * LANE_WIDTH, -h.y / HEIGHT)
+    for (const stamp of Object.values(stamps)) stamp.commit()
+  }
+
+  private placeStars(run: Run, time: number): void {
+    const matrix = new T.Matrix4(), turn = new T.Quaternion(), at = new T.Vector3(), size = new T.Vector3(), euler = new T.Euler()
+    this.stars.clear()
+    // Stars floating over a wreck hide the skater, so the near ones shrink away.
+    if (!run.crash) this.wreckedAt = null
+    else this.wreckedAt ??= time
+    const cleared = this.wreckedAt === null ? 0 : clamp((time - this.wreckedAt) * 4)
+    for (const star of run.course.stars) {
+      const ahead = (star.x - run.x) / METER
+      if (star.taken || ahead < -6 || ahead > 90 || (cleared === 1 && ahead < WRECK_SPACE)) continue
+      const s = star.x / METER
+      const phase = s * 0.42 + time * 2.4
+      at.set(center(s) + star.lane * LANE_WIDTH, -star.y / HEIGHT + 0.055 * Math.sin(phase), -s)
+      turn.setFromEuler(euler.set(0, heading(s) + time * 2.1 - s * 0.35, 0.12 * Math.sin(phase * 0.8), 'YXZ'))
+      this.stars.add(matrix.compose(at, turn, size.setScalar(1.12 * (ahead < WRECK_SPACE ? 1 - cleared : 1))), ahead > SHADOW_RANGE / 2)
+    }
+    this.stars.commit()
+  }
+}

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#21183f">
+  <title>Roller Rush</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2321183f'/%3E%3Cpath fill='%23ffcc29' d='M16 2L21 11L31 12L24 20L26 30L16 25L6 30L8 20L1 12L11 11Z'/%3E%3C/svg%3E">
+</head>
+<body data-mode="loading">
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="trophy" viewBox="0 0 32 32"><path d="M7 5H3Q3 16 11 16M25 5H29Q29 16 21 16M16 18V25M9 28H23" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><path d="M7 2H25V10C25 25 7 25 7 10Z M12 23H20V27H12Z" fill="currentColor"/><path d="M12 5V12" stroke="#fff7b0" stroke-width="3"/></symbol>
+    <symbol id="sound" viewBox="0 0 32 32"><path d="M3 12H8L16 5V27L8 20H3Z" fill="currentColor"/><path d="M21 11Q26 16 21 21M25 6Q34 16 25 26" stroke="currentColor" stroke-width="3.5" fill="none" stroke-linecap="round"/></symbol>
+    <symbol id="mute" viewBox="0 0 32 32"><path d="M3 12H8L16 5V27L8 20H3Z" fill="currentColor"/><path d="M22 12L30 20M30 12L22 20" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></symbol>
+    <symbol id="pause" viewBox="0 0 32 32"><path d="M6 5H13V27H6ZM19 5H26V27H19Z" fill="currentColor"/></symbol>
+    <symbol id="go" viewBox="0 0 32 32"><path d="M1 5H10L18 16L10 27H1L9 16ZM14 5H23L31 16L23 27H14L22 16Z" fill="currentColor"/></symbol>
+    <symbol id="arrow" viewBox="0 0 32 32"><path d="M4 17L16 5L28 17M16 5V28" stroke="currentColor" stroke-width="5" stroke-linejoin="round" fill="none"/></symbol>
+    <symbol id="gold" viewBox="0 0 32 32"><path d="M16 1L21 11L32 12L24 20L26 31L16 26L6 31L8 20L0 12L11 11Z" fill="#ffcf26" stroke="#fff399" stroke-linejoin="round"/></symbol>
+  </svg>
+  <main>
+    <canvas aria-label="Third-person roller skating. Steer left and right, jump over gaps and barriers, grind rails and slide under signs."></canvas>
+    <div id="prompt"></div>
+    <div class="corner best"><svg><use href="#trophy"/></svg><span>Best</span><strong id="best">0 m</strong></div>
+    <div class="corner tools">
+      <button id="audio" class="round" aria-label="Mute sound"><svg><use href="#sound"/></svg></button>
+      <button id="hold" class="round" aria-label="Pause game"><svg><use href="#pause"/></svg></button>
+    </div>
+    <div class="hud">
+      <div class="score"><span id="distance">0 m</span><span id="timer">0:00</span></div>
+      <div class="meter"><svg><use href="#gold"/></svg><b id="stars">0</b><div class="track"><div id="fill"></div></div><span id="power">Shield</span></div>
+      <div id="trick"></div>
+    </div>
+    <div class="center">
+      <img class="logo" src="/src/logo.svg" alt="Roller Rush" draggable="false">
+      <div id="result" aria-live="polite">
+        <h1 id="headline"></h1>
+        <div id="stats"></div>
+        <div id="reason"></div>
+      </div>
+      <div id="loading" role="status"><i></i><span>Loading</span></div>
+      <button id="play"><span>Start run</span><svg><use href="#go"/></svg></button>
+    </div>
+    <div class="legend">
+      <div class="desktop"><kbd>←</kbd><kbd>→</kbd>Steer<i></i><kbd>Space</kbd>Jump<i></i><kbd>Space ×2</kbd>Flip<i></i><kbd>↓</kbd>Slide</div>
+      <div class="touch">Swipe to steer, jump or slide<br><span>Tap twice to flip</span></div>
+    </div>
+    <div class="pads">
+      <button class="round" id="left" aria-label="Steer left"><svg><use href="#arrow"/></svg></button>
+      <button class="round" id="right" aria-label="Steer right"><svg><use href="#arrow"/></svg></button>
+      <button class="round" id="duck" aria-label="Slide"><svg class="down"><use href="#arrow"/></svg><span>Slide</span></button>
+      <button class="round" id="leap" aria-label="Jump"><svg><use href="#arrow"/></svg><span>Jump</span></button>
+    </div>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

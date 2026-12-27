@@ -1,0 +1,430 @@
+import * as T from 'three'
+import { Body } from './motion.ts'
+import {
+  APEX, CARVE_RIGHT, CHANNELS, DUCK, GRIND, IDLE, LAND, LAUNCH, mirror, mix, REACH, smooth, STAND, stride, TRICKS, trickShape, waver,
+  type Channel, type Pose, type Trick,
+} from './moves.ts'
+import { center, curvature, heading } from './path.ts'
+import { Rig } from './rig.ts'
+import { clamp, HALF_TRACK, HEIGHT, LANE_WIDTH, METER, rampRise, type Run } from './run.ts'
+import type { Skater } from './skater.ts'
+import { Strands } from './strands.ts'
+import { Tumble, type Terrain } from './tumble.ts'
+import { SEA_LEVEL } from './water.ts'
+
+const X = new T.Vector3(1, 0, 0)
+const Y = new T.Vector3(0, 1, 0)
+const Z = new T.Vector3(0, 0, 1)
+const CENTRE_OF_MASS = 1.02
+const TURN_TIME = 0.62
+/** Seconds from touching down to skating on. */
+const LANDING_TIME = 0.46
+
+type State = 'idle' | 'stride' | 'land' | 'duck' | 'air' | 'trick' | 'grind'
+/** Seconds for a leftover difference between two states to halve. Impacts snap, everything else flows. */
+const SETTLE: Record<State, number> = { idle: 0.12, stride: 0.085, land: 0.022, duck: 0.036, air: 0.045, trick: 0.045, grind: 0.05 }
+
+// Arms, ribs and head arrive a little late and overshoot. Hips and feet must not.
+const LOOSE: Partial<Record<Channel, readonly [frequency: number, damping: number]>> = {}
+for (const side of ['L', 'R'] as const) {
+  LOOSE[`swing${side}`] = [4.2, 0.62]
+  LOOSE[`out${side}`] = [3.8, 0.55]
+  LOOSE[`elbow${side}`] = [4.6, 0.6]
+  LOOSE[`wrist${side}`] = [3.4, 0.45]
+}
+LOOSE.spinePitch = [5.2, 0.7]
+LOOSE.spineRoll = [4.4, 0.6]
+LOOSE.spineYaw = [5, 0.7]
+LOOSE.headPitch = [4.4, 0.7]
+LOOSE.headRoll = [3.6, 0.6]
+
+const CARVE_LEFT = mirror(CARVE_RIGHT)
+const GRIND_LEFT = mirror(GRIND)
+
+function eased(t: number): number {
+  return t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2
+}
+
+export class Performer {
+  readonly root = new T.Group()
+  readonly rig: Rig
+  readonly body: Body
+  /** Centre of the body in world space, for the camera, motion blur and effects. */
+  readonly middle = new T.Vector3()
+  trick: Trick = 'front'
+  tumble: Tumble | null = null
+  private readonly skater: Skater
+  private readonly strands: Strands
+  private state: State = 'idle'
+  private shown: Pose = { ...STAND }
+  private readonly offset: Pose = { ...STAND }
+  private readonly offsetRate: Pose = { ...STAND }
+  private readonly loose: Pose = { ...STAND }
+  private readonly looseRate: Pose = { ...STAND }
+  private phase = 0.12
+  private bounce = 0
+  private bounceRate = 0
+  private landing = LANDING_TIME
+  private impact = 0
+  private jump = 0
+  private wasGrounded = true
+  private wasSpinning = false
+  /** A trick already happened in this jump, so the way down stays simple. */
+  private spent = false
+  private grindSide = 1
+  private facing = Math.PI
+  private lean = 0
+  private courseYaw = 0
+  private tricks = 0
+  private readonly position = new T.Vector3()
+  private readonly velocity = new T.Vector3()
+  private readonly lastPosition = new T.Vector3()
+  private readonly acceleration = new T.Vector3()
+  private hasLast = false
+  private blink = 1.4
+  private joy = 0
+  private readonly gaze = new T.Vector2()
+  private started = 0
+  private readonly eyes = new T.Quaternion()
+
+  constructor(skater: Skater) {
+    this.skater = skater
+    this.root.add(skater.root)
+    this.root.rotation.order = 'YXZ'
+    this.rig = new Rig(skater.root, skater.bones)
+    this.body = new Body(this.rig)
+    this.strands = new Strands(this.rig)
+  }
+
+  reset(): void {
+    this.tumble = null
+    this.state = 'stride'
+    this.facing = 0
+    this.started = 1
+    this.bounce = this.bounceRate = this.joy = 0
+    this.landing = LANDING_TIME
+    this.phase = 0.12
+    this.wasGrounded = true
+    this.hasLast = false
+    this.strands.reset()
+    for (const channel of CHANNELS) this.offset[channel] = this.offsetRate[channel] = 0
+  }
+
+  /** Picks the next trick. Each one comes round before any repeats. */
+  startTrick(): void {
+    this.trick = TRICKS[this.tricks++ % TRICKS.length]
+  }
+
+  /** Velocity along the course at a given speed, in world space. */
+  travel(speed: number): T.Vector3 {
+    return new T.Vector3(-Math.sin(this.courseYaw), 0, -Math.cos(this.courseYaw)).multiplyScalar(speed)
+  }
+
+  /** World positions under both skates. */
+  soles(out: readonly T.Vector3[]): void {
+    for (const [i, side] of (['L', 'R'] as const).entries()) {
+      out[i].copy(this.rig.position(`wheelB${side}`)).lerp(this.rig.position(`wheelF${side}`), 0.5).applyMatrix4(this.root.matrixWorld)
+      out[i].y -= 0.031
+    }
+  }
+
+  cheer(amount: number): void {
+    this.joy = Math.max(this.joy, amount)
+  }
+
+  /** `gaze` is where the title screen pointer sits, -1..1 on both axes. */
+  update(run: Run, time: number, dt: number, ready: boolean, gaze: T.Vector2): void {
+    if (run.crash && this.tumble) {
+      this.fall(dt)
+      return
+    }
+    const s = run.x / METER
+    const speed = run.speed / METER
+    if (!ready) this.started = Math.min(1, this.started + dt / TURN_TIME)
+    this.facing = Math.PI * (1 - eased(this.started))
+    const rolling = smooth(0.35, 1, this.started)
+
+    // Rising drive early in a run reads as acceleration.
+    const drive = clamp((speed - 9.5) / 8 + 0.6 * (1 - smooth(0.4, 2.4, run.elapsed)))
+    if (run.grounded && !run.grinding) this.phase += dt / (1.22 - 0.26 * drive) * (1 - 0.75 * run.crouch - 0.35 * clamp(Math.abs(run.lean)))
+    if (!run.grounded && (this.wasGrounded || (run.spin > 0 && !this.wasSpinning))) this.jump++
+    if (run.grounded && !this.wasGrounded) {
+      this.landing = 0
+      this.impact = run.impact
+      this.bounceRate -= run.impact * 1.6
+      // Land on the skate that is already under her.
+      this.phase = Math.floor(this.phase) + (this.jump % 2 ? 0.14 : 0.64)
+      if (run.grinding) this.grindSide = this.jump % 2 ? 1 : -1
+    }
+    if (run.grounded) this.spent = false
+    else if (run.spin > 0) this.spent = true
+    this.wasGrounded = run.grounded
+    this.wasSpinning = run.spin > 0
+
+    const state = this.choose(run, ready)
+    const target = ready || rolling < 1 ? mix(this.idle(time), this.ground(run, drive), rolling) : this.shape(run, state, drive, time)
+    this.blend(state, target, dt)
+
+    this.bounceRate += (-150 * this.bounce - 13 * this.bounceRate) * dt
+    this.bounce = T.MathUtils.clamp(this.bounce + this.bounceRate * dt, -0.24, 0.06)
+    this.landing = Math.min(LANDING_TIME, this.landing + dt)
+    const bend = Math.atan(speed * speed * curvature(s) / 9.8) * T.MathUtils.RAD2DEG
+    const wantedLean = run.grounded && !run.grinding ? -21 * run.lean + 0.62 * bend * rolling : -9 * run.lean
+    this.lean = T.MathUtils.damp(this.lean, wantedLean, 14, dt)
+    this.body.wheelSpin += speed * dt / 0.031 * (run.grounded && !run.grinding ? 1 : 0.6)
+    this.look(run, s, ready, gaze, dt, time)
+    this.body.solve(this.shown, this.lean, Math.min(0, this.bounce) + 0.4 * Math.max(0, this.bounce))
+    this.place(run, s, dt)
+    this.face(run, ready, dt, time)
+    this.sway(speed, dt)
+    this.rig.apply()
+  }
+
+  private choose(run: Run, ready: boolean): State {
+    if (ready) return 'idle'
+    if (run.grinding) return 'grind'
+    if (!run.grounded) return run.spin > 0.02 ? 'trick' : 'air'
+    if (run.crouch > 0.3) return 'duck'
+    return this.landing < 0.16 ? 'land' : 'stride'
+  }
+
+  private shape(run: Run, state: State, drive: number, time: number): Pose {
+    if (state === 'trick') return trickShape(this.trick, 1 - run.spin)
+    if (state === 'air') return this.air(run, time)
+    if (state === 'grind') return this.grind(run, time)
+    const out = this.ground(run, drive)
+    return state === 'duck' ? waver(out, time, 0.7) : out
+  }
+
+  private ground(run: Run, drive: number): Pose {
+    let out = stride(this.phase, drive)
+    const turning = smooth(0.12, 0.75, Math.abs(run.lean))
+    if (turning > 0) out = mix(out, run.lean > 0 ? CARVE_RIGHT : CARVE_LEFT, turning * 0.74)
+    if (this.landing < LANDING_TIME) {
+      // Absorb fast, recover slowly.
+      const sunk = smooth(-0.03, 0.07, this.landing) * (1 - smooth(0.13, LANDING_TIME, this.landing))
+      out = mix(out, this.jump % 2 ? LAND : mirror(LAND), sunk * clamp(0.35 + this.impact * 0.75))
+    }
+    if (run.crouch > 0) out = mix(out, this.jump % 2 ? DUCK : mirror(DUCK), smooth(0.05, 0.9, run.crouch))
+    return out
+  }
+
+  private air(run: Run, time: number): Pose {
+    const shape = APEX[this.jump % APEX.length]
+    const apex = mix(this.jump % 2 ? shape : mirror(shape), REACH, this.spent ? 0.7 : 0)
+    const sinking = this.remaining(run)
+    const opened = smooth(0.03, 0.2, run.airborne)
+    const reaching = smooth(0.3, 0.08, sinking)
+    const crouched = run.crouch > 0 ? smooth(0, 1, run.crouch) : 0
+    const out = mix(mix(LAUNCH, apex, opened), REACH, reaching)
+    // Hanging in the air, the knees keep rising and the skates drift until it is time to reach for the ground.
+    const float = opened * (1 - reaching)
+    const drift = smooth(0.15, 0.6, run.airborne) * float
+    for (const [i, side] of (['L', 'R'] as const).entries()) {
+      const kick = Math.sin(run.airborne * 7.5 + i * 2.1)
+      out[`footY${side}`] += 0.06 * drift + 0.022 * kick * float
+      out[`footZ${side}`] += 0.045 * kick * float
+      out[`footPitch${side}`] += 9 * kick * float
+    }
+    out.spinePitch += 7 * drift
+    // A shifty: hips and skates swing one way, shoulders the other, and both come back before the landing.
+    const shifty = 24 * Math.sin(Math.PI * clamp(run.airborne / 0.85)) * float * (this.jump % 2 ? 1 : -1)
+    out.hipYaw += shifty
+    out.spineYaw -= 1.2 * shifty
+    waver(out, time * 0.8, 0.75 * float)
+    return crouched > 0 ? mix(out, DUCK, crouched * 0.7) : out
+  }
+
+  /** Seconds until the skates touch whatever is below. */
+  private remaining(run: Run): number {
+    let best = 1
+    for (const deck of run.course.decks) {
+      const x = run.landingX(deck.y)
+      if (x >= deck.start - 40 && x <= deck.end) best = Math.min(best, (x - run.x) / Math.max(run.speed, 1))
+    }
+    for (const rail of run.course.rails) {
+      const x = run.landingX(rail.y)
+      if (x >= rail.start && x <= rail.end && Math.abs(rail.lane - run.targetLane) < 0.3) best = Math.min(best, (x - run.x) / Math.max(run.speed, 1))
+    }
+    return best
+  }
+
+  private grind(run: Run, time: number): Pose {
+    const out = waver({ ...(this.grindSide > 0 ? GRIND : GRIND_LEFT) }, time, 1)
+    out.hipY += Math.sin(time * 19) * 0.006 - 0.06 * run.impact
+    return out
+  }
+
+  private idle(time: number): Pose {
+    // Weight shifts from one skate to the other while the free skate rolls back and forth.
+    const breath = Math.sin(time * 1.9)
+    const roll = Math.sin(time * 1.35)
+    const out = { ...IDLE }
+    out.hipX += 0.012 * Math.sin(time * 0.7)
+    out.hipY += 0.004 * breath
+    out.hipRoll += 1.2 * Math.sin(time * 0.7 + 0.4)
+    out.spinePitch += 1.3 * breath
+    out.spineYaw += 2.4 * Math.sin(time * 0.53)
+    out.headRoll += 2.2 * Math.sin(time * 0.61 + 1)
+    out.footZL += 0.05 * roll
+    out.footYawL += 5 * roll
+    out.swingL += 3 * Math.sin(time * 1.35 - 0.6)
+    out.elbowL += 4 * Math.sin(time * 1.35 - 0.9)
+    out.shrugL += 1.2 * breath
+    out.shrugR += 1.2 * breath
+    return out
+  }
+
+  /** Carries the old pose into the new state as an offset that dies away with its momentum intact. */
+  private blend(state: State, target: Pose, dt: number): void {
+    if (state !== this.state) {
+      this.state = state
+      for (const channel of CHANNELS) this.offset[channel] = this.shown[channel] - target[channel]
+    }
+    const decay = 4 * Math.LN2 / SETTLE[state] / 2
+    const fade = Math.exp(-decay * dt)
+    for (const channel of CHANNELS) {
+      const j = this.offsetRate[channel] + this.offset[channel] * decay
+      this.offset[channel] = fade * (this.offset[channel] + j * dt)
+      this.offsetRate[channel] = fade * (this.offsetRate[channel] - j * decay * dt)
+      const wanted = target[channel] + this.offset[channel]
+      const spring = LOOSE[channel]
+      if (!spring) {
+        this.shown[channel] = wanted
+        continue
+      }
+      const w = spring[0] * Math.PI * 2
+      // Semi-implicit steps stay stable at low frame rates.
+      const steps = Math.max(1, Math.ceil(dt / 0.009))
+      for (let i = 0; i < steps; i++) {
+        this.looseRate[channel] += (w * w * (wanted - this.loose[channel]) - 2 * spring[1] * w * this.looseRate[channel]) * dt / steps
+        this.loose[channel] += this.looseRate[channel] * dt / steps
+      }
+      this.shown[channel] = this.loose[channel]
+    }
+  }
+
+  private look(run: Run, s: number, ready: boolean, gaze: T.Vector2, dt: number, time: number): void {
+    const ahead = T.MathUtils.RAD2DEG * (heading(s + 9) - heading(s))
+    const wantedX = ready ? gaze.x * 16 : ahead * 0.6 - (run.targetLane - run.lane) * 13
+    const wantedY = ready ? -gaze.y * 9 : run.grounded ? 0 : 7
+    this.gaze.x = T.MathUtils.damp(this.gaze.x, wantedX, ready ? 5 : 9, dt)
+    this.gaze.y = T.MathUtils.damp(this.gaze.y, wantedY, 6, dt)
+    this.shown.headYaw += this.gaze.x
+    this.shown.headPitch += this.gaze.y
+    const dart = Math.sin(time * 0.9) > 0.93 ? 4 : 0
+    this.eyes.setFromAxisAngle(Y, (wantedX - this.gaze.x) * 0.03 + (ready ? gaze.x * 0.14 : 0) + dart * 0.02)
+    this.eyes.multiply(new T.Quaternion().setFromAxisAngle(X, (ready ? gaze.y * 0.1 : 0) - 0.02))
+  }
+
+  private place(run: Run, s: number, dt: number): void {
+    const height = -run.y / HEIGHT
+    this.position.set(center(s) + run.lane * LANE_WIDTH, height, -s)
+    this.courseYaw = heading(s)
+    const yaw = this.courseYaw + this.facing - run.lean * 0.2 * (run.grounded ? 1 : 0.4)
+    const spin = new T.Quaternion().setFromAxisAngle(Y, yaw)
+    if (run.grinding) spin.multiply(new T.Quaternion().setFromAxisAngle(Y, -this.grindSide * 1.2 * smooth(0, 0.9, run.balance)))
+    const slope = Math.atan(Math.tan(run.angle) * METER / HEIGHT)
+    if (slope !== 0) spin.multiply(new T.Quaternion().setFromAxisAngle(X, -slope))
+    const pivot = new T.Vector3(0, CENTRE_OF_MASS, 0)
+    this.root.quaternion.copy(spin)
+    this.root.position.copy(this.position)
+    if (run.spin > 0) {
+      const turnBy = this.flip(1 - run.spin)
+      this.root.position.add(pivot.clone().applyQuaternion(spin)).sub(pivot.clone().applyQuaternion(spin.clone().multiply(turnBy)))
+      this.root.quaternion.multiply(turnBy)
+    }
+    this.root.updateMatrixWorld(true)
+    this.middle.set(0, CENTRE_OF_MASS - run.crouch * 0.35, 0).applyMatrix4(this.root.matrixWorld)
+
+    if (this.hasLast && dt > 0) {
+      const now = new T.Vector3().subVectors(this.position, this.lastPosition).divideScalar(dt)
+      // A teleport to a new run is not an acceleration.
+      if (now.length() < 40) this.acceleration.lerp(now.clone().sub(this.velocity).divideScalar(dt).clampLength(0, 60), Math.min(1, dt * 24))
+      this.velocity.copy(now)
+    }
+    this.lastPosition.copy(this.position)
+    this.hasLast = true
+  }
+
+  /** Whole-body rotation for the current trick, eased so it whips through the middle and spots the landing. */
+  private flip(t: number): T.Quaternion {
+    const turned = Math.PI * 2 * (0.5 - 0.5 * Math.cos(Math.PI * clamp(t * 1.03) ** 0.92))
+    const side = this.jump % 2 ? 1 : -1
+    if (this.trick === 'front') return new T.Quaternion().setFromAxisAngle(X, -turned)
+    if (this.trick === 'back') return new T.Quaternion().setFromAxisAngle(X, turned)
+    if (this.trick === 'spin') return new T.Quaternion().setFromAxisAngle(Y, side * turned)
+    const tilt = Math.sin(Math.PI * clamp(t)) * 1.05
+    return new T.Quaternion().setFromAxisAngle(Z, side * tilt).multiply(new T.Quaternion().setFromAxisAngle(Y, side * turned * 2)).multiply(new T.Quaternion().setFromAxisAngle(X, -0.35 * Math.sin(Math.PI * t)))
+  }
+
+  private face(run: Run, ready: boolean, dt: number, time: number): void {
+    this.joy = Math.max(0, this.joy - dt * 0.7)
+    this.blink -= dt
+    if (this.blink < -0.16) this.blink = 1.6 + Math.random() * 3.4
+    const lids = this.blink < 0 ? Math.sin(Math.PI * clamp(-this.blink / 0.16)) : 0
+    const thrill = !ready && !run.grounded ? 0.35 : 0
+    this.skater.express('blink', lids)
+    this.skater.express('smile', ready ? 1.25 + 0.15 * Math.sin(time * 0.8) : clamp(0.22 + this.joy + thrill))
+    this.skater.express('focus', ready ? 0 : clamp(0.5 - this.joy))
+    this.skater.express('shout', clamp(this.joy - 0.5) * 0.7)
+  }
+
+  private sway(speed: number, dt: number): void {
+    const wind = new T.Vector3(Math.sin(this.courseYaw), 0, Math.cos(this.courseYaw)).multiplyScalar(speed * 0.92)
+    wind.y = 0.6
+    wind.y -= this.velocity.y * 0.8
+    wind.x -= this.velocity.x * 0.5
+    const still = 1 - clamp(speed / 4)
+    wind.x += still * 1.6
+    this.strands.update(dt, this.root.quaternion, wind, this.acceleration)
+    this.rig.bend('eyeL', this.eyes)
+    this.rig.bend('eyeR', this.eyes)
+  }
+
+  /** Hands the body over to physics, starting from the pose on screen. */
+  crash(run: Run): void {
+    const base = this.root.position
+    const ground = (x: number, z: number): number | null => {
+      const at = -(base.z + z) * METER
+      const across = base.x + x - center(at / METER)
+      if (Math.abs(across) > HALF_TRACK) return null
+      for (const deck of run.course.decks) {
+        if (at >= deck.start && at <= deck.end) return (rampRise(deck, at) - deck.y) / HEIGHT - base.y
+      }
+      return null
+    }
+    const direction = this.travel(Math.max(run.speed / METER, 6))
+    direction.y = -run.vy / HEIGHT
+    const terrain = { floor: run.crash === 'gap' ? () => null : ground, water: SEA_LEVEL - base.y, wall: this.stopper(run, base) }
+    this.tumble = new Tumble(this.rig, this.root.quaternion, direction, run.crash ?? 'gap', terrain)
+  }
+
+  /** The upright face that ends her flight: a wall in the lane, or the front of the next deck after a missed jump. */
+  private stopper(run: Run, base: T.Vector3): Terrain['wall'] {
+    if (run.crash === 'gap') {
+      const next = run.course.decks.find(deck => deck.start > run.x)
+      if (!next) return null
+      const middle = center(next.start / METER) - base.x
+      return { z: -next.start / METER - base.z, top: -next.y / HEIGHT - base.y, minX: middle - HALF_TRACK, maxX: middle + HALF_TRACK }
+    }
+    if (run.crash !== 'wall') return null
+    const hazard = run.course.hazards.find(h => h.kind === 'wall' && Math.abs(h.x - run.x) <= h.half + 14 && Math.abs(run.lane - h.lane) < h.span / 2 + 0.1)
+    if (!hazard) return null
+    const middle = center(hazard.x / METER) + hazard.lane * LANE_WIDTH - base.x
+    return { z: -(hazard.x - hazard.half) / METER - base.z, top: 3.8 - hazard.y / HEIGHT - base.y, minX: middle - LANE_WIDTH / 2, maxX: middle + LANE_WIDTH / 2 }
+  }
+
+  private fall(dt: number): void {
+    const tumble = this.tumble!
+    tumble.update(dt)
+    tumble.pose(this.rig, this.root.quaternion)
+    this.root.updateMatrixWorld(true)
+    this.middle.copy(this.rig.position('chest')).applyMatrix4(this.root.matrixWorld)
+    this.strands.update(dt, this.root.quaternion, new T.Vector3(0, 0.4, 1), new T.Vector3())
+    this.skater.express('shout', 0.42)
+    this.skater.express('smile', 0)
+    this.skater.express('blink', tumble.impacts.length ? 1 : 0.12)
+    this.rig.apply()
+  }
+}
