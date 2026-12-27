@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="./cover.webp" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+    <meta name="theme-color" content="#0c1013" />
+    <title>Dead Lane · Night Watch</title>
+    <script type="module" crossorigin src="./assets/index-c_XS_tTk.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CczcElw9.css">
+  </head>
+  <body>
+    <canvas id="world" aria-label="Dead Lane trench battlefield"></canvas>
+    <div id="shade"></div>
+    <main id="menu">
+      <article>
+        <div class="kicker">Western Front &nbsp; / &nbsp; 1917</div>
+        <h1>DEAD LANE</h1>
+        <p class="brief">
+          Hold the trench until dawn. Kill the Colossus and clear the field to earn reinforcements.
+        </p>
+        <div id="difficulty" role="group" aria-label="Difficulty">
+          <button aria-pressed="true">Recruit</button><button aria-pressed="false">Regular</button
+          ><button aria-pressed="false">Veteran</button>
+        </div>
+        <p id="detail">Fewer attackers · stronger aim assist · four choices at dawn</p>
+        <button id="begin" class="brass" disabled>Preparing the line…</button>
+        <div class="row">
+          <button id="guide">Field manual</button><button id="sound">Sound on</button
+          ><a href="../../">Games ↗</a>
+        </div>
+        <p id="record"></p>
+      </article>
+    </main>
+    <dialog id="manual">
+      <div class="kicker">Field notes &nbsp; / &nbsp; No. 4</div>
+      <h2>The gunner’s post</h2>
+      <p>
+        Move the mouse or drag to aim. Hold left click, Space or FIRE to shoot. Hold right click or tap SIGHTS
+        to zoom. Arrow keys also traverse the gun.
+      </p>
+      <p>
+        Fire short bursts. The dotted ring shows heat. At full heat, use <b>R · Swap</b>. The dial shows
+        ammunition. Use <b>B · Reload</b> for a fresh 250-round belt.
+      </p>
+      <p>
+        Aim where you want support. <b>G</b> throws a grenade. <b>Q</b> calls artillery. <b>E</b> lights a
+        slowing flare. Artillery and flares share signals. Shoot the falling supply crate to restock.
+      </p>
+      <p>
+        Stop bombers before they reach the trench. Aim high for headshots. Press <b>Esc</b> or <b>P</b> to
+        pause.
+      </p>
+      <form method="dialog"><button class="brass">Close manual</button></form>
+    </dialog>
+    <section id="hud" hidden>
+      <div id="watch"></div>
+      <div id="status"></div>
+      <div id="boss" hidden>THE COLOSSUS<meter id="life" min="0" max="1"></meter></div>
+      <div id="health">TRENCH <strong id="integrity"></strong><meter id="wall" min="0" max="1"></meter></div>
+      <canvas id="sight" width="240" height="240"></canvas>
+      <div id="prompt"></div>
+      <nav id="kit">
+        <button data-action="grenade"><kbd>G</kbd> Grenade <span id="bombs"></span></button>
+        <button data-action="barrage"><kbd>Q</kbd> Barrage</button>
+        <button data-action="flare"><kbd>E</kbd> Flare</button><span id="signals"></span>
+      </nav>
+      <button id="pause" aria-label="Pause">Ⅱ</button>
+      <div id="service">
+        <button data-action="reload"><kbd>B</kbd> Reload</button
+        ><button data-action="swap"><kbd>R</kbd> Swap</button>
+      </div>
+      <button id="focus" class="touch">Sights</button><button id="fire" class="touch">Fire</button>
+    </section>
+    <section id="intermission" hidden>
+      <div class="kicker" id="summary"></div>
+      <h2 id="heading"></h2>
+      <div id="choices"></div>
+      <button id="resume" class="brass"></button><button id="back">Return to menu</button>
+    </section>
+  </body>
+</html>
