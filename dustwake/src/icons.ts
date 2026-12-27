@@ -1,0 +1,37 @@
+const symbols = {
+  scan: '<circle cx="12" cy="12" r="9.5"/><path d="M16.6 14A5 5 0 1 1 10 7.4M12 12l7-7M12 1v3m0 16v3M1 12h3m16 0h3"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/>',
+  map: '<path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15"/>',
+  bench: '<path d="M21 5.4a6 6 0 0 1-7.6 7.7L6 20.4A2.4 2.4 0 0 1 2.6 17l7.3-7.4A6 6 0 0 1 17.6 2L14 5.6l.7 2.7 2.7.7z"/><circle cx="5" cy="18" r=".5"/>',
+  trade: '<path d="M3 8h17l-5-5M21 16H4l5 5M3 8l3-3m15 11-3 3"/>',
+  credit: '<path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="M15 8h-5l-2 4 2 4h5M7 12h6"/>',
+  plate: '<path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
+  sound: '<path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
+  mute: '<path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m-6 0 6-6"/>',
+  pause: '<path stroke-width="3.6" stroke-linecap="butt" d="M8 5v14m8-14v14"/>',
+  hull: '<path d="M12 2 3 5v6q0 6 9 11 9-5 9-11V5zM7 10h10m-8 4h6"/>',
+  chart: '<path d="m12 1 2.8 8.2L23 12l-8.2 2.8L12 23l-2.8-8.2L1 12l8.2-2.8z"/>',
+  left: '<path d="m15 5-7 7 7 7"/>', right: '<path d="m9 5 7 7-7 7"/>',
+  up: '<path d="m5 15 7-7 7 7"/>', down: '<path d="m5 9 7 7 7-7"/>',
+  close: '<path d="m5 5 14 14M5 19 19 5"/>',
+  drive: '<path d="M12 2 3 21l9-4 9 4zM12 17V9"/>',
+  brake: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
+  crew: '<circle cx="12" cy="8" r="4"/><path d="M5 21v-1a7 7 0 0 1 14 0v1M8 8h8m2-3a4 4 0 0 1 0 7q5 2 5 7M6 5a4 4 0 0 0 0 7q-5 2-5 7"/>',
+  beacon: '<path d="m7 21 2-11h6l2 11M4 21h16M9 7l3-4 3 4zM5 6 2 5m3 4-3 1m17-4 3-1m-3 4 3 1"/>',
+  market: '<path d="m2 10 3-7h14l3 7q-2 5-7 1-3 4-6 0-5 4-7-1M5 13v8h14v-8m-9 8v-5h4v5"/>',
+  freighter: '<path d="M2 15 8 5l4 6 8-4 2 8-9 2-5-2zM3 20l6-1 8 2 4-1"/>',
+  observatory: '<circle cx="12" cy="10" r="7.5"/><path d="M6 20h12m-7-3-1 3m3-3 1 3M3 14l18-8"/>',
+  turbine: '<path d="M12 13v9m0-13L7 3l-2 2 5 6m4 1 7-3-1-3-7 3m-3 3-6 4 2 2 5-5"/><circle cx="12" cy="11" r="2"/>',
+  aqueduct: '<path d="M2 21V7h20v14M1 4h22M5 21v-5a7 7 0 0 1 14 0v5M2 11h5m10 0h5"/>',
+  cell: '<path d="M7 5h10v16H7zM9 2h6m-2 6-3 5h4l-3 5"/>',
+  lens: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><path d="M9 12a3 3 0 0 1 3-3"/>',
+  motor: '<path d="M6 6h12v12H6zM2 9h4v6H2zm16 1h4v4h-4M9 6v12m5-12v12M8 3h8 M8 21h8"/>',
+  relay: '<path d="M4 4h16v16H4zM8 8h8v8H8zM1 8h3m-3 4h3m-3 4h3M20 8h3m-3 4h3m-3 4h3M8 1v3m4-3v3m4-3v3M8 20v3m4-3v3m4-3v3"/>',
+  check: '<path d="m3 12 6 6L21 6"/>',
+  warning: '<path d="M12 3 1 21h22zM12 9v5m0 3v.4"/>',
+  photo: '<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>',
+  pulse: '<circle cx="12" cy="12" r="8"/><path d="M12 1v7m0 8v7M1 12h7m8 0h7"/>',
+}
+export type Icon = keyof typeof symbols
+export function icon(name: Icon): string {
+  return `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round">${symbols[name]}</svg>`
+}

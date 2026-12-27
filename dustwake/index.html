@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#162b30">
+  <title>Dustwake · Saltwind Basin</title>
+  <link rel="icon" href="./sun.svg" type="image/svg+xml">
+</head>
+<body>
+  <canvas id="world" aria-label="Saltwind Basin. Drag to orbit, scroll to zoom. Drive with W A S D or the arrow keys."></canvas>
+  <div id="veil"></div>
+  <main id="hud">
+    <header>
+      <div id="mark"><img src="./sun.svg" alt=""><div><h1>DUSTWAKE</h1><small>Saltwind Basin</small></div></div>
+      <div id="compass"><canvas width="840" height="123"></canvas><span id="course"></span></div>
+      <div id="supplies">
+        <button data-act="trade" aria-label="Credits and parts" id="wallet"><i data-icon="credit"></i><b id="credits"></b><em></em><i data-icon="plate"></i><b id="plates"></b></button>
+        <button class="round" data-act="cab" title="Cab view (C)" aria-label="Cab view" aria-pressed="false"><i data-icon="photo"></i></button>
+        <button class="round" data-act="sound" title="Toggle sound (V)" aria-label="Mute sound" id="sound"><i data-icon="sound"></i></button>
+        <button class="round" data-act="pause" title="Pause (Esc)" aria-label="Pause"><i data-icon="pause"></i></button>
+      </div>
+    </header>
+    <button id="objective" data-act="journal"></button>
+    <div id="markers"></div>
+    <div id="scope" hidden>
+      <div id="visor"></div><div class="cross"></div>
+      <svg id="reticle" viewBox="0 0 300 300"><circle class="rim" cx="150" cy="150" r="126"/><circle class="dial" cx="150" cy="150" r="121"/><circle class="rim" cx="150" cy="150" r="112"/><circle id="lock" pathLength="100" cx="150" cy="150" r="126"/><path d="M150 7v42M150 251v42M7 150h42M251 150h42M139 150h22M150 139v22"/></svg>
+      <div class="scope-caption">Optical survey <span>07</span></div>
+      <div id="signal"></div>
+      <button class="round" data-act="prev" aria-label="Previous signal"><i data-icon="left"></i></button>
+      <button class="round" data-act="next" aria-label="Next signal"><i data-icon="right"></i></button>
+    </div>
+    <div id="toast" role="status" hidden></div>
+    <div id="status" hidden></div>
+    <div id="drivepad" aria-label="Touch controls"><button data-hold="forward" aria-label="Accelerate"><i data-icon="up"></i></button><button data-hold="left" aria-label="Turn left"><i data-icon="left"></i></button><button data-hold="reverse" aria-label="Reverse"><i data-icon="down"></i></button><button data-hold="right" aria-label="Turn right"><i data-icon="right"></i></button></div>
+    <footer>
+      <div id="gauges">
+        <div id="speed"><svg viewBox="0 0 112 112"><circle cx="56" cy="56" r="49" pathLength="100"/><circle cx="56" cy="56" r="42" pathLength="100"/><circle id="needle" cx="56" cy="56" r="49" pathLength="100"/></svg><b id="kph">0</b><small>km/h</small></div>
+        <button id="integrity" data-act="bench"><span><i data-icon="hull"></i>Hull <b id="health">100%</b></span><div class="meter"><div id="life"></div></div><small id="motion">Morrow · 07</small></button>
+      </div>
+      <div id="hint"></div>
+      <nav id="actions"></nav>
+    </footer>
+  </main>
+  <button id="restore" data-act="photo" hidden>Show HUD</button>
+  <div id="modal" hidden></div>
+  <div id="loading"><img src="./sun.svg" alt=""><strong>DUSTWAKE</strong><span>Waking the Morrow</span></div>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>
