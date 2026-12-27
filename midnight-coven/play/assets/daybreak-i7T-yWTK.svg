@@ -31,7 +31,7 @@
    <path d="M842 701L851 671H881V645H917V672H935L938 698M884 661V599L876 585H920L909 600V666Z" fill="url(#iron)" stroke="#5c2946" stroke-width="5"/>
    <path d="M892 584L892 548L899 535L907 553V584Z" fill="#fff4c6"/>
    <circle cx="899" cy="555" r="67" fill="url(#light)" opacity=".68"/>
-   <path d="M951 697V649Q974 622 995 649V697M1012 699V679H1001V666H1012V652H1022V666H1035V679H1022V699" fill="#7b4059" stroke="#ffc781" stroke-width="3"/>
+   <path d="M951 697V649Q974 622 995 649V697M1004 699L1011 667H1025L1032 699M1018 632Q1019 646 1031 649Q1019 652 1018 667Q1017 652 1005 649Q1017 646 1018 632" fill="#7b4059" stroke="#ffc781" stroke-width="3"/>
  </g>
  <path id="rays" d="M0 0L-47-626H-5ZM0 0L47-560L56-561Z" fill="#fff3b0" opacity=".22"/>
  <g id="pane"><path d="M0-292L-30-237Q-2-184 0-120Q3-185 30-237Z" stroke="#ffe49b" stroke-width="3"/><use href="#diamond" transform="translate(0 -233) scale(1.46)"/><path d="M-7-297L0-310L7-297L0-284Z" fill="#fff4bf"/></g>
