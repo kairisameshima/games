@@ -326,6 +326,8 @@ window.addEventListener('blur', () => { if (mode === 'playing') show('paused') }
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'playing') show('paused') })
 window.addEventListener('pointermove', event => view.pointer.set(event.clientX / innerWidth * 2 - 1, 1 - event.clientY / innerHeight * 2))
 mode = 'ready'
+// The first frame compiles every shader. Drawn now, the wait falls behind the loading bar and not on a frozen title.
+render(0)
 document.body.dataset.mode = mode
 // Both also call back once right away. The second one covers the logo and the fonts, which can arrive late.
 new ResizeObserver(resize).observe(canvas)
