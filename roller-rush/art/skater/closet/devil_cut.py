@@ -11,7 +11,7 @@ import gear
 import parts
 import rig
 from outfits import Clothes, handwear, sewn_to, without_jacket_and_shorts
-from sew import settle_waist
+from sew import join_thighs
 
 STOCKING_TOP = 0.668
 # Share of the upper arm above the long gloves.
@@ -35,8 +35,9 @@ def sweetheart(co: np.ndarray) -> np.ndarray:
 
 def leg_line(co: np.ndarray) -> np.ndarray:
     """Positive above the hem of a swimsuit: higher at the side, and full cover behind."""
-    side, behind = rig.smoothstep(0.03, 0.125, np.abs(co[:, 0])), rig.smoothstep(-0.02, 0.05, co[:, 1])
-    low = 0.850 - 0.052 * behind
+    side, behind = rig.smoothstep(0.018, 0.125, np.abs(co[:, 0])), rig.smoothstep(-0.02, 0.05, co[:, 1])
+    # Her crotch is at 0.846 m. The front has to end below it, or no fabric joins the front to the back.
+    low = 0.836 - 0.038 * behind
     return co[:, 2] - (low + (0.918 - low) * side)
 
 
@@ -45,8 +46,9 @@ def bodysuit() -> tuple[bpy.types.Object, list[bpy.types.Object]]:
     edges = []
     for loop in tailor.loops(suit):
         middle = loop.mean(0)
-        axis = np.array([0, -0.2, 0.98]) if middle[2] > 1.05 else np.array([np.sign(middle[0]) * 0.75, 0.0, 0.66])
-        edges.append(tailor.tape('edge', 'collar', loop, axis, 0.010, 0.0034, 96))
+        neck = middle[2] > 1.05
+        # Between the legs the two trims run side by side, with no room for wide ones.
+        edges.append(tailor.tape('edge', 'collar', loop, np.array([0, -0.2, 0.98]) if neck else tailor.UP, 0.010 if neck else 0.006, 0.0034, 96))
     return suit, edges
 
 
@@ -153,12 +155,10 @@ def mirrored_wing(pieces: list[bpy.types.Object], bones: Bones) -> tuple[list[bp
 
 def build() -> Clothes:
     without_jacket_and_shorts()
+    join_thighs(bpy.data.objects['body'])
     suit, edges = bodysuit()
     belt = tailor.belt(suit, width=0.042, ease=0.0008)
-    sewn_to(suit, [belt], 3)
-    for obj in (belt, suit):
-        settle_waist(obj)
-    sewn_to(suit, edges)
+    sewn_to(suit, [belt, *edges], 3)
     heart = buckle(belt)
     sewn_to(belt, [heart], 0)
     stockings = tailor.fitted('stockings', 'tights', tailor.LEGS, [tailor.below(STOCKING_TOP), tailor.above(tailor.BOOT_TOP - 0.045)], 0.0022, frames=0)
@@ -170,4 +170,4 @@ def build() -> Clothes:
     right_wing, right_bones = mirrored_wing(left_wing, left_bones)
     return Clothes([suit, *edges, belt, heart, *(parts.rigid(obj, 'neck') for obj in tailor.choker()), whip, *left_wing, *right_wing],
                    [stockings, *cuffs, gloves, *bands, *handwear(guards=False), horn()], {**tail_bones, **left_bones, **right_bones},
-                   swinging=[whip, *left_wing, *right_wing], sealed=(rig.BELLY,))
+                   swinging=[whip, *left_wing, *right_wing])

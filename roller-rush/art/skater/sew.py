@@ -65,6 +65,18 @@ def settle_waist(obj: bpy.types.Object) -> None:
     rig.assign(obj, names, table)
 
 
+def join_thighs(body: bpy.types.Object) -> None:
+    """Between the legs, skin follows only its own thigh. Under a tight suit that opens a crease whenever they part, so both sides share the pull there."""
+    names, table, co = [g.name for g in body.vertex_groups], rig.weights(body), rig.positions(body.data)
+    share = 0.5 * rig.smoothstep(0.050, 0.008, np.abs(co[:, 0])) * rig.smoothstep(0.79, 0.83, co[:, 2]) * rig.smoothstep(0.96, 0.90, co[:, 2])
+    for left in [name for name in names if name.startswith('thigh') and name.endswith('L')]:
+        i, j = names.index(left), names.index(left[:-1] + 'R')
+        moved = (table[:, j] - table[:, i]) * share
+        table[:, i] += moved
+        table[:, j] -= moved
+    rig.assign(body, names, table)
+
+
 def blend(obj: bpy.types.Object, shares: dict[str, float]) -> None:
     obj.vertex_groups.clear()
     for name, share in shares.items():

@@ -13,7 +13,7 @@ import parts
 import rig
 import trims
 from outfits import Clothes, sewn_to, without_jacket_and_shorts
-from sew import blend, borrow_weights, settle_waist
+from sew import blend, borrow_weights, join_thighs, settle_waist
 
 # The sarong sits low on her hips. Angles go around her from her left (0) over the back (90) to the front (270).
 SARONG_TOP, SARONG_HEM, KNOT = 0.944, 0.585, -28.0
@@ -35,8 +35,9 @@ def top_edges(co: np.ndarray) -> np.ndarray:
 
 
 def brief_edges(co: np.ndarray) -> np.ndarray:
-    side, behind = rig.smoothstep(0.03, 0.125, np.abs(co[:, 0])), rig.smoothstep(-0.02, 0.05, co[:, 1])
-    low = 0.849 - 0.052 * behind
+    side, behind = rig.smoothstep(0.018, 0.125, np.abs(co[:, 0])), rig.smoothstep(-0.02, 0.05, co[:, 1])
+    # Her crotch is at 0.846 m. The front has to end below it, or no fabric joins the front to the back.
+    low = 0.836 - 0.039 * behind
     return np.minimum(0.932 - co[:, 2], co[:, 2] - (low + (0.893 - low) * side))
 
 
@@ -194,6 +195,7 @@ def bangles() -> list[bpy.types.Object]:
 
 def build() -> Clothes:
     without_jacket_and_shorts()
+    join_thighs(bpy.data.objects['body'])
     pieces, edges = bikini()
     wrapped, bones = sarong(pieces[1])
     return Clothes([*pieces, *edges, *straps(), *wrapped, waist_chain(), brim(), hat_band(), *hibiscus()], bangles(), bones, swinging=wrapped)
