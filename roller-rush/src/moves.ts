@@ -230,37 +230,149 @@ export const DUCK = pose({
   R: { footX: 0.09, footY: 0.13, footZ: -0.66, footPitch: -16, footYaw: 4, knee: 0, swing: 74, out: 6, elbow: 12, fist: 26, wrist: 0 },
 })
 
-export type Trick = 'front' | 'back' | 'spin' | 'cork'
-export const TRICKS: readonly Trick[] = ['front', 'spin', 'back', 'cork']
-export const TRICK_NAMES: Readonly<Record<Trick, string>> = { front: 'Front flip!', spin: '360 grab!', back: 'Backflip!', cork: 'Cork 720!' }
+/** Legs apart and hands near the skates, for the flip over the shoulder. */
+const STRADDLE = pose({
+  hipY: 0.02, hipPitch: 22, spinePitch: 26, headPitch: -8,
+  both: { footX: 0.5, footY: 0.44, footZ: -0.12, footPitch: 30, footYaw: 34, knee: 30, swing: 58, out: 40, elbow: 14, fist: 16, wrist: 6 },
+})
 
-/** What she shows for a well-timed tap: a pose, and how often she turns around herself in it. */
-type Style = { pose: Pose; turns: number }
-export const STYLES: readonly Style[] = [
-  // Toe touch: legs thrown wide, both hands to the skates.
-  { turns: 0, pose: pose({
-    hipY: 0.02, hipPitch: 30, spinePitch: 30, headPitch: -26,
-    both: { footX: 0.62, footY: 0.5, footZ: -0.3, footPitch: 24, footYaw: 40, knee: 26, swing: 78, out: 46, elbow: 6, fist: 14, wrist: 6 },
-  }) },
-  // Twirl: arms over her head, one foot at the knee.
-  { turns: 1, pose: pose({
+/** Straight as a pencil with crossed arms, for the twist. */
+const PENCIL = pose({
+  hipY: 0.03, hipPitch: -6, spinePitch: -8, headPitch: -10,
+  L: { footX: 0.05, footY: 0.05, footZ: 0.04, footPitch: 52, swing: 44, out: -8, elbow: 122, twist: 46, fist: 60 },
+  R: { footX: 0.05, footY: 0.05, footZ: 0.02, footPitch: 52, swing: 36, out: -8, elbow: 116, twist: 46, fist: 60 },
+})
+
+/** Flying: arms ahead, legs long behind. */
+const FLYING = pose({
+  hipY: 0.02, hipPitch: -6, spinePitch: -16, headPitch: -34,
+  L: { footX: 0.07, footY: 0.06, footZ: 0.1, footPitch: 62, swing: 168, out: 8, elbow: 8, fist: 90, shrug: 12 },
+  R: { footX: 0.09, footY: 0.2, footZ: 0.16, footPitch: 60, knee: 6, swing: 150, out: 22, elbow: 20, fist: 90, shrug: 10 },
+})
+
+export type Trick = 'front' | 'back' | 'spin' | 'cork' | 'side' | 'twist' | 'superman' | 'misty'
+/** In the order she shows them, so that two alike never follow each other. */
+export const TRICKS: readonly Trick[] = ['front', 'spin', 'side', 'back', 'superman', 'cork', 'twist', 'misty']
+export const TRICK_NAMES: Readonly<Record<Trick, string>> = {
+  front: 'Front flip!', spin: '360 grab!', side: 'Side flip!', back: 'Backflip!', superman: 'Superman roll!', cork: 'Cork 720!', twist: 'Full twist!', misty: 'Misty flip!',
+}
+
+/** Where a well-timed tap was made. */
+export type Stage = 'air' | 'rail' | 'wall'
+/** How the whole body turns in a trick: around itself, over the hands with a stop upside down, or sideways like a wheel. */
+export type Turn = 'spin' | 'plant' | 'wheel'
+/** What she shows for a well-timed tap. */
+export type Style = { name: string; pose: Pose; turn?: Turn }
+
+const TWIRLING: Style = {
+  // Arms over her head, one foot at the knee.
+  name: 'twirl', turn: 'spin', pose: pose({
     hipY: 0.04, hipPitch: -2, spinePitch: -8, headPitch: -12,
     L: { footX: 0.05, footY: 0.04, footZ: 0.02, footPitch: 44, knee: 4, swing: 166, out: 18, elbow: 34, fist: 8, shrug: 12 },
     R: { footX: 0.12, footY: 0.42, footZ: -0.02, footPitch: 30, footYaw: 40, knee: 52, swing: 166, out: 18, elbow: 34, fist: 8, shrug: 12 },
-  }) },
-  // Method: heels kicked up behind, back arched, one hand on the skates, the other high.
-  { turns: 0, pose: pose({
-    hipY: 0.03, hipPitch: -20, hipYaw: -14, spinePitch: -20, spineRoll: 10, headPitch: -8, headYaw: -14,
-    L: { footX: 0.14, footY: 0.56, footZ: 0.36, footPitch: 74, knee: 10, swing: 30, out: 146, elbow: 10, fist: 6, shrug: 14 },
-    R: { footX: 0.12, footY: 0.52, footZ: 0.32, footPitch: 66, knee: 12, swing: -58, out: 24, elbow: 22, fist: 66 },
-  }) },
-  // Superstar: fist to the sky, one knee up.
-  { turns: 1, pose: pose({
+  }),
+}
+const SUPERSTAR: Style = {
+  // Fist to the sky, one knee up.
+  name: 'superstar', turn: 'spin', pose: pose({
     hipY: 0.03, hipPitch: -4, hipRoll: -6, spinePitch: -10, spineRoll: -8, headPitch: -16, headRoll: -6,
     L: { footX: 0.1, footY: 0.46, footZ: -0.16, footPitch: 20, knee: 12, swing: -24, out: 38, elbow: 88, fist: 80 },
     R: { footX: 0.1, footY: 0.06, footZ: 0.22, footPitch: 48, knee: 4, swing: 172, out: 8, elbow: 6, fist: 100, shrug: 16 },
-  }) },
-]
+  }),
+}
+
+/** Each list comes round before anything in it repeats. Those for the wall have it to her right, and those for the rail look down it to her left. */
+export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
+  air: [
+    { name: 'toe touch', pose: pose({
+      hipY: 0.02, hipPitch: 30, spinePitch: 30, headPitch: -26,
+      both: { footX: 0.62, footY: 0.5, footZ: -0.3, footPitch: 24, footYaw: 40, knee: 26, swing: 78, out: 46, elbow: 6, fist: 14, wrist: 6 },
+    }) },
+    TWIRLING,
+    // Splits from her front left to her back right, so that the camera behind her sees both legs.
+    { name: 'daffy', pose: pose({
+      hipY: 0.03, hipPitch: 6, spinePitch: 2, headPitch: -10,
+      L: { footX: 0.44, footY: 0.52, footZ: -0.58, footPitch: -10, footYaw: 24, knee: 14, swing: -30, out: 66, elbow: 10, fist: 8, wrist: -12 },
+      R: { footX: 0.46, footY: 0.48, footZ: 0.52, footPitch: 62, footYaw: 24, knee: 14, swing: 62, out: 62, elbow: 10, fist: 8, wrist: -12 },
+    }) },
+    // Knees to her chest, both arms around them.
+    { name: 'cannonball', turn: 'spin', pose: pose({
+      hipY: 0.04, hipPitch: 14, spinePitch: 44, headPitch: 6,
+      both: { footX: 0.09, footY: 0.62, footZ: -0.12, footPitch: 24, knee: 8, swing: 66, out: 10, elbow: 74, twist: 30, fist: 50 },
+    }) },
+    // Heels kicked up behind, back arched, one hand on the skates, the other high.
+    { name: 'method', pose: pose({
+      hipY: 0.03, hipPitch: -20, hipYaw: -14, spinePitch: -20, spineRoll: 10, headPitch: -8, headYaw: -14,
+      L: { footX: 0.14, footY: 0.56, footZ: 0.36, footPitch: 74, knee: 10, swing: 30, out: 146, elbow: 10, fist: 6, shrug: 14 },
+      R: { footX: 0.12, footY: 0.52, footZ: 0.32, footPitch: 66, knee: 12, swing: -58, out: 24, elbow: 22, fist: 66 },
+    }) },
+    SUPERSTAR,
+    // Ankles crossed, arms straight out.
+    { name: 'iron cross', pose: pose({
+      hipY: 0.04, hipPitch: -4, spinePitch: -10, headPitch: -8,
+      L: { footX: -0.13, footY: 0.1, footZ: -0.13, footPitch: 48, footYaw: 14, knee: 14, swing: 0, out: 94, elbow: 2, fist: 4, shrug: 4 },
+      R: { footX: -0.13, footY: 0.12, footZ: 0.09, footPitch: 52, footYaw: 14, knee: 14, swing: 0, out: 94, elbow: 2, fist: 4, shrug: 4 },
+    }) },
+    // Arms and legs as wide as they go, chest to the sky.
+    { name: 'eagle', pose: pose({
+      hipY: 0.05, hipPitch: -8, spinePitch: -16, headPitch: -16,
+      both: { footX: 0.74, footY: 0.36, footZ: 0.08, footPitch: 38, footYaw: 46, knee: 46, swing: -6, out: 136, elbow: 4, fist: 4, wrist: -10, shrug: 14 },
+    }) },
+  ],
+  rail: [
+    // The leading leg held high along the rail.
+    { name: 'one foot', pose: pose({
+      hipX: -0.05, hipY: -0.06, hipPitch: 2, hipRoll: -10, spinePitch: 4, spineRoll: 18, spineYaw: 20, headYaw: 40, headRoll: -8, headPitch: -6,
+      L: { footX: 0.8, footY: 0.72, footZ: -0.12, footPitch: 20, footYaw: 40, knee: 30, swing: 10, out: 104, elbow: 10, fist: 8, wrist: -12 },
+      R: { footX: 0.02, footZ: 0.06, footYaw: 10, knee: 12, swing: 4, out: 118, elbow: 16, fist: 8, wrist: -14, shrug: 8 },
+    }) },
+    TWIRLING,
+    // As low as she can get, one hand on the rail, the other thrown high.
+    { name: 'low rider', pose: pose({
+      hipX: 0.06, hipY: -0.52, hipZ: 0.1, hipPitch: 30, hipRoll: 8, spinePitch: 26, spineRoll: -20, spineYaw: 20, headYaw: 40, headPitch: -20,
+      L: { footX: 0.36, footZ: -0.13, footYaw: 14, knee: 40, swing: 26, out: 150, elbow: 8, fist: 6, shrug: 12 },
+      R: { footX: 0.22, footZ: 0.1, footYaw: 14, knee: 44, swing: 14, out: 30, elbow: 6, fist: 50 },
+    }) },
+    // The skate she stands on stays over the rail while she turns.
+    { ...SUPERSTAR, pose: pose({ R: { footX: 0.02, footY: 0, footZ: 0, footPitch: 0 } }, SUPERSTAR.pose) },
+    // Balancing on one skate, the other leg level behind her.
+    { name: 'arabesque', pose: pose({
+      hipX: 0.03, hipY: -0.03, hipPitch: 52, spinePitch: -8, spineYaw: 10, headPitch: -44, headYaw: 20,
+      L: { footX: 0.05, footY: 0.98, footZ: 0.76, footPitch: 88, footYaw: 14, knee: 8, swing: 60, out: 92, elbow: 6, fist: 6, wrist: -14 },
+      R: { footX: 0.03, footZ: -0.02, footYaw: 8, knee: 6, swing: 30, out: 96, elbow: 6, fist: 6, wrist: -14 },
+    }) },
+  ],
+  wall: [
+    // Round once in a crouch, one hand on the boards.
+    { name: 'wall 360', turn: 'spin', pose: pose({
+      hipY: -0.44, hipPitch: 26, hipRoll: 8, spinePitch: 24, spineRoll: 14, headPitch: -24, headRoll: -10,
+      L: { footX: 0.18, footZ: -0.16, footYaw: 14, knee: 30, swing: 20, out: 140, elbow: 12, fist: 6, shrug: 12 },
+      R: { footX: 0.18, footZ: 0.12, footYaw: 14, knee: 34, swing: 16, out: 36, elbow: 6, fist: 4, wrist: -30 },
+    }) },
+    // Upside down on both hands, one leg straight and one bent.
+    { name: 'handplant', turn: 'plant', pose: pose({
+      hipY: 0.03, hipPitch: -8, spinePitch: -12, headPitch: -30,
+      L: { footX: 0.1, footY: -0.02, footZ: 0.06, footPitch: 56, knee: 6, swing: 174, out: 10, elbow: 4, wrist: -60, shrug: 14 },
+      R: { footX: 0.24, footY: 0.42, footZ: -0.06, footPitch: 40, footYaw: 40, knee: 60, swing: 174, out: 10, elbow: 4, wrist: -60, shrug: 14 },
+    }) },
+    // One skate on the wall, body and free leg level above it.
+    { name: 'spiral', pose: pose({
+      hipX: 0.02, hipY: -0.04, hipPitch: 58, spinePitch: -14, headPitch: -44, headRoll: -10,
+      L: { footX: 0.08, footY: 1.04, footZ: 0.76, footPitch: 90, footYaw: 12, knee: 8, swing: 30, out: 100, elbow: 6, fist: 6, wrist: -14 },
+      R: { footX: 0.03, footZ: 0, footYaw: 6, knee: 6, swing: 30, out: 100, elbow: 6, fist: 6, wrist: -14 },
+    }) },
+    { name: 'cartwheel', turn: 'wheel', pose: pose({
+      hipY: 0.03, hipPitch: -4, spinePitch: -6, headPitch: -8,
+      both: { footX: 0.6, footY: 0.2, footZ: 0, footPitch: 40, footYaw: 40, knee: 40, swing: 6, out: 148, elbow: 4, fist: 4, shrug: 16 },
+    }) },
+    // Sitting back over one skate, the other leg long ahead, arms trailing.
+    { name: 'layback', pose: pose({
+      hipX: -0.03, hipY: -0.5, hipZ: 0.2, hipPitch: -14, spinePitch: -26, spineRoll: 6, headPitch: 14, headRoll: -10,
+      L: { footX: 0.07, footY: 0, footZ: 0.02, footPitch: 0, knee: 20, swing: -52, out: 40, elbow: 10, fist: 6, wrist: -30 },
+      R: { footX: 0.12, footY: 0.16, footZ: -0.72, footPitch: -12, footYaw: 6, knee: 0, swing: -40, out: 70, elbow: 8, fist: 6, wrist: -30 },
+    }) },
+  ],
+}
 
 /** Shape of the body `t` of the way (0..1) through a trick. */
 export function trickShape(trick: Trick, t: number): Pose {
@@ -268,5 +380,9 @@ export function trickShape(trick: Trick, t: number): Pose {
   if (trick === 'spin') return mix(REACH, GRAB, held)
   if (trick === 'back') return mix(mix(REACH, LAYOUT, held), TUCK, smooth(0.3, 0.5, t) * (1 - smooth(0.66, 0.88, t)))
   if (trick === 'cork') return mix(REACH, mix(TUCK, GRAB, 0.55), held)
+  if (trick === 'misty') return mix(REACH, mix(TUCK, GRAB, 0.35), held)
+  if (trick === 'side') return mix(REACH, STRADDLE, held)
+  if (trick === 'twist') return mix(REACH, PENCIL, held)
+  if (trick === 'superman') return mix(REACH, FLYING, held)
   return mix(REACH, TUCK, held)
 }

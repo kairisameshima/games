@@ -498,7 +498,7 @@ function worth(name: string, cue: Cue): string {
 
 function step(): void {
   run.step()
-  const stage = comboStage(run.combo)
+  const stage = comboStage(run.combo), inRow = run.streak > 1 ? ` x${run.streak}` : '!'
   for (const cue of run.events) {
     sounds.play(cue, cue === 'combo' ? stage : cue === 'star' ? run.stars : run.streak)
     if (cue === 'land' && stage) sounds.chime(stage)
@@ -510,7 +510,8 @@ function step(): void {
     if (cue === 'combo') hud.banner(`${run.combo} combo!`, 'combo', stage)
     else if (cue === 'faster') hud.banner(worth('Speed up!', cue), 'pace')
     else if (cue === 'arrive') hud.banner(worth(VENUE_NAMES[view.whereabouts(run).venue], cue), 'arrive')
-    else if (cue === 'perfect' || cue === 'good') hud.trick(run.streak > 1 ? `${cue === 'perfect' ? 'Perfect' : 'Good'} x${run.streak}` : `${cue === 'perfect' ? 'Perfect' : 'Good'}!`)
+    else if (cue === 'perfect') hud.perfect(`Perfect ${view.style.name}${inRow}`)
+    else if (cue === 'good') hud.trick(`Good${inRow}`)
     else if (cue === 'flip') hud.trick(worth(TRICK_NAMES[view.trick], cue))
     else if (tricks[cue]) hud.trick(worth(tricks[cue]!, cue))
   }

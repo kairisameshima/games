@@ -144,6 +144,14 @@ export class Hud {
     this.showTrick(name)
   }
 
+  /** Names the trick she is doing right now. Late it would stand over the next one, so it takes the place of another name, and gives way to a banner. */
+  perfect(name: string): void {
+    if (this.showing) return
+    for (const animation of this.trickName.getAnimations()) animation.cancel()
+    this.pendingTrick = null
+    this.showTrick(name)
+  }
+
   private showTrick(name: string): void {
     write(this.trickName, name)
     const animation = this.trickName.animate({ opacity: [0, 1, 1, 0], scale: calm ? ['1', '1', '1', '1'] : ['.6', '1.08', '1', '.96'], offset: [0, 0.14, 0.82, 1] }, { duration: TRICK_TIME })

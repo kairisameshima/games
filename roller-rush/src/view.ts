@@ -318,7 +318,7 @@ export class ChaseView {
       performer.cheer(0.6)
     } else if (cue === 'perfect' || cue === 'good') {
       const perfect = cue === 'perfect'
-      performer.strike(perfect)
+      performer.strike(run, perfect)
       this.beat.judge(perfect ? 2 : 1)
       effects.burst(middle, travel, perfect ? GOLD : TEAL, perfect ? 22 : 8)
       if (perfect) camera.kick(0.5)
@@ -359,6 +359,10 @@ export class ChaseView {
 
   get trick(): Performer['trick'] {
     return this.performer.trick
+  }
+
+  get style(): Performer['style'] {
+    return this.performer.style
   }
 
   private mark(run: Run): void {
