@@ -43,7 +43,6 @@ TIMBER2 = srgb(0x9A6B47)
 STEEL = srgb(0x8A9099)
 STEEL_D = srgb(0x565B63)
 STEEL_DK = srgb(0x3B3F45)
-PENGUIN_BLACK = srgb(0x17191D)
 PENGUIN_WHITE = srgb(0xF4F1E8)
 PENGUIN_BEAK = srgb(0xE8862C)
 ROCK = srgb(0x8D8370)
@@ -354,45 +353,85 @@ def striped_post(b, base, height, radius=0.22, colors=(RED, CREAM), band=0.3):
     b.box('steel', STEEL_DK, (bx, by, bz + 0.02), (radius + 0.03, radius + 0.03, 0.02), bevel=0.01, segments=1)
 
 
-def _lerp_path(xs, zs, x):
-    for k in range(len(xs) - 1):
-        if xs[k] <= x <= xs[k + 1]:
-            t = (x - xs[k]) / (xs[k + 1] - xs[k]) if xs[k + 1] > xs[k] else 0.0
-            return zs[k] + (zs[k + 1] - zs[k]) * t
-    return zs[-1]
+GUM = srgb(0xD8322F)
+MOUTH = srgb(0x7E1520)
+TONGUE = srgb(0xFF7C8A)
+SHARK = srgb(0x35506E)
+SHARK_DARK = srgb(0x22364E)
+SHARK_WHITE = srgb(0xF4F6F2)
+# The face in level slices from the gums to the top: height, half its width, and how far it reaches toward the player. Colours
+# meet in a shared slice, so that the simplified model for phones keeps the edge between them.
+SHARK_FACE = [
+    (GUM, [(1.60, 3.30, 0.36), (1.63, 3.35, 0.47), (1.75, 3.42, 0.59)]),
+    (SHARK_WHITE, [(1.75, 3.42, 0.59), (1.90, 3.46, 0.80), (1.99, 3.46, 0.885)]),
+    (SHARK, [(1.99, 3.46, 0.885), (2.12, 3.40, 0.94), (2.28, 3.18, 0.86), (2.42, 2.78, 0.66), (2.55, 2.20, 0.40), (2.66, 1.55, 0.12), (2.72, 0.90, -0.12)]),
+]
+SHARK_BACK = 0.42
+# From the middle of the track to the corners of the mouth. She never gets that far out.
+MOUTH_CORNER = 3.12
 
 
-GUM = srgb(0xB4342E)
+def shark_front(x, half, reach):
+    """How far the face comes toward the player at `x`: blunt, with a snout in the middle."""
+    snout = 1 + 0.42 * math.exp(-(x / 0.95) ** 2)
+    return SHARK_BACK - (SHARK_BACK + reach * snout) * max(0.0, 1 - abs(x / half) ** 3.2) ** (1 / 2.4)
 
 
-def shark_jaw(b, width, low_z, high_z, depth, tint=srgb(0xF2ECD9), post_out=None):
-    """A giant shark's open jaws, massive and high-contrast so they read at 40m: thick ivory bones
-    (0.28m through) with red gums, two staggered rows of big teeth hanging from the upper jaw with
-    their tips at `low_z`, amber lamps lighting the gap between them, on stout red-and-white posts."""
-    half = width / 2
-    gap = high_z - low_z
-    bone_r = 0.14
-    xs = [0.0, half * 0.7, half * 0.9, half * 0.98]
-    lower_zs = [low_z - 0.5, low_z - 0.45, low_z - 0.25, low_z - 0.02]
-    upper_zs = [high_z + 0.1, high_z + 0.05, high_z - gap * 0.16, high_z - gap * 0.4]
-    n_pts = 13
+def shark_slice(z, half, reach):
+    """The outline of the head at one height."""
+    steps = 36
+    across = [half * math.sin(math.pi / 2 * (2 * i / steps - 1)) for i in range(steps + 1)]
+    return [(x, shark_front(x, half, reach), z) for x in across] + [(x, SHARK_BACK, z) for x in (half * 0.6, 0.0, -half * 0.6)]
+
+
+def shark_head(b, low):
+    """The head of a shark that fills the way above `low`, seen from the front. Nothing below the tips of his teeth is
+    solid: the lower jaw lies flat on the ground, and what stands up of it stands beside the lanes."""
+    for tint, slices in SHARK_FACE:
+        b.loft('skin', tint, [shark_slice(*level) for level in slices], caps=False)
+    b.quad('skin', MOUTH, shark_slice(*SHARK_FACE[0][1][0])[::-1])
+    b.quad('skin', SHARK, shark_slice(*SHARK_FACE[-1][1][-1]))
+
+    # Teeth as wide as they are long, in front of the gums, read as arrows that point down.
+    count = 11
+    for i in range(count):
+        x = 5.7 * (i / (count - 1) - 0.5)
+        length = 0.42 - 0.12 * abs(x) / 2.85
+        width = 0.245
+        slope = math.atan2(shark_front(x + 0.05, 3.34, 0.46) - shark_front(x - 0.05, 3.34, 0.46), 0.1)
+        outline = [(-width, length), (0.0, 0.0), (width, length)]
+        b.slab('gloss', SHARK_WHITE, outline, 0.14, center=(x, shark_front(x, 3.34, 0.46) - 0.09, low + 0.02), rotate=(0, 0, slope), bevel=0.025)
+
     for side in (-1, 1):
-        ts = [i / (n_pts - 1) for i in range(n_pts)]
-        lower_pts = [(side * t * half * 0.98, _lerp_path(xs, lower_zs, t * half * 0.98)) for t in ts]
-        upper_pts = [(side * t * half * 0.98, _lerp_path(xs, upper_zs, t * half * 0.98)) for t in ts]
-        b.tube('skin', tint, [(x, 0.0, z) for x, z in lower_pts], radius=bone_r, steps=10)
-        b.tube('skin', tint, [(x, 0.0, z) for x, z in upper_pts], radius=bone_r, steps=10)
-        b.tube('paint', GUM, [(x, -bone_r * 0.55, z - bone_r * 0.55) for x, z in upper_pts], radius=bone_r * 0.55, steps=8)
-        for i, (x, z) in enumerate(upper_pts):
-            if i == 0 or i == n_pts - 1:
-                continue
-            tooth(b, (x, -depth * 0.26, z - bone_r * 0.5), 0.16, up=False, tint=tint, base_r=0.06)
-            if i % 2 == 0:
-                tooth(b, (x, -depth * 0.12, z - bone_r * 0.3), 0.1, up=False, tint=tint, base_r=0.04)
-        bulb_row(b, (-half * 0.7, -depth * 0.18, (low_z + high_z) / 2), (half * 0.7, -depth * 0.18, (low_z + high_z) / 2),
-                 0.42, tint=WARN_AMBER, size=0.04)
-        post_x = post_out if post_out else half * 0.98
-        striped_post(b, (side * post_x, 0.05, 0), _lerp_path(xs, upper_zs, half * 0.98) + 0.3)
+        x = side * 1.75
+        at = (x, shark_front(x, 3.36, 0.86) - 0.02, 2.2)
+        b.lathe('gloss', SHARK_WHITE, [(0.0, -0.09), (0.15, -0.075), (0.205, 0.0), (0.2, 0.12)], center=at, axis='Y', steps=18)
+        b.lathe('lamp', srgb(0xFFB020), [(0.0, -0.115), (0.10, -0.105), (0.135, -0.07)], center=at, axis='Y', steps=16)
+        b.lathe('gloss', BLACKISH, [(0.0, -0.135), (0.05, -0.128), (0.07, -0.1)], center=at, axis='Y', steps=12)
+        # Heavy lids make him look grim.
+        lid = math.atan2(shark_front(x + 0.1, 3.02, 0.76) - shark_front(x - 0.1, 3.02, 0.76), 0.2)
+        b.box('skin', SHARK_DARK, (x - side * 0.02, shark_front(x, 3.02, 0.76) + 0.02, 2.36), (0.29, 0.13, 0.05), rotate=(math.radians(-25), side * math.radians(-15), lid), bevel=0.03)
+        b.box('paint', SHARK_DARK, (side * 0.34, shark_front(0.34, 3.44, 0.9) - 0.02, 2.06), (0.075, 0.02, 0.026), rotate=(0, side * math.radians(24), 0), bevel=0.012, segments=1)
+        for k in range(3):
+            gill = 2.62 + 0.2 * k
+            b.box('paint', SHARK_DARK, (side * gill, shark_front(gill, 3.45, 0.84) - 0.012, 2.06), (0.022, 0.03, 0.17), rotate=(0, side * math.radians(8), side * math.radians(28)), bevel=0.01, segments=1)
+
+        # The corner of the mouth: flesh outside, gums inside, down to the ground.
+        jaw = [(0.0, 0.20), (0.35, 0.17), (0.9, 0.16), (1.35, 0.2), (1.66, 0.25)]
+        b.loft('skin', SHARK, [[(side * (MOUTH_CORNER + 0.2) + r * math.cos(a), 0.05 + r * 1.5 * math.sin(a), z) for a in (TAU * k / 14 for k in range(14))] for z, r in jaw])
+        b.tube('paint', GUM, [(side * MOUTH_CORNER, -0.2, z) for z in (0.0, 0.5, 1.1, 1.66)], radius=0.075, steps=8)
+        for y in (-0.42, -0.12):
+            b.slab('gloss', SHARK_WHITE, [(-0.09, 0.0), (0.09, 0.0), (0.0, 0.26)], 0.1, center=(side * (MOUTH_CORNER + 0.02), y, 0.0), rotate=(0, 0, math.radians(90)), bevel=0.015)
+
+    # Flat enough to skate over. The tongue comes out to meet her, so that the way leads into the mouth.
+    b.quad('paint', MOUTH, [(-MOUTH_CORNER, -0.5, 0.012), (MOUTH_CORNER, -0.5, 0.012), (MOUTH_CORNER, SHARK_BACK, 0.012), (-MOUTH_CORNER, SHARK_BACK, 0.012)])
+    tongue = [(1.9 * math.cos(a), -0.55 + 1.15 * math.sin(a), 0.016) for a in (math.pi + math.pi * k / 24 for k in range(25))]
+    b.quad('paint', TONGUE, [*tongue, (1.9, SHARK_BACK - 0.05, 0.016), (-1.9, SHARK_BACK - 0.05, 0.016)])
+    b.quad('paint', darken(TONGUE, 0.35), [(-0.04, -1.35, 0.02), (0.04, -1.35, 0.02), (0.04, 0.3, 0.02), (-0.04, 0.3, 0.02)])
+
+    # The fin on his back leans away from her. Thick at its foot, because she sees it from the front.
+    fin = [(2.6, 0.17, -0.30, 0.42), (2.8, 0.12, -0.16, 0.44), (3.0, 0.075, 0.04, 0.48), (3.16, 0.03, 0.28, 0.54)]
+    b.loft('skin', SHARK, [[(wide * math.cos(a), (near + far) / 2 + (far - near) / 2 * math.sin(a), z) for a in (TAU * k / 14 for k in range(14))] for z, wide, near, far in fin])
 
 
 # ------------------------------------------------------------------ jump barriers
@@ -577,13 +616,11 @@ def build_gate_a():
 
 
 def build_gate_wide():
-    """Slide, full width: a giant shark's open jaws, posts anchored outside the lanes."""
-    name = 'aquarium_gate_wide'
-    b = B(name)
+    """Slide, full width: under the teeth of a giant shark."""
+    b = B('aquarium_gate_wide')
     W, D, LOW, TOP = 6.9, 0.9, 1.37, 2.53
-    shark_jaw(b, W - 0.2, LOW, TOP, D, post_out=3.45)
-    obj = b.finish()
-    return obj, (W, D, TOP)
+    shark_head(b, LOW)
+    return b.finish(), (W, D, TOP)
 
 
 # ------------------------------------------------------------------ go-around walls
@@ -1079,84 +1116,73 @@ def build_board_end():
 
 # ------------------------------------------------------------------ walking mover
 
-def penguin_body(b, origin, scale, body_tint, belly_tint, beak_tint, bowtie=False):
-    """A chubby, almost round penguin: a big head, big shiny eyes, a white belly, an orange beak."""
+def penguin_body(b, origin, scale, back_tint, hat_tint):
+    """A chubby penguin, white all around but for his back. A lifebuoy in the colours of an obstacle, which glows after dark,
+    and a beanie keep him visible from every side."""
     ox, oy, oz = origin
     s = scale
     before = set(b.bm.faces)
-    b.lathe('paint', body_tint, [(0.02 * s, 0.0), (0.15 * s, 0.08 * s), (0.185 * s, 0.22 * s), (0.17 * s, 0.42 * s),
-                                   (0.12 * s, 0.58 * s), (0.07 * s, 0.67 * s), (0.0, 0.72 * s)], center=(ox, oy, oz), steps=16)
-    recolor_facing(b, before, belly_tint, direction=(0, -1, 0.1), threshold=0.18)
-    before_h = set(b.bm.faces)
-    b.lathe('paint', body_tint, [(0.0, 0.0), (0.078 * s, 0.035 * s), (0.095 * s, 0.12 * s), (0.075 * s, 0.19 * s), (0.0, 0.23 * s)],
-            center=(ox, oy + 0.015 * s, oz + 0.68 * s), steps=16)
-    recolor_facing(b, before_h, belly_tint, direction=(0, -1, 0.25), threshold=0.28)
-    b.lathe('paint', beak_tint, [(0.0, 0.0), (0.036 * s, -0.03 * s), (0.0, -0.09 * s)],
-            center=(ox, oy - 0.075 * s, oz + 0.76 * s), axis='Y', steps=10)
-    for sx in (-1, 1):
-        ex, ey, ez = ox + sx * 0.048 * s, oy - 0.07 * s, oz + 0.8 * s
-        b.lathe('gloss', srgb(0xFFFFFF), [(0.0, 0.0), (0.022 * s, 0.012 * s), (0.025 * s, -0.004 * s), (0.0, -0.022 * s)],
-                center=(ex, ey, ez), axis='Y', steps=10)
-        b.box('paint', srgb(0x0C0C0E), (ex, ey - 0.014 * s, ez), (0.013 * s, 0.009 * s, 0.013 * s), bevel=0.003 * s, segments=1)
-        b.box('gloss', srgb(0xFFFFFF), (ex - 0.005 * s, ey - 0.02 * s, ez + 0.006 * s), (0.004 * s, 0.003 * s, 0.004 * s), bevel=0.001 * s, segments=1)
-    if bowtie:
-        for sx in (-1, 1):
-            b.box('cloth', RED, (ox + sx * 0.042 * s, oy - 0.1 * s, oz + 0.56 * s), (0.044 * s, 0.02 * s, 0.03 * s),
-                  rotate=(0, 0, sx * math.radians(28)), bevel=0.006 * s, segments=1)
-        b.box('cloth', darken(RED, 0.3), (ox, oy - 0.1 * s, oz + 0.56 * s), (0.018 * s, 0.02 * s, 0.018 * s), bevel=0.004 * s, segments=1)
+    b.lathe('paint', PENGUIN_WHITE, [(0.0, 0.03 * s), (0.17 * s, 0.035 * s), (0.25 * s, 0.12 * s), (0.275 * s, 0.27 * s), (0.255 * s, 0.42 * s), (0.205 * s, 0.54 * s),
+                                     (0.188 * s, 0.62 * s), (0.195 * s, 0.71 * s), (0.165 * s, 0.81 * s), (0.09 * s, 0.88 * s), (0.0, 0.9 * s)], center=origin, steps=20)
+    recolor_facing(b, before, back_tint, direction=(0, 1, 0.1), threshold=0.12)
+    b.lathe('paint', PENGUIN_BEAK, [(0.0, 0.04 * s), (0.085 * s, 0.0), (0.065 * s, -0.09 * s), (0.0, -0.23 * s)], center=(ox, oy - 0.17 * s, oz + 0.66 * s), axis='Y', steps=10)
+    for side in (-1, 1):
+        # Far enough around the head to be seen from the side.
+        turn = side * math.radians(58)
+        ex, ey = ox + 0.185 * s * math.sin(turn), oy - 0.185 * s * math.cos(turn)
+        b.lathe('gloss', BLACKISH, [(0.0, -0.045 * s), (0.04 * s, -0.025 * s), (0.048 * s, 0.0), (0.0, 0.045 * s)], center=(ex, ey, oz + 0.72 * s), axis='Y', steps=10)
+
+    # Eight pieces of a ring, red and white in turn.
+    ring, tube = 0.29 * s, 0.066 * s
+    for k in range(8):
+        arc = [TAU * (k + t / 3) / 8 for t in range(4)]
+        finish, tint = ('neon', darken(hat_tint, 0.35)) if k % 2 == 0 else ('lamp', darken(PENGUIN_WHITE, 0.55))
+        b.tube(finish, tint, [(ox + ring * math.cos(a), oy + ring * math.sin(a), oz + 0.33 * s) for a in arc], radius=tube, steps=7, caps=False)
+
+    b.lathe('cloth', hat_tint, [(0.19 * s, 0.0), (0.185 * s, 0.05 * s), (0.13 * s, 0.13 * s), (0.0, 0.17 * s)], center=(ox, oy, oz + 0.78 * s), steps=16)
+    b.lathe('cloth', PENGUIN_WHITE, [(0.185 * s, 0.0), (0.212 * s, 0.01 * s), (0.212 * s, 0.055 * s), (0.185 * s, 0.065 * s)], center=(ox, oy, oz + 0.76 * s), steps=16, caps=False)
+    b.lathe('lamp', PENGUIN_WHITE, [(0.0, -0.06 * s), (0.045 * s, -0.04 * s), (0.062 * s, 0.0), (0.045 * s, 0.04 * s), (0.0, 0.06 * s)], center=(ox, oy, oz + 0.97 * s), steps=8)
 
 
-def penguin_limbs(b, origin, scale, foot_tint, body_tint, hip_z, side):
+def penguin_limbs(b, origin, scale, back_tint, hip_z, side):
     """One side's foot + flipper for a single penguin, built relative to the shared hip pivot at `hip_z`."""
     ox, oy, oz = origin
     s = scale
-    foot_z = 0.015 * s - hip_z
-    b.box('paint', foot_tint, (ox + side * 0.065 * s, oy - 0.08 * s, foot_z), (0.05 * s, 0.11 * s, 0.013 * s),
-          rotate=(0, 0, side * math.radians(16)), bevel=0.006 * s, segments=1)
-    hip_rel_z = 0.42 * s - hip_z
-    rings, tints = [], []
-    steps = 4
-    for i in range(steps + 1):
-        t = i / steps
-        chord = 0.12 * s * (1 - 0.5 * t)
-        x = ox + side * (0.14 * s + 0.1 * s * t)
-        z = hip_rel_z - 0.28 * s * t
-        th = 0.014 * s * (1 - t) + 0.005 * s
-        rings.append([Vector((x, oy - chord * 0.3, z)), Vector((x, oy, z + th)),
-                      Vector((x, oy + chord * 0.55, z)), Vector((x, oy, z - th))])
-        tints.append(body_tint)
-    b.loft('paint', body_tint, rings, caps=True, closed=True, tints=tints)
+    b.box('paint', PENGUIN_BEAK, (ox + side * 0.11 * s, oy - 0.09 * s, 0.025 * s - hip_z), (0.075 * s, 0.14 * s, 0.022 * s),
+          rotate=(0, 0, side * math.radians(16)), bevel=0.01 * s, segments=1)
+    shoulder = 0.54 * s - hip_z
+    rings = []
+    for i in range(5):
+        t = i / 4
+        chord, thick = 0.15 * s * (1 - 0.45 * t), 0.02 * s * (1 - t) + 0.008 * s
+        x, z = ox + side * (0.2 * s + 0.2 * s * t), shoulder - 0.27 * s * t
+        rings.append([(x, oy - chord * 0.4, z), (x, oy, z + thick), (x, oy + chord * 0.6, z), (x, oy, z - thick)])
+    b.loft('paint', back_tint, rings)
+
+
+# From the head of the line to its end: place along the way they walk, size, back and beanie. The chick at the end is grey.
+PENGUIN_LINE = [
+    (-0.76, 0.98, NAVY, RED), (-0.14, 0.94, NAVY, RED), (0.47, 0.98, NAVY, RED), (0.96, 0.6, srgb(0x6E7A86), YELLOW),
+]
 
 
 def build_mover():
-    """Walks sideways into a lane: three chubby waddling penguins in a line, the lead one in a red bow
-    tie, a small grey chick hurrying after them. Feet and flippers split into two children that swing
-    against each other."""
+    """Walks sideways into a lane: three chubby penguins on their way to the pool with lifebuoys and beanies, and a chick that
+    hurries after them. Feet and flippers split into two children that swing against each other."""
     name = 'aquarium_mover'
     b = B(name)
     hip_z = 0.3
-    xs = [0.0, -0.05, 0.04, -0.03]
-    ys = [-0.62, -0.02, 0.6, 1.08]
-    scales = [1.0, 0.94, 1.0, 0.56]
-    GREY = srgb(0x8A8F93)
-    GREY_LIGHT = srgb(0xD8DBDC)
-    tints = [(PENGUIN_BLACK, PENGUIN_WHITE, PENGUIN_BEAK)] * 3 + [(GREY, GREY_LIGHT, darken(PENGUIN_BEAK, 0.2))]
-    for i in range(4):
-        body_tint, belly_tint, beak_tint = tints[i]
-        penguin_body(b, (xs[i], ys[i], 0.0), scales[i], body_tint, belly_tint, beak_tint, bowtie=(i == 0))
+    for y, scale, back, hat in PENGUIN_LINE:
+        penguin_body(b, (0.0, y, 0.0), scale, back, hat)
     obj = b.finish()
 
-    left = B('aquarium_mover_left')
-    right = B('aquarium_mover_right')
-    for i in range(4):
-        body_tint = tints[i][0]
-        penguin_limbs(left, (xs[i], ys[i], 0.0), scales[i], tints[i][2], body_tint, hip_z, side=-1)
-        penguin_limbs(right, (xs[i], ys[i], 0.0), scales[i], tints[i][2], body_tint, hip_z, side=1)
-    left_obj = left.finish(parent=obj)
-    left_obj.location = Vector((0, 0, hip_z))
-    right_obj = right.finish(parent=obj)
-    right_obj.location = Vector((0, 0, hip_z))
-    return obj, (0.9, 2.0, 0.88)
+    for suffix, side in (('left', -1), ('right', 1)):
+        limbs = B(f'{name}_{suffix}')
+        for y, scale, back, _ in PENGUIN_LINE:
+            penguin_limbs(limbs, (0.0, y, 0.0), scale, back, hip_z, side)
+        limb_obj = limbs.finish(parent=obj)
+        limb_obj.location = Vector((0, 0, hip_z))
+    return obj, (0.9, 2.2, 0.95)
 
 
 # ------------------------------------------------------------------ starting arch
@@ -1391,6 +1417,17 @@ if '--' in sys.argv:
         ONLY = set(args[1:])
 
 
+# Points inside these models are black. Simplified for phones, that would spread over beaks and lips.
+SOFT_SHADE = {'aquarium_gate_wide', 'aquarium_mover'}
+DARKEST = 0.5
+
+
+def soften_shade(obj):
+    for loop in obj.data.color_attributes['Col'].data:
+        r, g, b, shade = loop.color
+        loop.color = (r, g, b, max(shade, DARKEST))
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     objects = []
@@ -1434,6 +1471,9 @@ def main():
         for o in everyone:
             o.hide_render = o not in mine
         bake_occlusion(mine, floor=True)
+        if obj.name in SOFT_SHADE:
+            for o in mine:
+                soften_shade(o)
     for o in everyone:
         o.hide_render = False
     export(OUT, objects)
