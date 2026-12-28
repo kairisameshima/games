@@ -233,8 +233,11 @@ def brief_edges(co: np.ndarray) -> np.ndarray:
 
 
 def briefs(coat: str) -> list[bpy.types.Object]:
-    """Plain briefs for under a skirt, with a cheeky back hem. The body's thighs have to be joined first."""
-    cloth = fitted('briefs', coat, (rig.BELLY, rig.THIGH), [], 0.0060, opening=brief_edges, hips=0.008, legs=0.004, slack=0.004, bending=9.0, frames=14)
+    """Plain briefs for under a skirt, with a cheeky back hem. The body's thighs have to be joined first.
+
+    They lie close at the waist, where a skirt leaves only 4 mm, and have more room at the crotch, so that they span it.
+    """
+    cloth = fitted('briefs', coat, (rig.BELLY, rig.THIGH), [], 0.0032, opening=brief_edges, hips=0.008, legs=0.004, slack=0.004, bending=9.0, frames=14)
     hems = [tape('briefsHem', coat, loop, UP, 0.0055, 0.0020, 96) for loop in loops(cloth) if abs(loop[:, 0].mean()) > 0.03]
     return [cloth, *hems]
 
@@ -567,6 +570,8 @@ SKIRT_LINKS = 4
 SKIRT_AXIS = np.array([0.0, -0.015])
 # Metres it widens per metre it falls.
 SKIRT_FLARE = 0.42
+# Her hips swell when a thigh moves. The skirt gets this much room for them right below the belt, on top of how it lies when she stands.
+SKIRT_HIP_ROOM = 0.013
 # The chains start below the hips. Above that the skirt sits still.
 SKIRT_ROOT = 0.045
 PLEATS = 26
@@ -639,8 +644,9 @@ def skirt(under: bpy.types.Object) -> tuple[bpy.types.Object, dict[str, tuple[st
     """A pleated skirt, with chains of bones all around it."""
     turn = 2 * np.pi * (np.arange(PLEATS)[:, None] + PLEAT[None, :, 0]).ravel() / PLEATS
     fold = np.tile(PLEAT[:, 1], PLEATS)
-    cone = cone_around([under], SKIRT_HEM, SKIRT_FLARE)
-    down = np.linspace(0, 1, len(cone.z))
+    close = cone_around([under], SKIRT_HEM, SKIRT_FLARE)
+    down = np.linspace(0, 1, len(close.z))
+    cone = Cone(close.z, close.ways, close.girth + SKIRT_HIP_ROOM * rig.smoothstep(0.0, 0.1, down)[:, None])
     rows = cone.at(turn)
     depth = 0.0022 + 0.0138 * down
     rows[..., :2] += (depth[:, None] * (fold[None, :] - 0.4))[..., None] * np.stack([np.cos(turn), np.sin(turn)], 1)
