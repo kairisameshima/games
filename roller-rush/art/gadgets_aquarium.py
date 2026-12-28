@@ -359,12 +359,12 @@ TONGUE = srgb(0xFF7C8A)
 SHARK = srgb(0x35506E)
 SHARK_DARK = srgb(0x22364E)
 SHARK_WHITE = srgb(0xF4F6F2)
-# The face in level slices from the gums to the top: height, half its width, and how far it reaches toward the player. Colours
+# The face in slices from the gums to the top: height, half its width, and how far it reaches toward the player. Colours
 # meet in a shared slice, so that the simplified model for phones keeps the edge between them.
 SHARK_FACE = [
-    (GUM, [(1.60, 3.30, 0.36), (1.63, 3.35, 0.47), (1.75, 3.42, 0.59)]),
-    (SHARK_WHITE, [(1.75, 3.42, 0.59), (1.90, 3.46, 0.80), (1.99, 3.46, 0.885)]),
-    (SHARK, [(1.99, 3.46, 0.885), (2.12, 3.40, 0.94), (2.28, 3.18, 0.86), (2.42, 2.78, 0.66), (2.55, 2.20, 0.40), (2.66, 1.55, 0.12), (2.72, 0.90, -0.12)]),
+    (GUM, [(1.60, 3.22, 0.36), (1.63, 3.28, 0.47), (1.76, 3.36, 0.60)]),
+    (SHARK_WHITE, [(1.76, 3.36, 0.60), (1.88, 3.42, 0.82), (1.99, 3.44, 0.93)]),
+    (SHARK, [(1.99, 3.44, 0.93), (2.12, 3.38, 0.98), (2.26, 3.20, 0.90), (2.40, 2.86, 0.70), (2.53, 2.36, 0.42), (2.64, 1.70, 0.12), (2.70, 0.95, -0.14)]),
 ]
 SHARK_BACK = 0.42
 # From the middle of the track to the corners of the mouth. She never gets that far out.
@@ -372,16 +372,49 @@ MOUTH_CORNER = 3.12
 
 
 def shark_front(x, half, reach):
-    """How far the face comes toward the player at `x`: blunt, with a snout in the middle."""
-    snout = 1 + 0.42 * math.exp(-(x / 0.95) ** 2)
-    return SHARK_BACK - (SHARK_BACK + reach * snout) * max(0.0, 1 - abs(x / half) ** 3.2) ** (1 / 2.4)
+    """How far the face comes toward the player at `x`: round, with a snout in the middle."""
+    snout = 1 + 0.75 * math.exp(-(x / 1.05) ** 2)
+    return SHARK_BACK - (SHARK_BACK + reach * snout) * max(0.0, 1 - abs(x / half) ** 2.6) ** (1 / 2.1)
+
+
+def shark_rise(x, z):
+    """The gums run level. Above them the snout lifts the face in the middle, and the cheeks hang."""
+    share = min(1.0, max(0.0, (z - 1.76) / 0.5))
+    return z + share * (0.24 * math.exp(-(x / 1.25) ** 2) - 0.10 * abs(x / 3.4) ** 3)
 
 
 def shark_slice(z, half, reach):
     """The outline of the head at one height."""
-    steps = 36
+    steps = 40
     across = [half * math.sin(math.pi / 2 * (2 * i / steps - 1)) for i in range(steps + 1)]
-    return [(x, shark_front(x, half, reach), z) for x in across] + [(x, SHARK_BACK, z) for x in (half * 0.6, 0.0, -half * 0.6)]
+    points = [(x, shark_front(x, half, reach)) for x in across] + [(x, SHARK_BACK) for x in (half * 0.6, 0.0, -half * 0.6)]
+    return [(x, y, shark_rise(x, z)) for x, y in points]
+
+
+def shark_skin(x, z):
+    """The point of the face at a height given before it is lifted."""
+    levels = [level for _, slices in SHARK_FACE for level in slices]
+    for (z0, half0, reach0), (z1, half1, reach1) in zip(levels, levels[1:]):
+        if z0 <= z <= z1 and z1 > z0:
+            t = (z - z0) / (z1 - z0)
+            return x, shark_front(x, half0 + (half1 - half0) * t, reach0 + (reach1 - reach0) * t), shark_rise(x, z)
+    raise ValueError(f'No face at a height of {z}')
+
+
+def shark_teeth(b, low):
+    """Teeth in front of the gums read as arrows that point down. The long ones are in the middle, small ones fill the gaps."""
+    count = 11
+    for i in range(2 * count - 1):
+        big = i % 2 == 0
+        x = 5.6 * (i / (2 * count - 2) - 0.5)
+        tip = low + 0.02 + 0.07 * abs(x / 2.8) ** 2 + (0 if big else 0.17)
+        top, width = 1.80, 0.225 if big else 0.10
+        front = shark_front(x, 3.30, 0.52)
+        slope = math.atan2(shark_front(x + 0.05, 3.30, 0.52) - shark_front(x - 0.05, 3.30, 0.52), 0.1)
+        # Bulging sides, as on the tooth of a white shark.
+        length = top - tip
+        outline = [(0.0, 0.0), (width * 0.62, length * 0.45), (width, length), (-width, length), (-width * 0.62, length * 0.45)]
+        b.slab('gloss', SHARK_WHITE, outline, 0.13 if big else 0.08, center=(x, front - (0.09 if big else 0.03), tip), rotate=(0, 0, slope), bevel=0.025)
 
 
 def shark_head(b, low):
@@ -391,46 +424,50 @@ def shark_head(b, low):
         b.loft('skin', tint, [shark_slice(*level) for level in slices], caps=False)
     b.quad('skin', MOUTH, shark_slice(*SHARK_FACE[0][1][0])[::-1])
     b.quad('skin', SHARK, shark_slice(*SHARK_FACE[-1][1][-1]))
-
-    # Teeth as wide as they are long, in front of the gums, read as arrows that point down.
-    count = 11
-    for i in range(count):
-        x = 5.7 * (i / (count - 1) - 0.5)
-        length = 0.42 - 0.12 * abs(x) / 2.85
-        width = 0.245
-        slope = math.atan2(shark_front(x + 0.05, 3.34, 0.46) - shark_front(x - 0.05, 3.34, 0.46), 0.1)
-        outline = [(-width, length), (0.0, 0.0), (width, length)]
-        b.slab('gloss', SHARK_WHITE, outline, 0.14, center=(x, shark_front(x, 3.34, 0.46) - 0.09, low + 0.02), rotate=(0, 0, slope), bevel=0.025)
+    shark_teeth(b, low)
 
     for side in (-1, 1):
-        x = side * 1.75
-        at = (x, shark_front(x, 3.36, 0.86) - 0.02, 2.2)
-        b.lathe('gloss', SHARK_WHITE, [(0.0, -0.09), (0.15, -0.075), (0.205, 0.0), (0.2, 0.12)], center=at, axis='Y', steps=18)
-        b.lathe('lamp', srgb(0xFFB020), [(0.0, -0.115), (0.10, -0.105), (0.135, -0.07)], center=at, axis='Y', steps=16)
-        b.lathe('gloss', BLACKISH, [(0.0, -0.135), (0.05, -0.128), (0.07, -0.1)], center=at, axis='Y', steps=12)
-        # Heavy lids make him look grim.
-        lid = math.atan2(shark_front(x + 0.1, 3.02, 0.76) - shark_front(x - 0.1, 3.02, 0.76), 0.2)
-        b.box('skin', SHARK_DARK, (x - side * 0.02, shark_front(x, 3.02, 0.76) + 0.02, 2.36), (0.29, 0.13, 0.05), rotate=(math.radians(-25), side * math.radians(-15), lid), bevel=0.03)
-        b.box('paint', SHARK_DARK, (side * 0.34, shark_front(0.34, 3.44, 0.9) - 0.02, 2.06), (0.075, 0.02, 0.026), rotate=(0, side * math.radians(24), 0), bevel=0.012, segments=1)
-        for k in range(3):
-            gill = 2.62 + 0.2 * k
-            b.box('paint', SHARK_DARK, (side * gill, shark_front(gill, 3.45, 0.84) - 0.012, 2.06), (0.022, 0.03, 0.17), rotate=(0, side * math.radians(8), side * math.radians(28)), bevel=0.01, segments=1)
+        # A small eye deep under a heavy ridge looks grim, a large round one looks surprised.
+        x, y, z = shark_skin(side * 1.72, 2.22)
+        b.lathe('gloss', BLACKISH, [(0.0, -0.10), (0.13, -0.085), (0.195, -0.02), (0.2, 0.12)], center=(x, y, z), axis='Y', steps=18)
+        b.lathe('lamp', srgb(0xFFB020), [(0.0, -0.125), (0.09, -0.118), (0.135, -0.08)], center=(x, y, z), axis='Y', steps=16)
+        b.box('gloss', BLACKISH, (x, y - 0.125, z), (0.022, 0.015, 0.085), bevel=0.012, segments=1)
+        ridge = []
+        for k in range(7):
+            across = side * (1.36 + 0.78 * k / 6)
+            rx, ry, rz = shark_skin(across, 2.30 + 0.09 * k / 6)
+            ridge.append((rx, ry - 0.075 * math.sin(math.pi * k / 6) + 0.02, rz + 0.02))
+        b.tube('skin', SHARK_DARK, ridge, radius=lambda t: 0.012 + 0.085 * math.sin(math.pi * t) ** 0.8, steps=10)
 
-        # The corner of the mouth: flesh outside, gums inside, down to the ground.
-        jaw = [(0.0, 0.20), (0.35, 0.17), (0.9, 0.16), (1.35, 0.2), (1.66, 0.25)]
-        b.loft('skin', SHARK, [[(side * (MOUTH_CORNER + 0.2) + r * math.cos(a), 0.05 + r * 1.5 * math.sin(a), z) for a in (TAU * k / 14 for k in range(14))] for z, r in jaw])
-        b.tube('paint', GUM, [(side * MOUTH_CORNER, -0.2, z) for z in (0.0, 0.5, 1.1, 1.66)], radius=0.075, steps=8)
-        for y in (-0.42, -0.12):
-            b.slab('gloss', SHARK_WHITE, [(-0.09, 0.0), (0.09, 0.0), (0.0, 0.26)], 0.1, center=(side * (MOUTH_CORNER + 0.02), y, 0.0), rotate=(0, 0, math.radians(90)), bevel=0.015)
+        nx, ny, nz = shark_skin(side * 0.36, 2.06)
+        b.box('paint', SHARK_DARK, (nx, ny, nz), (0.085, 0.03, 0.028), rotate=(0, side * math.radians(28), side * math.radians(18)), bevel=0.02, segments=1)
+        for k in range(4):
+            slit = [shark_skin(side * (2.46 + 0.17 * k + 0.05 * math.sin(math.pi * s / 5)), 1.98 + 0.28 * s / 5) for s in range(6)]
+            b.tube('paint', SHARK_DARK, [(gx, gy - 0.004, gz) for gx, gy, gz in slit], radius=lambda t: 0.006 + 0.024 * math.sin(math.pi * t), steps=6)
+
+        # The cheek swings out from the ground and up to the head, gums along its inner edge.
+        cheek = [(0.0, 3.40, 0.27, 0.50), (0.18, 3.40, 0.25, 0.46), (0.50, 3.45, 0.20, 0.38), (0.90, 3.48, 0.19, 0.34), (1.30, 3.45, 0.21, 0.36), (1.62, 3.36, 0.23, 0.40), (1.84, 3.20, 0.24, 0.42)]
+        b.loft('skin', SHARK, [[(side * middle + wide * math.cos(a), 0.0 + deep * math.sin(a), z) for a in (TAU * k / 16 for k in range(16))] for z, middle, wide, deep in cheek])
+        b.tube('paint', GUM, [(side * inner, front, z) for inner, front, z in ((3.02, -0.10, 1.68), (3.10, -0.22, 1.52), (3.20, -0.26, 1.2), (3.23, -0.26, 0.8), (3.19, -0.30, 0.4), (3.13, -0.36, 0.08), (3.12, -0.38, 0.0))],
+               radius=0.075, steps=8)
+        for y, tall in ((-0.52, 0.24), (-0.24, 0.32), (0.04, 0.22)):
+            b.slab('gloss', SHARK_WHITE, [(-0.10, 0.0), (0.10, 0.0), (0.062, tall * 0.55), (0.0, tall), (-0.062, tall * 0.55)], 0.1, center=(side * (MOUTH_CORNER + 0.02), y, 0.0),
+                   rotate=(0, 0, math.radians(90)), bevel=0.02)
+        # A fin to each side, beyond the edge of the track.
+        fin = [(3.35, 1.74, 0.46, 0.09), (3.70, 1.66, 0.40, 0.07), (4.05, 1.50, 0.28, 0.05), (4.30, 1.32, 0.12, 0.025)]
+        stations = [[(side * out, 0.10 + 0.35 * (out - 3.35) + deep * math.cos(a), z + thick * math.sin(a)) for a in (TAU * k / 12 for k in range(12))] for out, z, deep, thick in fin]
+        b.loft('skin', SHARK, stations if side > 0 else [ring[::-1] for ring in stations])
 
     # Flat enough to skate over. The tongue comes out to meet her, so that the way leads into the mouth.
-    b.quad('paint', MOUTH, [(-MOUTH_CORNER, -0.5, 0.012), (MOUTH_CORNER, -0.5, 0.012), (MOUTH_CORNER, SHARK_BACK, 0.012), (-MOUTH_CORNER, SHARK_BACK, 0.012)])
-    tongue = [(1.9 * math.cos(a), -0.55 + 1.15 * math.sin(a), 0.016) for a in (math.pi + math.pi * k / 24 for k in range(25))]
-    b.quad('paint', TONGUE, [*tongue, (1.9, SHARK_BACK - 0.05, 0.016), (-1.9, SHARK_BACK - 0.05, 0.016)])
-    b.quad('paint', darken(TONGUE, 0.35), [(-0.04, -1.35, 0.02), (0.04, -1.35, 0.02), (0.04, 0.3, 0.02), (-0.04, 0.3, 0.02)])
+    floor = [(MOUTH_CORNER * math.cos(a), -0.42 + 0.34 * math.sin(a), 0.012) for a in (math.pi + math.pi * k / 24 for k in range(25))]
+    b.quad('paint', MOUTH, [*floor, (MOUTH_CORNER, SHARK_BACK, 0.012), (-MOUTH_CORNER, SHARK_BACK, 0.012)])
+    for wide, long, tint, z in ((1.75, 1.35, darken(TONGUE, 0.3), 0.016), (1.62, 1.22, TONGUE, 0.020)):
+        tongue = [(wide * math.copysign(abs(math.cos(a)) ** 0.8, math.cos(a)), -0.45 + long * math.sin(a), z) for a in (math.pi + math.pi * k / 28 for k in range(29))]
+        b.quad('paint', tint, [*tongue, (wide * 0.8, SHARK_BACK - 0.05, z), (-wide * 0.8, SHARK_BACK - 0.05, z)])
+    b.quad('paint', darken(TONGUE, 0.3), [(0.0, -1.40, 0.024), (0.05, -0.8, 0.024), (0.06, 0.3, 0.024), (-0.06, 0.3, 0.024), (-0.05, -0.8, 0.024)])
 
     # The fin on his back leans away from her. Thick at its foot, because she sees it from the front.
-    fin = [(2.6, 0.17, -0.30, 0.42), (2.8, 0.12, -0.16, 0.44), (3.0, 0.075, 0.04, 0.48), (3.16, 0.03, 0.28, 0.54)]
+    fin = [(2.78, 0.24, -0.34, 0.44), (2.98, 0.17, -0.20, 0.46), (3.20, 0.11, 0.02, 0.50), (3.38, 0.065, 0.24, 0.56), (3.50, 0.025, 0.42, 0.62)]
     b.loft('skin', SHARK, [[(wide * math.cos(a), (near + far) / 2 + (far - near) / 2 * math.sin(a), z) for a in (TAU * k / 14 for k in range(14))] for z, wide, near, far in fin])
 
 
