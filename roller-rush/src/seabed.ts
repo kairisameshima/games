@@ -173,12 +173,18 @@ function bedMaterial(sand: T.Texture, sandNormal: T.Texture, grunge: T.Texture):
   })
 }
 
+/** Pieces of the bed that are built in one frame while she is still in the tunnel. All of them at once would hold up the game. */
+const PIECES_PER_FRAME = 2
+
 /** The reef on both sides of the glass. */
 export class SeaBed {
   readonly root = new T.Group()
   private readonly material: T.Material
   private readonly stamps: ReadonlyMap<Coral, Stamp>
   private beds: Bed[] = []
+  /** Pieces that are still to be built, the nearest first. */
+  private missing: number[] = []
+  private from = 0
   private stretch: Stretch = { from: 0, to: 0 }
 
   constructor(sand: T.Texture, sandNormal: T.Texture, grunge: T.Texture) {
@@ -196,13 +202,25 @@ export class SeaBed {
     const first = Math.floor(Math.max(from, stretch.from) / CHUNK), last = Math.floor(Math.min(to, stretch.to - 0.01) / CHUNK)
     for (const bed of this.beds) if (bed.chunk < first || bed.chunk > last) this.drop(bed)
     this.beds = this.beds.filter(({ chunk }) => chunk >= first && chunk <= last)
-    for (let chunk = first; chunk <= last; chunk++) {
-      if (!this.beds.some(bed => bed.chunk === chunk)) this.beds.push(this.build(chunk))
-    }
+    this.missing = []
+    for (let chunk = first; chunk <= last; chunk++) if (!this.beds.some(bed => bed.chunk === chunk)) this.missing.push(chunk)
+    this.from = from
+    // From inside the tunnel nothing of it is in sight yet.
+    this.fill(from < stretch.from ? PIECES_PER_FRAME : this.missing.length)
+  }
+
+  /** Call once per frame. */
+  update(): void {
+    if (this.missing.length) this.fill(PIECES_PER_FRAME)
+  }
+
+  /** Builds some of what is missing, and puts the plants on all that is there. */
+  private fill(pieces: number): void {
+    for (const chunk of this.missing.splice(0, pieces)) this.beds.push(this.build(chunk))
     for (const stamp of this.stamps.values()) stamp.clear()
     for (const { plants } of this.beds) {
       for (const { coral, matrix, color, s, rank } of plants) {
-        if (s >= from && rank < (s - from < CLEAR ? SHARE.near : SHARE.far)) this.stamps.get(coral)!.add(matrix, true, color)
+        if (s >= this.from && rank < (s - this.from < CLEAR ? SHARE.near : SHARE.far)) this.stamps.get(coral)!.add(matrix, true, color)
       }
     }
     for (const stamp of this.stamps.values()) stamp.commit()

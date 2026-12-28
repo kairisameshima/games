@@ -249,6 +249,7 @@ export class ChaseView {
 
   /** Cuts to the start of a run, or to the title screen. */
   reset(title: boolean): void {
+    if (this.pace.rest()) this.resize()
     this.world.reset(this.first)
     this.performer.reset(title)
     this.camera.reset(title)

@@ -208,6 +208,7 @@ export class Aquarium implements Scenery {
     const start = Math.floor((s - BEHIND) / STEP) * STEP
     if (stretch !== this.stretch) this.move(stretch)
     if (start !== this.start) this.lay(start, s + AHEAD)
+    else this.bed.update()
     this.crowd.stroll(Math.max(s - BEHIND, stretch.from + MARGIN), Math.min(s + AHEAD, stretch.to - MARGIN), time, this.nearEnd)
     this.placeShafts(s)
   }

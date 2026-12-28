@@ -23,7 +23,7 @@ test('a fast device keeps the best settings, and one long hitch does not cost it
   assert.equal(pace.rung, 0)
 })
 
-test('a slow device settles on the best rung that keeps up, and stops trying better ones', () => {
+test('a slow device settles on the best rung that keeps up, and stays there', () => {
   const pace = new Pace(5)
   const costs = [31, 25, 19, 14, 11]
   play(pace, 8, costs)
@@ -33,11 +33,46 @@ test('a slow device settles on the best rung that keeps up, and stops trying bet
   assert.equal(play(pace, 300, costs), 0)
 })
 
-test('spare time brings quality back after a slow stretch', () => {
+test('quality comes back between runs and never during one', () => {
   const pace = new Pace(5)
-  play(pace, 4, [31, 25, 19, 14, 11])
-  play(pace, 60, [8, 7, 6, 5, 4])
-  assert.equal(pace.rung, 0)
+  const slow = [31, 25, 19, 14, 11], fast = [8, 7, 6, 5, 4]
+  play(pace, 4, slow)
+  assert.equal(play(pace, 60, fast), 0)
+  for (const rung of [2, 1, 0]) {
+    assert.equal(pace.rest(), true)
+    assert.equal(play(pace, 30, fast), 0)
+    assert.equal(pace.rung, rung)
+  }
+  assert.equal(pace.rest(), false)
+})
+
+test('a rung that failed twice is left alone from then on', () => {
+  const pace = new Pace(5)
+  const costs = [31, 25, 19, 14, 11]
+  play(pace, 8, costs)
+  assert.equal(pace.rest(), true)
+  assert.equal(play(pace, 8, costs), 1)
+  assert.equal(pace.rest(), false)
+  assert.equal(pace.rung, 3)
+})
+
+test('one frame in five that comes late is too many', () => {
+  const pace = new Pace(5)
+  for (let i = 0; i < 300 && !pace.rung; i++) pace.frame(i % 5 ? REFRESH : 2 * REFRESH)
+  assert.equal(pace.rung, 1)
+})
+
+test('a short hitch does not cost any quality', () => {
+  const pace = new Pace(5)
+  play(pace, 10, [8, 7, 6, 5, 4])
+  for (let i = 0; i < 4; i++) assert.equal(pace.frame(2 * REFRESH), false)
+  assert.equal(play(pace, 10, [8, 7, 6, 5, 4]), 0)
+})
+
+test('a device that sometimes keeps up at the bottom is not sent back to half the rate', () => {
+  const pace = new Pace(3)
+  for (let i = 0; i < 3000; i++) pace.frame(i % 3 ? 2 * REFRESH : REFRESH)
+  assert.equal(pace.rung, 2)
 })
 
 test('low power mode halves the display rate, so it ends at the best settings instead of the worst', () => {

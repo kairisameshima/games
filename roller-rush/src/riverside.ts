@@ -54,10 +54,10 @@ function blade(x: number, z: number, random: () => number): T.BufferGeometry {
   return finishGeometry(geometry, 'paint', tone)
 }
 
-/** A short run of stone-and-concrete river bank: a grass shoulder over a terraced revetment down to the water.
- * Spans local Z from 0 to `-length`, so it tiles edge to edge like the boardwalk's own `bay()`. */
-function bank(length: number, seed: number): T.BufferGeometry {
-  const parts: T.BufferGeometry[] = []
+/** One chunk of stone-and-concrete river bank: a grass shoulder over a terraced revetment down to the water.
+ * Spans local Z from 0 to minus its length, so it tiles edge to edge like the boardwalk's own `bay()`. */
+function bank(seed: number): T.BufferGeometry {
+  const parts: T.BufferGeometry[] = [], length = CHUNK
   const lawnDepth = 2.3
   parts.push(timber(lawnDepth, 0.16, length - 0.08, -lawnDepth / 2, -0.08, -length / 2, 'paint', 0x5d7a3e))
   parts.push(timber(lawnDepth * 0.55, 0.05, length * 0.6, -lawnDepth * 0.4, 0.012, -length * 0.4, 'paint', 0x6d8c47))
@@ -80,6 +80,10 @@ function bank(length: number, seed: number): T.BufferGeometry {
   }
   return mergeGeometries(parts)
 }
+
+/** Banks that differ in their grass. Building one takes longer than a frame lasts, so they are made while loading and drawn again and again. */
+const BANKS = ['bank_a', 'bank_b', 'bank_c'] as const
+const BANK_LIMIT = 6
 
 function bankAt(k: number): boolean {
   return ((k % 5) + 5) % 5 !== 4
@@ -431,13 +435,11 @@ class Fireworks {
 
 // ------------------------------------------------------------------- scenery --
 
-type Bank = { mesh: T.Mesh; chunk: number }
 
 export class Riverside implements Scenery {
   readonly root = new T.Group()
   private readonly kit: Kit
   private readonly stamps = new Map<string, Stamp>()
-  private readonly banks: Bank[] = []
   private readonly hills = hillsMesh()
   private readonly leaves: FallingLeaves
   private readonly fireworks = new Fireworks()
@@ -453,6 +455,7 @@ export class Riverside implements Scenery {
     this.kit = kit
     for (const [name, limit] of Object.entries(LIMITS)) this.stamps.set(name, new Stamp(kit.asset(name), limit, this.root, { shadows: !name.startsWith('truss') && !name.startsWith('bridge') }))
     this.stamps.set('lantern_string', new Stamp({ name: 'lantern_string', parts: [part(lanternGarland(GARLAND_SPAN, 1.1), kit.solid)], origin: new T.Vector3(), data: {} }, 30, this.root, { shadows: false }))
+    for (const [i, name] of BANKS.entries()) this.stamps.set(name, new Stamp({ name, parts: [part(bank(i + 1), kit.solid)], origin: new T.Vector3(), data: {} }, BANK_LIMIT, this.root))
     this.leaves = new FallingLeaves(leafAtlas)
     this.root.add(this.hills, this.leaves.points, this.fireworks.sparks, this.fireworks.reflection)
 
@@ -483,10 +486,6 @@ export class Riverside implements Scenery {
     if (stretch !== this.stretch) {
       this.stretch = stretch
       this.start = Number.NaN
-      for (const { mesh } of this.banks.splice(0)) {
-        this.root.remove(mesh)
-        mesh.geometry.dispose()
-      }
     }
     if (start !== this.start) this.lay(start, s + AHEAD)
     this.hills.rotation.y = heading(s)
@@ -527,14 +526,8 @@ export class Riverside implements Scenery {
     const { from, to } = this.stretch
     const chunk = Math.floor(Math.max(start, from) / CHUNK), last = Math.floor(Math.min(end, to) / CHUNK)
     for (const stamp of this.stamps.values()) stamp.clear()
-    for (const b of [...this.banks]) {
-      if (b.chunk >= chunk && b.chunk <= last) continue
-      this.root.remove(b.mesh)
-      b.mesh.geometry.dispose()
-      this.banks.splice(this.banks.indexOf(b), 1)
-    }
     for (let k = chunk; k <= last; k++) {
-      if (bankAt(k) && !this.banks.some(b => b.chunk === k)) this.pave(k)
+      if (bankAt(k)) this.pave(k)
       this.furnish(k, bankAt(k))
     }
     this.bridge(start, end)
@@ -543,15 +536,12 @@ export class Riverside implements Scenery {
 
   private pave(k: number): void {
     const start = Math.max(k * CHUNK, this.stretch.from), end = Math.min((k + 1) * CHUNK, this.stretch.to)
-    if (start < this.start || end <= start) return
-    const mesh = new T.Mesh(bank(end - start, Math.imul(k + 70000, 2654435761)), this.kit.solid.single)
-    mesh.name = 'riverbank'
-    mesh.position.set(center(start) + BANK_EDGE, FLOOR, -start)
-    mesh.rotation.y = heading(start)
-    mesh.receiveShadow = true
-    mesh.castShadow = true
-    this.banks.push({ mesh, chunk: k })
-    this.root.add(mesh)
+    if (end <= start) return
+    // Where the stretch begins or ends, a bank is squeezed into what is left of its chunk.
+    const matrix = new T.Matrix4().compose(
+      new T.Vector3(center(start) + BANK_EDGE, FLOOR, -start), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), heading(start)), new T.Vector3(1, 1, (end - start) / CHUNK),
+    )
+    this.stamps.get(BANKS[((k % BANKS.length) + BANKS.length) % BANKS.length])!.add(matrix, start > this.nearEnd)
   }
 
   private put(name: string, s: number, across: number, yaw = 0, size = 1, height = FLOOR): void {
