@@ -29,7 +29,7 @@ button:focus-visible{outline:3px solid white;outline-offset:6px}
 .callout>span{position:absolute;inset:9% 0 24%;text-align:center;font:2.98em/.99 Anton,sans-serif;transform:skew(-7deg) rotate(-2deg)}
 .bang{color:#f13652}
 .paper{filter:drop-shadow(.32em .45em 0 #0a102c66)}
-.fly{width:14em;top:39.6em;left:38.6em;rotate:23deg;animation:float 3.8s ease-in-out infinite alternate}
+.fly{width:12.4em;top:42.2em;left:33.2em;rotate:12deg;animation:float 3.8s ease-in-out infinite alternate}
 .far{width:7.5em;top:1.1em;left:50.2em;rotate:27deg;animation:float 3s ease-in-out infinite alternate-reverse}
 .close{width:13em;top:28em;right:-7em;rotate:-34deg}
 .foreground{width:34em;right:-7em;top:39.4em;rotate:-15deg}
@@ -174,12 +174,12 @@ h2{font:3.4em/1.2 Anton;text-transform:uppercase;transform:rotate(-4deg) skew(-8
 @media(pointer:coarse){.desktop{display:none}.touch{display:flex}#duck{display:block}#hint{bottom:auto;top:28%}#synergy{cursor:pointer}}
 @media(pointer:coarse) and (orientation:landscape){#hint{top:17%}}
 @media(min-aspect-ratio:2/1){.poster{top:48%}.director{width:53em}.headline{top:8.7em}.burst{background-color:#0c174b42}}
-@media(max-aspect-ratio:13/10){.poster{top:49%}.director{width:65em;left:42em}.foreground{top:47em;right:-2em;width:39em}.headline{top:8em;left:4.3em}.headline p{font-size:2.3em}.headline .action{font-size:2.9em}.brand{left:4.3em;top:-1em;font-size:1.4em}.fly{top:44em}.callout{top:1.8em}.close{display:none}footer{gap:1.8em;padding:0 4vw}}
+@media(max-aspect-ratio:13/10){.poster{top:49%}.director{width:65em;left:42em}.foreground{top:47em;right:-2em;width:39em}.headline{top:8em;left:4.3em}.headline p{font-size:2.3em}.headline .action{font-size:2.9em}.brand{left:4.3em;top:-1em;font-size:1.4em}.fly{top:52em;left:36.6em}.callout{top:1.8em}.close{display:none}footer{gap:1.8em;padding:0 4vw}}
 @media(max-aspect-ratio:13/10) and (min-aspect-ratio:1/1){
   .director,.foreground{mask-image:linear-gradient(black 77%,transparent 99%)}
 }
 @media(max-aspect-ratio:1/1){
-  :root{--u:min(1vw,.74vh)}
+  :root{--u:min(1vw,.54vh)}
   .poster{height:calc(100dvh - var(--strip));top:0;transform:translateX(-50%)}
   .sunset{background-position:70% center}
   .burst{background:linear-gradient(#132963,#234e9ace 28%,transparent 56%,#101535 98%)}
