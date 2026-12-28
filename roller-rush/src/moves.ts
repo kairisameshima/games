@@ -91,7 +91,8 @@ const body = {
   hipX: loop([[0, -0.016], [0.12, 0.07], [0.27, 0.112], [0.42, 0.072], [0.5, 0.016], [0.62, -0.07], [0.77, -0.112], [0.92, -0.072]]),
   hipRoll: loop([[0, -5], [0.15, -8], [0.32, -2], [0.5, 5], [0.65, 8], [0.82, 2]]),
   hipYaw: loop([[0, 9], [0.1, 12], [0.3, 3], [0.5, -9], [0.6, -12], [0.8, -3]]),
-  hipY: loop([[0, -0.19], [0.12, -0.215], [0.27, -0.12], [0.42, -0.145], [0.5, -0.19], [0.62, -0.215], [0.77, -0.12], [0.92, -0.145]]),
+  // From 0, sunk into the knee that takes her weight, to 1, risen in the glide.
+  rise: loop([[0, 0.3], [0.1, 0], [0.32, 1], [0.42, 0.78], [0.5, 0.3], [0.6, 0], [0.82, 1], [0.92, 0.78]]),
 }
 
 /** Small corrections that never quite repeat, so a held pose stays alive. `amount` 1 is a hard balance. */
@@ -108,22 +109,27 @@ export function waver(out: Pose, time: number, amount: number): Pose {
   return out
 }
 
+/** Seconds for a push with each leg. A lazy cruise leaves time to glide on every skate. */
+export function strideTime(drive: number): number {
+  return 1.5 - 0.54 * drive
+}
+
 /** `phase` 0.55 is the peak of the right push. `drive` is effort, 0 for a lazy cruise and 1 for a sprint. */
 export function stride(phase: number, drive: number): Pose {
   const right = phase, left = phase + 0.5
-  const push = 0.82 + 0.18 * drive
+  const push = 0.92 + 0.08 * drive, lift = 0.6 + 0.4 * drive
   const limb = (q: number, twistPhase: number): Partial<Record<Limb, number>> => ({
-    footX: 0.06 + (leg.footX(q) - 0.06) * push, footY: leg.footY(q), footZ: leg.footZ(q) * push, footPitch: leg.footPitch(q), footYaw: leg.footYaw(q), knee: 6,
-    swing: arm.swing(q) * (0.72 + 0.4 * drive), out: arm.out(q), elbow: arm.elbow(q - 0.03), wrist: arm.wrist(q - 0.08), palm: 12, fist: arm.fist(q - 0.04),
+    footX: 0.06 + (leg.footX(q) - 0.06) * push, footY: leg.footY(q) * lift, footZ: leg.footZ(q) * push, footPitch: leg.footPitch(q), footYaw: leg.footYaw(q), knee: 6,
+    swing: arm.swing(q) * (0.6 + 0.52 * drive), out: arm.out(q) + 5 * (1 - drive), elbow: arm.elbow(q - 0.03) * (0.6 + 0.4 * drive), wrist: arm.wrist(q - 0.08), palm: 12, fist: arm.fist(q - 0.04),
     twist: 10 * Math.sin((twistPhase - 0.2) * Math.PI * 2) - 8,
   })
-  const lean = 13 + 7 * drive
+  const lean = 8 + 12 * drive
   const yaw = body.hipYaw(phase)
   return pose({
-    hipX: body.hipX(phase), hipY: body.hipY(phase) - 0.03 * drive, hipZ: 0.03, hipPitch: lean, hipYaw: yaw, hipRoll: body.hipRoll(phase),
-    // The ribcage answers the pelvis a beat later, which keeps the shoulders level and square.
-    spinePitch: 15 + 5 * drive - 2.5 * Math.cos(phase * Math.PI * 4 - 0.8), spineYaw: -2.25 * body.hipYaw(phase - 0.045), spineRoll: -0.85 * body.hipRoll(phase - 0.04),
-    headPitch: -22 - 9 * drive, headYaw: 1.2 * body.hipYaw(phase - 0.05), headRoll: -0.25 * body.hipRoll(phase - 0.08),
+    hipX: body.hipX(phase), hipY: -0.135 - 0.11 * drive + (0.06 + 0.035 * drive) * body.rise(phase), hipZ: 0.03, hipPitch: lean, hipYaw: yaw, hipRoll: body.hipRoll(phase),
+    // The ribcage answers the pelvis a beat later. In a sprint that keeps the shoulders level, in a cruise they settle over the gliding skate.
+    spinePitch: 10 + 10 * drive - 2.5 * Math.cos(phase * Math.PI * 4 - 0.8), spineYaw: -2.25 * body.hipYaw(phase - 0.045), spineRoll: -(0.3 + 0.55 * drive) * body.hipRoll(phase - 0.04),
+    headPitch: -14 - 17 * drive, headYaw: 1.2 * body.hipYaw(phase - 0.05), headRoll: -(0.55 - 0.3 * drive) * body.hipRoll(phase - 0.08),
     L: limb(left, left), R: limb(right, right),
   })
 }

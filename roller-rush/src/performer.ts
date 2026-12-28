@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { Body } from './motion.ts'
 import {
-  APEX, CARVE_RIGHT, CHANNELS, DUCK, GRIND, IDLE, LAND, LAUNCH, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, STYLES, TRICKS, trickShape, TWIRL, waver,
+  APEX, CARVE_RIGHT, CHANNELS, DUCK, GRIND, IDLE, LAND, LAUNCH, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, strideTime, STYLES, TRICKS, trickShape, TWIRL, waver,
   type Channel, type Pose, type Stage, type Style, type Trick,
 } from './moves.ts'
 import type { Outfit } from './outfits.ts'
@@ -242,7 +242,7 @@ export class Performer {
 
     // Rising drive early in a run reads as acceleration.
     const drive = clamp((calm - 9.5) / 8 + 0.6 * (1 - smooth(0.4, 2.4, run.elapsed)))
-    if (run.grounded && !run.grinding) this.phase += dt / (1.22 - 0.26 * drive) * (1 - 0.75 * run.crouch - 0.35 * clamp(Math.abs(run.lean)))
+    if (run.grounded && !run.grinding) this.phase += dt / strideTime(drive) * (1 - 0.75 * run.crouch - 0.35 * clamp(Math.abs(run.lean)))
     if (!run.grounded && (this.wasGrounded || (run.spin > 0 && !this.wasSpinning))) this.jump++
     if (run.grounded && !this.wasGrounded) {
       this.landing = 0
