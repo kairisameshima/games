@@ -122,7 +122,7 @@ def quiz_board(b, center, radius=0.85, depth=0.05):
     segments = 28
     corners = [(cx + math.cos(2 * math.pi * i / segments) * radius, cy - depth, cz + math.sin(2 * math.pi * i / segments) * radius)
                for i in range(segments)]
-    b.quad('paint', WHITE, list(reversed(corners)))
+    b.quad('paint', WHITE, corners)
     b.lathe('steel', STEEL_D, [(radius * 0.97, 0.0), (radius * 1.03, depth * 0.3), (radius * 0.97, depth * 0.6)],
             center=(cx, cy - depth * 0.6, cz), steps=segments, axis='Y', caps=False)
     bar_len, bar_w = radius * 1.7, radius * 0.34
