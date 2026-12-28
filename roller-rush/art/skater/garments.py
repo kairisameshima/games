@@ -25,8 +25,8 @@ LEGS = (rig.THIGH, rig.SHIN)
 # Rings around the waist and the armholes sit at these heights and offsets.
 WAIST, ARMHOLE = 1.004, 0.121
 BOOT_TOP = 0.178
-# The waist of briefs, and their hem at the side of the hip.
-BRIEFS_TOP, BRIEFS_HIP = 0.992, 0.926
+# The waist of briefs, and their hem at the side of the hip. The back hem is higher than the front for a cheeky cut; the crotch and the centre of the seat stay covered.
+BRIEFS_TOP, BRIEFS_FRONT_HIP, BRIEFS_BACK_HIP = 0.992, 0.955, 0.97
 
 Reshape = Callable[[np.ndarray], np.ndarray]
 
@@ -228,11 +228,12 @@ def brief_edges(co: np.ndarray) -> np.ndarray:
     side, behind = rig.smoothstep(0.030, 0.134, np.abs(co[:, 0])), rig.smoothstep(-0.02, 0.05, co[:, 1])
     # Her crotch is at 0.846 m. This far below it, the strip between the legs is as wide as that of real briefs.
     low = 0.824 - 0.018 * behind
-    return np.minimum(BRIEFS_TOP - co[:, 2], co[:, 2] - (low + (BRIEFS_HIP - low) * side))
+    side_hem = BRIEFS_FRONT_HIP + (BRIEFS_BACK_HIP - BRIEFS_FRONT_HIP) * behind
+    return np.minimum(BRIEFS_TOP - co[:, 2], co[:, 2] - (low + (side_hem - low) * side))
 
 
 def briefs(coat: str) -> list[bpy.types.Object]:
-    """Plain briefs with a full seat, for under a skirt. The body's thighs have to be joined first."""
+    """Plain briefs for under a skirt, with a cheeky back hem. The body's thighs have to be joined first."""
     cloth = fitted('briefs', coat, (rig.BELLY, rig.THIGH), [], 0.0032, opening=brief_edges, hips=0.005, legs=0.002, slack=0.004, bending=9.0, frames=14)
     hems = [tape('briefsHem', coat, loop, UP, 0.0055, 0.0020, 96) for loop in loops(cloth) if abs(loop[:, 0].mean()) > 0.03]
     return [cloth, *hems]
