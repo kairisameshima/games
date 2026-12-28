@@ -51,6 +51,17 @@ test('every star counts, including the one that completes a shield', () => {
   assert.equal(career.totals.stars, 2)
 })
 
+test('a shield counts when it saves her, not when she earns it', () => {
+  const career = new Career(null, 0), run = new Run(7)
+  career.record('shield', { crash: null })
+  assert.equal(career.totals.shields, 0)
+  // Rolls into the first gap or obstacle that comes up.
+  run.shield = true
+  while (run.shield) play(career, run, STEP)
+  assert.equal(run.crash, null)
+  assert.equal(career.totals.shields, 1)
+})
+
 test('only wipeouts in the sea count as falls', () => {
   const career = new Career(null, 0), run = new Run(7)
   play(career, run, 30)
@@ -87,14 +98,14 @@ test('progress and the chosen outfit survive a reload', () => {
   career.record('star', { crash: null })
   career.wear(outfitNamed('disco'))
   const again = new Career(career.serialize(), career.totals.best)
-  assert.deepEqual(again.totals, { falls: 0, stars: 500, grinds: 3, flips: 0, best: 80 })
+  assert.deepEqual(again.totals, { falls: 0, stars: 500, grinds: 3, flips: 0, shields: 0, best: 80 })
   assert.equal(again.worn.id, 'disco')
 })
 
 test('damaged or edited progress never breaks the game or hands out a locked outfit', () => {
   for (const saved of ['', 'nonsense', 'null', '[]', '7', '{"stars":"many","falls":-4,"flips":1e999,"seen":"all"}']) {
     const career = new Career(saved, Number.NaN)
-    assert.deepEqual(career.totals, { falls: 0, stars: 0, grinds: 0, flips: 0, best: 0 })
+    assert.deepEqual(career.totals, { falls: 0, stars: 0, grinds: 0, flips: 0, shields: 0, best: 0 })
     assert.equal(career.worn.id, 'classic')
   }
   assert.equal(new Career('{"worn":"stunt"}', 0).worn.id, 'classic')

@@ -62,7 +62,7 @@ export class Trail {
 
   /** Call once per frame with the soles of both skates. */
   update(dt: number, feet: readonly T.Vector3[], colors: Outfit['trail']): void {
-    this.mesh.visible = colors !== null
+    this.mesh.visible = colors !== undefined
     if (!colors) {
       for (const path of this.paths) path.length = 0
       return

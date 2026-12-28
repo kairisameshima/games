@@ -217,7 +217,9 @@ def main() -> None:
                 co = rig.positions(member.data)
                 along = np.clip((co[:, 2].max() - co[:, 2]) / max(np.ptp(co[:, 2]), 1e-4), 0, 1)
                 tone = (abs(hash((member.name, 7))) % 997) / 997
-                paint_masks(member, np.stack([along, np.full(len(co), tone), np.zeros(len(co)), np.ones(len(co))], axis=1))
+                # Blue marks her left half, for a split dye. Every lock keeps one colour down to its tip.
+                half = co[:, 0] > 0 if member.name.startswith('scalp') else np.full(len(co), co[:, 0].mean() > 0)
+                paint_masks(member, np.stack([along, np.full(len(co), tone), half, np.ones(len(co))], axis=1))
             elif key == 'head':
                 paint_masks(member, np.tile([0, 0, 1.0 if coat == 'lash' else 0.5, 1], (len(member.data.vertices), 1)))
             groups[key].append(member)

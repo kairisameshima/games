@@ -300,10 +300,10 @@ def wrap(name: str, coat: str, surface: bpy.types.Object, centre: np.ndarray, ax
     return parts.grid(name, coat, np.array(rows), wrap=True)
 
 
-def belt(surface: bpy.types.Object, width: float = 0.036) -> bpy.types.Object:
+def belt(surface: bpy.types.Object, width: float = 0.036, ease: float = 0.0) -> bpy.types.Object:
     half = width / 2
     profile = [(-0.003, -half), (0.0028, -half * 0.98), (0.0044, -half * 0.8), (0.0046, 0), (0.0044, half * 0.8), (0.0028, half * 0.98), (-0.003, half)]
-    return wrap('belt', 'belt', surface, np.array([0, -0.03, WAIST]), UP, profile, 88, 0.12)
+    return wrap('belt', 'belt', surface, np.array([0, -0.03, WAIST]), UP, [(out + ease, along) for out, along in profile], 88, 0.12)
 
 
 def gauntlet(sleeve: bpy.types.Object) -> bpy.types.Object:
@@ -537,3 +537,203 @@ def peak() -> bpy.types.Object:
     under = [row - [0, 0, 0.0034] for row in rows[::-1]]
     rows.append(rows[-1] + np.outer(np.ones(31), [0, -0.0016, -0.0017]))
     return parts.grid('peak', 'peak', np.array(rows + under))
+
+
+# The top edge is hidden behind the belt.
+SKIRT_TOP, SKIRT_HEM = 0.990, 0.728
+# Around her, from her left to her back. One chain each lies right in front of and behind every thigh.
+SKIRT_CHAINS = np.radians([0, 30, 62, 90, 118, 150, 180, 210, 242, 270, 298, 330])
+SKIRT_LINKS = 4
+SKIRT_AXIS = np.array([0.0, -0.015])
+# Metres it widens per metre it falls.
+SKIRT_FLARE = 0.42
+# The chains start below the hips. Above that the skirt sits still.
+SKIRT_ROOT = 0.045
+PLEATS = 26
+# One knife pleat from fold to fold: share of its width, and how far it stands out. The last points lie underneath the fold.
+PLEAT = np.array([(0, 0), (0.2, 0.24), (0.42, 0.54), (0.64, 0.84), (0.735, 0.985), (0.75, 0.95), (0.70, 0.36), (0.86, 0.12)])
+
+
+def skirt(under: bpy.types.Object) -> tuple[bpy.types.Object, dict[str, tuple[str, Vector, Vector]]]:
+    """A pleated skirt, with chains of bones all around it for the game to swing."""
+    turn = 2 * np.pi * (np.arange(PLEATS)[:, None] + PLEAT[None, :, 0]).ravel() / PLEATS
+    fold = np.tile(PLEAT[:, 1], PLEATS)
+    down = np.linspace(0, 1, 11)
+    z = SKIRT_TOP + (SKIRT_HEM - SKIRT_TOP) * down
+
+    # Smooth cone around both legs, before it is pleated: the convex outline of the body at every height, widening on the way down.
+    source = np.vstack([rig.positions(bpy.data.objects['body'].data), rig.positions(under.data)])
+    source = source[np.abs(source[:, 0]) < 0.2]
+    ways = np.linspace(0, 2 * np.pi, 90, endpoint=False)
+    reach = np.array([((source[np.abs(source[:, 2] - height) < 0.012][:, :2] - SKIRT_AXIS) @ np.stack([np.cos(ways), np.sin(ways)])).max(0) for height in z])
+    apart = np.cos(ways[:, None] - ways[None, :])
+    girth = np.where(apart > 0.05, reach[:, None, :] / np.maximum(apart, 0.05), np.inf).min(2) + (0.004 + 0.008 * down)[:, None]
+    waist = trims.around(parts.surface_tree(under), np.array([*SKIRT_AXIS, z[0]]), np.array([1.0, 0, 0]), np.array([0, 1.0, 0]), len(ways), 0.12)
+    girth[0] = np.linalg.norm(waist[:, :2] - SKIRT_AXIS, axis=1) + 0.001
+    for row in range(1, len(z)):
+        girth[row] = np.maximum(girth[row], girth[row - 1] + SKIRT_FLARE * (z[row - 1] - z[row]))
+
+    def outline(angles: np.ndarray) -> np.ndarray:
+        radius = np.array([np.interp(angles, ways, row, period=2 * np.pi) for row in girth])
+        return np.stack([SKIRT_AXIS[0] + radius * np.cos(angles), SKIRT_AXIS[1] + radius * np.sin(angles), np.repeat(z[:, None], len(angles), 1)], 2)
+
+    rows = outline(turn)
+    depth = 0.0022 + 0.0138 * down
+    rows[..., :2] += (depth[:, None] * (fold[None, :] - 0.4))[..., None] * np.stack([np.cos(turn), np.sin(turn)], 1)
+    obj = parts.grid('skirt', 'skirt', rows, wrap=True)
+
+    count = len(SKIRT_CHAINS)
+    levels = np.linspace(SKIRT_ROOT, 1, SKIRT_LINKS + 1)
+    ring = outline(SKIRT_CHAINS)
+    nodes = np.array([[[np.interp(v, down, ring[:, c, a]) for a in range(3)] for v in levels] for c in range(count)])
+    bones, names = {}, []
+    for c in range(count):
+        for i in range(SKIRT_LINKS):
+            name = f'skirt{c + 1}_{i + 1}'
+            bones[name] = ('hips' if i == 0 else f'skirt{c + 1}_{i}', Vector(nodes[c, i]), Vector(nodes[c, i + 1]))
+            names.append(name)
+    grid_turn, grid_down = np.tile(turn, len(down)), np.repeat(down, len(turn))
+    between = np.interp(grid_turn % (2 * np.pi), [*SKIRT_CHAINS, 2 * np.pi], np.arange(count + 1))
+    # Hands over from one chain to the next on a curve, or the hem would have a corner at every chain. `strands.ts` uses the same curve.
+    between = np.floor(between) + rig.smoothstep(0.0, 1.0, between % 1)
+    along = (grid_down - SKIRT_ROOT) / (1 - SKIRT_ROOT) * SKIRT_LINKS - 0.5
+    table = np.zeros((len(grid_turn), len(names) + 1))
+    for c in range(count):
+        apart = np.abs((between - c + count / 2) % count - count / 2)
+        for i in range(SKIRT_LINKS):
+            table[:, c * SKIRT_LINKS + i] = np.clip(1 - apart, 0, 1) * np.clip(1 - np.abs(np.clip(along, 0, SKIRT_LINKS - 1) - i), 0, 1)
+    sewn = rig.smoothstep(SKIRT_ROOT + 0.06, SKIRT_ROOT - 0.02, grid_down)
+    table *= (1 - sewn)[:, None]
+    table[:, -1] = sewn
+    rig.assign(obj, [*names, 'hips'], table)
+    mark_loose(obj, 0.5 * rig.smoothstep(SKIRT_ROOT, 1.0, grid_down))
+    return obj, bones
+
+
+def short_sleeves(co: np.ndarray, share: float = 0.56) -> np.ndarray:
+    """Positive down to a share of the upper arm, negative beyond."""
+    shoulder, elbow = np.array(rig.joints()['armL'][1]), np.array(rig.joints()['foreL'][1])
+    axis = (elbow - shoulder) / np.linalg.norm(elbow - shoulder)
+    end = shoulder + (elbow - shoulder) * share
+    return np.where(armhole(co) < 0, (end - np.stack([np.abs(co[:, 0]), co[:, 1], co[:, 2]], 1)) @ axis, 1.0)
+
+
+def arm_axis(loop: np.ndarray) -> np.ndarray:
+    """Down the upper arm that a ring of points goes around."""
+    shoulder, elbow = np.array(rig.joints()['armL'][1]), np.array(rig.joints()['foreL'][1])
+    return (elbow - shoulder) / np.linalg.norm(elbow - shoulder) * [np.sign(loop[:, 0].mean()), 1, 1]
+
+
+def wide_sleeves(co: np.ndarray) -> np.ndarray:
+    """Short sleeves that stand away from the arm toward their hem."""
+    shoulder, elbow = np.array(rig.joints()['armL'][1]), np.array(rig.joints()['foreL'][1])
+    axis = (elbow - shoulder) / np.linalg.norm(elbow - shoulder)
+    out = co.copy()
+    for sign in (1, -1):
+        flip = np.array([sign, 1, 1])
+        q = co * flip
+        arm = (armhole(co) < 0) & (co[:, 0] * sign > 0)
+        along = (q[arm] - shoulder) @ axis
+        middle = shoulder + np.outer(along, axis)
+        out[arm] = (middle + (q[arm] - middle) * (1 + 0.30 * rig.smoothstep(0.0, 0.10, along))[:, None]) * flip
+    return out
+
+
+def choker() -> list[bpy.types.Object]:
+    """A band around the neck with a heart hanging from it."""
+    skin = parts.surface_tree(bpy.data.objects['body'])
+    low, high = (np.array(rig.joints()['neck'][i]) for i in (1, 2))
+    axis = (high - low) / np.linalg.norm(high - low)
+    ring = trims.around(skin, low * 0.62 + high * 0.38, np.array([1.0, 0, 0]), np.cross(axis, [1.0, 0, 0]), 72, 0.05)
+    band = parts.band('choker', 'belt', ring, axis, [(-0.001, -0.0075), (0.0018, -0.0072), (0.0026, -0.004), (0.0026, 0.004), (0.0018, 0.0072), (-0.001, 0.0075)])
+    front = ring[ring[:, 1].argmin()]
+    return [band, aim(heart('pendant', 0.0115, 0.0045), front + [0, -0.0035, -0.0135], np.array([0, -1.0, 0.12]))]
+
+
+def heart_outline(size: float, count: int) -> np.ndarray:
+    a = np.linspace(0, 2 * np.pi, count, endpoint=False)
+    x = 16 * np.sin(a) ** 3
+    y = 13 * np.cos(a) - 5 * np.cos(2 * a) - 2 * np.cos(3 * a) - np.cos(4 * a)
+    return np.stack([x, y + 2.5], 1) / 17 * size
+
+
+def heart(name: str, size: float, depth: float) -> bpy.types.Object:
+    """Domed metal heart lying on z = 0 with its point toward -y."""
+    edge = heart_outline(size, 48)
+    rows = [np.column_stack([edge * scale, np.full(len(edge), depth * rise)]) for scale, rise in ((1.0, -0.5), (1.04, 0.0), (0.96, 0.45), (0.8, 0.75), (0.45, 0.96), (0.05, 1.0))]
+    return parts.grid(name, 'clasp', np.array(rows), wrap=True, close_ends=True)
+
+
+def hip_chain(belt_loop: bpy.types.Object, over: bpy.types.Object) -> bpy.types.Object:
+    """Two loops of chain from the front of the belt to the back, over her left hip."""
+    waist, cloth_tree = parts.surface_tree(belt_loop), parts.surface_tree(over)
+    links = []
+    for start, end, drop in ((-62, 48, 0.062), (-48, 62, 0.098)):
+        path = []
+        for t in np.linspace(0, 1, 60):
+            angle = np.radians(start + (end - start) * t)
+            way = Vector((np.cos(angle), np.sin(angle), 0))
+            height = WAIST - 0.012 - drop * (1 - (2 * t - 1) ** 2)
+            hit = max((h for h in (tree.ray_cast(Vector((0, -0.018, height)) + way * 0.5, -way)[0] for tree in (waist, cloth_tree)) if h is not None), key=lambda h: (h - Vector((0, -0.018, height))).length)
+            path.append(np.array(hit) + np.array(way) * 0.0045)
+        length = np.linalg.norm(np.diff(path, axis=0), axis=1).sum()
+        path = parts.spline(path[::4], int(length / 0.0088) + 1)
+        ahead = np.gradient(path, axis=0)
+        ahead /= np.linalg.norm(ahead, axis=1, keepdims=True)
+        for i, (point, along) in enumerate(zip(path, ahead)):
+            out_of = point * [1, 1, 0] - [0, -0.018, 0]
+            out_of /= np.linalg.norm(out_of)
+            # Links lie flat and stand on edge in turns.
+            links.append(chain_link(point, along, out_of if i % 2 else np.cross(along, out_of)))
+    return parts.join('hipChain', links)
+
+
+def chain_link(centre: np.ndarray, along: np.ndarray, normal: np.ndarray, length: float = 0.0066, width: float = 0.0042, wire: float = 0.0013) -> bpy.types.Object:
+    """Oval ring. `normal` points out of its plane."""
+    side = np.cross(normal, along)
+    side /= np.linalg.norm(side)
+    a = np.linspace(0, 2 * np.pi, 12, endpoint=False)
+    rows = []
+    for b in np.linspace(0, 2 * np.pi, 6):
+        middle = np.outer(np.cos(a) * length, along) + np.outer(np.sin(a) * width, side)
+        out_of = middle / np.linalg.norm(middle, axis=1, keepdims=True)
+        rows.append(centre + middle + out_of * wire * np.cos(b) + normal * wire * np.sin(b))
+    obj = parts.grid('link', 'chain', np.array(rows), wrap=True)
+    weld(obj)
+    return obj
+
+
+def nose_ring() -> bpy.types.Object:
+    """Small hoop through her left nostril."""
+    outward = np.array([0.55, -0.835, 0.0])
+    ring = chain_link(np.array([0.0172, -0.1310, 1.4608]), UP, np.cross(outward, UP), 0.0044, 0.0044, 0.0008)
+    ring.name = 'noseRing'
+    return ring
+
+
+def cat_ear() -> bpy.types.Object:
+    """Left ear for the band of the headset: a leaf with a hollow front."""
+    root = gear.helmet_point(np.array(0.0), np.array(0.37))
+    axis = np.array([0.42, 0.0, 0.91])
+    across = np.array([axis[2], 0, -axis[0]])
+    a = np.linspace(0, 2 * np.pi, 40, endpoint=False)
+    rows = []
+    for v in np.linspace(-0.24, 1, 16):
+        taper = np.clip(1 - max(v, 0) ** 1.35, 0, 1)
+        half, thick = 0.0035 + 0.0355 * taper ** 0.9, 0.0034 + 0.0180 * taper ** 0.8
+        depth = np.sin(a) * thick
+        # The front is pressed in, which leaves a rim around the inner ear.
+        hollow = np.clip(1 - (np.cos(a) / 0.8) ** 4, 0, 1) * (np.sin(a) < 0)
+        depth = depth + hollow * thick * (1.35 if v > 0.02 else 0)
+        rows.append(root + axis * 0.074 * v + np.outer(np.cos(a) * half, across) + np.outer(depth, [0, 1.0, 0]) + np.array([0, -0.004 * v, 0]))
+    return parts.grid('ear', 'headset', np.array(rows), wrap=True, close_ends=True)
+
+
+def microphone() -> list[bpy.types.Object]:
+    """Boom from the left cup of the headset to the corner of her mouth."""
+    path = parts.spline([(0.128, -0.030, 1.492), (0.126, -0.062, 1.462), (0.108, -0.104, 1.442), (0.078, -0.134, 1.437)], 20)
+    boom = parts.tube('boom', 'headset', path, 0.0028, 0.0028, np.array([1.0, 0, 0.1]), 10)
+    a, b = np.linspace(0, 2 * np.pi, 20, endpoint=False), np.linspace(-1, 1, 11)
+    ball = path[-1] + [-0.006, -0.003, 0]
+    rows = [ball + np.stack([np.cos(a) * np.sqrt(max(1 - h * h, 1e-4)) * 0.0085, np.sin(a) * np.sqrt(max(1 - h * h, 1e-4)) * 0.0085, np.full(20, h * 0.0085)], 1) for h in b]
+    return [boom, parts.grid('foam', 'headset', np.array(rows), wrap=True, close_ends=True)]

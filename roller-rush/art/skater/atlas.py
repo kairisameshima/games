@@ -89,6 +89,15 @@ def star(x: np.ndarray, y: np.ndarray, radius: float) -> np.ndarray:
     return ((px - ax) * nx + (py - ay) * ny) / length
 
 
+def heart(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Signed distance to a heart around the origin, about 1.2 wide and 1.1 tall, positive inside."""
+    x, y = np.abs(x), y + 0.55
+    lobe = np.hypot(x - 0.25, y - 0.75) - np.sqrt(2) / 4
+    fold = 0.5 * np.maximum(x + y, 0)
+    side = np.sqrt(np.minimum(x ** 2 + (y - 1) ** 2, (x - fold) ** 2 + (y - fold) ** 2)) * np.sign(x - y)
+    return -np.where(x + y > 1, lobe, side)
+
+
 class Atlas:
     def __init__(self, name: str) -> None:
         self.name = name

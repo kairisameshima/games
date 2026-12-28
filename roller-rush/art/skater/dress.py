@@ -97,7 +97,7 @@ def main() -> None:
     for obj in (*worn, *loose):
         parts.face_outward(obj)
     add_bones(armature, clothes.bones)
-    hide_skin(body, worn, clothes.sealed)
+    hide_skin(body, [obj for obj in worn if obj not in clothes.swinging], clothes.sealed)
     parts.label(body, 'skin')
     for obj in (body, *worn, *loose):
         bind(obj, armature)

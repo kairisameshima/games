@@ -9,7 +9,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
 from atlas import (
     AMBER, ANKLE, BLUSH, CREAM, CRIMSON, DEEP_TEAL, ELBOW, EYE, FADED, FOOT_HEADING, GOLD, HELMET, INDIGO, INK, LIP, MOUTH, NAVY, NOSE, PALE_DENIM,
-    RED, SHADE, SHOULDER, SKIN, TEAL, THREAD, WHITE, Atlas, bell, blend, fractal, noise, rgb, seam_field, star, step, stitches,
+    RED, SHADE, SHOULDER, SKIN, TEAL, THREAD, WHITE, Atlas, bell, blend, fractal, heart, noise, rgb, seam_field, star, step, stitches,
 )
 
 
@@ -255,7 +255,62 @@ def paint_scrunchie(atlas: Atlas, shade: np.ndarray = DEEP_TEAL, light: np.ndarr
     atlas.fill(at, blend(np.broadcast_to(shade, p.shape), light, fold), 0.001 * fold, 0.95, extra=0.9)
 
 
-def paint_skin(atlas: Atlas, zinc: np.ndarray | None = None, socks: np.ndarray | None = None, top: np.ndarray | None = None) -> None:
+class MakeUp(NamedTuple):
+    """A full face of make-up, with nail polish to match."""
+    lips: np.ndarray
+    lids: np.ndarray
+    # Liner, and the small hearts under the eyes.
+    ink: np.ndarray
+    polish: np.ndarray
+
+
+# Middle of each nail of the left hand at rest, the way it faces, and the way the finger points.
+NAILS = np.array([
+    [(0.3169, -0.0828, 0.8563), (0.482, -0.841, 0.244), (-0.216, -0.384, -0.898)], [(0.3381, -0.0490, 0.7915), (0.851, -0.465, -0.242), (-0.279, -0.011, -0.960)],
+    [(0.3420, -0.0229, 0.7806), (0.958, -0.142, -0.249), (-0.249, 0.022, -0.968)], [(0.3465, 0.0065, 0.7902), (0.969, 0.071, -0.237), (-0.244, 0.113, -0.963)],
+    [(0.3415, 0.0294, 0.8171), (0.797, 0.581, -0.164), (-0.294, 0.136, -0.946)],
+])
+
+
+def make_up(color: np.ndarray, p: np.ndarray, look: MakeUp) -> np.ndarray:
+    """Shapes the face the way a make-up artist does: shade under the cheekbones, along the jaw and beside the nose, light on top of them."""
+    ax, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
+    mirror = np.stack([ax, y, z], 1)
+    face = z > 1.36
+    front = face * (y < -0.05)
+    ear, mouth = np.array([0.096, -0.035, 1.468]), np.array([0.054, -0.108, 1.448])
+    share = np.clip((mirror - ear) @ (mouth - ear) / ((mouth - ear) @ (mouth - ear)), 0, 1)
+    hollow = bell(np.linalg.norm(mirror - ear - share[:, None] * (mouth - ear), axis=1), 0.0115) * (1 - 0.45 * share)
+    jaw = step(1.434, 1.404, z) * step(0.028, 0.06, ax)
+    nose = bell(ax - 0.0125, 0.0036) * step(1.472, 1.482, z) * step(1.522, 1.506, z) * (y < -0.1)
+    color = blend(color, SHADE * 0.92, face * np.maximum.reduce([0.55 * hollow, 0.4 * jaw, 0.35 * nose]))
+    color = blend(color, rgb(0xC9566F), 0.42 * bell(np.linalg.norm((mirror - [0.068, -0.095, 1.473]) * [0.8, 0.8, 1.5], axis=1), 0.016) * face)
+    bridge = bell(ax, 0.0042) * step(1.468, 1.476, z) * step(1.516, 1.504, z) * (y < -0.11)
+    color = blend(color, rgb(0xF0C6A6), face * np.maximum(0.45 * bridge, 0.5 * bell(np.linalg.norm((mirror - [0.066, -0.098, 1.489]) * [0.8, 0.8, 1.7], axis=1), 0.011)))
+
+    smoke = bell(np.linalg.norm((mirror - EYE - [0.004, 0, 0.0165]) * [0.6, 0.6, 1.05], axis=1), 0.0165)
+    under = bell(np.linalg.norm((mirror - EYE - [0.007, 0, -0.0165]) * [0.5, 0.5, 1.7], axis=1), 0.0075)
+    color = blend(color, look.lids, face * np.maximum(0.8 * smoke, 0.5 * under))
+    color = blend(color, look.ink, step(-0.0002, 0.0004, heart((ax - EYE[0] - 0.013) / 0.0084, (z - EYE[2] + 0.0322) / 0.0084) * 0.0084) * front)
+    # The wing goes from the outer corner of the eye up and out, thinning toward its tip.
+    along = np.clip(((ax - EYE[0] - 0.020) * 0.86 + (z - EYE[2] + 0.0005) * 0.51) / 0.0195, 0, 1)
+    off = np.hypot(ax - EYE[0] - 0.020 - 0.0168 * along, z - EYE[2] + 0.0005 - 0.0099 * along)
+    return blend(color, look.ink, step(0.0004, -0.0004, off - 0.0027 * (1 - along)) * front)
+
+
+def nails(p: np.ndarray, n: np.ndarray) -> np.ndarray:
+    """1 on the finger nails."""
+    flip = np.stack([np.where(p[:, 0] < 0, -1.0, 1.0), np.ones(len(p)), np.ones(len(p))], 1)
+    q, facing = p * flip, n * flip
+    mask = np.zeros(len(p))
+    for middle, out, along in NAILS:
+        off = q - middle
+        field = 1 - np.hypot(off @ along / 0.0068, off @ np.cross(along, out) / 0.0047)
+        mask = np.maximum(mask, step(0.0, 0.14, field) * (np.abs(off @ out) < 0.006) * (facing @ out > 0.15))
+    return mask
+
+
+def paint_skin(atlas: Atlas, zinc: np.ndarray | None = None, socks: np.ndarray | None = None, top: np.ndarray | None = None, look: MakeUp | None = None) -> None:
     """`zinc` is sun cream on the nose and the cheeks. `socks` show between long trousers and the boots, and a `top` in the armholes of a vest."""
     at, p, n, _ = atlas.select('skin')
     x, y, z = p.T
@@ -268,7 +323,7 @@ def paint_skin(atlas: Atlas, zinc: np.ndarray | None = None, socks: np.ndarray |
     tip = bell(np.linalg.norm(p - NOSE, axis=1), 0.013) * face
     chin = bell(np.linalg.norm(p - [0, -0.118, 1.405], axis=1), 0.016) * face
     ear = step(0.094, 0.104, ax) * face
-    color = blend(color, BLUSH, 0.46 * cheek + 0.42 * tip + 0.18 * chin + 0.5 * ear)
+    color = blend(color, BLUSH, (0.46 * cheek + 0.42 * tip) * (0.3 if look else 1) + 0.18 * chin + 0.5 * ear)
     bright = rgb(0xE2B193)
     color = blend(color, bright, face * (0.4 * bell(np.linalg.norm(p - [0, -0.135, 1.51], axis=1), 0.022) + 0.35 * bell(np.linalg.norm(mirror - [0.045, -0.115, 1.488], axis=1), 0.013)))
     # Lids carry a warm tint and a defined crease.
@@ -283,7 +338,8 @@ def paint_skin(atlas: Atlas, zinc: np.ndarray | None = None, socks: np.ndarray |
     lower = 0.0104 * (1 - wide ** 2.4) + 0.0004
     inside = np.where(z > centre, (z - centre) / upper, (centre - z) / lower)
     lips = step(1.1, 0.86, inside) * (ax < 0.0335) * (y < -0.085) * face
-    color = blend(color, np.where((z > centre)[:, None], LIP * 0.86, LIP * 1.08), 0.88 * lips)
+    lipstick = look.lips if look else LIP
+    color = blend(color, np.where((z > centre)[:, None], lipstick * 0.86, lipstick * 1.08), 0.88 * lips)
     seam = bell(z - centre, 0.0011) * (ax < 0.034) * (y < -0.085) * face
     color = blend(color, rgb(0x5C2226), 0.75 * seam)
 
@@ -304,11 +360,14 @@ def paint_skin(atlas: Atlas, zinc: np.ndarray | None = None, socks: np.ndarray |
     knuckle = hand * step(0.86, 0.80, z) * (0.5 + 0.5 * noise(p, 60, 3))
     color = blend(color, BLUSH, 0.28 * knuckle)
     color = blend(color, BLUSH, 0.25 * (z < 0.75) * (n[:, 1] > 0) * fractal(p, 26, 2, 4))
+    polish = nails(p, n) if look else np.zeros(len(p))
+    if look:
+        color = blend(make_up(color, p, look), look.polish, polish)
     ao = atlas.occlusion[at]
     color = blend(color, color * rgb(0xD98068) * 1.1, 0.35 * (1 - ao))
     pores = 0.00022 * (fractal(p, 620, 2, 2) - 0.5) * (1 - lips)
     crease = 0.0005 * np.abs(np.sin(x * 900 + 3 * noise(p, 200))) * lips
-    rough = 0.5 - 0.1 * face * bell(np.linalg.norm(p - [0, -0.13, 1.5], axis=1), 0.035) - 0.2 * lips + 0.08 * (fractal(p, 90, 2) - 0.5)
+    rough = 0.5 - 0.1 * face * bell(np.linalg.norm(p - [0, -0.13, 1.5], axis=1), 0.035) - 0.2 * lips - 0.32 * polish + 0.08 * (fractal(p, 90, 2) - 0.5)
     atlas.fill(at, color, pores - crease, rough, extra=1.0)
 
 

@@ -4,10 +4,11 @@ import { atmosphere, keyColor, skyModel } from './atmosphere.ts'
 const LIMIT = 420
 const STILL = new T.Vector3()
 
-type Kind = 'spark' | 'dust' | 'glint' | 'drop' | 'confetti'
+type Kind = 'spark' | 'dust' | 'glint' | 'drop' | 'confetti' | 'heart'
 // Shape id, gravity, drag, stretch along the velocity.
 const KINDS: Readonly<Record<Kind, readonly [shape: number, gravity: number, drag: number, stretch: number]>> = {
   spark: [0, 9, 1.2, 0.028], dust: [1, -0.25, 3.2, 0], glint: [2, 0, 3.4, 0], drop: [3, 9.8, 0.4, 0.022], confetti: [4, 3.2, 2.1, 0],
+  heart: [5, -0.9, 1.4, 0],
 }
 
 type Particle = { kind: Kind; at: T.Vector3; velocity: T.Vector3; carry: T.Vector3; color: T.Color; size: number; age: number; life: number; seed: number }
@@ -36,13 +37,18 @@ void main() {
     view.xy += dir * corner.y * (size + length(along) * motion.w) + vec2(dir.y, -dir.x) * corner.x * size;
   } else {
     float a = state.w * 6.2831853 + state.y * (state.w - 0.5) * 9.0;
-    if (state.z > 3.5) corner.x *= cos(state.y * 21.0 + state.w * 20.0);
+    if (state.z > 4.5) {
+      // Hearts stay upright, sway a little and pop in and out.
+      a = 0.3 * sin(state.y * 7.0 + state.w * 20.0);
+      size *= smoothstep(0.0, 0.12, state.y) * (1.0 - smoothstep(0.7, 1.0, state.y));
+    } else if (state.z > 3.5) corner.x *= cos(state.y * 21.0 + state.w * 20.0);
     view.xy += mat2(cos(a), -sin(a), sin(a), cos(a)) * corner * size;
   }
   vWorld = at;
   // Puffs thin out where they would cut into the ground, and right in front of the lens.
   float height = (inverse(viewMatrix) * view).y - uFloor;
-  vFade = state.z > 0.5 && state.z < 1.5 ? smoothstep(-0.02, 0.16, height) * smoothstep(1.4, 3.6, -view.z) : 1.0;
+  float near = state.z > 4.5 ? smoothstep(1.2, 2.6, -view.z) : 1.0;
+  vFade = state.z > 0.5 && state.z < 1.5 ? smoothstep(-0.02, 0.16, height) * smoothstep(1.4, 3.6, -view.z) : near;
   gl_Position = projectionMatrix * view;
 }
 `
@@ -70,7 +76,15 @@ void main() {
     vec2 p = abs(vPoint);
     alpha = (0.03 / (p.x * p.y * 34.0 + 0.03)) * smoothstep(1.0, 0.1, r) * (1.0 - age);
   } else if (shape < 3.5) alpha = smoothstep(1.0, 0.4, length(vPoint * vec2(1.0, 0.9))) * 0.8 * (1.0 - age * age);
-  else alpha = step(max(abs(vPoint.x), abs(vPoint.y) * 1.6), 0.95) * smoothstep(1.0, 0.8, age);
+  else if (shape < 4.5) alpha = step(max(abs(vPoint.x), abs(vPoint.y) * 1.6), 0.95) * smoothstep(1.0, 0.8, age);
+  else {
+    // Seven squares wide and six high, with a glint at the top left and shade along the lower right.
+    vec2 square = floor(vec2(vPoint.x, -vPoint.y) * 3.6 + vec2(3.5, 3.0));
+    float column = abs(square.x - 3.0), widest = min(3.0, 5.0 - square.y);
+    alpha = square.y < 0.0 || column > widest || (square.y < 1.0 && (column < 1.0 || column > 2.0)) ? 0.0 : 1.0;
+    if (square.y == 1.0 && (square.x == 1.0 || square.x == 2.0)) color = vec3(dot(color, vec3(0.5)));
+    else if (square.y > 0.0 && square.x - 3.0 >= widest) color *= vec3(0.55, 0.4, 0.6);
+  }
   alpha *= vFade;
   if (alpha < 0.004) discard;
   gl_FragColor = vec4(applyHaze(color, vWorld), alpha * vTint.a);
@@ -255,6 +269,15 @@ export class Effects {
       const v = new T.Vector3((Math.random() - 0.5) * 5, 2 + Math.random() * 3.6, (Math.random() - 0.5) * 4).addScaledVector(travel, 0.92)
       color.setHSL([0.13, 0.96, 0.5, 0.03][i % 4], 0.95, 0.55).multiplyScalar(1.5)
       this.emit('confetti', at, v, color, 0.035 + Math.random() * 0.025, 0.7 + Math.random() * 0.6)
+    }
+  }
+
+  hearts(at: T.Vector3, travel: T.Vector3, count: number): void {
+    const color = new T.Color()
+    for (let i = 0; i < count; i++) {
+      const v = new T.Vector3((Math.random() - 0.5) * 2.8, 0.2 + Math.random() * 1.7, (Math.random() - 0.5) * 1.2).addScaledVector(travel, 0.98)
+      color.setRGB(1.35, 0.07 + Math.random() * 0.1, 0.42 + Math.random() * 0.25)
+      this.emit('heart', at, v, color, 0.045 + Math.random() * 0.045, 0.55 + Math.random() * 0.45)
     }
   }
 

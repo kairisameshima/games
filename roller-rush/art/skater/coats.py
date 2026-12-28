@@ -3,12 +3,12 @@
 COATS = [
     'skin', 'jacket', 'rib', 'zip', 'denim', 'denim_trim', 'sock', 'neoprene', 'cap', 'strap', 'glove', 'plate', 'shell', 'shell_trim',
     'liner', 'buckle', 'leather', 'sole', 'heel', 'lace', 'metal', 'wheel', 'hub', 'rubber', 'tongue', 'hair', 'scrunchie', 'brow', 'lash',
-    'suit', 'tights', 'cape', 'collar', 'belt', 'clasp', 'stud', 'float', 'duck', 'crest', 'headset', 'peak',
+    'suit', 'tights', 'cape', 'collar', 'belt', 'clasp', 'stud', 'float', 'duck', 'crest', 'headset', 'peak', 'skirt', 'chain',
 ]
 # Hard parts share the second atlas and shader. Everything else that is not listed below is cloth or skin.
 GEAR = (
     'shell', 'shell_trim', 'liner', 'cap', 'plate', 'buckle', 'leather', 'sole', 'heel', 'lace', 'metal', 'wheel', 'hub', 'rubber', 'tongue',
-    'clasp', 'stud', 'float', 'duck', 'crest', 'headset', 'peak',
+    'clasp', 'stud', 'float', 'duck', 'crest', 'headset', 'peak', 'chain',
 )
 # Lacquered parts of the helmet.
 LACQUERED = ('shell', 'peak')

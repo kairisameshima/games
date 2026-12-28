@@ -142,7 +142,7 @@ body[data-mode=playing] .hud { display: block }
   .best span { display: none }
   .card { font-size: min(3.9vw, 2.2vh) }
   /* The skater stands between the caption and the row of outfits. */
-  #rail { width: 100%; margin-top: auto; padding: 0 4vw; gap: 1.9vw; font-size: min(3.7vw, 2.1vh) }
+  #rail { width: 100%; margin-top: auto; padding: 0 3vw; gap: 1.4vw; font-size: min(3.7vw, 2.1vh) }
   .outfit { flex: 1 1 0; max-width: 5.6em }
   /* The row of outfits takes its place. */
   body[data-mode=wardrobe] .legend { display: none }

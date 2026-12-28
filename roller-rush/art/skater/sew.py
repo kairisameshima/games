@@ -22,7 +22,9 @@ TUCK = 0.009
 
 def borrow_weights(obj: bpy.types.Object, sources: list[bpy.types.Object], rounds: int = 0) -> None:
     """Skins a part like the nearest points of what it is sewn to."""
-    points, tables, names = [], [], [g.name for g in bpy.data.objects['body'].vertex_groups]
+    points, tables = [], []
+    # Bones of the body, and those that a garment brings along.
+    names = list(dict.fromkeys(g.name for owner in (bpy.data.objects['body'], *sources) for g in owner.vertex_groups))
     for source in sources:
         local = [g.name for g in source.vertex_groups]
         table = rig.weights(source)

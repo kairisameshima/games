@@ -2,7 +2,7 @@ import * as T from 'three'
 import { weather } from './atmosphere.ts'
 import { addLightSurface, castLightly, detailReady } from './detail.ts'
 import { loadModel, loadTexture } from './library.ts'
-import type { Outfit } from './outfits.ts'
+import type { Dye, Outfit } from './outfits.ts'
 import { Rig } from './rig.ts'
 
 const WEAVE_TILE = 0.06
@@ -173,7 +173,7 @@ export class Skater {
     const centre = eye.getWorldPosition(new T.Vector3())
     return new Skater(outfit, scene, {
       cloth: clothMaterial(wear), head: skinMaterial(wear, true), limbs: skinMaterial(wear, false), gear: gearMaterial(gear), shell: shellMaterial(gear),
-      hair: hairMaterial(outfit.dye), eyes: eyeMaterial(centre, (ball.max.y - ball.min.y) / 2),
+      hair: hairMaterial(outfit.dye, outfit.split ?? outfit.dye), eyes: eyeMaterial(centre, (ball.max.y - ball.min.y) / 2),
     }, [wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks])
   }
 }
@@ -293,24 +293,28 @@ function shellMaterial(uniforms: Textures): T.Material {
   })
 }
 
-function hairMaterial([root, middle, tip]: Outfit['dye']): T.Material {
+function dyeColors(dye: Dye): T.IUniform<T.Color[]> {
+  return { value: dye.map(hex => new T.Color(hex)) }
+}
+
+function hairMaterial(dye: Dye, split: Dye): T.Material {
   const material = new T.MeshStandardMaterial({ roughness: 0.55, side: T.DoubleSide })
   return weather(material, {
-    key: 'skater-hair', uniforms: { uRoot: { value: new T.Color(root) }, uMiddle: { value: new T.Color(middle) }, uTip: { value: new T.Color(tip) }, ...heroFill }, finish: fill,
+    key: 'skater-hair', uniforms: { uDye: dyeColors(dye), uSplit: dyeColors(split), ...heroFill }, finish: fill,
     vertexPars: `varying vec2 vStrand;
       varying vec4 vLock;
       attribute vec4 color;`,
     displace: 'vStrand = uv; vLock = color;',
-    fragmentPars: `${fillPars} uniform vec3 uRoot;
-      uniform vec3 uMiddle;
-      uniform vec3 uTip;
+    fragmentPars: `${fillPars} uniform vec3 uDye[3];
+      uniform vec3 uSplit[3];
       varying vec2 vStrand;
       varying vec4 vLock;
       float line(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(fract(sin(i * 91.7) * 4375.5), fract(sin((i + 1.0) * 91.7) * 4375.5), f); }`,
     surface: /* glsl */`
       float fine = line(vStrand.x * 1900.0 + vLock.g * 97.0), broad = line(vStrand.x * 420.0 + vLock.g * 31.0 + vStrand.y * 6.0);
-      vec3 dye = mix(uRoot, uMiddle, smoothstep(0.0, 0.42, vLock.r));
-      dye = mix(dye, uTip, smoothstep(0.5, 1.0, vLock.r + (vLock.g - 0.5) * 0.35));
+      bool other = vLock.b > 0.5;
+      vec3 dye = mix(other ? uSplit[0] : uDye[0], other ? uSplit[1] : uDye[1], smoothstep(0.0, 0.42, vLock.r));
+      dye = mix(dye, other ? uSplit[2] : uDye[2], smoothstep(0.5, 1.0, vLock.r + (vLock.g - 0.5) * 0.35));
       diffuseColor.rgb = dye * (0.62 + 0.5 * fine + 0.32 * broad);
       occlusion = mix(0.55, 1.0, fine) * mix(0.62, 1.0, smoothstep(0.0, 0.25, vLock.r));
       slopeUv = vStrand;

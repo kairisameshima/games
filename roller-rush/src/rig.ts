@@ -18,6 +18,8 @@ type Joint = {
   turn: T.Quaternion
   position: T.Vector3
   posed: boolean
+  /** Does not keep its distance to its parent. */
+  loose: boolean
 }
 
 const RIGHT = new T.Vector3(1, 0, 0)
@@ -51,7 +53,7 @@ export class Rig {
       const slot = this.joints.length
       this.index.set(bone.name, slot)
       this.joints.push({
-        bone, parent, rest, restTurn, turn: new T.Quaternion(), position: rest.clone(), posed: false,
+        bone, parent, rest, restTurn, turn: new T.Quaternion(), position: rest.clone(), posed: false, loose: false,
         parentRestInverse: (parent < 0 ? bone.parent!.getWorldQuaternion(new T.Quaternion()) : this.joints[parent].restTurn.clone()).invert(),
       })
       for (const child of bone.children) if (child instanceof T.Bone) visit(child, slot)
@@ -110,6 +112,13 @@ export class Rig {
     this.settle(this.at(name)).turn.copy(rotation)
   }
 
+  /** Puts a joint somewhere else than its parent would hold it. Whatever hangs between the two stretches. */
+  put(name: string, position: T.Vector3): void {
+    const joint = this.settle(this.at(name))
+    joint.position.copy(position)
+    joint.loose = true
+  }
+
   /** Points the segment that starts at `name` along `direction`, with `axis` as its hinge. */
   aim(name: string, end: string, direction: T.Vector3, axis: T.Vector3): void {
     const joint = this.settle(this.at(name))
@@ -149,6 +158,9 @@ export class Rig {
       if (joint.parent < 0) relative.copy(joint.turn)
       else relative.copy(this.joints[joint.parent].turn).invert().multiply(joint.turn)
       joint.bone.quaternion.copy(joint.parentRestInverse).multiply(relative).multiply(joint.restTurn)
+      if (!joint.loose) continue
+      const parent = this.joints[joint.parent]
+      joint.bone.position.copy(joint.position).sub(parent.position).applyQuaternion(relative.copy(parent.turn).multiply(parent.restTurn).invert())
     }
     const hips = this.joints[0]
     // The armature object carries no rotation or scale, so skater space equals its local space.

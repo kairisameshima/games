@@ -24,7 +24,7 @@ export class Career {
     } catch (error) {
       console.warn('Saved progress is damaged, starting over', error)
     }
-    this.totals = { falls: count(stored.falls), stars: count(stored.stars), grinds: count(stored.grinds), flips: count(stored.flips), best: count(best) }
+    this.totals = { falls: count(stored.falls), stars: count(stored.stars), grinds: count(stored.grinds), flips: count(stored.flips), shields: count(stored.shields), best: count(best) }
     const names: unknown[] = Array.isArray(stored.seen) ? stored.seen : []
     this.seen = new Set(OUTFITS.filter(outfit => names.includes(outfit.id)).map(outfit => outfit.id))
     this.announced = new Set(OUTFITS.filter(outfit => this.owns(outfit)).map(outfit => outfit.id))
@@ -43,6 +43,7 @@ export class Career {
     if (cue === 'star' || cue === 'shield') this.totals.stars++
     if (cue === 'grind') this.totals.grinds++
     if (cue === 'crash' && run.crash === 'gap') this.totals.falls++
+    if (cue === 'save') this.totals.shields++
     if (cue === 'flip') this.flipping = true
     else if (cue === 'crash' || cue === 'save') this.flipping = false
     else if (this.flipping && (cue === 'land' || cue === 'grind')) {

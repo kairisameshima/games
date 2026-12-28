@@ -207,14 +207,19 @@ export class ChaseView {
     const middle = performer.middle
     if (cue === 'grind') effects.sparks(feet, travel, 26)
     else if (cue === 'star') {
-      effects.burst(new T.Vector3(feet.x, middle.y + 0.15, feet.z - 0.35), travel, GOLD, 10)
+      const star = new T.Vector3(feet.x, middle.y + 0.15, feet.z - 0.35)
+      effects.burst(star, travel, GOLD, 10)
+      if (performer.outfit.hearts) effects.hearts(star, travel, 2)
       performer.cheer(0.3)
     } else if (cue === 'shield' || cue === 'save') {
       effects.burst(middle, travel, TEAL, 26)
       if (cue === 'shield') {
-        effects.confetti(middle, travel, 40)
+        this.shower(travel, 40)
         this.charge = 1
-      } else camera.shake(0.7)
+      } else {
+        if (performer.outfit.hearts) effects.hearts(middle, travel, 12)
+        camera.shake(0.7)
+      }
       performer.cheer(1)
     } else if (cue === 'land') {
       effects.dust(feet, travel, Math.round(5 + run.impact * 10), 1.2 + run.impact)
@@ -237,11 +242,17 @@ export class ChaseView {
     }
   }
 
-  /** Confetti for something bigger than a trick. */
+  /** For something bigger than a trick. */
   celebrate(run: Run): void {
+    this.shower(this.performer.travel(run.speed / METER), 32)
+    this.performer.cheer(1)
+  }
+
+  /** Confetti, or hearts if that is what her outfit throws. */
+  private shower(travel: T.Vector3, count: number): void {
     const { performer, effects } = this
-    effects.confetti(performer.middle, performer.travel(run.speed / METER), 32)
-    performer.cheer(1)
+    if (performer.outfit.hearts) effects.hearts(performer.middle, travel, Math.round(count / 2))
+    else effects.confetti(performer.middle, travel, count)
   }
 
   get trick(): Performer['trick'] {
@@ -284,7 +295,7 @@ export class ChaseView {
     this.sun.position.copy(keyDirection)
     this.sun.color.copy(keyColor)
     if (performer.update(run, time, dt, ready, this.pointer) && ready) {
-      effects.confetti(performer.middle, STILL, 26)
+      this.shower(STILL, 26)
       effects.burst(performer.middle, STILL, GOLD, 16)
     }
     camera.update(run, performer, dt, time, ready)

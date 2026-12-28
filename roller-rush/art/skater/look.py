@@ -48,6 +48,7 @@ SWATCH = {
     'hair': (0x3A2350, 0.38), 'scrunchie': (0x25C9C4, 0.8), 'brow': (0x2A1A35, 0.7), 'lash': (0x140E1C, 0.6),
     'suit': (0xD8DCE6, 0.5), 'tights': (0x3A3346, 0.8), 'cape': (0x2A4FC0, 0.6), 'collar': (0xE0405A, 0.6), 'belt': (0x35507A, 0.5), 'clasp': (0xE8C060, 0.25),
     'stud': (0xC9CDD6, 0.25), 'float': (0xFF7A1A, 0.15), 'duck': (0xFFD21F, 0.35), 'crest': (0xA8E020, 0.7), 'headset': (0x25C9C4, 0.3), 'peak': (0xF4EFE3, 0.2),
+    'skirt': (0xC4A0F0, 0.7), 'chain': (0xD5D8DE, 0.25),
 }
 
 
