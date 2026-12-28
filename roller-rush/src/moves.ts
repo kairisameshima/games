@@ -214,11 +214,11 @@ const THROW = pose({
   R: { footX: 0.08, footY: 0.1, footZ: 0.12, footPitch: 44, swing: 158, out: 16, elbow: 14, fist: 10, shrug: 10 },
 })
 
-/** Knees out, right hand on the right skate, left arm thrown high. */
+/** Knees together and both skates pulled up under her, right hand on the outside of the right boot, left arm thrown high. */
 const GRAB = pose({
-  hipY: 0.0, hipPitch: 28, hipRoll: -17, spinePitch: 36, spineRoll: -21, spineYaw: -14, headPitch: -14, headYaw: 14,
-  L: { footX: 0.15, footY: 0.46, footZ: 0.06, footPitch: 20, footYaw: 10, knee: 34, swing: 24, out: 128, elbow: 12, fist: 6, wrist: -20, shrug: 14 },
-  R: { footX: 0.23, footY: 0.69, footZ: 0.05, footPitch: 12, footYaw: 24, knee: 30, swing: 16, out: 41, elbow: 35, palm: 18, wrist: 23, fist: 60 },
+  hipY: 0.0, hipPitch: 28, hipRoll: -17, spinePitch: 39, spineRoll: -30, spineYaw: -8, headPitch: -26, headYaw: 14, headRoll: 14,
+  L: { footX: 0.1, footY: 0.51, footZ: 0.09, footPitch: 34, footYaw: 2, knee: 0, swing: 24, out: 128, elbow: 12, fist: 6, wrist: -20, shrug: 14 },
+  R: { footX: 0.18, footY: 0.49, footZ: 0.02, footPitch: 34, footYaw: 4, knee: 2, swing: 50, out: 40, elbow: 22, twist: 28, palm: -8, wrist: 3, fist: 60 },
 })
 
 /** Side-on over the rail, looking down the line. Faces the skater's right. She stands about 69 degrees off the rail, so the feet are staggered to meet it. */
@@ -296,9 +296,10 @@ const SUPERSTAR: Style = {
 /** Each list comes round before anything in it repeats. Those for the wall have it to her right, and those for the rail look down it to her left. */
 export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
   air: [
+    // Sitting back in the air with her chest up. The straight legs come up to the hands, which hold the ankles.
     { name: 'toe touch', pose: pose({
-      hipY: 0.02, hipPitch: 36, spinePitch: 36, headPitch: -44,
-      both: { footX: 0.7, footY: 1.09, footZ: -0.26, footPitch: -25, footYaw: 20, knee: 40, swing: 49, out: 93, elbow: 4, twist: 24, palm: 6, wrist: 3, fist: 14 },
+      hipY: 0.02, hipPitch: 22, spinePitch: 30, headPitch: -40,
+      both: { footX: 0.57, footY: 1.14, footZ: -0.7, footPitch: -66, footYaw: 51, knee: 27, swing: 120, out: 61, elbow: 25, twist: 17, palm: 42, wrist: -6, fist: 30 },
     }) },
     TWIRLING,
     // Splits from her front left to her back right, so that the camera behind her sees both legs.
