@@ -4,6 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import gadgets_school_signs as gs  # noqa: E402
+import oni_shape  # noqa: E402
 from kit import ASSETS, Build, bake_occlusion, export, render, srgb, studio, triangles  # noqa: E402
 
 from mathutils import Vector  # noqa: E402
@@ -401,26 +402,57 @@ def build_wall_a():
     return obj, (W, D, H)
 
 
+# Share of the board's height, up and down from its middle, that the hands cover.
+HAND_REACH = 0.42
+
+
+def cutout(b, uv_name, outline, corner, size, y, thickness=0.03, mirror=False):
+    """A painted board, cut along an outline in millimetres. `corner` and `size` tell which part of the wall its picture shows."""
+    u0, v0, u1, v1 = gs.uv(uv_name)
+    left, top = corner
+    points = [(oni_shape.WIDTH - x, z) for x, z in reversed(outline)] if mirror else outline
+    at = [((x - oni_shape.MIDDLE) / 1000, (oni_shape.HEIGHT - z) / 1000) for x, z in points]
+    own = [(oni_shape.WIDTH - x if mirror else x, z) for x, z in points]
+    uv = [(u0 + (x - left) / size[0] * (u1 - u0), v1 - (z - top) / size[1] * (v1 - v0)) for x, z in own]
+    # The outline runs clockwise as seen from the front.
+    b.quad(SIGNS, WHITE, [(x, y, z) for x, z in reversed(at)], uv[::-1])
+    for (ax, az), (bx, bz) in zip(at, at[1:] + at[:1]):
+        b.quad('corrugated', CARDBOARD, [(ax, y, az), (bx, y, bz), (bx, y + thickness, bz), (ax, y + thickness, az)])
+
+
 def build_wall_b():
-    """Go-around wall: a painted cardboard stage-flat of a red oni demon barring the way with crossed
-    arms, battens behind, and the same huge maru/batsu disc up front."""
+    """Go-around wall: festival scenery in layers. An oni, cut out of board, stands before a painted fire and holds
+    the round sign with the cross. His horns reach over the backdrop."""
     b = B('school_wall_b')
-    W, D, H = 2.2, 1.2, 3.8
-    flat_y = -0.06
-    panel(b, SIGNS, WHITE, (-W / 2, flat_y, 0.0), (1, 0, 0), (0, 0, 1), W, H, uv_name='oni_demon')
-    frame_tint = TIMBER_DARK
-    for yy in (0.02, H - 0.02):
-        b.box('timber', frame_tint, (0.0, flat_y + 0.02, yy), (W / 2, 0.025, 0.03), bevel=0.006)
-    for xx in (-W / 2 + 0.03, W / 2 - 0.03):
-        b.box('timber', frame_tint, (xx, flat_y + 0.02, H / 2), (0.03, 0.025, H / 2 - 0.03), bevel=0.006)
-    for i in range(3):
-        bz = H * (0.2 + i * 0.3)
-        b.box('timber', TIMBER2, (0.0, flat_y + 0.12, bz), (W / 2 - 0.05, 0.03, 0.05), rotate=(0, math.radians(10 * (-1) ** i), 0), bevel=0.006)
-        b.tube('steel', STEEL_D, [(-W * 0.3, flat_y + 0.1, 0.1), (W * 0.3, flat_y + 0.1, H - 0.1)], 0.02, steps=5)
-    hazard_stripe(b, (0.0, flat_y - 0.02, 0.1), W, 0.14, 0.02)
-    quiz_board(b, (0.0, flat_y - 0.03, H * 0.3), radius=0.6)
-    obj = b.finish()
-    return obj, (W, D, H)
+    W, D, H = oni_shape.WIDTH / 1000, 1.2, oni_shape.HEIGHT / 1000
+    scenery_y, figure_y, sign_y, hand_y = 0.10, -0.06, -0.13, -0.19
+    scenery_h = H - oni_shape.SCENERY_TOP / 1000
+    u0, v0, u1, v1 = gs.uv('oni_scenery')
+    b.quad(SIGNS, WHITE, [(-W / 2, scenery_y, 0.0), (W / 2, scenery_y, 0.0), (W / 2, scenery_y, scenery_h), (-W / 2, scenery_y, scenery_h)],
+           [(u1, v0), (u1, v1), (u0, v1), (u0, v0)])
+    # The frame is behind the picture. In front, it would shade the corners, and the shade of a corner spreads over the whole picture.
+    for z in (0.03, scenery_h - 0.03):
+        b.box('timber', TIMBER_DARK, (0.0, scenery_y + 0.035, z), (W / 2, 0.03, 0.03), bevel=0.006)
+    for x in (-W / 2 + 0.03, W / 2 - 0.03):
+        b.box('timber', TIMBER_DARK, (x, scenery_y + 0.035, scenery_h / 2), (0.03, 0.03, scenery_h / 2 - 0.06), bevel=0.006)
+    for z in (H * 0.2, H * 0.5, H * 0.76):
+        b.box('timber', TIMBER2, (0.0, scenery_y + 0.09, z), (W / 2 - 0.05, 0.025, 0.05), bevel=0.006)
+    for side in (-1, 1):
+        b.tube('steel', STEEL_D, [(side * W * 0.3, scenery_y + 0.12, scenery_h - 0.3), (side * W * 0.34, D / 2, 0.02)], 0.02, steps=5)
+
+    cutout(b, 'oni', oni_shape.figure_outline(), (0, 0), (oni_shape.WIDTH, oni_shape.HEIGHT), figure_y)
+    sign_z, radius = H - oni_shape.BOARD_Y / 1000, oni_shape.BOARD_RADIUS / 1000
+    # No corner of the board lies behind a hand, or its shade would spread over the white.
+    turns = [2 * math.pi * i / 40 for i in range(40) if abs(math.sin(2 * math.pi * i / 40)) > HAND_REACH]
+    rim = [(math.cos(a) * radius, sign_z + math.sin(a) * radius) for a in turns]
+    b.quad('paint', WHITE, [(x, sign_y, z) for x, z in rim])
+    b.lathe('steel', STEEL_D, [(radius * 0.97, -0.015), (radius * 1.03, 0.0), (radius * 1.03, 0.03), (radius * 0.97, 0.045)],
+            center=(0.0, sign_y, sign_z), steps=40, axis='Y', caps=False)
+    for side in (-1, 1):
+        b.box('neon', RED, (0.0, sign_y - 0.012, sign_z), (radius * 0.85, 0.012, radius * 0.17), rotate=(0, side * math.radians(45), 0), bevel=0.01)
+        cutout(b, 'oni_hand', oni_shape.hand_outline(), (oni_shape.HAND_LEFT, oni_shape.HAND_TOP), (oni_shape.HAND_SIZE, oni_shape.HAND_SIZE), hand_y, mirror=side < 0)
+    hazard_stripe(b, (0.0, figure_y - 0.03, 0.1), W, 0.14, 0.02)
+    return b.finish(), (W, D, H)
 
 
 def build_stack():

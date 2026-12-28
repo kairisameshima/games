@@ -19,7 +19,10 @@ RECTS = {
     'bunkasai_banner':   (0, 1536, 1024, 1728),
     'gate_wide_banner':  (0, 1728, 1536, 1984),
     'start_sign':        (1536, 1728, 2048, 1984),
-    'oni_demon':         (0, 1984, 980, 3072),
+    'oni':               (0, 1984, 980, 3072),
+    # Lies on its side: its left edge is below.
+    'oni_scenery':       (980, 2400, 2048, 3072),
+    'oni_hand':          (1152, 1040, 1552, 1440),
     'daruma_belly':      (980, 1984, 1380, 2384),
 }
 
@@ -40,6 +43,8 @@ def uv_digit(i: int) -> tuple[float, float, float, float]:
 
 def main() -> None:
     from PIL import Image, ImageDraw, ImageFont
+
+    import oni_paint
 
     canvas = Image.new('RGB', (SIZE_W, SIZE_H), (40, 40, 40))
     draw = ImageDraw.Draw(canvas)
@@ -394,63 +399,11 @@ def main() -> None:
             draw.ellipse((px - 6, py - 6, px + 6, py + 6), fill=rng.choice(confetti))
         draw.rectangle((x0 + 6, y0 + 6, x1 - 6, y1 - 6), outline=(210, 40, 40), width=6)
 
-    def oni_demon():
-        """A painted cardboard stage-flat oni: red skin, yellow horns, bold black outlines,
-        arms crossed barring the way. No left/right directional cues, so it reads from the front."""
-        x0, y0, x1, y1 = box('oni_demon')
-        w, h = x1 - x0, y1 - y0
-        cx = x0 + w / 2
-        rect(x0, y0, x1, y1, (238, 228, 200))
-        ink = (20, 14, 12)
-        skin = (200, 46, 38)
-        skin_d = (160, 32, 28)
-
-        def thick(pts, width):
-            draw.line(pts, fill=ink, width=width, joint='curve')
-
-        # head
-        head_cy, head_r = y0 + h * 0.3, h * 0.16
-        draw.ellipse((cx - head_r, head_cy - head_r * 1.05, cx + head_r, head_cy + head_r * 1.05), fill=skin, outline=ink, width=10)
-        # horns
-        for s in (-1, 1):
-            hx = cx + s * head_r * 0.55
-            draw.polygon([(hx, head_cy - head_r * 0.85), (hx + s * head_r * 0.35, head_cy - head_r * 1.9),
-                          (hx + s * head_r * 0.7, head_cy - head_r * 0.75)], fill=(245, 210, 70), outline=ink, width=8)
-        # bushy black brows, wide white eyes, fangs
-        for s in (-1, 1):
-            ex = cx + s * head_r * 0.42
-            draw.line([(ex - s * head_r * 0.3, head_cy - head_r * 0.35), (ex + s * head_r * 0.25, head_cy - head_r * 0.55)],
-                      fill=ink, width=14)
-            draw.ellipse((ex - head_r * 0.22, head_cy - head_r * 0.15, ex + head_r * 0.22, head_cy + head_r * 0.15),
-                         fill=(250, 248, 240), outline=ink, width=6)
-            draw.ellipse((ex - head_r * 0.08, head_cy - head_r * 0.05, ex + head_r * 0.08, head_cy + head_r * 0.08), fill=ink)
-        for s in (-1, 1):
-            tx = cx + s * head_r * 0.22
-            draw.polygon([(tx, head_cy + head_r * 0.55), (tx - head_r * 0.08, head_cy + head_r * 0.55), (tx, head_cy + head_r * 0.85)],
-                        fill=(250, 248, 240), outline=ink, width=4)
-        draw.line([(cx - head_r * 0.5, head_cy + head_r * 0.55), (cx + head_r * 0.5, head_cy + head_r * 0.55)], fill=ink, width=10)
-
-        # torso, wide and squat
-        torso_top, torso_bot = head_cy + head_r * 1.0, y1 - h * 0.12
-        torso_w = w * 0.56
-        draw.rounded_rectangle((cx - torso_w / 2, torso_top, cx + torso_w / 2, torso_bot), radius=int(h * 0.06),
-                               fill=skin_d, outline=ink, width=12)
-        belt_y = torso_bot - (torso_bot - torso_top) * 0.22
-        draw.rectangle((cx - torso_w / 2, belt_y - h * 0.03, cx + torso_w / 2, belt_y + h * 0.03), fill=(245, 210, 70), outline=ink, width=6)
-        # tiger-stripe loincloth pattern near the bottom
-        for i in range(5):
-            sx = cx - torso_w * 0.4 + i * torso_w * 0.2
-            draw.polygon([(sx, torso_bot), (sx + torso_w * 0.09, torso_bot), (sx + torso_w * 0.045, belt_y + h * 0.05)],
-                        fill=(235, 235, 225))
-
-        # crossed arms barring the way, thick and bold
-        arm_y = torso_top + (torso_bot - torso_top) * 0.28
-        thick([(cx - torso_w * 0.75, arm_y + h * 0.1), (cx, arm_y - h * 0.03), (cx + torso_w * 0.75, arm_y + h * 0.1)], int(h * 0.09))
-        thick([(cx - torso_w * 0.75, arm_y - h * 0.1), (cx, arm_y + h * 0.03), (cx + torso_w * 0.75, arm_y - h * 0.1)], int(h * 0.09))
-        for s in (-1, 1):
-            fx = cx + s * torso_w * 0.75
-            draw.ellipse((fx - h * 0.045, arm_y - h * 0.08, fx + h * 0.045, arm_y + h * 0.08), fill=skin, outline=ink, width=6)
-        draw.rectangle((x0 + 8, y0 + 8, x1 - 8, y1 - 8), outline=ink, width=8)
+    def oni():
+        scenery = oni_paint.paint_scenery().transpose(Image.Transpose.ROTATE_90)
+        for name, picture in (('oni', oni_paint.paint_figure()), ('oni_scenery', scenery), ('oni_hand', oni_paint.paint_hand())):
+            x0, y0, x1, y1 = box(name)
+            canvas.paste(picture.resize((x1 - x0, y1 - y0), Image.Resampling.LANCZOS), (x0, y0))
 
     def daruma_belly():
         """A small gold-on-red '福' badge for the daruma mascot's belly."""
@@ -463,7 +416,7 @@ def main() -> None:
         centered_text(cx, cy, '福', f, (235, 195, 90), stroke_width=4, stroke_fill=(120, 30, 20))
 
     for fn in (drum_skin, daruma_face, vault_digits, crawl_sign, gate_a_sign,
-               bunkasai_banner, gate_wide_banner, board_chalk, start_sign, oni_demon, daruma_belly):
+               bunkasai_banner, gate_wide_banner, board_chalk, start_sign, oni, daruma_belly):
         fn()
 
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
