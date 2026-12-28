@@ -29,13 +29,15 @@ def stamp_id(obj: bpy.types.Object, value: float) -> bpy.types.Object:
 
 
 # --- The bodysuit: a strapless corset top blending into a high-cut leotard bottom. ---
-# These also set where the piping, lacing and sheer tights sit in bunny_paint.py: keep both files matching.
 DIP_Z, PEAK_Z = 1.205, 1.235
 APEX_X = 0.071
 FRONT_BAND_Z = 1.205
 BACK_Z = 1.205
-LEG_LOW, LEG_HIGH = 0.900, 0.985
-LEG_SIDE_X = (0.030, 0.102)
+# Her crotch is at 0.846 m. Fabric much below that covers the inner thighs and turns the suit into shorts.
+GUSSET_FRONT_Z, GUSSET_BACK_Z = 0.836, 0.815
+HIP_Z = 0.972
+GUSSET_X, HIP_X = 0.018, 0.130
+TIGHTS_TOP_Z = 1.010
 ARMHOLE_X = 0.126
 PIPING_WIDTH = 0.006
 
@@ -77,16 +79,19 @@ def sweetheart(x: np.ndarray, y: np.ndarray) -> np.ndarray:
     return front * (1 - toward_back) + back * toward_back
 
 
-def leg_line(x: np.ndarray) -> np.ndarray:
-    """Hem of the leg opening: full cover at the centre front and back, high-cut at the side."""
-    side = rig.smoothstep(LEG_SIDE_X[0], LEG_SIDE_X[1], np.abs(x))
-    return LEG_LOW + (LEG_HIGH - LEG_LOW) * side
+def leg_line(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Hem of the leg opening: a steep line from the gusset to the hip bone in front, and a full seat behind."""
+    outward = np.clip((np.abs(x) - GUSSET_X) / (HIP_X - GUSSET_X), 0, 1)
+    front = GUSSET_FRONT_Z + (HIP_Z - GUSSET_FRONT_Z) * np.sin(outward * np.pi / 2)
+    back = GUSSET_BACK_Z + (HIP_Z - GUSSET_BACK_Z) * rig.smoothstep(0.0, 1.0, outward)
+    toward_back = rig.smoothstep(-0.03, 0.03, y)
+    return front * (1 - toward_back) + back * toward_back
 
 
 def opening(co: np.ndarray) -> np.ndarray:
     x, y, z = co[:, 0], co[:, 1], co[:, 2]
     top = sweetheart(x, y) - z
-    bottom = z - leg_line(x)
+    bottom = z - leg_line(x, y)
     return np.minimum(np.minimum(top, bottom), tailor.armhole(co, ARMHOLE_X, 0.0))
 
 
@@ -97,7 +102,7 @@ def bodysuit() -> bpy.types.Object:
 
 def tights() -> bpy.types.Object:
     """Sheer legwear reaching above the suit's high-cut sides everywhere, so no skin shows between them."""
-    return tailor.fitted('tights', 'tights', (rig.BELLY, rig.THIGH, rig.SHIN), [tailor.below(0.985), tailor.above(tailor.BOOT_TOP)], 0.0033, frames=0)
+    return tailor.fitted('tights', 'tights', (rig.BELLY, rig.THIGH, rig.SHIN), [tailor.below(TIGHTS_TOP_Z), tailor.above(tailor.BOOT_TOP)], 0.0033, frames=0)
 
 
 def suit_piping(suit: bpy.types.Object) -> list[bpy.types.Object]:

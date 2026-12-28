@@ -15,14 +15,7 @@ CARD_BG = rgb(0xF4EFE0)
 LOOK = MakeUp(lips=RED_SATIN, lids=rgb(0x2C2630), ink=rgb(0x15111B), polish=RED_SATIN)
 
 # Metres. Shared with bunny_cut.py: keep both files matching.
-LEG_LOW, LEG_HIGH = 0.805, 0.950
-LEG_SIDE_X = (0.030, 0.102)
 CARD_W, CARD_H = 0.050, 0.075
-
-
-def leg_line(x: np.ndarray) -> np.ndarray:
-    side = step(LEG_SIDE_X[0], LEG_SIDE_X[1], np.abs(x))
-    return LEG_LOW + (LEG_HIGH - LEG_LOW) * side
 
 
 def seg_dist(u: np.ndarray, v: np.ndarray, a: tuple[float, float], b: tuple[float, float]) -> np.ndarray:
