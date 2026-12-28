@@ -4,6 +4,7 @@ from pathlib import Path
 import bpy
 import numpy as np
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import garments as tailor
@@ -13,7 +14,7 @@ import parts
 import rig
 import trims
 from outfits import Clothes
-from sew import blend, borrow_weights
+from sew import blend, borrow_weights, stiffen
 
 Bones = dict[str, tuple[str, Vector, Vector]]
 
@@ -37,7 +38,6 @@ BACK_Z = 1.205
 GUSSET_FRONT_Z, GUSSET_BACK_Z = 0.836, 0.815
 HIP_Z = 0.972
 GUSSET_X, HIP_X = 0.018, 0.130
-TIGHTS_TOP_Z = 1.010
 ARMHOLE_X = 0.126
 PIPING_WIDTH = 0.006
 
@@ -56,7 +56,9 @@ PUFF_RADIUS = 0.07
 GARTER_Z = 0.66
 GARTER_WIDTH = 0.040
 GARTER_EDGE = 0.005
-CARD_W, CARD_H, CARD_THICK = 0.050, 0.075, 0.0016
+CARD_W, CARD_H, CARD_THICK = 0.050, 0.075, 0.0010
+# How deep the cards stick behind the band.
+CARD_TUCK = 0.012
 
 # --- Cuffs at both wrists. ---
 CUFF_HEIGHT = 0.055
@@ -98,11 +100,6 @@ def opening(co: np.ndarray) -> np.ndarray:
 def bodysuit() -> bpy.types.Object:
     return tailor.fitted('leotard', 'suit', (rig.CHEST, rig.BELLY, rig.SHOULDER, rig.THIGH), [], 0.0048, opening=opening,
                          hips=0.009, legs=0.010, slack=0.010, bending=9.0, frames=14)
-
-
-def tights() -> bpy.types.Object:
-    """Sheer legwear reaching above the suit's high-cut sides everywhere, so no skin shows between them."""
-    return tailor.fitted('tights', 'tights', (rig.BELLY, rig.THIGH, rig.SHIN), [tailor.below(TIGHTS_TOP_Z), tailor.above(tailor.BOOT_TOP)], 0.0033, frames=0)
 
 
 def suit_piping(suit: bpy.types.Object) -> list[bpy.types.Object]:
@@ -292,6 +289,12 @@ def playing_card(name: str, base: np.ndarray, side: np.ndarray, up: np.ndarray, 
     return obj
 
 
+def surface_at(tree: BVHTree, centre: np.ndarray, way: np.ndarray, z: float) -> np.ndarray:
+    """The skin of the thigh at a height, looking from its middle in the direction `way`."""
+    hit = tree.ray_cast(Vector((*centre[:2], z)) + Vector(way) * 0.2, -Vector(way))[0]
+    return np.array(hit)
+
+
 def garter_and_cards() -> list[bpy.types.Object]:
     body = bpy.data.objects['body']
     tree = parts.surface_tree(body)
@@ -299,19 +302,23 @@ def garter_and_cards() -> list[bpy.types.Object]:
     ring = trims.around(tree, centre, np.array([1.0, 0, 0]), np.array([0, 1.0, 0]), 64, 0.07)
     half = GARTER_WIDTH / 2
     garter = parts.band('garter', 'belt', ring, tailor.UP,
-                        [(-0.0022, -half), (0.0016, -half + GARTER_EDGE * 0.2), (0.0020, -half + GARTER_EDGE),
-                         (0.0020, half - GARTER_EDGE), (0.0016, half - GARTER_EDGE * 0.2), (-0.0022, half)])
-    borrow_weights(garter, [body], 2)
+                        [(-0.0022, -half), (0.0040, -half + GARTER_EDGE * 0.2), (0.0054, -half + GARTER_EDGE),
+                         (0.0054, half - GARTER_EDGE), (0.0040, half - GARTER_EDGE * 0.2), (-0.0022, half)])
+    borrow_weights(garter, [body])
 
-    start = centre + np.array([-0.09, -0.09, 0.0])
-    hit, normal, _, _ = tree.ray_cast(Vector(start), Vector(centre - start))
-    front, out = np.array(hit), np.array([normal.x, normal.y, 0.0])
-    out /= np.linalg.norm(out)
-    side = np.cross(tailor.UP, out)
-    base = front + out * 0.0022 + tailor.UP * (half - GARTER_EDGE * 1.4)
-    cards = [playing_card(f'card{i}', base, side, tailor.UP, out, fan, float(i)) for i, fan in enumerate((-7.0, 0.0, 7.0))]
+    # The cards are tucked in behind the band and lean with the thigh, which widens on the way up.
+    way = np.array([-1.0, -1.0, 0.0]) / np.sqrt(2)
+    foot = GARTER_Z + half - CARD_TUCK
+    low, high = surface_at(tree, centre, way, foot), surface_at(tree, centre, way, foot + CARD_H)
+    up = (high - low) / np.linalg.norm(high - low)
+    side = np.cross(tailor.UP, way)
+    out = np.cross(side, up)
+    proud = max((np.array(hit[0]) - low) @ out for u in np.linspace(-0.5, 0.5, 7) for v in np.linspace(0, 1, 9)
+                if (hit := tree.ray_cast(Vector(low + side * u * CARD_W + up * v * CARD_H + out * 0.05), Vector(-out)))[0])
+    cards = [playing_card(f'card{i}', low + out * (proud + CARD_THICK * (1.2 + 1.4 * i)), side, up, out, fan, float(i)) for i, fan in enumerate((-9.0, 0.0, 9.0))]
     for card in cards:
-        borrow_weights(card, [body], 2)
+        borrow_weights(card, [body])
+        stiffen(card)
     return [garter, *cards]
 
 
@@ -417,7 +424,6 @@ def build_ears() -> tuple[list[bpy.types.Object], Bones]:
 def build() -> Clothes:
     outfits.without_jacket_and_shorts()
     suit = bodysuit()
-    hosiery = tights()
     piping = suit_piping(suit)
     collar = dress_collar()
     tie = bow_tie()
@@ -427,6 +433,6 @@ def build() -> Clothes:
     cuffs = wrist_cuffs()
     ear_pieces, ear_bones = build_ears()
     bones = {**lace_bones, **puff_bones, **ear_bones}
-    whole = [suit, hosiery, *outfits.sewn_to(suit, piping, 2), collar, tie, *outfits.sewn_to(suit, lace_rigid, 2), *lace_tails,
+    whole = [suit, *outfits.sewn_to(suit, piping, 2), collar, tie, *outfits.sewn_to(suit, lace_rigid, 2), *lace_tails,
              *puff_pieces, *garter_pieces, *cuffs, *ear_pieces]
-    return Clothes(whole, [], bones, sealed=(rig.BELLY,))
+    return Clothes(whole, [], bones)

@@ -25,6 +25,8 @@ LEGS = (rig.THIGH, rig.SHIN)
 # Rings around the waist and the armholes sit at these heights and offsets.
 WAIST, ARMHOLE = 1.004, 0.121
 BOOT_TOP = 0.178
+# The waist of briefs, and their hem at the side of the hip.
+BRIEFS_TOP, BRIEFS_HIP = 0.992, 0.926
 
 Reshape = Callable[[np.ndarray], np.ndarray]
 
@@ -222,6 +224,20 @@ def drape_over_boots(suit: bpy.types.Object, boots: list[bpy.types.Object], gap:
     rig.assign(suit, names, table)
 
 
+def brief_edges(co: np.ndarray) -> np.ndarray:
+    side, behind = rig.smoothstep(0.030, 0.134, np.abs(co[:, 0])), rig.smoothstep(-0.02, 0.05, co[:, 1])
+    # Her crotch is at 0.846 m. This far below it, the strip between the legs is as wide as that of real briefs.
+    low = 0.824 - 0.018 * behind
+    return np.minimum(BRIEFS_TOP - co[:, 2], co[:, 2] - (low + (BRIEFS_HIP - low) * side))
+
+
+def briefs(coat: str) -> list[bpy.types.Object]:
+    """Plain briefs with a full seat, for under a skirt. The body's thighs have to be joined first."""
+    cloth = fitted('briefs', coat, (rig.BELLY, rig.THIGH), [], 0.0032, opening=brief_edges, hips=0.005, legs=0.002, slack=0.004, bending=9.0, frames=14)
+    hems = [tape('briefsHem', coat, loop, UP, 0.0055, 0.0020, 96) for loop in loops(cloth) if abs(loop[:, 0].mean()) > 0.03]
+    return [cloth, *hems]
+
+
 def loops(obj: bpy.types.Object) -> list[np.ndarray]:
     co = rig.positions(obj.data)
     return [co[loop] for loop in parts.border_loops(obj)]
@@ -287,7 +303,8 @@ def spike(point: np.ndarray, normal: np.ndarray, radius: float, height: float) -
     return aim(parts.grid('spike', 'stud', np.array(rows), wrap=True, close_ends=True), point, normal)
 
 
-def wrap(name: str, coat: str, surface: bpy.types.Object, centre: np.ndarray, axis: np.ndarray, profile: list[tuple[float, float]], count: int, fallback: float) -> bpy.types.Object:
+def wrap(name: str, coat: str, surface: bpy.types.Object, centre: np.ndarray, axis: np.ndarray, profile: list[tuple[float, float]], count: int, fallback: float,
+         reach: float = 0.16) -> bpy.types.Object:
     """A strap that follows `surface` at every height. `parts.band` follows it at one height only, so bulges would swallow its edges."""
     tree = parts.surface_tree(surface)
     across = np.cross(axis, [0, 1.0, 0])
@@ -295,7 +312,7 @@ def wrap(name: str, coat: str, surface: bpy.types.Object, centre: np.ndarray, ax
     rows = []
     for out, along in profile:
         middle = centre + axis * along
-        ring = trims.around(tree, middle, across, np.cross(axis, across), count, fallback)
+        ring = trims.around(tree, middle, across, np.cross(axis, across), count, fallback, reach)
         away = ring - middle
         rows.append(ring + away / np.linalg.norm(away, axis=1, keepdims=True) * out)
     return parts.grid(name, coat, np.array(rows), wrap=True)
@@ -312,7 +329,8 @@ def gauntlet(sleeve: bpy.types.Object) -> bpy.types.Object:
     wrist, elbow = np.array(rig.joints()['handL'][1]), np.array(rig.joints()['foreL'][1])
     axis = (elbow - wrist) / np.linalg.norm(elbow - wrist)
     profile = [(0.0005, 0.005), (0.0045, 0.007), (0.0060, 0.018), (0.0085, 0.036), (0.0135, 0.056), (0.0160, 0.070), (0.0135, 0.071), (0.0080, 0.052), (0.0030, 0.03)]
-    return wrap('gauntletL', 'belt', sleeve, wrist, axis, profile, 40, 0.032)
+    # Not as far as the trousers, which hang beside her wrists.
+    return wrap('gauntletL', 'belt', sleeve, wrist, axis, profile, 40, 0.032, 0.075)
 
 
 def under_flares(boots: list[bpy.types.Object], hem: float) -> list[bpy.types.Object]:

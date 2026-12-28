@@ -13,7 +13,7 @@ import outfits
 import parts
 import rig
 import trims
-from sew import borrow_weights
+from sew import borrow_weights, stiffen
 
 COAT_HEM = tailor.WAIST - 0.006
 TAIL_LINKS = 3
@@ -133,6 +133,8 @@ def tail_rail(sign: float, coat: bpy.types.Object, trousers: bpy.types.Object) -
 
 # Collar to hem, a little left and right of the middle, in a slight V.
 BUTTON_ROWS = 7
+# The inner and the outer end of an epaulette, sideways from the middle of her.
+BOARD_ENDS = (0.078, 0.158)
 # The two belts are painted on the coat (see parade_paint.py). One runs through these points, in x and z, the other is its mirror image.
 BELT_SHOULDER, BELT_HIP = np.array([0.092, 1.285]), np.array([-0.100, 1.000])
 BELT_CROSSING = 1.149
@@ -172,24 +174,29 @@ def belt_plate(coat: bpy.types.Object) -> bpy.types.Object:
 
 
 def epaulette(coat: bpy.types.Object) -> bpy.types.Object:
-    """A 9.5 x 8 cm gold board on the shoulder, with 22 gold cords hanging from its outer edge."""
-    shoulder = np.array(rig.joints()['armL'][1])
-    clav = np.array(rig.joints()['clavL'][2])
-    along = shoulder - clav
-    guess = clav * 0.34 + shoulder * 0.66 + np.array([0, -0.006, 0.016])
-    hit, normal, _, _ = parts.surface_tree(coat).find_nearest(Vector(guess))
-    centre = np.array(hit) + np.array(normal) * 0.0012 if hit is not None else guess
-    outward = np.array(normal) if hit is not None else np.array([0.1, -0.2, 1.0])
+    """A 9.5 x 8 cm gold board on top of the shoulder, with 24 gold cords hanging from its outer edge."""
+    sleeve = parts.surface_tree(coat)
+    depth = rig.joints()['armL'][1].y
+    near, far = (np.array(sleeve.ray_cast(Vector((x, depth, 1.6)), Vector((0, 0, -1)))[0]) for x in BOARD_ENDS)
+    along = far - near
+    outward = np.cross(along, [0, 1.0, 0])
+    outward /= np.linalg.norm(outward)
+    centre = (near + far) / 2
     board = tailor.boss('epauletteBoardL', 0.0475, 0.040, 0.009, power=0.3, steps=30)
     parts.label(board, 'epaulette')
     oriented(board, centre, outward, along)
+    # The shoulder is round and the board is flat, so it rests on the highest point.
+    corners = rig.positions(board.data)
+    hits = [sleeve.ray_cast(Vector(corner + outward * 0.08), Vector(-outward)) for corner in corners]
+    rise = max(0.08 - distance for spot, _, _, distance in hits if spot is not None) + 0.0015
+    centre = centre + outward * rise
+    rig.place(board.data, corners + outward * rise)
 
     fringe = []
     sideways = along / np.linalg.norm(along)
     across = np.cross(outward, along)
     across /= np.linalg.norm(across)
     tip = centre + outward * 0.0030 + sideways * 0.045
-    sleeve = parts.surface_tree(coat)
     for i, share in enumerate(np.linspace(-1, 1, 24)):
         root = tip + across * share * 0.037 - sideways * 0.010 * share ** 2
         length = 0.050 + 0.003 * np.sin(i * 1.7)
@@ -197,12 +204,16 @@ def epaulette(coat: bpy.types.Object) -> bpy.types.Object:
         path = np.array([root + sideways * 0.016 * np.sin(u * np.pi / 2) + np.array([0, 0, -length]) * u ** 1.4 for u in np.linspace(0, 1, 9)])
         path[1:] = parts.clear(path[1:], sleeve, 0.0035)
         fringe.append(parts.tube(f'fringe{i}', 'epaulette', path, lambda u: 0.0021 - 0.0004 * u, lambda u: 0.0021 - 0.0004 * u, across, 5, power=0.75))
-    obj = parts.join('epauletteL', [board, *fringe])
-    co = rig.positions(obj.data)
-    drop = np.clip((centre[2] - 0.006 - co[:, 2]) / 0.05, 0, 1)
-    table = np.stack([1 - 0.4 * drop, 0.4 * drop], axis=1)
-    rig.assign(obj, ['clavL', 'armL'], table)
-    return obj
+    outfits.sewn_to(coat, [board], 0)
+    stiffen(board)
+    # The cords start on the board and hang down along the sleeve.
+    cords = parts.join('cords', fringe)
+    outfits.sewn_to(board, [cords], 0)
+    held = rig.weights(cords)
+    outfits.sewn_to(coat, [cords], 0)
+    drop = rig.smoothstep(0.0, 0.045, tip[2] - rig.positions(cords.data)[:, 2])[:, None]
+    rig.assign(cords, [g.name for g in cords.vertex_groups], held * (1 - drop) + rig.weights(cords) * drop)
+    return parts.join('epauletteL', [board, cords])
 
 
 def boot_buttons(boots: list[bpy.types.Object]) -> list[bpy.types.Object]:

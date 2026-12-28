@@ -77,6 +77,25 @@ def join_thighs(body: bpy.types.Object) -> None:
     rig.assign(body, names, table)
 
 
+def follow(cloth: bpy.types.Object, hard: bpy.types.Object, shares: np.ndarray) -> None:
+    """Moves cloth with something hard that lies on it, by a share for every point. Otherwise one would come through the other."""
+    own_names, own = [g.name for g in cloth.vertex_groups], rig.weights(cloth)
+    borrow_weights(cloth, [hard])
+    names, table = [g.name for g in cloth.vertex_groups], rig.weights(cloth) * shares[:, None]
+    for name, column in zip(own_names, own.T):
+        if name not in names:
+            names.append(name)
+            table = np.column_stack([table, np.zeros(len(table))])
+        table[:, names.index(name)] += column * (1 - shares)
+    rig.assign(cloth, names, table)
+
+
+def stiffen(obj: bpy.types.Object) -> None:
+    """Something hard on soft cloth: all of it moves as the cloth under it does on average."""
+    table = rig.weights(obj)
+    rig.assign(obj, [g.name for g in obj.vertex_groups], np.tile(table.mean(0), (len(table), 1)))
+
+
 def blend(obj: bpy.types.Object, shares: dict[str, float]) -> None:
     obj.vertex_groups.clear()
     for name, share in shares.items():

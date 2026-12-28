@@ -1,6 +1,8 @@
 import bpy
 import numpy as np
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 
 import garments as tailor
 import gear
@@ -8,7 +10,7 @@ import outfits
 import parts
 import rig
 import trims
-from sew import settle_waist
+from sew import borrow_weights, follow, settle_waist, stiffen
 
 UP = np.array([0, 0, 1.0])
 # How much the tank is squeezed front-to-back, so it stays flat enough for the ponytail.
@@ -23,6 +25,11 @@ NECK_RING_TILT = np.radians(14)
 CORSELET_COLUMNS = 80
 CORSELET_ROWS = 18
 CORSELET_BOLTS = 14
+# The cloth under the brass lies this close to her skin, and is loose again this far outside of the rim.
+PRESSED, RIM_MARGIN = 0.006, 0.034
+# From her skin to the middle of the rolled rim.
+RIM_GAP = 0.018
+HOSE_RADIUS = 0.0145
 
 # Where the vent cutouts of the shared cycling helmet sit, so brass plates can close them from outside.
 VENT_SLOTS = [(-90, 0.42, 0.017, 0.030, 0), (-52, 0.46, 0.0135, 0.029, 14), (-128, 0.46, 0.0135, 0.029, -14),
@@ -88,23 +95,28 @@ def laplacian_smooth(points: np.ndarray, rounds: int) -> np.ndarray:
     return pts
 
 
-def corselet_surface(suit: bpy.types.Object) -> tuple[bpy.types.Object, float]:
-    """A parametric brass surface standing proud of the skin: built fresh, not cut from the suit's cloth."""
+def over_the_shoulders(rim: np.ndarray, skin: BVHTree) -> np.ndarray:
+    """The curve of the rim runs through her shoulders. This bends it up and around them."""
+    for _ in range(12):
+        rim = parts.clear(rim, skin, RIM_GAP)
+        rim = rim * 0.5 + 0.25 * (np.roll(rim, 1, 0) + np.roll(rim, -1, 0))
+    return parts.clear(rim, skin, RIM_GAP)
+
+
+def corselet_surface(suit: bpy.types.Object) -> tuple[bpy.types.Object, np.ndarray, float]:
+    """A parametric brass surface standing proud of the skin: built fresh, not cut from the suit's cloth. Returns its rim and how far it was raised as well."""
     body_tree = parts.surface_tree(bpy.data.objects['body'])
     azimuth = np.linspace(0, 2 * np.pi, CORSELET_COLUMNS, endpoint=False)
     ring, rim = corselet_neck_point(azimuth), corselet_rim_point(azimuth)
     share = np.linspace(0, 1, CORSELET_ROWS)[:, None, None]
     points = ring[None] * (1 - share) + rim[None] * share
 
-    body_normals = np.tile(np.array([0.0, 0.0, 1.0]), (CORSELET_ROWS, CORSELET_COLUMNS, 1))
     for i in range(1, CORSELET_ROWS - 1):
         for j in range(CORSELET_COLUMNS):
             loc, normal, _, _ = body_tree.find_nearest(Vector(points[i, j]))
             if loc is not None:
                 points[i, j] = np.array(loc) + np.array(normal) * 0.030
-                body_normals[i, j] = normal
     points[0], points[-1] = ring, rim
-    body_normals[0], body_normals[-1] = body_normals[1], body_normals[-2]
 
     points = laplacian_smooth(points, 60)
     points[0], points[-1] = ring, rim
@@ -121,12 +133,19 @@ def corselet_surface(suit: bpy.types.Object) -> tuple[bpy.types.Object, float]:
         if loc is not None and normal[2] > 0.15:
             lift = max(lift, (0.012 - dist) / normal[2])
     points[:, :, 2] += lift
+    points[-1] = over_the_shoulders(points[-1], body_tree)
+    for _ in range(4):
+        points = laplacian_smooth(points, 6)
+        points[1:-1] = parts.clear(points[1:-1].reshape(-1, 3), body_tree, 0.020).reshape(points[1:-1].shape)
 
-    inner = points - body_normals * 0.003
+    # The inner side follows the finished shape, or it would come out on top where the brass was bent.
+    out = np.cross(np.gradient(points, axis=0), np.roll(points, -1, 1) - np.roll(points, 1, 1))
+    out /= np.linalg.norm(out, axis=2, keepdims=True)
+    out *= np.sign((out * (points - NECK_RING_CENTRE)).sum(2).mean())
+    inner = points - out * 0.003
     combined = np.concatenate([points, inner[::-1]], axis=0)
     yoke = parts.grid('corselet', 'brass', combined, wrap=True, flip=True)
-    parts.rigid(yoke, 'chest')
-    return yoke, lift
+    return yoke, points[-1], lift
 
 
 def round_profile(radius: float, steps: int) -> list[tuple[float, float]]:
@@ -135,11 +154,9 @@ def round_profile(radius: float, steps: int) -> list[tuple[float, float]]:
     return list(zip(radius * np.cos(a), radius * np.sin(a)))
 
 
-def corselet_rim_tube(lift: float) -> bpy.types.Object:
+def corselet_rim_tube(rim: np.ndarray) -> bpy.types.Object:
     """Rolled brass edge, 7 mm radius, around the one outer rim of the corselet."""
-    azimuth = np.linspace(0, 2 * np.pi, 72, endpoint=False)
-    loop = corselet_rim_point(azimuth) + np.array([0, 0, lift])
-    tube = parts.band('yokeRim', 'brass', loop, UP, round_profile(0.007, 8))
+    tube = parts.band('yokeRim', 'brass', rim, UP, round_profile(0.007, 8))
     parts.face_outward(tube)
     return tube
 
@@ -160,10 +177,9 @@ def dome_bolt(point: np.ndarray, normal: np.ndarray) -> bpy.types.Object:
     return tailor.aim(bolt, point, normal)
 
 
-def corselet_bolts(yoke: bpy.types.Object, lift: float) -> list[bpy.types.Object]:
+def corselet_bolts(yoke: bpy.types.Object, rim: np.ndarray, lift: float) -> list[bpy.types.Object]:
     """Fourteen domed bolts, evenly spaced along the rim and set back 2.2 cm from its edge."""
-    dense = np.linspace(0, 2 * np.pi, 400, endpoint=False)
-    anchors = parts.resample(corselet_rim_point(dense) + np.array([0, 0, lift]), CORSELET_BOLTS, 2)
+    anchors = parts.resample(rim, CORSELET_BOLTS, 0)
     centre = NECK_RING_CENTRE + np.array([0, 0, lift])
     inward = centre - anchors
     inward /= np.linalg.norm(inward, axis=1, keepdims=True)
@@ -172,9 +188,10 @@ def corselet_bolts(yoke: bpy.types.Object, lift: float) -> list[bpy.types.Object
     for anchor, direction in zip(anchors, inward):
         target = anchor + direction * 0.022
         loc, normal, _, _ = tree.find_nearest(Vector(target), 0.08)
-        point = np.array(loc) if loc is not None else target
-        n = np.array(normal) if loc is not None else direction
-        out.append(dome_bolt(point, n))
+        away = normal if normal.dot(loc - Vector(centre)) > 0 else -normal
+        # The brass has two sides, and the nearest one can be the inner.
+        point = tree.ray_cast(loc + away * 0.02, -away)[0]
+        out.append(dome_bolt(np.array(point), np.array(away)))
     return out
 
 
@@ -232,24 +249,50 @@ def back_porthole(anchor: np.ndarray) -> list[bpy.types.Object]:
     return [rim, glass]
 
 
-def hose(anchor: np.ndarray) -> list[bpy.types.Object]:
-    """Red corrugated rubber air hose from the back-left of the helmet to the corselet, over the left shoulder.
+def tuck_under(suit: bpy.types.Object, yoke: bpy.types.Object, rim: np.ndarray) -> None:
+    """Where the brass collar covers the loose cloth, lays it close to her skin and lets it move with the brass, so that no shoulder pushes it through."""
+    brass, skin = parts.surface_tree(yoke), parts.surface_tree(bpy.data.objects['body'])
+    edge = KDTree(400)
+    for i, point in enumerate(parts.resample(rim, 400, 0)):
+        edge.insert(Vector(point), i)
+    edge.balance()
+    co, up, shares = rig.positions(suit.data), Vector((0, 0, 1)), np.zeros(len(suit.data.vertices))
+    for i, vert in enumerate(suit.data.vertices):
+        # Below the rim the collar is overhead as well, but there the cloth faces forward.
+        overhead = vert.normal.z > 0.5 and brass.ray_cast(vert.co, up, 0.09)[0]
+        # On top of the shoulders the loose cloth stands higher than the brass.
+        outside = brass.ray_cast(vert.co, -vert.normal, 0.05)[0]
+        covered = overhead or outside or brass.ray_cast(vert.co, vert.normal, 0.09)[0]
+        # The rim pinches the cloth, which gets loose again a little further out.
+        shares[i] = 1.0 if covered else rig.smoothstep(RIM_MARGIN, 0.006, np.array(edge.find(vert.co)[2]))
+        if shares[i] == 0:
+            continue
+        point, normal, _, distance = skin.find_nearest(vert.co)
+        if distance > PRESSED:
+            co[i] += (np.array(point + normal * PRESSED) - co[i]) * shares[i]
+    rig.place(suit.data, co)
+    follow(suit, yoke, shares)
 
-    Built as two rigid halves with generous overlap near the shoulder, so turning the head never opens a gap.
-    """
-    shoulder = np.array(rig.joints()['armL'][1])
-    over_shoulder = shoulder + np.array([0.028, 0.012, 0.040])
-    valve_point = gear.helmet_point(np.array(np.pi / 4), np.array(0.80)) + np.array([0, 0.01, 0.0])
-    skin = parts.surface_tree(bpy.data.objects['body'])
 
-    def radius(t: float) -> float:
-        return 0.015 + 0.0012 * np.sin(t * 42)
-
-    chest_path = parts.clear(parts.spline([anchor + [0, 0.012, 0.055], anchor + [0.01, -0.01, 0.070], over_shoulder + [-0.012, 0.012, -0.03], over_shoulder + [-0.004, 0.006, 0.018]], 24), skin, 0.008)
-    head_path = parts.clear(parts.spline([over_shoulder + [-0.004, 0.006, 0.006], over_shoulder + [0.01, -0.006, 0.035], valve_point + [-0.03, 0.020, -0.03], valve_point], 24), skin, 0.008)
-    chest = parts.tube('hoseChest', 'hose', chest_path, radius, radius, np.array([0, 0, 1.0]), 14)
-    head = parts.tube('hoseHead', 'hose', head_path, radius, radius, np.array([0, 0, 1.0]), 14)
-    return [chest, head]
+def hose(anchor: np.ndarray, solids: list[bpy.types.Object]) -> list[bpy.types.Object]:
+    """Red corrugated rubber air hose from the tank to the back of the helmet. It hangs in a loop behind her left shoulder, so that she can turn her head."""
+    outlet = anchor + np.array([0.036, 0.004, 0.040])
+    valve = gear.helmet_point(np.array(np.radians(50)), np.array(0.84))
+    out = (valve - gear.HELMET) / np.linalg.norm(valve - gear.HELMET)
+    tree = parts.surface_tree(bpy.data.objects['body'], *solids)
+    path = parts.spline([outlet, outlet + [0.040, 0.022, 0.012], [0.128, 0.176, 1.262], [0.158, 0.186, 1.372], valve + out * 0.062 + [0.010, 0.0, -0.022], valve + out * 0.022, valve - out * 0.004], 64)
+    # Free of everything between its two ends.
+    for _ in range(4):
+        path[4:-8] = parts.clear(path[4:-8], tree, HOSE_RADIUS + 0.007)
+        path[1:-1] = path[1:-1] * 0.5 + 0.25 * (path[:-2] + path[2:])
+    tube = parts.tube('hose', 'hose', path, lambda t: HOSE_RADIUS + 0.0011 * np.sin(t * 190), lambda t: HOSE_RADIUS + 0.0011 * np.sin(t * 190), np.array([0, 1.0, 0.2]), 14)
+    along = np.linalg.norm(rig.positions(tube.data)[:, None] - path[None], axis=2).argmin(1) / (len(path) - 1)
+    turned = rig.smoothstep(0.45, 0.95, along)
+    rig.assign(tube, ['chest', 'head'], np.stack([1 - turned, turned], 1))
+    fitting = [(0.0, -0.004), (0.0195, -0.003), (0.0205, 0.002), (0.0205, 0.011), (0.0180, 0.014), (0.0, 0.0145)]
+    ends = [parts.rigid(tailor.aim(gear.revolve('fitting', 'brass', fitting, (0, 0, 0), 'Z', 18), point, way / np.linalg.norm(way)), bone)
+            for point, way, bone in ((path[0], path[3] - path[0], 'chest'), (valve, out, 'head'))]
+    return [tube, *ends]
 
 
 def belt_weights(sash: bpy.types.Object) -> list[bpy.types.Object]:
@@ -451,14 +494,22 @@ def build() -> outfits.Clothes:
     collar = suit_collar(suit)
     strap_parts = ankle_strap(suit)
     gauntlets = [tailor.gauntlet(suit)]
-    outfits.sewn_to(suit, [*strap_parts, *gauntlets], 2)
+    outfits.sewn_to(suit, strap_parts, 2)
+    # The trouser legs are so wide that they would be the nearest cloth to the inside of a cuff.
+    for gauntlet in gauntlets:
+        borrow_weights(gauntlet, [bpy.data.objects['body']], 2)
 
-    yoke, lift = corselet_surface(suit)
-    edge = corselet_rim_tube(lift)
-    bolts = corselet_bolts(yoke, lift)
+    yoke, rim, lift = corselet_surface(suit)
+    edge = corselet_rim_tube(rim)
+    bolts = corselet_bolts(yoke, rim, lift)
     ring = neck_ring(lift)
-    for obj in (edge, *bolts, ring):
-        parts.rigid(obj, 'chest')
+    # It bends with her shoulders and arms like the cloth. Stiff brass would not let her raise them.
+    borrow_weights(yoke, [bpy.data.objects['body']], 12)
+    outfits.sewn_to(yoke, [edge, *bolts], 0)
+    for bolt in bolts:
+        stiffen(bolt)
+    parts.rigid(ring, 'chest')
+    tuck_under(suit, yoke, rim)
 
     boots = gear.skate()
     boot_trim = boot_straps(boots)
@@ -470,17 +521,21 @@ def build() -> outfits.Clothes:
     tank_parts = air_tank(anchor)
     strap_bands = tank_straps(anchor)
     window = back_porthole(back_porthole_anchor(suit, anchor))
-    hose_parts = hose(anchor)
-    for obj in (*tank_parts, *strap_bands, *window, hose_parts[0]):
+    hose_parts = hose(anchor, [suit, yoke, *tank_parts])
+    for obj in (*tank_parts, *strap_bands, *window):
         parts.rigid(obj, 'chest')
-    parts.rigid(hose_parts[1], 'head')
 
-    sash = tailor.belt(suit, width=0.052, ease=0.002)
+    sash = tailor.belt(suit, width=0.052, ease=0.005)
     buckle = tailor.aim(tailor.boss('buckle', 0.032, 0.023, 0.009, 0.65), *tailor.front_of(sash, 0.0, tailor.WAIST))
     weights = belt_weights(sash)
-    for obj in (sash, buckle, *weights):
-        outfits.sewn_to(suit, [obj], 3)
-        settle_waist(obj)
+    outfits.sewn_to(suit, [sash], 3)
+    settle_waist(sash)
+    # The wide sleeves hang at the same height, but do not touch the belt.
+    arms = rig.weights(suit)[:, [group.name.startswith(('arm', 'fore', 'hand')) for group in suit.vertex_groups]].sum(1)
+    follow(suit, sash, rig.smoothstep(0.085, 0.028, np.abs(rig.positions(suit.data)[:, 2] - tailor.WAIST)) * (arms < 0.02))
+    outfits.sewn_to(sash, [buckle, *weights], 0)
+    for obj in (buckle, *weights):
+        stiffen(obj)
 
     rope = rope_coil(anchor)
     parts.rigid(rope, 'chest')

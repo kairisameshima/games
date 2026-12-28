@@ -14,7 +14,7 @@ import gear
 import parts
 import rig
 import trims
-from sew import blend, borrow_weights, settle_waist
+from sew import blend, borrow_weights, join_thighs, settle_waist
 
 
 @dataclass
@@ -216,7 +216,7 @@ SOCK_TOP = 0.668
 
 
 def egirl() -> Clothes:
-    """Pleated skirt over shorts, thigh-high socks, a tee over striped sleeves, and a headset with cat ears."""
+    """Pleated skirt over briefs, thigh-high socks, a tee over striped sleeves, and a headset with cat ears."""
     without_jacket_and_shorts()
     tee = tailor.fitted('tee', 'suit', (*tailor.TORSO, rig.UPPER_ARM), [tailor.above(0.982)], 0.0075, opening=tailor.short_sleeves, reshape=tailor.wide_sleeves,
                         hips=0.012, slack=0.05, bending=4.0, frames=22)
@@ -226,7 +226,8 @@ def egirl() -> Clothes:
             seams.append(tailor.tape('sleeveHem', 'collar', loop, tailor.arm_axis(loop), 0.016))
     # Pieces without a middle come out for her left side only.
     sleeves = tailor.fitted('sleeves', 'tights', tailor.ARMS, [], 0.0030, opening=lambda co: np.minimum(tailor.sleeve_end(co, 0.985), -tailor.short_sleeves(co, 0.26)), frames=0)
-    shorts = tailor.fitted('bloomers', 'tights', (rig.BELLY, rig.THIGH), [tailor.below(0.995), tailor.above(0.762)], 0.0028, frames=0)
+    join_thighs(bpy.data.objects['body'])
+    briefs, *hems = tailor.briefs('tights')
     socks = tailor.fitted('thighHighs', 'tights', tailor.LEGS, [tailor.below(SOCK_TOP), tailor.above(tailor.BOOT_TOP - 0.045)], 0.0022, frames=0)
     cuffs = [tailor.tape('sockCuff', 'collar', loop, tailor.UP, 0.026, 0.0030) for loop in tailor.loops(socks) if loop[:, 2].mean() > 0.5]
     skirt, bones = tailor.skirt(tee)
@@ -245,8 +246,8 @@ def egirl() -> Clothes:
     for obj in (*band, *cup, *ears, *mic, hoop):
         parts.rigid(obj, 'head')
     necklace = [parts.rigid(obj, 'neck') for obj in tailor.choker()]
-    return Clothes([tee, *sewn_to(tee, seams), shorts, skirt, sash, buckle, chain, *band, *mic, *necklace, hoop],
-                   [sleeves, socks, *sewn_to(socks, cuffs), *handwear(guards=False), *cup, *ears], bones, swinging=[skirt, chain], sealed=(rig.BELLY, rig.UPPER_ARM))
+    return Clothes([tee, *sewn_to(tee, seams), briefs, *sewn_to(briefs, hems), skirt, sash, buckle, chain, *band, *mic, *necklace, hoop],
+                   [sleeves, socks, *sewn_to(socks, cuffs), *handwear(guards=False), *cup, *ears], bones, swinging=[skirt, chain], sealed=(rig.UPPER_ARM,))
 
 
 BUILD = {'classic': classic, 'sea': sea, 'disco': disco, 'stunt': stunt, 'punk': punk, 'neon': neon, 'egirl': egirl}

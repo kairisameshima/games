@@ -21,7 +21,7 @@ SARONG_TOP, SARONG_HEM, KNOT = 0.944, 0.585, -28.0
 SARONG_WAY, SARONG_LENGTHS = [0.0, 0.12, 0.35, 0.62, 0.85, 1.0], [0.40, 0.72, 0.98, 1.00, 0.74, 0.34]
 SARONG_TURN = 318.0
 FLOWER = -38.0
-STRAP = 0.0034
+STRAP, STRAP_LIFT = 0.0036, 0.0032
 
 Bones = dict[str, tuple[str, Vector, Vector]]
 
@@ -66,10 +66,12 @@ def straps() -> list[bpy.types.Object]:
     tree = parts.surface_tree(body)
     out = []
     for sign in (1.0, -1.0):
-        guide = parts.spline(np.array([[0.062, -0.12, 1.236], [0.063, -0.11, 1.262], [0.060, -0.07, 1.296], [0.054, -0.02, 1.322], [0.040, 0.030, 1.332], [0.012, 0.060, 1.330]]) * [sign, 1, 1], 44)
-        path, normals = on_skin(tree, guide, 0.0024)
-        for _ in range(4):
+        guide = parts.spline(np.array([[0.062, -0.12, 1.236], [0.063, -0.11, 1.262], [0.060, -0.07, 1.296], [0.054, -0.02, 1.322], [0.040, 0.030, 1.332], [0.012, 0.060, 1.330]]) * [sign, 1, 1], 72)
+        path, normals = on_skin(tree, guide, STRAP_LIFT)
+        # Smoothing cuts the corner over the shoulder, so the strap is put back on top of the skin every time.
+        for _ in range(8):
             path[1:-1] = path[1:-1] * 0.5 + 0.25 * (path[:-2] + path[2:])
+            path = parts.clear(path, tree, STRAP_LIFT)
         strap = parts.tube('strap', 'collar', path, STRAP, 0.0013, normals, 8)
         out.append(strap)
     nape, _ = on_skin(tree, np.array([[0.0, 0.08, 1.330]]), 0.006)
@@ -78,7 +80,7 @@ def straps() -> list[bpy.types.Object]:
         fall = nape[0] + np.array([[0, 0, 0], [sign * 0.010, 0.010, -0.014], [sign * 0.017, 0.014, -0.042], [sign * 0.014, 0.012, -0.072]])
         out.append(parts.tube('end', 'collar', parts.spline(fall, 14), STRAP, 0.0012, np.array([0, 1.0, 0]), 6))
     for obj in out:
-        borrow_weights(obj, [body], 2)
+        borrow_weights(obj, [body])
     return out
 
 

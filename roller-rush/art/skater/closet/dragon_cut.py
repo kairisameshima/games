@@ -4,21 +4,29 @@ from pathlib import Path
 import bpy
 import numpy as np
 from mathutils import Vector
+from mathutils.kdtree import KDTree
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
+import cloth_tools as cut
 import garments as tailor
 import gear
 import parts
 import rig
 import trims
 from outfits import Clothes, sewn_to, without_jacket_and_shorts
-from sew import blend, settle_waist
+from sew import blend, borrow_weights
 
 # The dress is closed down to the hips. Below, a front and a back panel hang free, with slits up both sides.
 HIP = 0.925
-PANEL_ROWS, PANEL_COLUMNS, PANEL_LINKS = 24, 25, 5
+PANEL_ROWS, PANEL_COLUMNS, PANEL_LINKS = 26, 25, 5
+# Rows lie closer together at the top, where the panel rises off the dress.
+PANEL_SHARES = np.linspace(0, 1, PANEL_ROWS) ** 1.5
 # The panels begin a little above the hem, so that no gap opens between them.
-OVERLAP = 0.018
+OVERLAP = 0.030
+# Room between the dress and a panel: where the panel begins, and from the hem of the dress on down, above its piping.
+PANEL_TOP_GAP, PANEL_GAP = 0.0010, 0.0058
+# Width of the band of cloth that goes round the neck and holds the front and the back together.
+NECKBAND = 0.017
 STOCKING_TOP = 0.668
 BUN_RADIUS = 0.043
 TASSEL_LENGTH = 0.15
@@ -39,8 +47,26 @@ def opening(co: np.ndarray) -> np.ndarray:
     return np.minimum(np.minimum(tailor.armhole(co, 0.088, 0.022), front), behind)
 
 
+class Halter:
+    """The opening above, with a closed band around the neck."""
+
+    def __init__(self) -> None:
+        torso = cut.cut_from_body('torso', tailor.TORSO, [])
+        line = parts.resample(tailor.neckline(torso), 160, 0)
+        self.neck = KDTree(len(line))
+        for i, point in enumerate(line):
+            self.neck.insert(Vector(point), i)
+        self.neck.balance()
+        bpy.data.objects.remove(torso)
+
+    def __call__(self, co: np.ndarray) -> np.ndarray:
+        away = np.array([self.neck.find(Vector(point))[2] for point in co])
+        return np.maximum(opening(co), NECKBAND - away)
+
+
 def dress() -> tuple[bpy.types.Object, list[bpy.types.Object]]:
-    cloth = tailor.fitted('qipao', 'coat', tailor.TORSO, [tailor.above(HIP)], 0.0052, opening=opening, hips=0.006, slack=0.012, bending=7.0, frames=20)
+    # The sides of the hips count as thighs.
+    cloth = tailor.fitted('qipao', 'coat', (*tailor.TORSO, rig.THIGH), [tailor.above(HIP)], 0.0052, opening=Halter(), hips=0.006, slack=0.012, bending=7.0, frames=20)
     collar = trims.stand_collar(tailor.neckline(cloth), 'collar', [(a * 0.94, b * 0.94) for a, b in trims.COLLAR])
     edges = []
     for loop in tailor.loops(cloth):
@@ -62,12 +88,12 @@ def taut(across: np.ndarray, reach: np.ndarray) -> np.ndarray:
     return np.interp(across, across[hull], reach[hull])
 
 
-def panel_rows(sign: float, half_top: float, half_hem: float, hem: float) -> np.ndarray:
-    """Rows of points that fall straight down from the widest point of the hip. `sign` is -1 in front."""
-    tree = parts.surface_tree(bpy.data.objects['body'])
+def panel_rows(dress_cloth: bpy.types.Object, sign: float, half_top: float, half_hem: float, hem: float) -> np.ndarray:
+    """Rows of points that lie on the dress and fall straight down from the widest point of the hip. `sign` is -1 in front."""
+    tree = parts.surface_tree(bpy.data.objects['body'], dress_cloth)
     top = HIP + OVERLAP
     across, before, rows = np.linspace(-1, 1, PANEL_COLUMNS), None, []
-    for share in np.linspace(0, 1, PANEL_ROWS):
+    for share in PANEL_SHARES:
         z = top - (top - hem) * share
         x = across * (half_top + (half_hem - half_top) * share)
         hits = [tree.ray_cast(Vector((each, sign * 0.6, z)), Vector((0, -sign, 0)))[0] for each in x]
@@ -77,21 +103,22 @@ def panel_rows(sign: float, half_top: float, half_hem: float, hem: float) -> np.
         before = reach if before is None else np.maximum(reach, before - 0.0008)
         # The lower corners are rounded.
         corner = 0.030 * np.clip((np.abs(across) - 0.80) / 0.20, 0, 1) ** 2 * share ** 6
-        rows.append(np.stack([x, sign * (before + 0.0095 + 0.010 * share), z + corner], 1))
+        gap = PANEL_TOP_GAP + (PANEL_GAP - PANEL_TOP_GAP) * rig.smoothstep(HIP + OVERLAP, HIP + 0.006, np.array(z))
+        rows.append(np.stack([x, sign * (before + gap + 0.010 * share), z + corner], 1))
     return np.array(rows)
 
 
-def panel(name: str, sign: float, half_top: float, half_hem: float, hem: float) -> tuple[list[bpy.types.Object], Bones]:
+def panel(dress_cloth: bpy.types.Object, name: str, sign: float, half_top: float, half_hem: float, hem: float) -> tuple[list[bpy.types.Object], Bones]:
     """One hanging panel with a lining and a golden edge, on two chains of bones side by side."""
-    rows = panel_rows(sign, half_top, half_hem, hem)
+    rows = panel_rows(dress_cloth, sign, half_top, half_hem, hem)
     cloth = parts.grid(name, 'coat', rows, flip=sign < 0)
-    lining = parts.grid(name + 'Lining', 'lining', rows - [0, sign * 0.0035, 0], flip=sign > 0)
-    share, across = np.repeat(np.linspace(0, 1, PANEL_ROWS), PANEL_COLUMNS), np.tile(np.linspace(-1, 1, PANEL_COLUMNS), PANEL_ROWS)
+    lining = parts.grid(name + 'Lining', 'lining', rows - np.outer(np.minimum(PANEL_SHARES * 0.06, 0.0035), [0, sign, 0])[:, None], flip=sign > 0)
+    share, across = np.repeat(PANEL_SHARES, PANEL_COLUMNS), np.tile(np.linspace(-1, 1, PANEL_COLUMNS), PANEL_ROWS)
     root = 0.12
     levels = np.linspace(root, 1, PANEL_LINKS + 1)
     names, bones, tables = [], {}, []
     for side, column, weight in (('L', round(PANEL_COLUMNS * 0.75), rig.smoothstep(-0.4, 0.4, across)), ('R', round(PANEL_COLUMNS * 0.25) - 1, rig.smoothstep(0.4, -0.4, across))):
-        nodes = np.stack([np.interp(levels, np.linspace(0, 1, PANEL_ROWS), rows[:, column, axis]) for axis in range(3)], 1)
+        nodes = np.stack([np.interp(levels, PANEL_SHARES, rows[:, column, axis]) for axis in range(3)], 1)
         links = [f'flapHips_{name}{side}_{i + 1}' for i in range(PANEL_LINKS)]
         for i, link in enumerate(links):
             bones[link] = ('hips' if i == 0 else links[i - 1], Vector(nodes[i]), Vector(nodes[i + 1]))
@@ -99,9 +126,11 @@ def panel(name: str, sign: float, half_top: float, half_hem: float, hem: float) 
         tables.append(np.stack([np.clip(1 - np.abs(at - i), 0, 1) * weight for i in range(PANEL_LINKS)], 1))
         names += links
     held = rig.smoothstep(root + 0.06, root - 0.05, share)
-    table = np.column_stack([np.hstack(tables) * (1 - held)[:, None], held])
     for obj in (cloth, lining):
-        rig.assign(obj, [*names, 'hips'], table)
+        # Its top moves with the dress, so that neither comes through the other.
+        borrow_weights(obj, [dress_cloth])
+        table = np.column_stack([np.hstack(tables) * (1 - held)[:, None], rig.weights(obj) * held[:, None]])
+        rig.assign(obj, [*names, *(g.name for g in obj.vertex_groups)], table)
         tailor.mark_loose(obj, 0.6 * rig.smoothstep(root, 1.0, share))
     edge = np.vstack([rows[:, 0], rows[-1, 1:-1], rows[::-1, -1]])
     cord = parts.tube(name + 'Edge', 'collar', edge, 0.0032, 0.0032, np.array([0, 0, 1.0]), 8)
@@ -160,11 +189,10 @@ def bangle(joint: str, end: str, share: float, half: float, thick: float, shares
 def build() -> Clothes:
     without_jacket_and_shorts()
     cloth, edges = dress()
-    settle_waist(cloth)
     sewn_to(cloth, edges)
-    front, front_bones = panel('front', -1.0, 0.118, 0.128, 0.600)
-    behind, behind_bones = panel('behind', 1.0, 0.128, 0.150, 0.520)
-    shorts = tailor.fitted('shorts', 'trousers', (rig.BELLY, rig.THIGH), [tailor.below(0.985), tailor.above(0.790)], 0.0026, frames=0)
+    front, front_bones = panel(cloth, 'front', -1.0, 0.118, 0.128, 0.600)
+    behind, behind_bones = panel(cloth, 'behind', 1.0, 0.128, 0.150, 0.520)
+    shorts = tailor.fitted('shorts', 'trousers', (rig.BELLY, rig.THIGH), [tailor.below(0.960), tailor.above(0.790)], 0.0026, frames=0)
     stockings = tailor.fitted('stockings', 'tights', tailor.LEGS, [tailor.below(STOCKING_TOP), tailor.above(tailor.BOOT_TOP - 0.045)], 0.0022, frames=0)
     cuffs = sewn_to(stockings, [tailor.tape('stockingBand', 'collar', loop, tailor.UP, 0.016, 0.0028) for loop in tailor.loops(stockings) if loop[:, 2].mean() > 0.5])
     left_tassel, left_bones = tassel(1.0)

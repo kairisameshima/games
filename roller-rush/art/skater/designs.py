@@ -586,6 +586,7 @@ def paint_neon(wear: Atlas, gear: Atlas) -> None:
 
 # --- Extra Life ---
 
+BABY_BLUE, BABY_PINK = rgb(0x8AC8F6), rgb(0xFFA6CC)
 COAL, WASHED, LILAC, GRAPE, BUBBLE, CANDY, MILK = rgb(0x1E1A26), rgb(0x4B435C), rgb(0xC6A6F4), rgb(0x7650C4), rgb(0xFF8AC4), rgb(0xFF4F9E), rgb(0xF6F1FA)
 CHROME = rgb(0xD9DCE4)
 PIXEL_HEART = np.array([[c == 'X' for c in row] for row in ('.XX.XX.', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...')])
@@ -694,14 +695,14 @@ def paint_egirl(wear: Atlas, gear: Atlas) -> None:
     color = blend(color, CANDY, edge(mark))
     wear.fill(at, color, 0.0005 * ribs * cuff, 0.85, extra=0.7, light=np.full(len(p), 0.26))
 
-    # Sleeves and socks in hoops. The shorts match the skirt, so that a raised thigh beside the belt still looks like part of it.
+    # Sleeves and socks in hoops of light blue and light pink, and plain pink briefs.
     at, p, n, _ = wear.select('tights')
     f = Figure(p, n)
     knit = np.abs(np.sin(np.where(f.sleeve, f.seam, f.outseam) * 900))
     hoop = np.where(f.sleeve, (hoops(p) % 0.040) - 0.020, ((f.z - 0.004) % 0.056) - 0.028)
-    shorts = ~f.sleeve & (f.z > 0.70)
-    white = edge(np.abs(hoop) - np.where(f.sleeve, 0.010, 0.014)) * ~shorts
-    color = np.where(shorts[:, None], flat(GRAPE * 0.62, p, 0.1), blend(flat(COAL, p, 0.1), flat(MILK, p, 0.06), white)) * (0.92 + 0.08 * knit)[:, None]
+    briefs = ~f.sleeve & (f.z > 0.70)
+    pink = np.where(briefs, 1.0, edge(np.abs(hoop) - np.where(f.sleeve, 0.010, 0.014)))
+    color = blend(flat(BABY_BLUE, p, 0.05), flat(BABY_PINK, p, 0.05), pink) * (0.92 + 0.08 * knit)[:, None]
     wear.fill(at, color, 0.0004 * knit, 0.86, extra=0.8)
 
     # Plaid on top of the pleats, plain violet inside them.

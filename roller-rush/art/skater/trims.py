@@ -20,12 +20,12 @@ def unit(v: np.ndarray) -> np.ndarray:
     return v / np.linalg.norm(v)
 
 
-def around(tree: BVHTree, centre: np.ndarray, x: np.ndarray, y: np.ndarray, count: int, fallback: float) -> np.ndarray:
-    """Ring of points where rays leaving `centre` meet the surface."""
+def around(tree: BVHTree, centre: np.ndarray, x: np.ndarray, y: np.ndarray, count: int, fallback: float, reach: float = 0.16) -> np.ndarray:
+    """Ring of points where rays leaving `centre` meet the surface. Beyond `reach` there may be other limbs."""
     ring = []
     for a in np.linspace(0, 2 * np.pi, count, endpoint=False):
         direction = Vector(x * np.cos(a) + y * np.sin(a))
-        hit = tree.ray_cast(Vector(centre), direction, 0.16)[0]
+        hit = tree.ray_cast(Vector(centre), direction, reach)[0]
         ring.append(np.array(hit) if hit else centre + np.array(direction) * fallback)
     ring = np.array(ring)
     for _ in range(3):

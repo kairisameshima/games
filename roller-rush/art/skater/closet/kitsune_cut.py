@@ -12,7 +12,7 @@ import gear
 import parts
 import rig
 from outfits import Clothes, discard, sewn_to, without_jacket_and_shorts
-from sew import settle_waist
+from sew import join_thighs, settle_waist
 
 UP = np.array([0, 0, 1.0])
 # The sash hides where the top ends and the skirt begins.
@@ -330,10 +330,12 @@ def build() -> Clothes:
     bow, bow_bones = back_bow(sash)
     sleeves, bands = loose_sleeves()
     sewn_to(sleeves, bands)
-    shorts = tailor.fitted('shorts', 'tights', (rig.BELLY, rig.THIGH), [tailor.below(0.995), tailor.above(0.762)], 0.0028, frames=0)
+    join_thighs(bpy.data.objects['body'])
+    briefs, *hems = tailor.briefs('tights')
+    sewn_to(briefs, hems)
     socks = tailor.fitted('stockings', 'tights', tailor.LEGS, [tailor.below(SOCK_TOP), tailor.above(tailor.BOOT_TOP - 0.045)], 0.0022, frames=0)
     cuffs = [tailor.tape('stockingBand', 'lining', loop, tailor.UP, 0.024, 0.0030) for loop in tailor.loops(socks) if loop[:, 2].mean() > 0.5]
     sewn_to(socks, cuffs)
     tail, tail_bones = fox_tail(np.array(rig.joints()['hips'][1]))
-    return Clothes([top, *edges, skirt, sash, *bow, shorts, *collar_with_bell(), parts.rigid(fox_mask(), 'head'), parts.rigid(mask_cord(), 'head'), tail],
-                   [sleeves, *bands, socks, *cuffs, parts.rigid(fox_ear(), 'head')], {**skirt_bones, **bow_bones, **tail_bones}, swinging=[skirt, tail, *bow], sealed=(rig.BELLY,))
+    return Clothes([top, *edges, skirt, sash, *bow, briefs, *hems, *collar_with_bell(), parts.rigid(fox_mask(), 'head'), parts.rigid(mask_cord(), 'head'), tail],
+                   [sleeves, *bands, socks, *cuffs, parts.rigid(fox_ear(), 'head')], {**skirt_bones, **bow_bones, **tail_bones}, swinging=[skirt, tail, *bow])

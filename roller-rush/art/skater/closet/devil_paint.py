@@ -2,9 +2,11 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from atlas import Atlas, blend, fractal, rgb, step
+from closet import devil_wing
 from designs import Figure, edge, flames, flat, line, rim_line
 from recipes import MakeUp, SkatePaint, fill_shell, paint_gloves, paint_helmet_lining, paint_scrunchie, paint_skate, paint_skin
 
@@ -13,8 +15,6 @@ FIRE_DEEP, FIRE_MID, FIRE_HEART = rgb(0xD2220E), rgb(0xFF7A14), rgb(0xFFD648)
 # Half width of the red front at each height, from the hem to the bust. It is narrowest at the waist.
 PANEL_HEIGHTS, PANEL_HALVES = [0.79, 0.86, 0.94, 1.00, 1.07, 1.15, 1.25], [0.030, 0.046, 0.050, 0.034, 0.044, 0.070, 0.088]
 LACE_TOP, LACE_LOW, LACE_HALF, LACE_CROSSINGS = 1.196, 1.036, 0.024, 7
-WING_ROOT = np.array([0.050, 0.088, 1.185])
-WING_FINGERS = np.radians([72.0, 38.0, 6.0, -28.0])
 
 
 def burn(color: np.ndarray, field: np.ndarray) -> np.ndarray:
@@ -71,17 +71,18 @@ def paint_legs_and_arms(wear: Atlas) -> None:
 
 
 def paint_wings(wear: Atlas) -> None:
-    """Dark red skin, black toward the back, with thin veins that lead to the edge."""
+    """Dark red skin, black toward the wrist and along the fingers, with thin veins that run out to the edge."""
     at, p, _, _ = wear.select('cape')
-    out = np.stack([np.abs(p[:, 0]), p[:, 2]], 1) - WING_ROOT[[0, 2]]
-    reach, turn = np.hypot(*out.T), np.arctan2(out[:, 1], out[:, 0] / 0.94)
-    near = np.min([np.abs(turn - finger) for finger in WING_FINGERS], axis=0) * reach
-    veins = step(0.16, 0.04, np.abs((turn * 7.5 + 0.35 * np.sin(reach * 34)) % 1 - 0.5)) * step(0.05, 0.12, reach)
-    color = blend(np.broadcast_to(DEEP_CRIMSON * 0.55, p.shape), CRIMSON, step(0.03, 0.36, reach))
+    flat_p = devil_wing.flatten(p)
+    away = flat_p - devil_wing.WRIST
+    reach, turn = np.hypot(*away.T), np.arctan2(away[:, 1], away[:, 0])
+    near = cKDTree(np.vstack([*devil_wing.FINGERS, devil_wing.ARM])).query(flat_p)[0]
+    veins = step(0.14, 0.04, np.abs((turn * 6.5 + 0.30 * np.sin(reach * 30)) % 1 - 0.5)) * step(0.05, 0.12, reach)
+    color = blend(np.broadcast_to(DEEP_CRIMSON * 0.55, p.shape), CRIMSON, step(0.02, 0.30, reach))
     color = blend(color, DEEP_CRIMSON, 0.55 * veins)
-    color = blend(color, BLACK, 0.85 * step(0.012, 0.004, near))
+    color = blend(color, BLACK, 0.85 * step(0.016, 0.005, near))
     color *= (0.86 + 0.28 * fractal(p, 60, 3))[:, None]
-    wear.fill(at, color, 0.0006 * veins, 0.42, extra=0.7, light=0.25 * step(0.2, 0.42, reach))
+    wear.fill(at, color, 0.0006 * veins, 0.42, extra=0.7, light=0.25 * step(0.16, 0.34, reach))
 
 
 def paint_horns_and_tail(gear: Atlas) -> None:
@@ -90,7 +91,8 @@ def paint_horns_and_tail(gear: Atlas) -> None:
     ring = 0.5 + 0.5 * np.sin(height * 46)
     gear.fill(at, blend(np.broadcast_to(CRIMSON * 0.9, p.shape), BLACK, step(0.30, 0.85, height)) * (0.82 + 0.18 * ring)[:, None], 0.0008 * ring, 0.12, light=0.5 * step(0.12, 0.0, height))
     at, p, _, _ = gear.select('whip')
-    wing = p[:, 2] > 1.03
+    # The tail hangs behind the middle of her.
+    wing = (p[:, 2] > 1.03) | (np.abs(p[:, 0]) > 0.09)
     color = np.where(wing[:, None], BLACK, blend(np.broadcast_to(CRIMSON, p.shape), BLACK, step(0.72, 0.56, p[:, 2])))
     gear.fill(at, color, 0.0001 * fractal(p, 200, 2), 0.14)
 

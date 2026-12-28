@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from atlas import CREAM, GOLD, HELMET, SKIN, WHITE, Atlas, blend, fractal, heart, noise, rgb, step, stitches
+from atlas import CREAM, GOLD, HELMET, WHITE, Atlas, blend, fractal, heart, noise, rgb, step, stitches
 from designs import Figure, creases, edge, flat, line
 from recipes import MakeUp, SkatePaint, fill_shell, foot_space, paint_helmet_lining, paint_scrunchie, paint_skate, paint_skin
 
@@ -16,6 +16,10 @@ LOOK = MakeUp(lips=RED_SATIN, lids=rgb(0x2C2630), ink=rgb(0x15111B), polish=RED_
 
 # Metres. Shared with bunny_cut.py: keep both files matching.
 CARD_W, CARD_H = 0.050, 0.075
+# Meshes around a leg, how much taller than wide they are, and half the width of a cord.
+NET_MESHES, MESH_TALL, CORD = 22, 1.25, 0.0010
+NET_TOP = 1.02
+NET = rgb(0x0E0B12)
 
 
 def seg_dist(u: np.ndarray, v: np.ndarray, a: tuple[float, float], b: tuple[float, float]) -> np.ndarray:
@@ -225,31 +229,26 @@ def paint_skates(gear: Atlas) -> None:
     gear.metal[at] = np.maximum(gear.metal[at], toe)
 
 
-# --- Legs: sheer black tights, a real garment, with a back seam and climbing gold suits on the left leg. ---
+# --- Legs: black fishnet with a seam at the back, drawn on her skin. ---
 
-def paint_tights(wear: Atlas) -> None:
-    at, p, n, _ = wear.select('tights')
+def paint_fishnet(wear: Atlas) -> None:
+    at, p, n, _ = wear.select('skin')
     f = Figure(p, n)
-    base = flat(SKIN, p, 0.06, 60)
-
-    edge_dark = np.cos(f.turn) ** 2
-    sheer = np.clip(0.40 + 0.14 * edge_dark, 0, 0.62)
-    tinted = base * (1 - sheer)[:, None]
-    back_seam = line(np.abs(np.angle(np.exp(1j * (f.turn + np.pi / 2)))) * np.maximum(f.reach, 0.02), 0.0015)
-    tinted = blend(tinted, np.zeros_like(tinted), back_seam)
-
-    climb = (p[:, 0] > 0.01) & (np.abs(np.angle(np.exp(1j * f.turn))) < 0.5)
-    pitch = 0.052
-    glyph_index = np.floor(p[:, 2] / pitch).astype(int) % 4
-    local_x = f.turn * f.reach
-    local_y = ((p[:, 2] / pitch) % 1 - 0.5) * pitch
-    glyph = edge(suit_glyph(glyph_index, local_x, local_y, 0.0105), 0.0007) * climb
-    color = blend(tinted, GOLD, glyph)
-
-    height = -0.0004 * back_seam + 0.0003 * glyph
-    rough = 0.40 - 0.08 * (fractal(p, 80, 2) - 0.5)
-    metal = np.where(glyph > 0.5, 0.5, 0.0)
-    wear.fill(at, color, height, np.clip(rough, 0.25, 0.55), metal, extra=0.5, light=0.4 * glyph)
+    leg = ~f.sleeve & (f.z < NET_TOP)
+    # The net has as many meshes at the ankle as at the thigh, so they shrink with the leg, in height as well.
+    levels = np.linspace(0, NET_TOP, 80)
+    reach = np.array([np.median(f.reach[leg & (np.abs(f.z - np.clip(z, 0.16, 0.80)) < 0.012)]) for z in levels])
+    girth = 2 * np.pi * reach
+    climbed = np.concatenate([[0], np.cumsum(np.diff(levels) * 2 / (girth[1:] + girth[:-1]))])
+    around, up = NET_MESHES * f.turn / (2 * np.pi), NET_MESHES / MESH_TALL * np.interp(f.z, levels, climbed)
+    # Meshes for each metre across a cord.
+    pace = NET_MESHES * np.hypot(1, 1 / MESH_TALL) / np.interp(f.z, levels, girth)
+    away = np.min([np.abs((way % 1) - 0.5) for way in (around + up, around - up)], axis=0) / pace
+    seam = np.abs(np.angle(np.exp(1j * (f.turn + np.pi / 2)))) * np.maximum(f.reach, 0.02)
+    cord = np.maximum(edge(CORD - away, 0.0004), edge(0.0016 - seam, 0.0004)) * leg
+    wear.color[at] = blend(wear.color[at], NET, 0.96 * cord)
+    wear.height[at] += 0.0007 * cord
+    wear.rough[at] += (0.55 - wear.rough[at]) * cord
 
 
 def paint(wear: Atlas, gear: Atlas) -> None:
@@ -261,4 +260,4 @@ def paint(wear: Atlas, gear: Atlas) -> None:
     paint_skates(gear)
     paint_scrunchie(wear, rgb(0x120F16), GOLD)
     paint_skin(wear, look=LOOK)
-    paint_tights(wear)
+    paint_fishnet(wear)

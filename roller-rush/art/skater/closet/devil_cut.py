@@ -10,6 +10,7 @@ import garments as tailor
 import gear
 import parts
 import rig
+from closet import devil_wing
 from outfits import Clothes, handwear, sewn_to, without_jacket_and_shorts
 from sew import join_thighs
 
@@ -18,9 +19,8 @@ STOCKING_TOP = 0.668
 GLOVE_TOP = 0.38
 TAIL_LINKS = 6
 WING_LINKS = 3
-# Where a wing leaves the back, and its fingers: degrees up from sideways, and metres.
-WING_ROOT = np.array([0.050, 0.088, 1.185])
-FINGERS = ((72.0, 0.37), (38.0, 0.45), (6.0, 0.40), (-28.0, 0.27))
+# How far the ends of a wing sink into the suit.
+WING_DEPTH = 0.010
 
 Bones = dict[str, tuple[str, Vector, Vector]]
 
@@ -102,33 +102,37 @@ def tail() -> tuple[bpy.types.Object, Bones]:
     return whip, chain_bones(names, 'hips', path)
 
 
-def wing_point(angle: float, reach: float) -> np.ndarray:
-    """A point of the spread wing. It bends backward toward its tips, so that it catches light."""
-    turn = np.radians(angle)
-    return WING_ROOT + [np.cos(turn) * reach * 0.94, 0.05 + 0.34 * reach + 0.5 * reach ** 2, np.sin(turn) * reach]
-
-
-def wing() -> tuple[list[bpy.types.Object], Bones]:
-    """The left wing of a bat: skin between four thin fingers, cut out in arcs."""
-    angles, lengths = np.array(FINGERS).T
-    rows, columns = 14, 40
-    spread = np.linspace(0, len(FINGERS) - 1, columns)
-    between = spread % 1
-    turn, length = np.interp(spread, range(len(FINGERS)), angles), np.interp(spread, range(len(FINGERS)), lengths)
-    # Deepest halfway between two fingers.
-    outline = length * (1 - 0.30 * np.sin(np.pi * between) ** 0.75)
-    along = np.linspace(0.02, 1, rows)
-    skin = parts.grid('wingL', 'cape', np.array([[wing_point(a, r * t) - [0, 0.010 * np.sin(np.pi * b) * t, 0] for a, r, b in zip(turn, outline, between)] for t in along]))
-    names = [f'flapChest_wingL_{i + 1}' for i in range(WING_LINKS)]
-    middle = np.array([wing_point(FINGERS[1][0], FINGERS[1][1] * t) for t in np.linspace(0, 1, 16)])
+def wing(suit: bpy.types.Object) -> tuple[list[bpy.types.Object], Bones]:
+    """The left wing of a bat, at the small of her back: an arm with a claw, four fingers, and skin between them that is cut out in arcs."""
+    root_x, root_z = devil_wing.ROOT
+    hit, normal, _, _ = parts.surface_tree(suit).ray_cast(Vector((root_x, 0.5, root_z)), Vector((0, -1, 0)))
+    back = hit.y - WING_DEPTH
+    rows, per_panel = 16, 11
+    lines = [*devil_wing.FINGERS, devil_wing.ARM]
+    along = np.linspace(0, 1, devil_wing.SAMPLES)
+    columns = []
+    for i, (first, second) in enumerate(zip(lines[:-1], lines[1:])):
+        for share in np.linspace(0, 1, per_panel)[(1 if i else 0):]:
+            # Deepest halfway between two fingers.
+            end = 1 - 0.24 * np.sin(np.pi * share) ** 0.8
+            t = np.linspace(0.015, end, rows)
+            flat = np.stack([np.interp(t, along, first[:, axis]) * (1 - share) + np.interp(t, along, second[:, axis]) * share for axis in range(2)], 1)
+            # The skin is slack between the fingers.
+            columns.append(devil_wing.spread(flat, back) + np.outer(0.016 * np.sin(np.pi * share) * np.sin(np.pi * t), [0, 1.0, 0]))
+    skin = parts.grid('wingL', 'cape', np.array(columns).transpose(1, 0, 2))
+    names = [f'flapHips_wingL_{i + 1}' for i in range(WING_LINKS)]
+    middle = devil_wing.spread(devil_wing.along([(0.0, 0.0), (0.130, 0.110), (0.300, 0.130), (0.480, 0.110)], 24), back)
     chain_weights(skin, middle, names)
-    fingers = []
-    for i, (angle, reach) in enumerate(FINGERS):
-        path = np.array([wing_point(angle, reach * t) for t in np.linspace(0, 1.04, 16)])
-        finger = parts.tube(f'finger{i}', 'whip', path, lambda t: 0.0085 * (1 - t) + 0.0016, lambda t: 0.0085 * (1 - t) + 0.0016, np.array([0, 1.0, 0]), 8)
-        chain_weights(finger, middle, names)
-        fingers.append(finger)
-    return [skin, *fingers], chain_bones(names, 'chest', middle)
+    face = np.array([0, 1.0, 0])
+    bones = [parts.tube('wingArm', 'whip', devil_wing.spread(devil_wing.along([(-0.010, -0.006), devil_wing.ELBOW, devil_wing.WRIST], 14), back), lambda t: 0.0135 - 0.0055 * t, lambda t: 0.0135 - 0.0055 * t, face, 10),
+             parts.tube('claw', 'whip', devil_wing.spread(devil_wing.bowed(devil_wing.WRIST, devil_wing.CLAW, (-0.016, 0.0))[::3], back), lambda t: 0.0085 * (1 - t) + 0.0006, lambda t: 0.0085 * (1 - t) + 0.0006, face, 8)]
+    bones += [parts.tube('wingFinger', 'whip', devil_wing.spread(finger, back), lambda t: 0.0068 * (1 - t) + 0.0012, lambda t: 0.0068 * (1 - t) + 0.0012, face, 8) for finger in devil_wing.FINGERS]
+    for bone in bones:
+        chain_weights(bone, middle, names)
+    socket = tailor.aim(tailor.boss('wingSocket', 0.024, 0.032, 0.013), np.array(hit) - np.array(normal) * 0.002, np.array(normal))
+    parts.label(socket, 'whip')
+    sewn_to(suit, [socket], 0)
+    return [skin, *bones, socket], chain_bones(names, 'hips', middle)
 
 
 def horn() -> bpy.types.Object:
@@ -166,7 +170,7 @@ def build() -> Clothes:
     gloves, bands = long_gloves()
     sewn_to(gloves, bands)
     whip, tail_bones = tail()
-    left_wing, left_bones = wing()
+    left_wing, left_bones = wing(suit)
     right_wing, right_bones = mirrored_wing(left_wing, left_bones)
     return Clothes([suit, *edges, belt, heart, *(parts.rigid(obj, 'neck') for obj in tailor.choker()), whip, *left_wing, *right_wing],
                    [stockings, *cuffs, gloves, *bands, *handwear(guards=False), horn()], {**tail_bones, **left_bones, **right_bones},
