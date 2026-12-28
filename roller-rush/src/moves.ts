@@ -263,11 +263,45 @@ const FLYING = pose({
   R: { footX: 0.09, footY: 0.2, footZ: 0.16, footPitch: 60, knee: 6, swing: 150, out: 22, elbow: 20, fist: 90, shrug: 10 },
 })
 
-export type Trick = 'front' | 'back' | 'spin' | 'cork' | 'side' | 'twist' | 'superman' | 'misty'
+/** Folded flat over straight legs, a hand on each shin. */
+const PIKE = pose({
+  hipY: 0.03, hipZ: 0.1, hipPitch: 40, spinePitch: 52, headPitch: 14,
+  both: { footX: 0.07, footY: 0.62, footZ: -0.72, footPitch: -10, knee: 0, swing: 117, out: 22, elbow: 41, twist: 36, palm: 14, wrist: 11, fist: 30 },
+})
+
+/** Stretched from head to toe with the chest open, arms straight out. */
+const LAYOUT = pose({
+  hipY: 0.04, hipPitch: -14, spinePitch: -20, headPitch: -18,
+  both: { footX: 0.05, footY: 0.05, footZ: 0.18, footPitch: 62, knee: 2, swing: -8, out: 96, elbow: 4, fist: 6, wrist: -8, shrug: 4 },
+})
+
+/** The leg that kicked over reaches far behind her, the one she jumped from trails in front, arms swept back. */
+const SPLIT = pose({
+  hipY: 0.03, hipPitch: 14, spinePitch: 16, headPitch: 6,
+  L: { footX: 0.12, footY: 0.42, footZ: -0.5, footPitch: 24, footYaw: 6, knee: 8, swing: -44, out: 58, elbow: 14, fist: 10, wrist: -10 },
+  R: { footX: 0.12, footY: 0.62, footZ: 0.66, footPitch: 84, footYaw: 6, knee: 4, swing: -44, out: 58, elbow: 14, fist: 10, wrist: -10 },
+})
+
+/** Lying on her back in the air with everything spread out. */
+const SPREAD = pose({
+  hipY: 0.03, hipPitch: -4, spinePitch: 6, headPitch: 18,
+  L: { footX: 0.34, footY: 0.2, footZ: -0.22, footPitch: 20, footYaw: 16, knee: 20, swing: 6, out: 104, elbow: 10, fist: 6, wrist: -10 },
+  R: { footX: 0.3, footY: 0.42, footZ: -0.4, footPitch: 6, footYaw: 14, knee: 18, swing: 6, out: 104, elbow: 10, fist: 6, wrist: -10 },
+})
+
+/** Upright and narrow, ankles crossed and both arms overhead, as figure skaters do it. */
+const SPIRE = pose({
+  hipY: 0.05, hipPitch: -2, spinePitch: -6, headPitch: -4,
+  L: { footX: -0.03, footY: 0.06, footZ: -0.09, footPitch: 50, footYaw: 4, knee: 4, swing: 172, out: 10, elbow: 26, fist: 8, shrug: 14 },
+  R: { footX: -0.03, footY: 0.08, footZ: 0.08, footPitch: 54, footYaw: 4, knee: 4, swing: 172, out: 10, elbow: 26, fist: 8, shrug: 14 },
+})
+
+export type Trick = 'front' | 'back' | 'spin' | 'cork' | 'side' | 'twist' | 'superman' | 'misty' | 'pike' | 'layout' | 'webster' | 'flat' | 'spire'
 /** In the order she shows them, so that two alike never follow each other. */
-export const TRICKS: readonly Trick[] = ['front', 'spin', 'side', 'back', 'superman', 'cork', 'twist', 'misty']
+export const TRICKS: readonly Trick[] = ['front', 'spin', 'side', 'back', 'webster', 'spire', 'layout', 'superman', 'pike', 'cork', 'twist', 'flat', 'misty']
 export const TRICK_NAMES: Readonly<Record<Trick, string>> = {
   front: 'Front flip!', spin: '360 grab!', side: 'Side flip!', back: 'Backflip!', superman: 'Superman roll!', cork: 'Cork 720!', twist: 'Full twist!', misty: 'Misty flip!',
+  pike: 'Pike flip!', layout: 'Layout flip!', webster: 'Webster!', flat: 'Flat spin!', spire: '720 spin!',
 }
 
 /** How the whole body turns in a trick: around itself, over the hands with a stop upside down, or sideways like a wheel. */
@@ -408,6 +442,8 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
 /** When she turns in the flips that start with a wind-up: as shares of the trick, and how far she first leans the other way, as a share of the turn. */
 const WHIPS: Partial<Record<Trick, { from: number; to: number; windUp: number }>> = {
   back: { from: 0.17, to: 0.93, windUp: 0.03 },
+  // Stretched out she turns more slowly, so it takes her longer.
+  layout: { from: 0.1, to: 0.97, windUp: 0.02 },
   side: { from: 0.15, to: 0.93, windUp: 0.035 },
 }
 
@@ -428,6 +464,14 @@ export function trickShape(trick: Trick, t: number): Pose {
     const thrown = mix(mix(REACH, LOAD, smooth(0, 0.13, t)), THROW, smooth(0.15, 0.31, t))
     return mix(mix(thrown, TUCK, smooth(0.33, 0.46, t)), REACH, smooth(0.7, 0.93, t))
   }
+  if (trick === 'layout') {
+    const thrown = mix(mix(REACH, LOAD, smooth(0, 0.1, t)), THROW, smooth(0.09, 0.22, t))
+    return mix(mix(thrown, LAYOUT, smooth(0.2, 0.36, t)), REACH, smooth(0.74, 0.96, t))
+  }
+  if (trick === 'pike') return mix(REACH, PIKE, held)
+  if (trick === 'webster') return mix(REACH, SPLIT, held)
+  if (trick === 'flat') return mix(REACH, SPREAD, held)
+  if (trick === 'spire') return mix(REACH, SPIRE, held)
   if (trick === 'cork') return mix(REACH, mix(TUCK, GRAB, 0.55), held)
   if (trick === 'misty') return mix(REACH, mix(TUCK, GRAB, 0.35), held)
   if (trick === 'side') return mix(mix(mix(REACH, LOAD, smooth(0, 0.14, t)), STRADDLE, smooth(0.2, 0.42, t)), REACH, smooth(0.7, 0.95, t))

@@ -480,13 +480,16 @@ export class Performer {
   private flip(t: number): T.Quaternion {
     const turned = FULL_TURN * trickTurn(this.trick, t)
     const side = this.jump % 2 ? 1 : -1
-    if (this.trick === 'front') return new T.Quaternion().setFromAxisAngle(X, -turned)
-    if (this.trick === 'back') return new T.Quaternion().setFromAxisAngle(X, turned)
+    if (this.trick === 'front' || this.trick === 'pike' || this.trick === 'webster') return new T.Quaternion().setFromAxisAngle(X, -turned)
+    if (this.trick === 'back' || this.trick === 'layout') return new T.Quaternion().setFromAxisAngle(X, turned)
     if (this.trick === 'spin') return new T.Quaternion().setFromAxisAngle(Y, side * turned)
+    if (this.trick === 'spire') return new T.Quaternion().setFromAxisAngle(Y, side * turned * 2)
     if (this.trick === 'side') return new T.Quaternion().setFromAxisAngle(Z, side * turned)
     const twist = new T.Quaternion().setFromAxisAngle(Y, side * turned)
     if (this.trick === 'twist') return new T.Quaternion().setFromAxisAngle(X, turned).multiply(twist)
     if (this.trick === 'misty') return new T.Quaternion().setFromAxisAngle(X, -turned).multiply(twist)
+    // Lies back in the air and turns like a plate.
+    if (this.trick === 'flat') return twist.multiply(new T.Quaternion().setFromAxisAngle(X, FLAT * smooth(0, 0.25, t) * (1 - smooth(0.72, 0.98, t))))
     // Lies down in the air and rolls over.
     if (this.trick === 'superman') return new T.Quaternion().setFromAxisAngle(X, -FLAT * smooth(0, 0.25, t) * (1 - smooth(0.72, 0.98, t))).multiply(twist)
     const tilt = Math.sin(Math.PI * clamp(t)) * 1.05
