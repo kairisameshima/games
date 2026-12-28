@@ -73,6 +73,8 @@ export const atmosphere = {
   uWind: { value: 1 },
   /** Middle of the skater. Anything between her and the camera dissolves. */
   uHero: { value: new T.Vector3() },
+  /** 1 with the close camera. It slips past everything instead of through it, so less has to dissolve. */
+  uClose: { value: 0 },
   /** Soles of both skates, for the soft shadow that pins her to the ground. */
   uFeet: { value: [new T.Vector3(0, 9, 0), new T.Vector3(0, 9, 0)] },
 }
@@ -163,17 +165,18 @@ type Hooks = {
 
 const dissolve = /* glsl */`
 uniform vec3 uHero;
+uniform float uClose;
 bool hidesHero() {
   vec3 axis = uHero - cameraPosition;
   float reach = length(axis);
   axis /= reach;
   vec3 at = vWorld - cameraPosition;
   float along = dot(at, axis);
-  float radius = mix(0.3, 1.35, clamp(along / reach, 0.0, 1.0));
+  float radius = mix(0.3, 1.35, clamp(along / reach, 0.0, 1.0)) * mix(1.0, 0.6, uClose);
   float keep = smoothstep(radius * 0.7, radius * 1.35, length(at - axis * along));
   keep = max(keep, smoothstep(reach - 1.0, reach - 0.3, along));
   // Whatever the lens is about to pass through goes first.
-  keep = min(keep, smoothstep(0.7, 2.6, length(at)));
+  keep = min(keep, smoothstep(0.7, 2.6, length(at) + 2.6 * uClose));
   return keep < 0.999 && keep <= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 }
 `

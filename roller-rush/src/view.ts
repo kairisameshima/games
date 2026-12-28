@@ -189,6 +189,11 @@ export class ChaseView {
     this.camera.room = room
   }
 
+  /** Chooses the camera for the run: close behind her, or the wide view. With `cut` it does not swing over. */
+  film(close: boolean, cut: boolean): void {
+    this.camera.film(close, cut)
+  }
+
   /** Cuts to the start of a run, or to the title screen. */
   reset(title: boolean): void {
     this.performer.reset(title)
@@ -300,6 +305,7 @@ export class ChaseView {
     }
     camera.update(run, performer, dt, time, ready)
     atmosphere.uHero.value.copy(performer.middle)
+    atmosphere.uClose.value = camera.closeness
     performer.soles(atmosphere.uFeet.value)
     this.trail.update(dt, atmosphere.uFeet.value, performer.outfit.trail)
     this.track.update(run, time)
@@ -325,7 +331,7 @@ export class ChaseView {
     const speed = clamp((run.speed / METER - 9.5) / 8.5)
     look.exposure = 0.92 + 0.5 * atmosphere.uDusk.value
     look.bloom = 0.045 + 0.05 * atmosphere.uDusk.value
-    heroFill.uFill.value.copy(FILL).multiplyScalar(0.07 + 0.3 * camera.reveal)
+    heroFill.uFill.value.copy(FILL).multiplyScalar(0.07 + 0.3 * camera.reveal + 0.13 * camera.closeness)
     look.speed = speed * (1 - camera.reveal)
     look.shutter = dt > 0 ? Math.min(0.9, 0.42 / 60 / Math.max(dt, 1 / 240)) * (1 - camera.reveal) : 0
     look.aperture = camera.titleWeight * 1.25

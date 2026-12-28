@@ -62,6 +62,10 @@ body:is([data-mode=loading], [data-mode=failed], [data-mode=ready], [data-mode=w
 #play svg { width: 1.05em; height: 1.05em }
 @media (hover:hover) { #play:hover { scale: 1.055; filter: brightness(1.08) } }
 #play:active { translate: 0 .1em; scale: .98 }
+/* The choice of camera, spelled out on the pause screen. */
+#lens { margin-top: 1.4em; pointer-events: auto }
+#lens b { color: var(--paper) }
+body:not([data-mode=paused]) #lens, body:not([data-mode=playing]) #camera { display: none }
 #play:disabled { background: linear-gradient(#8c80ab, #766a96 69%, #655a84 70%); box-shadow: 0 .16em 0 var(--ink); color: #2b2150; cursor: default; scale: 1; filter: none }
 #caption { text-align: center }
 #outfit { margin: 0 0 .18em; paint-order: stroke fill; -webkit-text-stroke: .15em var(--ink); text-shadow: 0 .09em 0 var(--ink); font-size: clamp(36px, 9.6vh, 118px); font-weight: 900; font-style: italic; letter-spacing: -.035em; line-height: 1; transform: rotate(-3deg) }
@@ -98,7 +102,7 @@ body:is([data-mode=loading], [data-mode=failed], [data-mode=ready], [data-mode=w
 #reward.new em { padding: .28em .7em; color: var(--ink); background: var(--gold); border-radius: 2em }
 @media (hover:hover) { #reward:hover, .outfit:hover { filter: brightness(1.12) } }
 .legend { position: absolute; bottom: max(env(safe-area-inset-bottom), 5.8%); width: 100%; display: flex; justify-content: center; pointer-events: none; font-size: clamp(14px, 2.25vh, 27px); letter-spacing: .04em }
-.legend > div { display: flex; align-items: center; gap: .65em; padding: .6em 1.3em; background: #1f183deb; border-radius: 99px }
+.legend > div { display: flex; align-items: center; gap: .58em; padding: .6em 1.1em; background: #1f183deb; border-radius: 99px; white-space: nowrap }
 .legend i { height: 1.1em; border-left: 2px solid #ffffff59; margin: 0 .32em }
 kbd { font: inherit; font-size: .85em; border-radius: .32em; background: var(--paper); color: var(--ink); padding: .27em .57em; box-shadow: 0 3px 0 #b293af; margin-bottom: 2px }
 .down { transform: rotate(180deg) }
@@ -138,8 +142,9 @@ body[data-mode=playing] .hud { display: block }
   body:is([data-mode=loading], [data-mode=failed], [data-mode=ready]) .center { width: 100%; top: max(env(safe-area-inset-top) + 7vh, 10.5%); left: 0 }
   body[data-mode=wardrobe] .center { width: 100%; top: max(env(safe-area-inset-top) + 7.4vh, 10%); bottom: max(env(safe-area-inset-bottom) + 1.5vh, 3.4vh); left: 0 }
   #outfit { font-size: min(13.5vw, 7vh) }
-  /* Three buttons share the top of the screen, and the trophy speaks for itself. */
+  /* Little room at the top of the screen. The trophy speaks for itself, and the camera switch has a line of its own. */
   .best span { display: none }
+  #camera { position: absolute; top: calc(100% + 12px); right: 0 }
   .card { font-size: min(3.9vw, 2.2vh) }
   /* The skater stands between the caption and the row of outfits. */
   #rail { width: 100%; margin-top: auto; padding: 0 3vw; gap: 1.4vw; font-size: min(3.7vw, 2.1vh) }
@@ -157,7 +162,7 @@ body[data-mode=playing] .hud { display: block }
   /* Above the buttons and below her skates, where no obstacle is ever hidden. */
   #unlocked { position: fixed; left: 50%; bottom: max(env(safe-area-inset-bottom) + 6px, 4%); margin: 0 0 calc(min(18vw, 92px) + 2.4vh); transform: translateX(-50%); font-size: min(3.9vw, 2.3vh) }
   .meter { font-size: min(4.4vw, 2.5vh) }
-  .legend .touch { font-size: min(3.5vw, 2.1vh); max-width: 91%; border-radius: 1em; flex-wrap: wrap; justify-content: center; padding: .9em 1em }
+  .legend .touch { white-space: normal; font-size: min(3.5vw, 2.1vh); max-width: 91%; border-radius: 1em; flex-wrap: wrap; justify-content: center; padding: .9em 1em }
   .touch span { flex-basis: 100%; text-align: center; color: #ffda65 }
   body:is([data-mode=over], [data-mode=paused]) .center { padding: 4vh 1vw }
 }

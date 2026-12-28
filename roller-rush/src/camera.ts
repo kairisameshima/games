@@ -1,10 +1,15 @@
 import * as T from 'three'
+import { calm } from './device.ts'
+import { Filmer } from './filmer.ts'
 import { center, curvature } from './path.ts'
 import type { Performer } from './performer.ts'
 import { clamp, HEIGHT, LANE_WIDTH, METER, type Run } from './run.ts'
+import { SEA_LEVEL } from './water.ts'
 
 const { damp, lerp, smoothstep, DEG2RAD } = T.MathUtils
 const TITLE_BLEND = 1.05
+/** Seconds it takes to go from one camera to the other in the middle of a run. */
+const SWITCH_TIME = 0.7
 /** Her knees are not quite straight in the title pose. */
 const SLOUCH = 0.03
 
@@ -20,6 +25,10 @@ function fitted(room: Room, eye: number, distance: number, height: number): { sl
   const slope = -2 * rest / (linear + Math.sqrt(linear ** 2 - 4 * square * rest))
   const tangent = (t: number): number => (t - slope) / (1 + t * slope)
   return { slope, spread: (tangent(head) - tangent(feet)) / (a - b) }
+}
+
+function eased(t: number): number {
+  return t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2
 }
 
 /** Follows the skater with a little weight of its own: it lags, dips, rolls and shakes. */
@@ -44,6 +53,11 @@ export class ChaseCamera {
   private kicked = 0
   private blend = 0
   private readonly look = new T.Vector3()
+  private readonly filmer = new Filmer(calm)
+  /** The low camera right behind her, instead of the wide view from above. */
+  private close = false
+  /** On its way from 0, the wide view, to 1, the close one. */
+  private closing = 0
   private wreck = 0
   private readonly wreckEye = new T.Vector3()
   private readonly wreckLook = new T.Vector3()
@@ -57,12 +71,25 @@ export class ChaseCamera {
     this.lens.updateProjectionMatrix()
   }
 
+  /** Chooses the camera. It swings over during a run, and is simply there with `cut`. */
+  film(close: boolean, cut: boolean): void {
+    this.close = close
+    if (cut) this.closing = close ? 1 : 0
+  }
+
+  /** How much of the close view is on screen, from 0 to 1. */
+  get closeness(): number {
+    return eased(this.closing) * (1 - this.reveal)
+  }
+
   /** Cuts to the chase, or to the title screen. */
   reset(title: boolean): void {
     this.lane = this.lift = this.floor = this.air = this.dip = this.dipRate = this.roll = this.trauma = this.surge = this.kicked = this.wreck = 0
     this.blend = title ? 0 : 1
     this.reveal = title ? 1 : 0
     this.band = null
+    this.closing = this.close ? 1 : 0
+    this.filmer.reset()
   }
 
   shake(amount: number): void {
@@ -83,8 +110,7 @@ export class ChaseCamera {
     const { lens } = this
     const s = run.x / METER
     if (!ready) this.blend = Math.min(1, this.blend + dt / TITLE_BLEND)
-    const settled = this.blend < 0.5 ? 4 * this.blend ** 3 : 1 - (-2 * this.blend + 2) ** 3 / 2
-    this.reveal = 1 - settled
+    this.reveal = 1 - eased(this.blend)
     const portrait = clamp((1.25 - lens.aspect) / 0.75)
     const height = -run.y / HEIGHT
     if (run.grounded) this.floor = damp(this.floor, height, 14, dt)
@@ -107,7 +133,16 @@ export class ChaseCamera {
     const lateral = lerp(this.lane, riderX, 0.4 * portrait) * (0.8 + portrait * 0.14)
     const chase = new T.Vector3(center(s - behind) + lateral, 2.34 + 0.5 * portrait + this.lift + this.dip, -(s - behind))
     const focus = new T.Vector3(center(s + 6.2) * 0.42 + center(s) * 0.58 + riderX * 0.3 + this.lane * 0.5, 0.98 + this.lift + this.air * 0.16 + this.dip * 0.5 - portrait * 0.1, -(s + 2.6))
-    const chaseFov = 56 + portrait * 13 + speed * 7 + this.surge * 9
+    let chaseFov = 56 + portrait * 13 + speed * 7 + this.surge * 9
+    let roll = this.roll
+    this.closing = clamp(this.closing + (this.close ? dt : -dt) / SWITCH_TIME)
+    if (this.closing > 0) {
+      const shot = this.filmer.film(run, lens.aspect, portrait, speed, this.surge, dt), share = eased(this.closing)
+      chase.lerp(shot.eye, share)
+      focus.lerp(shot.look, share)
+      chaseFov = lerp(chaseFov, shot.fov, share)
+      roll = lerp(roll, shot.roll, share)
+    } else this.filmer.reset()
 
     // Title position: low and off to one side, looking into the sun, with the skates in frame.
     const drift = Math.sin(time * 0.23) * 0.09
@@ -136,11 +171,14 @@ export class ChaseCamera {
     if (run.crash) {
       // Drift after the body instead of cutting, and lean over the edge when she drops into the water.
       const { middle } = performer
-      const sunk = run.crash === 'gap'
+      const sunk = run.crash === 'gap', near = eased(this.closing)
       if (this.wreck === 0) this.wreckEye.copy(lens.position)
       this.wreck += dt
-      const wanted = new T.Vector3(middle.x * 0.85 + this.wreckEye.x * 0.15, Math.max(middle.y + (sunk ? 3.1 : 1.5), sunk ? 1.4 : 0.9), middle.z + (sunk ? 2.9 : 3.9))
-      this.wreckEye.lerp(wanted, 1 - Math.exp(-dt * 3.2))
+      const up = sunk ? 3.1 - 1.3 * near : 1.5 - 0.6 * near, back = sunk ? 2.9 - 0.6 * near : 3.9 - 1.4 * near
+      // Up close it goes down to her between the decks.
+      const lowest = sunk ? lerp(1.4, SEA_LEVEL + 1.6, near) : 0.9 - 0.3 * near
+      const wanted = new T.Vector3(middle.x * 0.85 + this.wreckEye.x * 0.15, Math.max(middle.y + up, lowest), middle.z + back)
+      this.wreckEye.lerp(wanted, 1 - Math.exp(-dt * (3.2 + 2.2 * near)))
       lens.position.copy(this.wreckEye)
       this.wreckLook.lerp(middle, this.wreck <= dt ? 1 : 1 - Math.exp(-dt * 9))
       this.look.copy(this.wreckLook)
@@ -155,7 +193,7 @@ export class ChaseCamera {
     const shakePitch = Math.sin(time * 61 + 2) * 0.6 + Math.sin(time * 97) * 0.4
     lens.rotation.set(
       pitch + shakePitch * (jolt * 0.05 + buzz), yaw + shakeYaw * (jolt * 0.045 + buzz * 0.7),
-      this.roll * (1 - this.reveal) + shakeYaw * jolt * 0.04 - 1.2 * DEG2RAD * this.reveal,
+      roll * (1 - this.reveal) + shakeYaw * jolt * 0.04 - 1.2 * DEG2RAD * this.reveal,
     )
     lens.updateMatrixWorld(true)
   }

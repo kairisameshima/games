@@ -22,6 +22,9 @@ const canvas = document.querySelector('canvas')!
 const play = document.querySelector<HTMLButtonElement>('#play')!
 const hold = document.querySelector<HTMLButtonElement>('#hold')!
 const audio = document.querySelector<HTMLButtonElement>('#audio')!
+/** The switch in the corner, and the one on the pause screen that also spells out the choice. */
+const cameraButton = document.querySelector<HTMLButtonElement>('#camera')!
+const lensButton = document.querySelector<HTMLButtonElement>('#lens')!
 const bestLabel = document.querySelector('#best')!
 const distance = document.querySelector('#distance')!
 const timer = document.querySelector('#timer')!
@@ -59,6 +62,8 @@ let dressing: Outfit | null = null
 
 const career = new Career(recall('career'), Number(recall('best')))
 sounds.muted = recall('mute') === 'true'
+/** The low camera right behind her, instead of the wide view from above. */
+let close = recall('camera') === 'close'
 
 /** Saved values, or null in browsers that keep none. */
 function recall(key: string): string | null {
@@ -81,6 +86,26 @@ function save(key: string, value: string): void {
 function updateSound(): void {
   audio.querySelector('use')!.setAttribute('href', sounds.muted ? '#mute' : '#sound')
   audio.setAttribute('aria-label', sounds.muted ? 'Enable sound' : 'Mute sound')
+}
+
+function updateCamera(): void {
+  for (const button of [cameraButton, lensButton]) button.querySelector('use')!.setAttribute('href', close ? '#close' : '#wide')
+  cameraButton.setAttribute('aria-label', close ? 'Switch to the wide camera' : 'Switch to the close camera')
+  lensButton.querySelector('b')!.textContent = close ? 'Close' : 'Wide'
+}
+
+function switchCamera(): void {
+  if (mode !== 'playing' && mode !== 'paused') return
+  close = !close
+  save('camera', close ? 'close' : 'wide')
+  view.film(close, mode !== 'playing')
+  updateCamera()
+  sounds.unlock()
+  sounds.swish()
+  if (mode === 'paused') render(0)
+  if (mode !== 'playing') return
+  trick.textContent = close ? 'Close camera' : 'Wide camera'
+  trickStart = clock
 }
 
 function resize(): void {
@@ -217,10 +242,11 @@ function pause(): void {
 function key(event: KeyboardEvent): void {
   const code = event.code
   if (event.altKey || event.metaKey || event.ctrlKey) return
-  if (code === 'Enter' && event.target instanceof HTMLButtonElement) return
+  // These press the button that has the focus. In a run, Space always jumps.
+  if ((code === 'Enter' || (code === 'Space' && mode !== 'playing')) && event.target instanceof HTMLButtonElement) return
   const left = code === 'ArrowLeft' || code === 'KeyA'
   const right = code === 'ArrowRight' || code === 'KeyD'
-  if (!left && !right && !['KeyP', 'Escape', 'Space', 'KeyW', 'ArrowUp', 'ArrowDown', 'KeyS', 'Enter', 'KeyR'].includes(code)) return
+  if (!left && !right && !['KeyP', 'Escape', 'Space', 'KeyW', 'ArrowUp', 'ArrowDown', 'KeyS', 'Enter', 'KeyR', 'KeyC'].includes(code)) return
   event.preventDefault()
   if (event.repeat) return
   if (left || right) {
@@ -231,6 +257,8 @@ function key(event: KeyboardEvent): void {
     if (event.type !== 'keydown') return
     if (mode === 'wardrobe') closeWardrobe()
     else pause()
+  } else if (code === 'KeyC') {
+    if (event.type === 'keydown') switchCamera()
   } else if (code === 'ArrowDown' || code === 'KeyS') {
     if (mode === 'playing') run.slide(event.type === 'keydown')
   } else if (event.type === 'keydown') {
@@ -410,6 +438,7 @@ function claim(event: TouchEvent): void {
 
 bestLabel.textContent = `${career.totals.best} m`
 updateSound()
+updateCamera()
 const wardrobe = new Wardrobe(career, change)
 watchLoading(share => loading.style.setProperty('--loaded', String(share)))
 const view = await ChaseView.load(canvas, career.worn).catch((error: unknown) => {
@@ -417,8 +446,11 @@ const view = await ChaseView.load(canvas, career.worn).catch((error: unknown) =>
   fail(supported ? 'The game did not load. Check your connection' : 'This game needs WebGL 2, which this browser lacks')
   throw error
 })
+view.film(close, true)
 play.addEventListener('click', start)
 hold.addEventListener('click', pause)
+cameraButton.addEventListener('click', switchCamera)
+lensButton.addEventListener('click', switchCamera)
 document.querySelector('#outfits')!.addEventListener('click', () => openWardrobe(null))
 document.querySelector('#back')!.addEventListener('click', closeWardrobe)
 reward.addEventListener('click', () => openWardrobe(offered))
@@ -439,6 +471,8 @@ window.addEventListener('pointerup', release)
 window.addEventListener('pointercancel', release)
 window.addEventListener('keydown', key)
 window.addEventListener('keyup', key)
+// After a click or a tap, the keys belong to the game again. A button that was pressed with a key keeps the focus.
+window.addEventListener('click', event => { if (event.detail && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur() })
 window.addEventListener('blur', () => { if (mode === 'playing') show('paused') })
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'playing') show('paused') })
 window.addEventListener('pointermove', event => view.pointer.set(event.clientX / innerWidth * 2 - 1, 1 - event.clientY / innerHeight * 2))

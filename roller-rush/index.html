@@ -12,6 +12,8 @@
     <symbol id="trophy" viewBox="0 0 32 32"><path d="M7 5H3Q3 16 11 16M25 5H29Q29 16 21 16M16 18V25M9 28H23" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><path d="M7 2H25V10C25 25 7 25 7 10Z M12 23H20V27H12Z" fill="currentColor"/><path d="M12 5V12" stroke="#fff7b0" stroke-width="3"/></symbol>
     <symbol id="sound" viewBox="0 0 32 32"><path d="M3 12H8L16 5V27L8 20H3Z" fill="currentColor"/><path d="M21 11Q26 16 21 21M25 6Q34 16 25 26" stroke="currentColor" stroke-width="3.5" fill="none" stroke-linecap="round"/></symbol>
     <symbol id="mute" viewBox="0 0 32 32"><path d="M3 12H8L16 5V27L8 20H3Z" fill="currentColor"/><path d="M22 12L30 20M30 12L22 20" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></symbol>
+    <symbol id="wide" viewBox="0 0 32 32"><path d="M3 10V6Q3 4 5 4H9M23 4H27Q29 4 29 6V10M29 22V26Q29 28 27 28H23M9 28H5Q3 28 3 26V22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="13" r="2.6" fill="currentColor"/><path d="M12 23Q12 17 16 17T20 23Z" fill="currentColor"/></symbol>
+    <symbol id="close" viewBox="0 0 32 32"><path d="M3 10V6Q3 4 5 4H9M23 4H27Q29 4 29 6V10M29 22V26Q29 28 27 28H23M9 28H5Q3 28 3 26V22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="11.5" r="4.6" fill="currentColor"/><path d="M8 27Q8 18 16 18T24 27Z" fill="currentColor"/></symbol>
     <symbol id="pause" viewBox="0 0 32 32"><path d="M6 5H13V27H6ZM19 5H26V27H19Z" fill="currentColor"/></symbol>
     <symbol id="go" viewBox="0 0 32 32"><path d="M1 5H10L18 16L10 27H1L9 16ZM14 5H23L31 16L23 27H14L22 16Z" fill="currentColor"/></symbol>
     <symbol id="arrow" viewBox="0 0 32 32"><path d="M4 17L16 5L28 17M16 5V28" stroke="currentColor" stroke-width="5" stroke-linejoin="round" fill="none"/></symbol>
@@ -26,6 +28,7 @@
     <button id="back" class="corner pill"><svg><use href="#arrow"/></svg><span>Back</span></button>
     <div class="corner tools">
       <button id="outfits" class="pill"><svg><use href="#hanger"/></svg><span>Outfits</span></button>
+      <button id="camera" class="round"><svg><use href="#wide"/></svg></button>
       <button id="audio" class="round" aria-label="Mute sound"><svg><use href="#sound"/></svg></button>
       <button id="hold" class="round" aria-label="Pause game"><svg><use href="#pause"/></svg></button>
     </div>
@@ -53,9 +56,10 @@
       <div id="loading" role="status"><i></i><span>Loading</span></div>
       <div id="rail"></div>
       <button id="play"><span>Start run</span><svg><use href="#go"/></svg></button>
+      <button id="lens" class="pill"><svg><use href="#wide"/></svg><span>Camera</span><b></b></button>
     </div>
     <div class="legend">
-      <div class="desktop skating"><kbd>←</kbd><kbd>→</kbd>Steer<i></i><kbd>Space</kbd>Jump<i></i><kbd>Space ×2</kbd>Flip<i></i><kbd>↓</kbd>Slide</div>
+      <div class="desktop skating"><kbd>←</kbd><kbd>→</kbd>Steer<i></i><kbd>Space</kbd>Jump<i></i><kbd>Space ×2</kbd>Flip<i></i><kbd>↓</kbd>Slide<i></i><kbd>C</kbd>Camera</div>
       <div class="touch skating">Swipe to steer, jump or slide<br><span>Tap twice to flip</span></div>
       <div class="desktop dressing"><kbd>←</kbd><kbd>→</kbd>Change<i></i>Drag to turn<i></i><kbd>Esc</kbd>Back</div>
       <div class="touch dressing">Drag to turn her</div>
