@@ -92,6 +92,9 @@ export class Body {
     // Close to a straight-forward leg the pole and the leg line up, so lift the pole.
     knee.y += 0.35
     const target = this.ankles[side], hip = rig.position(`thigh${side}`)
+    // The front of a leg that is raised behind her faces the ground, as the toes do.
+    const raised = T.MathUtils.smoothstep(p[`footY${side}`] + ankleHeight - hip.y, -0.3, 0.05) * T.MathUtils.smoothstep(p[`footZ${side}`] - hip.z, 0.2, 0.5)
+    if (raised > 0) knee.lerp(v1.set(0, 0, -1).applyQuaternion(level), raised)
     this.clearance[side] = p[`footY${side}`]
     // The boot leans with the shin, and where the shin goes depends on how the boot leans.
     let roll = 0

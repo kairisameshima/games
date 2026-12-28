@@ -2,7 +2,7 @@ import * as T from 'three'
 import { GRINDS } from './clips.ts'
 import { Body } from './motion.ts'
 import {
-  APEX, CARVE_RIGHT, CHANNELS, DUCK, IDLE, LAND, LAUNCH, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, strideTime, STYLES, TRICKS, trickShape, TWIRL, waver,
+  APEX, CARVE_RIGHT, CHANNELS, DUCK, IDLE, LAND, LAUNCH, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, strideTime, STYLES, TRICKS, trickShape, trickTurn, TWIRL, waver,
   type Channel, type Pose, type Stage, type Style, type Trick,
 } from './moves.ts'
 import type { Outfit } from './outfits.ts'
@@ -306,7 +306,7 @@ export class Performer {
     if (state === 'grind') return this.styling(this.grind(run, time))
     if (state === 'ride') return this.styling(waver({ ...(run.riding!.side > 0 ? RIDE_RIGHT : RIDE_LEFT) }, time, 0.45))
     const out = this.ground(run, drive)
-    return state === 'duck' ? waver(out, time, 0.7) : out
+    return state === 'duck' ? waver(out, time, 0.2) : out
   }
 
   /** Adds the pose of a well-timed tap. It snaps in and melts away. */
@@ -475,7 +475,7 @@ export class Performer {
 
   /** Whole-body rotation for the current trick, eased so it whips through the middle and spots the landing. */
   private flip(t: number): T.Quaternion {
-    const turned = Math.PI * 2 * (0.5 - 0.5 * Math.cos(Math.PI * clamp(t * 1.03) ** 0.92))
+    const turned = FULL_TURN * trickTurn(this.trick, t)
     const side = this.jump % 2 ? 1 : -1
     if (this.trick === 'front') return new T.Quaternion().setFromAxisAngle(X, -turned)
     if (this.trick === 'back') return new T.Quaternion().setFromAxisAngle(X, turned)
