@@ -18,14 +18,18 @@ const BRAKE_KEYS = ["ArrowDown", "KeyS"];
 const JUMP_KEYS = ["Space"];
 const GAME_KEYS = [...LEFT_KEYS, ...RIGHT_KEYS, ...TUCK_KEYS, ...BRAKE_KEYS, ...JUMP_KEYS];
 
-export type ActionKey = "pause" | "reset" | "mute" | "start";
+export type ActionKey = "pause" | "reset" | "mute" | "start" | "previous" | "next";
 
+/** Any key that is not listed counts as `start`. Left and right only choose something while a menu is open. */
 const ACTION_KEYS: Record<string, ActionKey> = {
   Escape: "pause",
   KeyP: "pause",
   KeyR: "reset",
   KeyM: "mute",
-  Enter: "start",
+  ArrowLeft: "previous",
+  KeyA: "previous",
+  ArrowRight: "next",
+  KeyD: "next",
 };
 
 /** Gamepad buttons in the standard mapping. */

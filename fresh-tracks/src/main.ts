@@ -8,10 +8,11 @@ import { trackCamera } from "./render/motion.ts";
 import { PALETTES, clonePalette, paletteAt } from "./render/palette.ts";
 import { detectQuality } from "./render/quality.ts";
 import { RideEffects } from "./render/rideEffects.ts";
-import { RiderModel } from "./render/riderModel.ts";
+import { Roster, type RiderId } from "./render/roster.ts";
 import { Stage } from "./render/scene.ts";
 import { Snowfall } from "./render/snowfall.ts";
 import { TerrainView } from "./render/terrainView.ts";
+import { RiderPicker } from "./riderPicker.ts";
 import { normalizeAngle, riderSpeed, travelHeading, type RiderInput } from "./sim/rider.ts";
 import { World, type WorldEvent } from "./sim/world.ts";
 
@@ -46,12 +47,12 @@ const quality = detectQuality();
 const stage = new Stage(canvas, quality);
 const terrainView = new TerrainView(stage.scene, world.terrain, quality);
 const landmarks = new Landmarks(stage.scene, world.terrain);
-const riderModel = new RiderModel();
-stage.scene.add(...riderModel.objects);
+const roster = new Roster(stage, world.rider);
 const effects = new RideEffects(world.terrain);
 const snowfall = new Snowfall(effects.grains);
 const chase = new ChaseCamera();
 const hud = new Hud();
+const picker = new RiderPicker();
 const controls = new Controls(canvas, titleOverlay);
 const sound = new Sound();
 const palette = clonePalette(PALETTES[0]);
@@ -68,17 +69,45 @@ let shownZone = palette.name;
 let shownLevel = 0;
 let stuckSeconds = 0;
 let titleRun = true;
+let staleFrame = false;
 
 // Dev builds expose the live game for browser-driven checks.
-if (import.meta.env.DEV) Object.assign(window, { fresh: { world, stage, controls } });
+if (import.meta.env.DEV) Object.assign(window, { fresh: { world, stage, controls, roster } });
 sound.onTrackChange = (title) => hud.setTrack(title);
 chase.snap(world.rider, world.terrain);
+picker.onChoice = (id) => {
+  startMusic();
+  void changeRider(id);
+};
+void changeRider(picker.choice);
+
+/** A puff of snow covers the change. If a rider cannot be loaded, Sol rides instead. */
+async function changeRider(id: RiderId): Promise<void> {
+  let changed: boolean;
+  picker.showLoading(true);
+  try {
+    changed = await roster.choose(id);
+  } catch (error) {
+    console.warn(`Could not load ${id}`, error);
+    picker.fallBack("sol");
+    changed = await roster.choose("sol");
+  }
+  // An earlier choice may finish while a later one is still loading.
+  if (roster.settled) picker.showLoading(false);
+  if (!changed) return;
+  effects.burst(world.rider, 0.7, 2.6);
+  if (state !== "playing") roster.current.greet();
+  // The pause screen shows a frozen frame, which has to be drawn again with the new rider in it.
+  if (state === "paused") poseRider(0);
+  staleFrame = true;
+}
 
 function setState(next: GameState): void {
   state = next;
   titleOverlay.hidden = next !== "title";
   pauseOverlay.hidden = next !== "paused";
   if (next === "playing") {
+    roster.fillIn();
     // The title screen's attract run does not count toward the player's score.
     if (titleRun) {
       titleRun = false;
@@ -96,6 +125,10 @@ function setState(next: GameState): void {
 }
 
 function handleAction(action: ActionKey): void {
+  if (state !== "playing" && (action === "previous" || action === "next")) {
+    picker.step(action === "next" ? 1 : -1);
+    return;
+  }
   if (state === "title") {
     if (action === "mute") sound.toggleMute();
     else setState("playing");
@@ -107,15 +140,17 @@ function handleAction(action: ActionKey): void {
   else if (action === "start" && state === "paused") setState("playing");
 }
 
-// Browsers only let audio start from inside an input handler, so the title screen's music
-// begins with the first key or tap rather than on load.
-for (const type of ["keydown", "pointerdown"]) {
-  window.addEventListener(type, () => {
-    if (state === "paused") return;
-    sound.start();
-    hud.setPlaying(true);
-  });
+/**
+ * Browsers only let audio start from inside an input handler, so the title screen's music
+ * begins with the first key or tap rather than on load.
+ */
+function startMusic(): void {
+  if (state === "paused") return;
+  sound.start();
+  hud.setPlaying(true);
 }
+
+for (const type of ["keydown", "pointerdown"]) window.addEventListener(type, startMusic);
 titleOverlay.addEventListener("pointerdown", () => controls.pushAction("start"));
 document.getElementById("resume")!.addEventListener("click", () => setState("playing"));
 document.addEventListener("visibilitychange", () => {
@@ -134,6 +169,7 @@ function updateAttractInput(): RiderInput {
 
 function handleEvent(event: WorldEvent): void {
   const rider = world.rider;
+  roster.current.react(event);
   switch (event.kind) {
     case "pop":
       sound.pop(event.strength);
@@ -199,6 +235,11 @@ function updateStuckHint(dt: number): void {
   hud.popup(window.matchMedia("(pointer: coarse)").matches ? "drag up to push off" : "hold W to push off", "flow");
 }
 
+function poseRider(dt: number): void {
+  const title = state === "title";
+  roster.current.update(world.terrain, title ? TITLE_FLOW : world.style.flow, stage.camera.position, dt, title);
+}
+
 function focusOn(defocus: number, shade: number, dt: number): void {
   const blend = 1 - Math.exp(-FOCUS_RESPONSE * dt);
   look.defocus += (defocus - look.defocus) * blend;
@@ -214,7 +255,8 @@ function frame(now: number): void {
   for (const action of controls.takeActions()) handleAction(action);
   if (state === "paused") {
     // Keep drawing only until the frozen scene has gone soft behind the menu.
-    if (look.defocus === 1) return;
+    if (look.defocus === 1 && !staleFrame) return;
+    staleFrame = false;
     focusOn(1, 0, dt);
     stage.render(effects, look, dt);
     return;
@@ -247,7 +289,9 @@ function frame(now: number): void {
 
   terrainView.update(rider.x, rider.z);
   landmarks.update(rider.x, rider.z, clock);
-  riderModel.update(rider, world.terrain, state === "title" ? TITLE_FLOW : world.style.flow, dt, state === "title");
+  poseRider(dt);
+  const { point, amount } = roster.current.skim;
+  effects.skim(rider, point, amount, dt);
   chase.update(stage.camera, rider, world.terrain, dt, state === "title");
   trackCamera(stage.camera.position, dt);
   stage.follow(world.terrain);

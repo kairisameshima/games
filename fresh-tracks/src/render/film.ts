@@ -6,6 +6,7 @@ import {
   Vector3,
   WebGLRenderTarget,
   type IUniform,
+  type Object3D,
   type PerspectiveCamera,
   type Scene,
   type Texture,
@@ -339,6 +340,14 @@ export class Film {
     });
     this.shafts.setSize(this.levels[SHAFT_LEVEL].width, this.levels[SHAFT_LEVEL].height);
     this.defocused.setSize(this.levels[0].width, this.levels[0].height);
+  }
+
+  /** Shaders differ by what they are drawn into, so they are built with the scene's own target in place. */
+  async prepare(object: Object3D, camera: PerspectiveCamera, scene: Scene): Promise<void> {
+    this.renderer.setRenderTarget(this.solid);
+    const built = this.renderer.compileAsync(object, camera, scene);
+    this.renderer.setRenderTarget(null);
+    await built;
   }
 
   render(scene: Scene, airborne: Airborne, camera: PerspectiveCamera, look: FilmLook): void {

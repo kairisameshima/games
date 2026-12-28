@@ -1,4 +1,12 @@
-import { MeshLambertMaterial, type WebGLProgramParametersWithUniforms } from "three";
+import {
+  CustomBlending,
+  MeshLambertMaterial,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
+  SrcAlphaFactor,
+  ZeroFactor,
+  type WebGLProgramParametersWithUniforms,
+} from "three";
 import { applyAtmosphere, replaceChunk } from "./atmosphere.ts";
 import type { TrackMap } from "./trackMap.ts";
 
@@ -16,15 +24,19 @@ export interface SurfaceStyle {
   gloss: number;
   /** Light from nowhere in particular, so the rider never disappears into a shadow. */
   fill: number;
+  /** 0..1 how far light and shade pull apart into two clean tones, as in a drawing. */
+  crisp: number;
 }
 
-const DEFAULT_STYLE: SurfaceStyle = { wrap: 0.25, through: 0, rim: 0.5, sway: 0, settled: 0, gloss: 0, fill: 0 };
+const DEFAULT_STYLE: SurfaceStyle = { wrap: 0.25, through: 0, rim: 0.5, sway: 0, settled: 0, gloss: 0, fill: 0, crisp: 0 };
 
 export interface SurfaceFeatures {
   /** Reads a `glow` attribute for lamps and windows. */
   glow?: boolean;
   /** Buries whatever stands where the board has passed. */
   tracks?: TrackMap;
+  /** Drawn over a solid surface by the picture's own alpha, leaving that surface's depth in place. */
+  overlay?: boolean;
 }
 
 const vertexPars = /* glsl */ `
@@ -75,6 +87,7 @@ const fragmentPars = /* glsl */ `
   uniform float uSettled;
   uniform float uGloss;
   uniform float uFill;
+  uniform float uCrisp;
   #ifdef GLOW
     varying float vGlow;
   #endif
@@ -82,6 +95,7 @@ const fragmentPars = /* glsl */ `
   void RE_Direct_Surface(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight) {
     float facing = dot(geometryNormal, directLight.direction);
     float lit = saturate((facing + uWrap) / (1.0 + uWrap));
+    lit = mix(lit, smoothstep(0.22, 0.52, lit), uCrisp);
     float against = saturate(dot(-geometryViewDir, directLight.direction));
     float outline = pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 3.0) * smoothstep(-0.35, 0.35, facing);
     vec3 rim = mix(vec3(1.0), material.diffuseColor, 0.45) * outline * (0.25 + 0.75 * against) * uRim;
@@ -128,12 +142,23 @@ export class SurfaceMaterial extends MeshLambertMaterial {
       uSettled: { value: full.settled },
       uGloss: { value: full.gloss },
       uFill: { value: full.fill },
+      uCrisp: { value: full.crisp },
     };
     this.tracks = features.tracks;
     this.defines = {};
     if (full.sway > 0) this.defines.SWAY = "";
     if (features.glow) this.defines.GLOW = "";
     if (features.tracks) this.defines.BURIED = "";
+    if (features.overlay) {
+      this.defines.OVERLAY = "";
+      this.transparent = true;
+      this.depthWrite = false;
+      this.blending = CustomBlending;
+      this.blendSrc = SrcAlphaFactor;
+      this.blendDst = OneMinusSrcAlphaFactor;
+      this.blendSrcAlpha = ZeroFactor;
+      this.blendDstAlpha = OneFactor;
+    }
   }
 
   override onBeforeCompile(shader: WebGLProgramParametersWithUniforms): void {

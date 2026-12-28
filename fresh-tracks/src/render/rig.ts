@@ -55,10 +55,10 @@ const front = new Vector3();
 const side = new Vector3();
 const basis = new Matrix4();
 
-/** Places an elbow or knee between two ends, bending toward `pole`. A limb too short to reach stays straight. */
+/** Places an elbow or knee between two ends, bending toward `pole`. A limb too short to reach stays straight, and one too long folds flat. */
 export function solveJoint(out: Vector3, from: Vector3, to: Vector3, upper: number, lower: number, pole: Vector3): Vector3 {
   along.copy(to).sub(from);
-  const distance = Math.min(along.length(), (upper + lower) * 0.999);
+  const distance = Math.min(Math.max(along.length(), Math.abs(upper - lower) * 1.001), (upper + lower) * 0.999);
   along.normalize();
   bend.copy(pole).addScaledVector(along, -pole.dot(along)).normalize();
   const reach = (upper * upper + distance * distance - lower * lower) / (2 * distance);

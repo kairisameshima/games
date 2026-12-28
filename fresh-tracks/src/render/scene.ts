@@ -1,4 +1,4 @@
-import { HemisphereLight, PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from "three";
+import { HemisphereLight, PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer, type Object3D } from "three";
 import { SunLight } from "three/addons/lights/SunLight.js";
 import type { Terrain } from "../sim/terrain.ts";
 import { atmosphere, FLOOR_SPAN, setAtmosphere } from "./atmosphere.ts";
@@ -74,6 +74,11 @@ export class Stage {
     this.sky.dome.position.set(x, y, z);
     this.mountains.group.position.set(x, y, z);
     atmosphere.uFloor.value.set(terrain.floorHeight(z), terrain.floorHeight(z + FLOOR_SPAN), z);
+  }
+
+  /** Builds the shaders for something about to join the scene, so its first frame does not stutter. */
+  async warm(object: Object3D): Promise<void> {
+    await this.film.prepare(object, this.camera, this.scene);
   }
 
   render(airborne: Airborne, look: FilmLook, frameSeconds: number): void {

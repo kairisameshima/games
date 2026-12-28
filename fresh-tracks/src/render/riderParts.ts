@@ -24,10 +24,16 @@ const BOARD_WIDTH = 0.29;
 const BOARD_THICKNESS = 0.022;
 const TIP_LIFT = 0.12;
 
-export const THIGH = 0.41;
-export const SHIN = 0.4;
-export const UPPER_ARM = 0.285;
-export const FOREARM = 0.27;
+/** The picture on a board, as CSS colours. */
+export interface BoardStyle {
+  deck: string;
+  base: string;
+  stripes: readonly [string, string, string];
+  ink: string;
+  word: string;
+  /** A cat's face at both ends of the deck, in this colour. */
+  cat?: string;
+}
 
 const INK = new Color("#16223f");
 const DENIM = new Color("#34508f");
@@ -35,20 +41,19 @@ const DENIM_DARK = new Color("#22386b");
 const ORANGE = new Color("#ff8216");
 const ORANGE_DEEP = new Color("#d95a0c");
 const CORAL = new Color("#f23a2b");
-const CREAM = new Color("#fff0d4");
+export const CREAM = new Color("#fff0d4");
 const GOLD = new Color("#ffc53d");
 const TEAL = new Color("#1f8a8c");
 const SKIN = new Color("#d99873");
 const HAIR = new Color("#4a2a1c");
 const RUBBER = new Color("#0f1626");
 export const MINT = new Color("#35e0c4");
-export const SCARF_STRIPE = CREAM;
 
 const cloth = new SurfaceMaterial({ wrap: 0.32, rim: 0.75, through: 0.12, fill: 1 });
 const shell = new SurfaceMaterial({ wrap: 0.15, rim: 0.6, gloss: 0.35, fill: 0.8 });
 
 /** Goggles mirror the same sky the rider is heading into. */
-const lens = new ShaderMaterial({
+export const lens = new ShaderMaterial({
   uniforms: { ...atmosphere },
   vertexShader: /* glsl */ `
     varying vec3 vNormal;
@@ -259,17 +264,16 @@ export function createBoot(): Group {
 }
 
 /** Deck graphic on the left half of the canvas, base graphic on the right. */
-function drawBoardGraphic(): HTMLCanvasElement {
+function drawBoardGraphic(style: BoardStyle): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = 256;
   canvas.height = 1024;
   const draw = canvas.getContext("2d")!;
-  draw.fillStyle = "#13213f";
+  draw.fillStyle = style.deck;
   draw.fillRect(0, 0, 128, 1024);
-  draw.fillStyle = "#fff0d4";
+  draw.fillStyle = style.base;
   draw.fillRect(128, 0, 128, 1024);
-  const stripes = ["#f23a2b", "#ffc53d", "#35e0c4"];
-  stripes.forEach((stripe, index) => {
+  style.stripes.forEach((stripe, index) => {
     draw.fillStyle = stripe;
     for (const end of [0, 1]) {
       // Chevrons point outward at both ends, like the stripes in the title.
@@ -292,14 +296,48 @@ function drawBoardGraphic(): HTMLCanvasElement {
   draw.font = "italic 900 118px Barlow, sans-serif";
   draw.textAlign = "center";
   draw.textBaseline = "middle";
-  draw.fillStyle = "#13213f";
-  draw.fillText("FRESH TRACKS", 0, 6, 900);
+  draw.fillStyle = style.ink;
+  draw.fillText(style.word, 0, 6, 900);
   draw.restore();
+  // Both faces look up at someone standing in the middle of the board.
+  if (style.cat) for (const [y, turn] of [[62, Math.PI], [962, 0]]) drawCat(draw, 64, y, turn, style.cat, style.ink);
   return canvas;
 }
 
+function drawCat(draw: CanvasRenderingContext2D, x: number, y: number, turn: number, fur: string, ink: string): void {
+  draw.save();
+  draw.translate(x, y);
+  draw.rotate(turn);
+  // The deck is far longer than it is wide, so the picture is squeezed to come out round.
+  draw.scale(1, 0.72);
+  draw.fillStyle = fur;
+  draw.beginPath();
+  draw.moveTo(-34, -4);
+  draw.lineTo(-30, -46);
+  draw.lineTo(-10, -28);
+  draw.lineTo(10, -28);
+  draw.lineTo(30, -46);
+  draw.lineTo(34, -4);
+  draw.ellipse(0, 2, 36, 31, 0, 0, Math.PI);
+  draw.fill();
+  draw.fillStyle = ink;
+  for (const side of [-1, 1]) {
+    draw.beginPath();
+    draw.ellipse(side * 16, -2, 4.5, 6.5, 0, 0, Math.PI * 2);
+    draw.fill();
+  }
+  draw.strokeStyle = ink;
+  draw.lineWidth = 3;
+  draw.lineCap = "round";
+  draw.beginPath();
+  draw.arc(-5, 9, 5, 0, Math.PI);
+  draw.arc(5, 9, 5, Math.PI, 0, true);
+  draw.stroke();
+  draw.restore();
+}
+
 /** A twin-tip with a waist, turned-up ends and a steel edge. */
-export function createBoard(): Group {
+export function createBoard(style: BoardStyle): Group {
   const across = 6;
   const along = 44;
   const positions: number[] = [];
@@ -333,14 +371,14 @@ export function createBoard(): Group {
   const white = new Float32Array(positions.length).fill(1);
   deck.setAttribute("color", new BufferAttribute(white, 3));
 
-  const graphic = new CanvasTexture(drawBoardGraphic());
+  const graphic = new CanvasTexture(drawBoardGraphic(style));
   graphic.colorSpace = SRGBColorSpace;
   graphic.anisotropy = 4;
   const lacquer = new SurfaceMaterial({ wrap: 0.1, rim: 0.4, gloss: 0.7, fill: 0.8 });
   lacquer.map = graphic;
   // The wordmark needs the web font, which may still be loading when the board is first drawn.
   void document.fonts.load("italic 900 118px Barlow").then(() => {
-    graphic.image = drawBoardGraphic();
+    graphic.image = drawBoardGraphic(style);
     graphic.needsUpdate = true;
   });
 

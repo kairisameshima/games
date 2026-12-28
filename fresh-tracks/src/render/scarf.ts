@@ -9,11 +9,13 @@ const GRAVITY = 4.2;
 const AIR_DRAG = 5.2;
 const FLUTTER = 0.46;
 /** A steady breeze across the run, or the scarf would stream straight at the camera and hide itself. */
-const BREEZE = new Vector3(-3.6, 1.7, 0.6);
+export const BREEZE = new Vector3(-3.6, 1.7, 0.6);
 /** Distance between links at no flow and at full flow: the scarf grows as the ride comes together. */
 const SHORT_SPACING = 0.062;
 const LONG_SPACING = 0.15;
 const GROWTH_RESPONSE = 1.6;
+/** Share of its width a short scarf has. At full width it would be as broad as it is long. */
+const SHORT_WIDTH = 0.62;
 /** Further than this in one frame is a respawn, so the cloth is laid out afresh instead of whipping across. */
 const TELEPORT = 3;
 
@@ -151,6 +153,8 @@ export class Scarf {
   private writeRibbon(anchor: Vector3): void {
     this.mesh.position.copy(anchor);
     const last = this.points.length - 1;
+    const grown = (this.spacing - SHORT_SPACING) / (LONG_SPACING - SHORT_SPACING);
+    const width = this.style.width * (SHORT_WIDTH + (1 - SHORT_WIDTH) * grown);
     for (let link = 0; link <= last; link++) {
       this.tangent.copy(this.points[Math.min(last, link + 1)]).sub(this.points[Math.max(0, link - 1)]).normalize();
       this.across.set(this.tangent.z, 0, -this.tangent.x);
@@ -158,7 +162,7 @@ export class Scarf {
       this.across.normalize();
       this.lift.crossVectors(this.tangent, this.across);
       const twist = 0.5 + (link / last) * 0.7 + 0.45 * Math.sin(this.time * 5 - link * 0.6 + this.style.phase);
-      const half = (this.style.width / 2) * (link === 0 ? 0.6 : 1);
+      const half = (width / 2) * (link === 0 ? 0.6 : 1);
       const reach = this.offset.copy(this.across).multiplyScalar(Math.cos(twist) * half).addScaledVector(this.lift, Math.sin(twist) * half);
       const point = this.points[link];
       const x = point.x - anchor.x;

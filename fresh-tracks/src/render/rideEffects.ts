@@ -1,4 +1,4 @@
-import { Scene } from "three";
+import { Scene, type Vector3 } from "three";
 import { RIDER, riderSpeed, type RiderState } from "../sim/rider.ts";
 import type { Obstacle, SlopeGradient, Terrain } from "../sim/terrain.ts";
 import type { Airborne } from "./film.ts";
@@ -14,6 +14,8 @@ const PLUME_MIST = 420;
 const PLUME_GRAIN = 900;
 const TUMBLE_MIST = 200;
 const TUMBLE_GRAIN = 420;
+const SKIM_GRAIN = 520;
+const SKIM_MIST = 70;
 const GLINT_SHARE = 0.16;
 const HALF_BOARD = 0.75;
 const PINE_FLURRY = 46;
@@ -39,6 +41,7 @@ export class RideEffects implements Airborne {
   private readonly slope: SlopeGradient = { x: 0, z: 0 };
   private mistDebt = 0;
   private grainDebt = 0;
+  private skimDebt = 0;
 
   constructor(terrain: Terrain) {
     this.terrain = terrain;
@@ -91,6 +94,25 @@ export class RideEffects implements Airborne {
       particle.vz = spread(1.6);
       particle.life = 1.5 + Math.random() * 1.3;
       if (index < PINE_FLURRY) this.emitMist(particle, 1.3);
+      else this.emitGrain(particle);
+    }
+  }
+
+  /** The small rooster tail behind a hand dragged along the slope, `amount` 0..1. */
+  skim(rider: RiderState, hand: Vector3, amount: number, dt: number): void {
+    const speed = riderSpeed(rider);
+    this.skimDebt += amount * Math.min(1, speed / FULL_SPRAY_SPEED) * SKIM_GRAIN * dt;
+    if (this.skimDebt < 1) return;
+    this.terrain.gradient(hand.x, hand.z, this.slope);
+    for (; this.skimDebt >= 1; this.skimDebt--) {
+      const back = Math.random() * dt;
+      const particle = this.particleAt(hand.x - rider.vx * back + spread(0.08), hand.z - rider.vz * back + spread(0.08));
+      const carried = 0.35 + Math.random() * 0.3;
+      particle.vx = rider.vx * carried + spread(1.2);
+      particle.vy = rider.vy * carried + 0.5 + Math.random() * (0.8 + speed * 0.1);
+      particle.vz = rider.vz * carried + spread(1.2);
+      particle.life = 0.25 + Math.random() * 0.4;
+      if (Math.random() < SKIM_MIST / SKIM_GRAIN) this.emitMist(particle, 0.3);
       else this.emitGrain(particle);
     }
   }

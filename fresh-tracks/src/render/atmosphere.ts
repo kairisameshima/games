@@ -100,7 +100,9 @@ const worldPositionVertex = /* glsl */ `
 
 const airFragment = /* glsl */ `
   gl_FragColor.rgb = throughAir(gl_FragColor.rgb, vWorld);
-  gl_FragColor.a = focusDepth(vWorld);
+  #ifndef OVERLAY
+    gl_FragColor.a = focusDepth(vWorld);
+  #endif
 `;
 
 /** Gives a built-in material a `vWorld` varying and the same air as everything else in the scene. */
