@@ -63,6 +63,7 @@ export class Wardrobe {
     const changed = outfit !== this.shown
     this.shown = outfit
     this.refresh()
+    this.reveal()
     if (changed) this.change(outfit)
   }
 
@@ -94,6 +95,11 @@ export class Wardrobe {
     return !this.career.owns(this.shown)
   }
 
+  /** Scrolls the outfit she has on into view, without moving the rest of the page. */
+  reveal(): void {
+    this.buttons.get(this.shown)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'auto' : 'smooth' })
+  }
+
   refresh(): void {
     const { career, shown } = this
     for (const [outfit, button] of this.buttons) {
@@ -107,7 +113,7 @@ export class Wardrobe {
     this.name.textContent = shown.name
     this.task.textContent = shown.goal ? shown.goal.task : 'Yours from the start'
     this.goal.classList.toggle('done', !this.locked)
-    this.goal.querySelector('span')!.textContent = this.locked ? tally(career, shown) : 'Unlocked'
+    this.goal.querySelector('span')!.textContent = this.locked ? tally(career, shown) : shown.goal ? 'Unlocked' : ''
     fill(this.goal.querySelector<HTMLElement>('.bar')!, career.progress(shown))
     this.open.classList.toggle('new', OUTFITS.some(outfit => career.isNew(outfit)))
     this.owned.textContent = this.rail.dataset.owned = `${OUTFITS.filter(outfit => career.owns(outfit)).length}/${OUTFITS.length}`

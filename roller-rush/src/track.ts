@@ -2,24 +2,30 @@ import * as T from 'three'
 import { contactShadow, groundLighting, weather } from './atmosphere.ts'
 import { Stamp, type Kit } from './kit.ts'
 import { center, heading } from './path.ts'
+import { legAt } from './route.ts'
 import { sweep } from './sweep.ts'
-import {
-  clamp, HALF_TRACK, HEIGHT, LANE_WIDTH, METER, openingAt, rampRise, RAMP_LENGTH, type Deck, type Hazard, type Rail, type Run,
-} from './run.ts'
+import { clamp, HALF_TRACK, HEIGHT, LANE_WIDTH, METER, openingAt, rampRise, RAMP_LENGTH, tunnelDeck, type Deck, type Exit, type Rail } from './course.ts'
+import type { Run } from './run.ts'
 
 const BEHIND = 14 * METER
 const FASCIA = 0.62
+/** Metres of guiding lines before a pair of walls, at the calm pace. */
+const GUIDE_LENGTH = 7.2
 const PYLON_SPACING = 7.4
 const POST_SPACING = 3.4
 const RAIL_RADIUS = 0.072
 const RAIL_SIDES = 20
-const STAR_LIMIT = 200
+const STAR_LIMIT = 220
+/** Most copies of each part that can be in sight. */
+const LIMITS = { rail_post: 60, pylon: 80, deck_lip: 40 }
 const WRECK_SPACE = 11
 const SHADOW_RANGE = 80
 /** Distance between refreshes of what is near enough to cast shadows. */
 const REFRESH = 20
-/** What the arrows before an edge ask for. */
-const SIGNALS = { jump: 0, double: 1, boost: 2, none: 3 }
+/** Number of the paint for the deck in a tunnel. The others come in three colours. */
+const TUNNEL_SCHEME = 3
+/** What the arrows before an edge ask for: a jump, a double jump, to just go on, or nothing, because a wall leads on. */
+const SIGNALS: Record<Exit, number> = { jump: 0, wide: 1, ramp: 2, rails: 2, pads: 2, board: 3 }
 
 const deckPaint = /* glsl */`
 float hash1(float n) { return fract(sin(n * 78.233) * 43758.5453); }
@@ -34,7 +40,59 @@ float chevron(vec2 p, float width, float t) {
 }
 `
 
-/** Sport-court acrylic: colour fields, lane markings, warnings and years of wheel wear. */
+// How the track looks in each place. All share the same marks for lanes, edges and warnings, so that they read alike everywhere.
+const floors = /* glsl */`
+struct Floor { vec3 color; vec3 shoulder; vec3 line; float gloss; float wear; float lit; };
+// Sport-court acrylic in three related colour stories. Long lazy waves give speed something to run over.
+Floor boardwalkFloor(float o, float along, float scheme) {
+  vec3 base = scheme < 0.5 ? vec3(0.030, 0.235, 0.300) : scheme < 1.5 ? vec3(0.225, 0.060, 0.215) : vec3(0.060, 0.090, 0.290);
+  vec3 field = scheme < 0.5 ? vec3(0.045, 0.420, 0.430) : scheme < 1.5 ? vec3(0.560, 0.095, 0.235) : vec3(0.050, 0.290, 0.470);
+  vec3 pop = scheme < 0.5 ? vec3(0.880, 0.205, 0.120) : scheme < 1.5 ? vec3(0.960, 0.420, 0.080) : vec3(0.880, 0.120, 0.260);
+  vec3 cream = vec3(0.86, 0.78, 0.63);
+  float wave = o - 1.25 * sin(along * 0.21 + scheme) - 0.55 * sin(along * 0.083 + 1.3);
+  vec3 color = mix(base, field, ink(wave));
+  color = mix(color, mix(base, field, 0.5) * 1.12, ink(abs(wave - 0.62) - 0.2));
+  color = mix(color, cream * 0.9, ink(abs(wave - 0.16) - 0.045));
+  return Floor(color, pop, cream, 0.0, 1.0, 0.0);
+}
+// The floor of a gym: varnished maple with the lines of three different games on top of each other.
+Floor gymFloor(float o, float along, float scheme, vec3 grime) {
+  float strip = floor(o / 0.092), offset = hash1(strip + 3.0) * 2.1;
+  float board = floor((along + offset) / 2.1), tone = hash1(strip * 7.0 + board * 13.0);
+  vec3 color = mix(vec3(0.47, 0.245, 0.088), vec3(0.66, 0.40, 0.175), tone * 0.75 + grime.g * 0.35);
+  // Joints fade out before they would shimmer.
+  float across = abs(fract(o / 0.092) - 0.5) * 0.092, ends = abs(fract((along + offset) / 2.1) - 0.5) * 2.1;
+  float fine = 1.0 - clamp(fwidth(o) / 0.03, 0.0, 1.0);
+  color *= 1.0 - fine * 0.45 * max(smoothstep(0.0435, 0.0452, across), smoothstep(1.0465, 1.0485, ends));
+  vec3 team = scheme < 0.5 ? vec3(0.66, 0.045, 0.05) : scheme < 1.5 ? vec3(0.02, 0.145, 0.50) : vec3(0.02, 0.29, 0.135);
+  vec3 second = scheme < 0.5 ? vec3(0.02, 0.16, 0.52) : scheme < 1.5 ? vec3(0.86, 0.52, 0.04) : vec3(0.70, 0.06, 0.06);
+  float middle = (floor(along / 26.0) + 0.5) * 26.0, circle = length(vec2(o, along - middle));
+  color = mix(color, team, ink(circle - 1.05) * 0.86);
+  color = mix(color, vec3(0.85), ink(abs(circle - 1.8) - 0.03));
+  color = mix(color, vec3(0.85), ink(abs(along - middle) - 0.03) * step(1.8, circle));
+  float key = length(vec2(o, along - middle - 9.0));
+  color = mix(color, second, ink(abs(key - 2.55) - 0.028));
+  color = mix(color, second, ink(abs(along - middle + 7.0) - 0.028));
+  color = mix(color, team, ink(abs(abs(o - 0.35) - 2.15) - 0.024) * 0.9);
+  return Floor(color, team, vec3(0.88, 0.86, 0.80), 1.0, 0.45, 0.0);
+}
+// Deep blue resin with currents and rings like rising bubbles. Its lines glow by day as well.
+Floor aquariumFloor(float o, float along, float scheme) {
+  vec3 base = vec3(0.006, 0.040, 0.095), field = scheme < 0.5 ? vec3(0.008, 0.150, 0.230) : scheme < 1.5 ? vec3(0.030, 0.085, 0.260) : vec3(0.006, 0.175, 0.200);
+  vec3 pop = scheme < 0.5 ? vec3(0.92, 0.27, 0.13) : scheme < 1.5 ? vec3(0.95, 0.55, 0.06) : vec3(0.90, 0.16, 0.30);
+  float wave = o - 1.4 * sin(along * 0.17 + scheme * 2.0) - 0.5 * sin(along * 0.31 + 0.7);
+  vec3 color = mix(base, field, ink(wave));
+  color = mix(color, field * 1.7, ink(abs(wave - 0.7) - 0.1));
+  color = mix(color, field * 2.4, ink(abs(wave - 1.15) - 0.035));
+  vec2 cell = floor(vec2(o, along) / 1.6);
+  float r = hash1(cell.x * 17.0 + cell.y * 5.0), size = 0.12 + 0.42 * r * r;
+  vec2 at = (fract(vec2(o, along) / 1.6) - 0.5) * 1.6 - (vec2(hash1(r * 91.0), hash1(r * 47.0)) - 0.5) * 0.7;
+  color = mix(color, field * 2.6 + vec3(0.0, 0.05, 0.06), ink(abs(length(at) - size) - 0.022) * 0.85);
+  return Floor(color, pop, vec3(0.55, 0.88, 0.90), 0.7, 0.55, 0.32);
+}
+`
+
+/** Lane markings, warnings and years of wheel wear, on the floor of each place. */
 function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
   return weather(new T.MeshStandardMaterial(), {
     key: 'deck', uniforms,
@@ -52,8 +110,10 @@ function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
       uniform sampler2D uGrunge;
       uniform vec2 uWave;
       uniform vec3 uWaveColor;
+      uniform float uVenue;
       ${contactShadow}
-      ${deckPaint}`,
+      ${deckPaint}
+      ${floors}`,
     surface: /* glsl */`
       float o = vDeck.x, along = vDeck.y;
       // The fraction of the kind is how far the pace stretches the arrows, so that they stay on screen as long at any speed.
@@ -65,26 +125,25 @@ function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
       vec3 grime = texture2D(uGrunge, vec2(o * 0.11, along * 0.021)).rgb;
       vec3 fine = texture2D(uGrunge, vec2(o * 0.43 + 0.3, along * 0.075)).rgb;
 
-      // Three related colour stories, one per deck.
-      vec3 base = scheme < 0.5 ? vec3(0.030, 0.235, 0.300) : scheme < 1.5 ? vec3(0.225, 0.060, 0.215) : vec3(0.060, 0.090, 0.290);
-      vec3 field = scheme < 0.5 ? vec3(0.045, 0.420, 0.430) : scheme < 1.5 ? vec3(0.560, 0.095, 0.235) : vec3(0.050, 0.290, 0.470);
-      vec3 pop = scheme < 0.5 ? vec3(0.880, 0.205, 0.120) : scheme < 1.5 ? vec3(0.960, 0.420, 0.080) : vec3(0.880, 0.120, 0.260);
-      vec3 cream = vec3(0.86, 0.78, 0.63);
-      // Long lazy waves in the lower half of the palette. They give speed something to run over.
-      float sway = 1.25 * sin(along * 0.21 + scheme) + 0.55 * sin(along * 0.083 + 1.3);
-      float wave = o - sway;
-      vec3 color = mix(base, field, ink(wave));
-      color = mix(color, mix(base, field, 0.5) * 1.12, ink(abs(wave - 0.62) - 0.2));
-      color = mix(color, cream * 0.9, ink(abs(wave - 0.16) - 0.045));
+      // Inside a tunnel the floor is dark, and only its lines are lit.
+      bool dark = scheme > 2.5;
+      Floor ground;
+      if (dark) ground = Floor(vec3(0.02, 0.02, 0.034), vec3(0.03, 0.03, 0.05), vec3(0.6), 1.0, 0.4, 0.0);
+      else if (uVenue < 0.5) ground = boardwalkFloor(o, along, scheme);
+      else if (uVenue < 1.5) ground = gymFloor(o, along, scheme, grime);
+      else ground = aquariumFloor(o, along, scheme);
+      vec3 color = ground.color;
       // Painted shoulders.
       float shoulder = abs(o) - 3.12;
-      color = mix(color, pop, ink(-shoulder));
+      color = mix(color, ground.shoulder, ink(-shoulder));
       float border = ink(abs(abs(o) - 3.06) - 0.055);
-      color = mix(color, cream, border);
+      color = mix(color, ground.line, border);
       // Dashed lane lines.
       float dash = abs(fract(along / 3.2) - 0.5) * 3.2 - 0.62;
       float dashes = ink(max(abs(abs(o) - 1.125) - 0.034, dash));
-      color = mix(color, cream, 0.82 * dashes);
+      color = mix(color, ground.line, 0.82 * dashes);
+      glow += ground.line * (border + 0.5 * dashes) * ground.lit * (1.0 + 2.2 * uDusk);
+      if (dark) glow += uTunnelLight * (border + 0.7 * dashes) * 0.16 * (0.45 + 0.55 * smoothstep(0.55, 1.0, fract((along - uTunnel.x) * 0.055 - uTime * 1.25)));
 
       float lit = 0.0, fresh = 0.0;
       if (kind < 2.5) {
@@ -104,30 +163,30 @@ function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
         color = mix(color, signal, paint);
         // Lamps under the paint run toward the edge.
         float runner = fract(left * 0.22 + uTime * 1.5);
-        lit = paint * (0.35 + 0.65 * smoothstep(0.45, 0.85, runner) * smoothstep(1.0, 0.85, runner));
+        lit = paint * (0.35 + 0.65 * smoothstep(0.45, 0.85, runner) * (1.0 - smoothstep(0.85, 1.0, runner)));
         float strip = step(left, 0.42) * step(0.0, left) * step(kind, 1.5);
         color = mix(color, mix(vec3(0.02), signal, ink(abs(fract((o + left) * 1.35) - 0.5) - 0.25)), strip);
-        glow = signal * lit * mix(0.16, 1.5, uDusk);
+        glow += signal * lit * mix(0.16, 1.5, uDusk);
       }
 
       // A combo lands: its light runs down the painted lines.
-      glow += uWaveColor * (border + dashes) * uWave.y * 7.0 * smoothstep(6.0, 0.0, abs(along - uWave.x));
+      glow += uWaveColor * (border + dashes) * uWave.y * 7.0 * (1.0 - smoothstep(0.0, 6.0, abs(along - uWave.x)));
 
       // Wear: scuffed traffic lines and dark wheel marks, both drawn out along the direction of travel.
       float traffic = 0.35 + 0.65 * max(0.0, cos(o * 2.792));
-      float worn = smoothstep(0.5, 0.86, grime.r * 0.6 + fine.g * 0.55) * traffic;
+      float worn = smoothstep(0.5, 0.86, grime.r * 0.6 + fine.g * 0.55) * traffic * ground.wear;
       color = mix(color, color * 0.62 + vec3(0.16, 0.14, 0.12), worn * mix(0.3, 0.08, fresh));
       float marks = smoothstep(0.7, 0.95, texture2D(uGrunge, vec2(o * 0.62, along * 0.021 + scheme * 0.3)).b) * traffic;
-      color *= 1.0 - 0.36 * marks;
+      color *= 1.0 - 0.36 * marks * ground.wear;
       color *= grain * mix(0.82, 1.1, grime.g);
       // Expansion joints every six metres.
       float joint = abs(fract(along / 6.0) - 0.5) * 6.0 - 2.985;
       float seam = smoothstep(0.0, 0.016, joint);
       color *= 1.0 - 0.7 * seam;
       diffuseColor.rgb = color;
-      slope = slopeOf(packed.rg) * mix(0.55, 1.1, worn);
+      slope = slopeOf(packed.rg) * mix(0.55, 1.1, worn) * (1.0 - 0.75 * ground.gloss);
       slopeUv = vDeck;
-      surfaceRoughness = clamp(mix(0.24, 0.46, packed.b) + worn * 0.22 + (grime.b - 0.5) * 0.16 + seam * 0.3, 0.1, 0.9);
+      surfaceRoughness = clamp(mix(mix(0.24, 0.46, packed.b), 0.17, 0.8 * ground.gloss) + worn * 0.22 + (grime.b - 0.5) * 0.16 + seam * 0.3, 0.1, 0.9);
       float polish = 1.0 - smoothstep(0.24, 0.62, surfaceRoughness);
       float contact = contactAt(vWorld);
       diffuseColor.rgb *= 1.0 - contact;
@@ -154,7 +213,7 @@ function railMaterial(): T.Material {
       diffuseColor.rgb = mix(coat, vec3(0.5, 0.52, 0.56), crown);
       surfaceMetal = crown;
       surfaceRoughness = mix(0.36, 0.3 + 0.05 * sin(vRail.y * 2.3) * sin(vRail.y * 5.9 + 1.3), crown);
-      float line = smoothstep(0.12, 0.06, abs(abs(turnAt) - 1.72));
+      float line = (1.0 - smoothstep(0.06, 0.12, abs(abs(turnAt) - 1.72)));
       float pulse = 0.45 + 0.55 * smoothstep(0.6, 1.0, fract(vRail.y * 0.11 - uTime * 0.9));
       glow = vec3(0.12, 1.0, 0.94) * line * pulse * mix(0.9, 5.0, uDusk);`,
   })
@@ -165,17 +224,20 @@ function edgeMaterial(): T.Material {
     key: 'edge',
     vertexPars: 'attribute vec2 edgeAt; varying vec2 vEdge;',
     displace: 'vEdge = edgeAt;',
-    fragmentPars: 'varying vec2 vEdge;',
+    fragmentPars: 'varying vec2 vEdge; uniform float uVenue;',
     surface: /* glsl */`
       float down = vEdge.x;
       float bolt = length(vec2(fract(vEdge.y / 0.75) - 0.5, (down - 0.34) / 0.75) * 0.75);
-      vec3 steel = vec3(0.115, 0.095, 0.2);
+      // Steel at the sea, wood at school, enamel under water.
+      vec3 steel = uVenue < 0.5 ? vec3(0.115, 0.095, 0.2) : uVenue < 1.5 ? vec3(0.34, 0.17, 0.07) : vec3(0.02, 0.10, 0.17);
+      float stripes = (1.0 - smoothstep(0.0, 0.02, abs(fract(vEdge.y / 0.9) - 0.5) - 0.25));
+      vec3 stripe = uVenue < 0.5 ? vec3(0.88, 0.2, 0.13) : uVenue < 1.5 ? mix(vec3(0.86, 0.84, 0.78), vec3(0.78, 0.05, 0.06), stripes) : vec3(0.95, 0.42, 0.1);
       diffuseColor.rgb = mix(vec3(0.72, 0.74, 0.78), steel, smoothstep(0.055, 0.062, down));
       surfaceMetal = 1.0 - smoothstep(0.055, 0.062, down);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.2, 0.13), smoothstep(0.11, 0.118, down) * smoothstep(0.215, 0.207, down));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55), smoothstep(0.034, 0.026, bolt));
+      diffuseColor.rgb = mix(diffuseColor.rgb, stripe, smoothstep(0.11, 0.118, down) * (1.0 - smoothstep(uVenue > 0.5 && uVenue < 1.5 ? 0.322 : 0.207, uVenue > 0.5 && uVenue < 1.5 ? 0.33 : 0.215, down)));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55), (1.0 - smoothstep(0.026, 0.034, bolt)));
       occlusion = mix(1.0, 0.55, smoothstep(0.3, 0.62, down));
-      glow = vec3(0.1, 0.95, 0.95) * smoothstep(0.03, 0.012, abs(down - 0.555)) * mix(0.5, 4.2, uDusk);`,
+      glow = vec3(0.1, 0.95, 0.95) * (1.0 - smoothstep(0.012, 0.03, abs(down - 0.555))) * mix(0.5, 4.2, uDusk);`,
   })
 }
 
@@ -193,7 +255,7 @@ function guideMaterial(): T.Material {
       float side = ink(abs(abs(across) - 0.98) - 0.05);
       float arrow = inkAt(chevron(vec2(across, -(mod(ahead, 1.9) - 0.95) + 0.2), 0.52, 0.12), fwidth(ahead) + 0.78 * fwidth(across));
       float runner = fract(ahead * 0.16 + uTime * 1.4);
-      float run = 0.4 + 0.6 * smoothstep(0.4, 0.85, runner) * smoothstep(1.0, 0.85, runner);
+      float run = 0.4 + 0.6 * smoothstep(0.4, 0.85, runner) * (1.0 - smoothstep(0.85, 1.0, runner));
       float fade = smoothstep(0.0, 1.4, vDeck.y - vInfo.x) * smoothstep(0.0, 0.5, ahead);
       diffuseColor = vec4(vec3(0.05, 0.85, 0.8), max(side, arrow) * fade);
       glow = vec3(0.05, 1.0, 0.92) * run * mix(0.35, 2.4, uDusk);`,
@@ -283,13 +345,6 @@ function railGeometry(rail: Rail): T.BufferGeometry {
   return geometry
 }
 
-function model(h: Hazard): string {
-  if (h.kind === 'wall') return Math.floor(h.x) % 2 ? 'wall_a' : 'wall_b'
-  if (h.span === 3) return h.kind === 'gate' ? 'gate_wide' : 'barrier_wide'
-  if (h.kind === 'gate') return 'gate_a'
-  return Math.floor(h.x) % 2 ? 'barrier_a' : 'barrier_b'
-}
-
 export class Track {
   readonly root = new T.Group()
   private readonly surfaces = new Map<Deck | Rail, T.Object3D>()
@@ -305,10 +360,7 @@ export class Track {
 
   constructor(kit: Kit, ground: Record<string, T.IUniform>) {
     this.deck = deckMaterial(ground)
-    const limits: Record<string, number> = {
-      barrier_a: 16, barrier_b: 16, barrier_wide: 16, gate_a: 16, gate_wide: 16, wall_a: 24, wall_b: 24, rail_post: 48, pylon: 80, deck_lip: 40, arch: 1,
-    }
-    for (const [name, limit] of Object.entries(limits)) this.stamps[name] = new Stamp(kit.asset(name), limit, this.root)
+    for (const [name, limit] of Object.entries(LIMITS)) this.stamps[name] = new Stamp(kit.asset(name), limit, this.root)
     this.stars = new Stamp(kit.asset('star'), STAR_LIMIT, this.root)
   }
 
@@ -329,7 +381,7 @@ export class Track {
       group.add(mesh)
       this.add(rail, group)
     }
-    const layout = `${Math.floor(run.x / METER / REFRESH)} ${course.decks[0].id} ${course.decks.length} ${course.hazards[0]?.x} ${course.hazards.length} ${course.rails[0]?.start} ${course.rails.length}`
+    const layout = `${Math.floor(run.x / METER / REFRESH)} ${course.decks[0].id} ${course.decks.length} ${course.rails[0]?.start} ${course.rails.length}`
     if (layout !== this.layout) {
       this.layout = layout
       this.arrange(course, run.x / METER + SHADOW_RANGE)
@@ -351,9 +403,7 @@ export class Track {
   private platform(deck: Deck, course: Run['course']): T.Group {
     const group = new T.Group()
     const rise = (x: number): number => (rampRise(deck, x) - deck.y) / HEIGHT
-    const toRail = course.rails.some(r => r.start > deck.end && r.start < deck.end + 180)
-    const kind = deck.ramp || toRail ? SIGNALS.boost : deck.wide ? SIGNALS.double : SIGNALS.jump
-    const info = [deck.start / METER, deck.end / METER, kind + (deck.boost - 1) / 10, deck.id % 3]
+    const info = [deck.start / METER, deck.end / METER, SIGNALS[deck.exit] + (deck.boost - 1) / 10, tunnelDeck(legAt(deck.start / METER)).start === deck.start ? TUNNEL_SCHEME : deck.id % 3]
     const top = new T.Mesh(sweep(deck.start, deck.end, rise, [{ x1: -HALF_TRACK, y1: 0, x2: HALF_TRACK, y2: 0 }], info, 4), this.deck)
     const sides = new T.Mesh(skirt(deck, rise), this.edge)
     const front = new T.Mesh(brow(), this.edge)
@@ -366,14 +416,22 @@ export class Track {
       if (wall.kind !== 'wall' || wall.x === marked || wall.x < deck.start || wall.x > deck.end) continue
       marked = wall.x
       const middle = openingAt(course.hazards, wall.x) * LANE_WIDTH
-      const from = wall.x - 7.2 * deck.boost * METER, to = wall.x + 1.2 * METER
-      const lines = new T.Mesh(sweep(from, to, x => rise(x) + 0.006, [{ x1: middle - 1.1, y1: 0, x2: middle + 1.1, y2: 0 }], [from / METER, to / METER, middle, 0], 1), this.guide)
-      lines.position.z = (deck.start - from) / METER
-      lines.receiveShadow = true
-      group.add(lines)
+      group.add(this.guideLines(deck, rise, middle, wall.x - GUIDE_LENGTH * deck.boost * METER, wall.x + 1.2 * METER))
     }
+    // Lines in the outer lane lead to the wall that she can ride.
+    const board = deck.exit === 'board' ? course.boards.find(({ start, end }) => start < deck.end && end > deck.end) : undefined
+    if (board) group.add(this.guideLines(deck, rise, board.side * LANE_WIDTH, board.start - GUIDE_LENGTH * deck.boost * METER, deck.end - 0.3 * METER))
     group.position.z = -deck.start / METER
     return group
+  }
+
+  /** Painted lines that open a path in one lane. */
+  private guideLines(deck: Deck, rise: (x: number) => number, middle: number, start: number, to: number): T.Mesh {
+    const from = Math.max(start, deck.start)
+    const lines = new T.Mesh(sweep(from, to, x => rise(x) + 0.006, [{ x1: middle - 1.1, y1: 0, x2: middle + 1.1, y2: 0 }], [from / METER, to / METER, middle, 0], 1), this.guide)
+    lines.position.z = (deck.start - from) / METER
+    lines.receiveShadow = true
+    return lines
   }
 
   private arrange(course: Run['course'], shadowsUntil: number): void {
@@ -390,20 +448,18 @@ export class Track {
     for (const deck of course.decks) {
       const top = -deck.y / HEIGHT
       put('deck_lip', deck.start, 0, top)
-      put('deck_lip', deck.end, 0, top + (deck.ramp ? rampRise(deck, deck.end) / HEIGHT : 0), true)
+      put('deck_lip', deck.end, 0, top + rampRise(deck, deck.end) / HEIGHT, true)
       const length = (deck.end - deck.start) / METER
       const count = Math.max(2, Math.round(Math.min(length, 150) / PYLON_SPACING))
       for (let i = 0; i < count; i++) {
         const x = deck.end - (0.9 + (Math.min(length, 150) - 1.8) * i / (count - 1)) * METER
-        if (deck.ramp && x > deck.end - RAMP_LENGTH) continue
+        if (deck.exit === 'ramp' && x > deck.end - RAMP_LENGTH) continue
         put('pylon', x, 0, top)
       }
-      if (deck.id === 0) put('arch', 23 * METER, 0, top)
     }
     for (const rail of course.rails) {
       for (let x = rail.start + 6; x < rail.end; x += POST_SPACING * METER) put('rail_post', x, rail.lane * LANE_WIDTH, -rail.y / HEIGHT - RAIL_RADIUS * 2)
     }
-    for (const h of course.hazards) put(model(h), h.x, h.lane * LANE_WIDTH, -h.y / HEIGHT)
     for (const stamp of Object.values(stamps)) stamp.commit()
   }
 

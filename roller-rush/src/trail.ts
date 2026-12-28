@@ -37,7 +37,8 @@ void main() {
   vec3 eye = position - cameraPosition;
   // She travels away from the camera. On the road a ribbon that is widened sideways faces it. In the air it has to turn, or it would vanish at eye level.
   vec2 facing = vec2(-eye.y, eye.x) / max(length(eye.xy), 1e-3);
-  vec2 side = normalize(mix(vec2(1.0, 0.0), facing.x < 0.0 ? -facing : facing, edge.z));
+  // The two can only cancel out if the lens is exactly level with this point. A hair to the side keeps a length to divide by.
+  vec2 side = normalize(mix(vec2(1.0, 0.0), facing.x < 0.0 ? -facing : facing, edge.z) + vec2(1e-5, 0.0));
   float width = uWidth * mix(1.0 - 0.7 * edge.y, 1.0 + 12.0 * edge.y, uSpread * (1.0 - 0.9 * edge.z));
   vNear = smoothstep(0.6, 1.8, length(eye));
   gl_Position = projectionMatrix * viewMatrix * vec4(position + vec3(side * edge.x * width, 0.0) + vec3(0.0, 0.016, 0.0), 1.0);

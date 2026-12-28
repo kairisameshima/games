@@ -62,9 +62,12 @@ function depthMaterial(mesh: T.Mesh): T.Material {
 
 /** Casts shadows with the simplified surface. Full detail would cost the shadow passes as much as the screen, and it cannot be seen. */
 export function castLightly(mesh: T.Mesh, { full, light }: Detail): void {
+  // Leaves are cut out of a texture, which only the material three.js derives from their own can do.
+  const cutOut = !Array.isArray(mesh.material) && mesh.material.alphaTest > 0
+  // For a plant that is not drawn many times this would be a shader more, built in the moment the plant comes into view.
+  if (cutOut && !(mesh instanceof T.InstancedMesh)) return
   mesh.castShadow = true
   mesh.onBeforeShadow = () => mesh.geometry.setDrawRange(full, light)
   mesh.onAfterShadow = () => mesh.geometry.setDrawRange(0, full)
-  // Leaves are cut out of a texture, which only the material three.js derives from their own can do.
-  if (!Array.isArray(mesh.material) && mesh.material.alphaTest === 0) mesh.customDepthMaterial = depthMaterial(mesh)
+  if (!cutOut) mesh.customDepthMaterial = depthMaterial(mesh)
 }

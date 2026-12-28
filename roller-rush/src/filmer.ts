@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { center } from './path.ts'
-import { clamp, HEIGHT, LANE_WIDTH, METER, openingAt, rampRise, type Run } from './run.ts'
+import { clamp, HEIGHT, LANE_WIDTH, METER, openingAt, rampRise } from './course.ts'
+import type { Run } from './run.ts'
 
 const { damp, lerp, smoothstep, DEG2RAD } = T.MathUtils
 
@@ -30,6 +31,9 @@ const SLIDE = { lower: 0.6, closer: 0.3 }
 /** From her skates to the top of her helmet, in metres, and how much of that a slide takes away. */
 const TALL = 1.72
 const DUCK = 0.55
+/** On a wall she lies in the air beside her skates: metres that she is less tall, and further in. */
+const LAID = 1.1
+const INWARD = 0.8
 /** How far down the camera goes with her when she falls between the decks. From there on it looks after her. */
 const DEEPEST = -0.75
 /** Metres ahead of her at which the camera looks. */
@@ -37,6 +41,7 @@ const AHEAD = 13
 /** Metres. What stands in the way, how far the lens may be from the middle of an opening, and the space it keeps to everything else. */
 const SIGN = { bottom: 1.37, top: 2.53 }
 const BARRIER_TOP = 0.94
+const STACK_TOP = 1.2
 const OPENING = 0.72
 const SPARE = 0.3
 /** Metres before an obstacle at which the lens begins to move out of its way, and at which it is done, at the calm pace. */
@@ -164,7 +169,7 @@ export class Filmer {
   /** Looks down the road for as long as that keeps all of her in the picture. `aside` and `asideLimit` are shares of half the width. */
   private aim(run: Run, aspect: number, aside: number, asideLimit: number, dt: number): void {
     const { eye, look, fov } = this.shot
-    const s = run.x / METER, lane = run.lane * LANE_WIDTH, height = heightOf(run)
+    const s = run.x / METER, lane = run.lane * LANE_WIDTH - Math.sign(run.lane) * INWARD * run.tilt, height = heightOf(run)
     const half = Math.tan(fov / 2 * DEG2RAD)
     const width = (share: number): number => Math.atan(share * half * aspect), tall = (share: number): number => Math.atan(share * half)
     // The outer limits hold even while it catches up.
@@ -173,7 +178,7 @@ export class Filmer {
     this.pan = this.fresh ? pan : damp(this.pan, pan, 11, dt)
     const yaw = between(this.pan, her - width(asideLimit), her + width(asideLimit))
     const depth = Math.hypot(across, along) * Math.cos(her - yaw)
-    const head = Math.atan2(height + TALL - DUCK * run.crouch - eye.y, depth), skates = Math.atan2(height - eye.y, depth)
+    const head = Math.atan2(height + TALL - DUCK * run.crouch - LAID * run.tilt - eye.y, depth), skates = Math.atan2(height - eye.y, depth)
     const tilt = between(Math.atan2(height * 0.6 + 0.5 - eye.y, along + AHEAD), head - tall(FRAMED), skates + tall(FRAMED))
     this.tilt = this.fresh ? tilt : damp(this.tilt, tilt, 11, dt)
     const pitch = between(this.tilt, head - tall(FRAMED_LIMIT), skates + tall(FRAMED_LIMIT))
@@ -192,15 +197,16 @@ export class Filmer {
 
   /** Slips through walls, under or over signs, and over barriers and decks that pass the camera. */
   private avoid(run: Run, at: number, across: number, height: number): { across: number; height: number } {
-    for (const { kind, x, y, half, lane, span } of run.course.hazards) {
+    for (const hazard of run.course.hazards) {
+      const { kind, x, y, half, lane, span } = hazard
       const near = 1 - smoothstep(Math.abs(x / METER - at) - half / METER, EVADE.until * run.boost, EVADE.from * run.boost)
-      if (!near) continue
+      if (!near || run.smashed.includes(hazard)) continue
       const base = -y / HEIGHT
       if (kind === 'wall') {
         const middle = openingAt(run.course.hazards, x) * LANE_WIDTH
         across = lerp(across, clamp(across, middle - OPENING, middle + OPENING), near)
       } else if (Math.abs(across - lane * LANE_WIDTH) < span * LANE_WIDTH / 2 + SPARE) {
-        const over = kind === 'barrier' ? BARRIER_TOP : SIGN.top
+        const over = kind === 'barrier' ? BARRIER_TOP : kind === 'stack' ? STACK_TOP : SIGN.top
         const under = kind === 'gate' && height - base < (SIGN.bottom + SIGN.top) / 2
         height = lerp(height, under ? Math.min(height, base + SIGN.bottom - SPARE) : Math.max(height, base + over + SPARE), near)
       }

@@ -1,4 +1,4 @@
-import { clamp } from './run.ts'
+import { clamp } from './course.ts'
 
 // Angles are in degrees and distances in metres. `Out` values point away from the body on both sides.
 const BODY = ['hipX', 'hipY', 'hipZ', 'hipPitch', 'hipYaw', 'hipRoll', 'spinePitch', 'spineYaw', 'spineRoll', 'headPitch', 'headYaw', 'headRoll'] as const
@@ -216,6 +216,13 @@ export const GRIND = pose({
   R: { footX: 0.25, footZ: 0.097, footYaw: 10, knee: 22, swing: -20, out: 84, elbow: 38, fist: 8, wrist: -16, shrug: 6 },
 })
 
+/** On a wall to her right: low and wide, the right hand skims the boards behind her, the left arm leads. Her head stays closer to upright than her body. */
+export const RIDE_RIGHT = pose({
+  hipX: 0.03, hipY: -0.34, hipZ: 0.05, hipPitch: 24, hipYaw: 14, hipRoll: 4, spinePitch: 22, spineYaw: 16, spineRoll: 12, headPitch: -26, headYaw: -18, headRoll: -24,
+  L: { footX: 0.17, footZ: -0.27, footYaw: 6, knee: 14, swing: 52, out: 58, elbow: 26, fist: 12, wrist: -14, palm: 8, shrug: 5 },
+  R: { footX: 0.14, footZ: 0.25, footYaw: 14, knee: 22, swing: -34, out: 44, elbow: 12, fist: 6, wrist: -34, palm: -16 },
+})
+
 /** Shoot the duck: sitting on the left skate, right leg straight ahead. */
 export const DUCK = pose({
   hipX: -0.035, hipY: -0.565, hipZ: 0.15, hipPitch: 22, hipYaw: 4, spinePitch: 30, spineYaw: 6, headPitch: -34, headYaw: -4,
@@ -226,6 +233,34 @@ export const DUCK = pose({
 export type Trick = 'front' | 'back' | 'spin' | 'cork'
 export const TRICKS: readonly Trick[] = ['front', 'spin', 'back', 'cork']
 export const TRICK_NAMES: Readonly<Record<Trick, string>> = { front: 'Front flip!', spin: '360 grab!', back: 'Backflip!', cork: 'Cork 720!' }
+
+/** What she shows for a well-timed tap: a pose, and how often she turns around herself in it. */
+type Style = { pose: Pose; turns: number }
+export const STYLES: readonly Style[] = [
+  // Toe touch: legs thrown wide, both hands to the skates.
+  { turns: 0, pose: pose({
+    hipY: 0.02, hipPitch: 30, spinePitch: 30, headPitch: -26,
+    both: { footX: 0.62, footY: 0.5, footZ: -0.3, footPitch: 24, footYaw: 40, knee: 26, swing: 78, out: 46, elbow: 6, fist: 14, wrist: 6 },
+  }) },
+  // Twirl: arms over her head, one foot at the knee.
+  { turns: 1, pose: pose({
+    hipY: 0.04, hipPitch: -2, spinePitch: -8, headPitch: -12,
+    L: { footX: 0.05, footY: 0.04, footZ: 0.02, footPitch: 44, knee: 4, swing: 166, out: 18, elbow: 34, fist: 8, shrug: 12 },
+    R: { footX: 0.12, footY: 0.42, footZ: -0.02, footPitch: 30, footYaw: 40, knee: 52, swing: 166, out: 18, elbow: 34, fist: 8, shrug: 12 },
+  }) },
+  // Method: heels kicked up behind, back arched, one hand on the skates, the other high.
+  { turns: 0, pose: pose({
+    hipY: 0.03, hipPitch: -20, hipYaw: -14, spinePitch: -20, spineRoll: 10, headPitch: -8, headYaw: -14,
+    L: { footX: 0.14, footY: 0.56, footZ: 0.36, footPitch: 74, knee: 10, swing: 30, out: 146, elbow: 10, fist: 6, shrug: 14 },
+    R: { footX: 0.12, footY: 0.52, footZ: 0.32, footPitch: 66, knee: 12, swing: -58, out: 24, elbow: 22, fist: 66 },
+  }) },
+  // Superstar: fist to the sky, one knee up.
+  { turns: 1, pose: pose({
+    hipY: 0.03, hipPitch: -4, hipRoll: -6, spinePitch: -10, spineRoll: -8, headPitch: -16, headRoll: -6,
+    L: { footX: 0.1, footY: 0.46, footZ: -0.16, footPitch: 20, knee: 12, swing: -24, out: 38, elbow: 88, fist: 80 },
+    R: { footX: 0.1, footY: 0.06, footZ: 0.22, footPitch: 48, knee: 4, swing: 172, out: 8, elbow: 6, fist: 100, shrug: 16 },
+  }) },
+]
 
 /** Shape of the body `t` of the way (0..1) through a trick. */
 export function trickShape(trick: Trick, t: number): Pose {

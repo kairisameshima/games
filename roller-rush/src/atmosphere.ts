@@ -1,73 +1,41 @@
 import * as T from 'three'
+import { CLIMATES, type Mood } from './moods.ts'
 import { courseShader } from './path.ts'
 
 // One sky model drives the dome, the fog, the water reflections and the image-based light,
 // so distant geometry dissolves into exactly the colour behind it.
-type Palette = {
-  zenith: T.Color
-  upper: T.Color
-  lower: T.Color
-  horizon: T.Color
-  sunward: T.Color
-  glow: T.Color
-  disc: T.Color
-  cloudLight: T.Color
-  cloudShade: T.Color
-  key: T.Color
-  sea: T.Color
-}
-
-function radiance(hex: number, scale: number): T.Color {
-  return new T.Color(hex).multiplyScalar(scale)
-}
-
-const sunset: Palette = {
-  zenith: radiance(0x2a74d4, 0.5),
-  upper: radiance(0x6f93ee, 0.66),
-  lower: radiance(0xff9486, 0.84),
-  horizon: radiance(0xf59a9c, 0.86),
-  sunward: radiance(0xffa94e, 1.35),
-  glow: radiance(0xff9440, 1.5),
-  disc: radiance(0xffe0a0, 34),
-  cloudLight: radiance(0xffc58e, 2.4),
-  cloudShade: radiance(0x9a78b4, 0.78),
-  key: radiance(0xffc48c, 6.6),
-  sea: radiance(0x0c8f9c, 0.34),
-}
-const evening: Palette = {
-  zenith: radiance(0x101b52, 0.4),
-  upper: radiance(0x26308c, 0.4),
-  lower: radiance(0x5f3a98, 0.38),
-  horizon: radiance(0x7a4aa6, 0.34),
-  sunward: radiance(0xee6a86, 0.46),
-  glow: radiance(0x9a7cff, 0.2),
-  disc: radiance(0xdfe8ff, 5.5),
-  cloudLight: radiance(0xc57ad0, 0.4),
-  cloudShade: radiance(0x332a72, 0.34),
-  key: radiance(0x9fb4ff, 1.5),
-  sea: radiance(0x0a3f74, 0.2),
-}
-
-const SUN_AZIMUTH = Math.atan2(-0.36, -1)
-const SUN_DISC_HEIGHT = 0.118
-// The visible disc sits near the horizon. Shading uses a higher sun so shadows stay legible.
-const KEY_ELEVATION = 0.44
+const first = CLIMATES.pier.day
 
 export const atmosphere = {
-  uSunDirection: { value: new T.Vector3(Math.sin(SUN_AZIMUTH), SUN_DISC_HEIGHT, Math.cos(SUN_AZIMUTH)).normalize() },
-  uZenith: { value: sunset.zenith.clone() },
-  uUpper: { value: sunset.upper.clone() },
-  uLower: { value: sunset.lower.clone() },
-  uHorizon: { value: sunset.horizon.clone() },
-  uSunward: { value: sunset.sunward.clone() },
-  uGlow: { value: sunset.glow.clone() },
-  uDisc: { value: sunset.disc.clone() },
-  uCloudLight: { value: sunset.cloudLight.clone() },
-  uCloudShade: { value: sunset.cloudShade.clone() },
-  uSea: { value: sunset.sea.clone() },
-  uHaze: { value: new T.Vector2(0.0034, 0.028) },
+  uSunDirection: { value: first.sun.clone() },
+  uZenith: { value: first.zenith.clone() },
+  uUpper: { value: first.upper.clone() },
+  uLower: { value: first.lower.clone() },
+  uHorizon: { value: first.horizon.clone() },
+  uSunward: { value: first.sunward.clone() },
+  uGlow: { value: first.glow.clone() },
+  uDisc: { value: first.disc.clone() },
+  uCloudLight: { value: first.cloudLight.clone() },
+  uCloudShade: { value: first.cloudShade.clone() },
+  uSea: { value: first.sea.clone() },
+  uHaze: { value: first.haze.clone() },
   uDusk: { value: 0 },
-  /** Image-based light at night. The scene environment holds the sunset. */
+  /** Light of the street lamps, light of the houses, and the share of the latter that changes its colour. */
+  uLamp: { value: first.lamp.clone() },
+  uWash: { value: first.wash.clone() },
+  uMotley: { value: first.motley },
+  /** Light that moves with the water above. */
+  uRipples: { value: first.ripples },
+  /** 1 under an open sky with clouds and stars, 0 under water. */
+  uOpen: { value: 1 },
+  /** Half the width of the water below the track, or 0 for an open sea. */
+  uPool: { value: 0 },
+  /** Which place the track is painted for, as an index into VENUES. */
+  uVenue: { value: 0 },
+  /** The tunnel ahead or around her: its two ends in metres along the course, and the colour of its lights. */
+  uTunnel: { value: new T.Vector2(1e5, 1e5 + 1) },
+  uTunnelLight: { value: new T.Color() },
+  /** Image-based light at night. The scene environment holds the one of the day. */
   uNightLight: { value: null as T.Texture | null },
   uTime: { value: 0 },
   uWind: { value: 1 },
@@ -82,23 +50,29 @@ export const atmosphere = {
   uFeet: { value: [new T.Vector3(0, 9, 0), new T.Vector3(0, 9, 0)] },
 }
 
-/** Lamp posts repeat along the promenade, so shaders can find the nearest ones by arithmetic. */
+/** Lamp posts repeat along the promenade, so shaders can find the nearest ones by arithmetic. So do the lights in a tunnel. */
 export const LAMP = { spacing: 14, offset: 7, across: 4.86, height: 3.3 }
+export const TUNNEL_RINGS = { spacing: 4.6, height: 4.6 }
 
-export const keyDirection = new T.Vector3(
-  Math.sin(SUN_AZIMUTH) * Math.cos(KEY_ELEVATION), Math.sin(KEY_ELEVATION), Math.cos(SUN_AZIMUTH) * Math.cos(KEY_ELEVATION),
-).normalize()
-export const keyColor = sunset.key.clone()
+export const keyDirection = first.shine.clone()
+export const keyColor = first.key.clone()
 
-const slots: [T.Color, keyof Palette][] = [
+const colors: [T.Color, 'zenith' | 'upper' | 'lower' | 'horizon' | 'sunward' | 'glow' | 'disc' | 'cloudLight' | 'cloudShade' | 'sea' | 'key' | 'lamp' | 'wash'][] = [
   [atmosphere.uZenith.value, 'zenith'], [atmosphere.uUpper.value, 'upper'], [atmosphere.uLower.value, 'lower'],
   [atmosphere.uHorizon.value, 'horizon'], [atmosphere.uSunward.value, 'sunward'], [atmosphere.uGlow.value, 'glow'],
   [atmosphere.uDisc.value, 'disc'], [atmosphere.uCloudLight.value, 'cloudLight'], [atmosphere.uCloudShade.value, 'cloudShade'],
-  [atmosphere.uSea.value, 'sea'], [keyColor, 'key'],
+  [atmosphere.uSea.value, 'sea'], [keyColor, 'key'], [atmosphere.uLamp.value, 'lamp'], [atmosphere.uWash.value, 'wash'],
 ]
 
-export function setTimeOfDay(dusk: number, time: number): void {
-  for (const [target, key] of slots) target.lerpColors(sunset[key], evening[key], dusk)
+/** Sets the light, `dusk` of the way from one mood (0) to a darker one (1). */
+export function setTimeOfDay(day: Mood, night: Mood, dusk: number, time: number): void {
+  const { lerp } = T.MathUtils
+  for (const [target, key] of colors) target.lerpColors(day[key], night[key], dusk)
+  atmosphere.uSunDirection.value.lerpVectors(day.sun, night.sun, dusk).normalize()
+  keyDirection.lerpVectors(day.shine, night.shine, dusk).normalize()
+  atmosphere.uHaze.value.lerpVectors(day.haze, night.haze, dusk)
+  atmosphere.uMotley.value = lerp(day.motley, night.motley, dusk)
+  atmosphere.uRipples.value = lerp(day.ripples, night.ripples, dusk)
   atmosphere.uDusk.value = dusk
   atmosphere.uTime.value = time
 }
@@ -184,34 +158,69 @@ bool hidesHero() {
 }
 `
 
-// Street light after dark: the two nearest lamp posts, and the coloured wash of the shop signs.
+// Light with a place of its own: the two nearest lamp posts and the wash of the houses after dark, the rings of a tunnel, and light that falls through moving water.
 const lampPars = /* glsl */`
+uniform vec3 uLamp;
+uniform vec3 uWash;
+uniform float uMotley;
+uniform float uRipples;
+uniform vec2 uTunnel;
+uniform vec3 uTunnelLight;
 ${courseShader}
 float lampFalloff(vec3 to) {
   float d = dot(to, to);
-  return smoothstep(150.0, 20.0, d) / (1.0 + d * 0.085);
+  return (1.0 - smoothstep(20.0, 150.0, d)) / (1.0 + d * 0.085);
+}
+// 1 inside a tunnel, fading over the first metres behind both ends.
+float insideTunnel(vec3 at) {
+  float s = -at.z;
+  return smoothstep(uTunnel.x - 0.5, uTunnel.x + 6.0, s) * (1.0 - smoothstep(uTunnel.y - 6.0, uTunnel.y + 0.5, s));
+}
+// Bright lines where the surface of the water gathers the sun. Two layers of folded waves that drift apart.
+float ripplesAt(vec3 at) {
+  vec2 p = at.xz * 0.55 + at.y * vec2(0.2, 0.34);
+  vec2 q = p;
+  float sum = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float t = uTime * (0.55 + 0.12 * float(i));
+    q = p + vec2(cos(t - q.x) + sin(t + q.y), sin(t - q.y) + cos(t + q.x));
+    sum += 1.0 / (0.35 + length(vec2(p.x / (sin(q.x + t) * 6.0 + 6.6), p.y / (cos(q.y + t) * 6.0 + 6.6))));
+  }
+  return clamp(sum * 0.3 - 0.25, 0.0, 1.6);
 }
 `
 const lampLight = /* glsl */`
 #if defined(RE_Direct)
-if (uDusk > 0.01) {
+float inside = insideTunnel(vWorld);
+// No sun gets in there, and hardly any sky.
+reflectedLight.directDiffuse *= 1.0 - inside;
+reflectedLight.directSpecular *= 1.0 - inside;
+if (uRipples > 0.01) reflectedLight.directDiffuse *= 1.0 + uRipples * (1.0 - inside) * (1.7 * ripplesAt(vWorld) - 0.45);
+if (uDusk > 0.01 || inside > 0.0) {
   float lampS = -vWorld.z;
-  float lampK = floor((lampS - ${LAMP.offset.toFixed(1)}) / ${LAMP.spacing.toFixed(1)} + 0.5);
-  float lampSide = lampS > lampK * ${LAMP.spacing.toFixed(1)} + ${LAMP.offset.toFixed(1)} ? 1.0 : -1.0;
+  // Rings above her take the place of the lamp posts in a tunnel.
+  float spacing = inside > 0.0 ? ${TUNNEL_RINGS.spacing.toFixed(1)} : ${LAMP.spacing.toFixed(1)};
+  float offset = inside > 0.0 ? uTunnel.x : ${LAMP.offset.toFixed(1)};
+  float lampK = floor((lampS - offset) / spacing + 0.5);
+  float lampSide = lampS > lampK * spacing + offset ? 1.0 : -1.0;
   IncidentLight lamp;
   lamp.visible = true;
   for (int i = 0; i < 3; i++) {
     vec3 toLamp;
     if (i < 2) {
-      float at = (lampK + lampSide * float(i)) * ${LAMP.spacing.toFixed(1)} + ${LAMP.offset.toFixed(1)};
-      toLamp = vec3(courseCenter(at) + ${LAMP.across.toFixed(2)}, ${LAMP.height.toFixed(2)}, -at) - vWorld;
-      lamp.color = vec3(1.0, 0.62, 0.3) * 13.0 * lampFalloff(toLamp);
+      float at = (lampK + lampSide * float(i)) * spacing + offset;
+      if (inside > 0.0) {
+        toLamp = vec3(courseCenter(at), ${TUNNEL_RINGS.height.toFixed(1)}, -at) - vWorld;
+        lamp.color = uTunnelLight * inside / (1.0 + dot(toLamp, toLamp) * 0.12);
+      } else {
+        toLamp = vec3(courseCenter(at) + ${LAMP.across.toFixed(2)}, ${LAMP.height.toFixed(2)}, -at) - vWorld;
+        lamp.color = uLamp * uDusk * lampFalloff(toLamp);
+      }
     } else {
       toLamp = vec3(courseCenter(lampS) + 11.8, 2.3, vWorld.z + 0.4) - vWorld;
       vec3 hue = 0.5 + 0.5 * cos(6.2831853 * (lampS * 0.036 + vec3(0.92, 0.25, 0.55)));
-      lamp.color = mix(hue, vec3(1.0, 0.2, 0.62), 0.35) * 5.5 / (1.0 + dot(toLamp, toLamp) * 0.05);
+      lamp.color = mix(uWash, hue, uMotley) * uDusk * (1.0 - inside) * 5.5 / (1.0 + dot(toLamp, toLamp) * 0.05);
     }
-    lamp.color *= uDusk;
     lamp.direction = normalize((viewMatrix * vec4(toLamp, 0.0)).xyz);
     ReflectedLight street = ReflectedLight(vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0));
     RE_Direct_Physical(lamp, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, street);
@@ -240,7 +249,7 @@ vec2 slopeOf(vec2 packed) {
 }
 `
 
-// Every colour of the sky fades linearly from sunset to night, so mixing two filtered maps equals filtering the sky in between.
+// Every colour of the sky fades linearly from day to night, so mixing two filtered maps equals filtering the sky in between.
 const skyLight = /* glsl */`
 uniform samplerCube uNightLight;
 vec4 skyLight(vec3 dir, float lod) {
@@ -287,7 +296,7 @@ export function weather<M extends T.MeshStandardMaterial>(material: M, hooks: Ho
           diffuseColor.rgb *= vColor.rgb;
           occlusion = vColor.a;
         #elif defined( USE_COLOR )
-          diffuseColor.rgb *= vColor;
+          diffuseColor.rgb *= vColor.rgb;
         #endif
         vec2 slope = vec2(0.0);
         vec2 slopeUv = vec2(0.0);
@@ -305,8 +314,9 @@ export function weather<M extends T.MeshStandardMaterial>(material: M, hooks: Ho
       .replace('#include <lights_fragment_maps>', `${lampLight}
         #include <lights_fragment_maps>`)
       .replace('#include <aomap_fragment>', `
-        reflectedLight.indirectDiffuse *= occlusion;
-        reflectedLight.indirectSpecular *= mix(occlusion, 1.0, 0.25);
+        float skyShare = 1.0 - 0.88 * insideTunnel(vWorld);
+        reflectedLight.indirectDiffuse *= occlusion * skyShare;
+        reflectedLight.indirectSpecular *= mix(occlusion, 1.0, 0.25) * skyShare;
         reflectedLight.directDiffuse *= mix(1.0, occlusion, 0.35);`)
       .replace('#include <opaque_fragment>', `
         ${hooks.finish ?? ''}
@@ -348,10 +358,10 @@ float contactAt(vec3 world) {
   float shade = 0.0;
   for (int i = 0; i < 2; i++) {
     vec3 d = uFeet[i] - world;
-    shade = max(shade, smoothstep(0.27, 0.03, length(d.xz * vec2(1.0, 0.7))) * smoothstep(0.42, 0.0, d.y) * step(-0.1, d.y));
+    shade = max(shade, (1.0 - smoothstep(0.03, 0.27, length(d.xz * vec2(1.0, 0.7)))) * (1.0 - smoothstep(0.0, 0.42, d.y)) * step(-0.1, d.y));
   }
   vec3 body = uHero - world;
-  float under = smoothstep(0.85, 0.05, length(body.xz)) * smoothstep(2.2, 0.75, body.y) * step(0.0, body.y);
+  float under = (1.0 - smoothstep(0.05, 0.85, length(body.xz))) * (1.0 - smoothstep(0.75, 2.2, body.y)) * step(0.0, body.y);
   return 1.0 - (1.0 - 0.66 * shade) * (1.0 - 0.3 * under);
 }
 `

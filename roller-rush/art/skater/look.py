@@ -49,6 +49,9 @@ SWATCH = {
     'suit': (0xD8DCE6, 0.5), 'tights': (0x3A3346, 0.8), 'cape': (0x2A4FC0, 0.6), 'collar': (0xE0405A, 0.6), 'belt': (0x35507A, 0.5), 'clasp': (0xE8C060, 0.25),
     'stud': (0xC9CDD6, 0.25), 'float': (0xFF7A1A, 0.15), 'duck': (0xFFD21F, 0.35), 'crest': (0xA8E020, 0.7), 'headset': (0x25C9C4, 0.3), 'peak': (0xF4EFE3, 0.2),
     'skirt': (0xC4A0F0, 0.7), 'chain': (0xD5D8DE, 0.25),
+    'coat': (0x2B3F86, 0.8), 'lining': (0xC8323A, 0.7), 'trousers': (0xB02A3A, 0.75), 'rope': (0xF0E6D2, 0.9), 'towel': (0xF4F1EA, 0.9), 'fan': (0xF2F0E8, 0.5), 'braid': (0xE0B040, 0.35),
+    'epaulette': (0xE0B040, 0.4), 'plume': (0xF8F6F0, 0.9), 'mask': (0xF6F3EC, 0.2), 'fur': (0xF2F2F6, 0.95), 'frill': (0xBFE6F6, 0.4), 'ribbon': (0xE3B8F0, 0.5), 'bell': (0xD8ECFA, 0.1),
+    'fin': (0x5F7486, 0.45), 'teeth': (0xF8F6EE, 0.3), 'brass': (0xC58A3A, 0.3), 'porthole': (0x9FD8D0, 0.05), 'hose': (0x2A2A30, 0.6), 'sheath': (0x3A2E22, 0.6), 'horn': (0x1A1416, 0.15), 'whip': (0x3A0E14, 0.12),
 }
 
 

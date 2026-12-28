@@ -29,6 +29,35 @@ def edge(distance: np.ndarray, soft: float = 0.0006) -> np.ndarray:
     return step(-soft, soft, distance)
 
 
+def capsule(u: np.ndarray, v: np.ndarray, a: np.ndarray, b: np.ndarray, r0: float, r1: float) -> np.ndarray:
+    """Positive inside a capsule stroke from `a` to `b`, tapering from radius `r0` to `r1`."""
+    ab = b - a
+    t = np.clip(((u - a[0]) * ab[0] + (v - a[1]) * ab[1]) / (ab @ ab), 0, 1)
+    px, pz = a[0] + t * ab[0], a[1] + t * ab[1]
+    radius = r0 + (r1 - r0) * t
+    return radius - np.hypot(u - px, v - pz)
+
+
+def flames(u: np.ndarray, v: np.ndarray, pitch: float, height: float) -> np.ndarray:
+    """Metres inside the nearest flame. They rise from v = 0, one per `pitch`, each with its own height, bent, and pointed."""
+    best = np.full(len(u), -1.0)
+    for shift in (-1, 0, 1):
+        index = np.floor(u / pitch) + shift
+        tall = height * (0.62 + 0.38 * np.abs(np.sin(index * 2.4 + 0.7)))
+        share = np.clip(v / tall, 0, 1)
+        centre = (index + 0.5) * pitch + 0.30 * pitch * np.sin(share * 3.4 + index * 2.1) * share
+        half = 0.60 * pitch * (1 - share) ** 0.8 * (1 + 0.28 * np.sin(share * 5.5 + 0.6))
+        best = np.maximum(best, np.where(v < tall, half - np.abs(u - centre), -1.0))
+    return best
+
+
+def rim_line(p: np.ndarray) -> np.ndarray:
+    """Height of the helmet's lower edge all around, as in gear.py."""
+    azimuth = np.arctan2(p[:, 1] - HELMET[1], p[:, 0] - HELMET[0]) + np.pi / 2
+    front, side = np.cos(azimuth), np.abs(np.sin(azimuth))
+    return HELMET[2] + 0.012 + 0.012 * front - 0.052 * side ** 2 - 0.036 * np.clip(-front, 0, 1) ** 1.5
+
+
 class Figure:
     """Coordinates on a suit: which limb a point is on, and where along and around it."""
 

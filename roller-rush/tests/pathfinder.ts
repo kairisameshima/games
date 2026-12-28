@@ -1,7 +1,9 @@
 import { Run, STEP } from '../src/run.ts'
 
-type Move = 'jump' | 'slide' | 'left' | 'right' | 'far left' | 'far right'
-const MOVES: readonly Move[] = ['jump', 'slide', 'left', 'right', 'far left', 'far right']
+/** A number is that many swipes to the side, to the left if it is negative. */
+type Move = 'jump' | 'slide' | number
+/** From the opposite lane it takes three swipes to get onto a wall: two lanes over, and one more against it. */
+const MOVES: readonly Move[] = ['jump', 'slide', -1, 1, -2, 2, -3, 3]
 /** Steps of the game between moments at which the player may act. */
 const TICK = 4
 /** Ticks to look ahead, and the most ticks to go before looking again. */
@@ -21,11 +23,7 @@ function act(run: Run, move: Move): void {
   else if (move === 'slide') {
     run.slide(true)
     run.slide(false)
-  } else {
-    const way = move.endsWith('left') ? -1 : 1
-    run.steer(way)
-    if (move.startsWith('far')) run.steer(way)
-  }
+  } else for (let i = 0; i < Math.abs(move); i++) run.steer(move < 0 ? -1 : 1)
 }
 
 /** Every moment on the way ahead if the player does nothing, up to a wipeout. */

@@ -69,6 +69,11 @@ export class Rig {
     return this.index.has(name)
   }
 
+  /** Of all joints, parents before their children. */
+  get names(): string[] {
+    return [...this.index.keys()]
+  }
+
   private at(name: string): Joint {
     const slot = this.index.get(name)
     if (slot === undefined) throw new Error(`Unknown joint ${name}`)

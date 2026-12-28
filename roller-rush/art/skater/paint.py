@@ -1,4 +1,5 @@
 """Stage 5: paints colour, relief, roughness and masks from the baked geometry maps. Runs outside Blender: OUTFIT=<name> python paint.py"""
+import importlib
 import sys
 from pathlib import Path
 
@@ -10,7 +11,9 @@ from recipes import paint_classic
 
 def main() -> None:
     wear, gear = Atlas('wear'), Atlas('gear')
-    {'classic': paint_classic, **DESIGNS}[OUTFIT](wear, gear)
+    first = {'classic': paint_classic, **DESIGNS}
+    paint = first[OUTFIT] if OUTFIT in first else importlib.import_module(f'closet.{OUTFIT}_paint').paint
+    paint(wear, gear)
     for atlas in (wear, gear):
         atlas.write()
     print({p.name: p.stat().st_size // 1024 for p in sorted(OUTPUT.glob(f'skater_{OUTFIT}_*'))})

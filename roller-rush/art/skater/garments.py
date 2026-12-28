@@ -1,6 +1,7 @@
 """Tailoring for the outfits: fitted suits, flares, a cape, and the props that go with them."""
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 import bmesh
@@ -554,60 +555,78 @@ PLEATS = 26
 PLEAT = np.array([(0, 0), (0.2, 0.24), (0.42, 0.54), (0.64, 0.84), (0.735, 0.985), (0.75, 0.95), (0.70, 0.36), (0.86, 0.12)])
 
 
-def skirt(under: bpy.types.Object) -> tuple[bpy.types.Object, dict[str, tuple[str, Vector, Vector]]]:
-    """A pleated skirt, with chains of bones all around it for the game to swing."""
-    turn = 2 * np.pi * (np.arange(PLEATS)[:, None] + PLEAT[None, :, 0]).ravel() / PLEATS
-    fold = np.tile(PLEAT[:, 1], PLEATS)
-    down = np.linspace(0, 1, 11)
-    z = SKIRT_TOP + (SKIRT_HEM - SKIRT_TOP) * down
+@dataclass(frozen=True)
+class Cone:
+    """The shape of cloth that hangs around both legs. `girth` holds the distance from the axis for every height and every one of `ways`."""
+    z: np.ndarray
+    ways: np.ndarray
+    girth: np.ndarray
 
-    # Smooth cone around both legs, before it is pleated: the convex outline of the body at every height, widening on the way down.
-    source = np.vstack([rig.positions(bpy.data.objects['body'].data), rig.positions(under.data)])
+    def at(self, turns: np.ndarray) -> np.ndarray:
+        """A row of points for every height. `turns` are the angles around her, the same for all heights or a row for each."""
+        turns = np.broadcast_to(turns, (len(self.z), np.shape(turns)[-1]))
+        radius = np.array([np.interp(turn, self.ways, row, period=2 * np.pi) for turn, row in zip(turns, self.girth)])
+        return np.stack([SKIRT_AXIS[0] + radius * np.cos(turns), SKIRT_AXIS[1] + radius * np.sin(turns), np.repeat(self.z[:, None], turns.shape[1], 1)], 2)
+
+
+def cone_around(under: list[bpy.types.Object], hem: float, flare: float) -> Cone:
+    """Hangs from the first of `under`: the convex outline of the body and of what she wears at every height, widening on the way down."""
+    down = np.linspace(0, 1, 11)
+    z = SKIRT_TOP + (hem - SKIRT_TOP) * down
+    source = np.vstack([rig.positions(obj.data) for obj in (bpy.data.objects['body'], *under)])
     source = source[np.abs(source[:, 0]) < 0.2]
     ways = np.linspace(0, 2 * np.pi, 90, endpoint=False)
     reach = np.array([((source[np.abs(source[:, 2] - height) < 0.012][:, :2] - SKIRT_AXIS) @ np.stack([np.cos(ways), np.sin(ways)])).max(0) for height in z])
     apart = np.cos(ways[:, None] - ways[None, :])
     girth = np.where(apart > 0.05, reach[:, None, :] / np.maximum(apart, 0.05), np.inf).min(2) + (0.004 + 0.008 * down)[:, None]
-    waist = trims.around(parts.surface_tree(under), np.array([*SKIRT_AXIS, z[0]]), np.array([1.0, 0, 0]), np.array([0, 1.0, 0]), len(ways), 0.12)
+    waist = trims.around(parts.surface_tree(under[0]), np.array([*SKIRT_AXIS, z[0]]), np.array([1.0, 0, 0]), np.array([0, 1.0, 0]), len(ways), 0.12)
     girth[0] = np.linalg.norm(waist[:, :2] - SKIRT_AXIS, axis=1) + 0.001
     for row in range(1, len(z)):
-        girth[row] = np.maximum(girth[row], girth[row - 1] + SKIRT_FLARE * (z[row - 1] - z[row]))
+        girth[row] = np.maximum(girth[row], girth[row - 1] + flare * (z[row - 1] - z[row]))
+    return Cone(z, ways, girth)
 
-    def outline(angles: np.ndarray) -> np.ndarray:
-        radius = np.array([np.interp(angles, ways, row, period=2 * np.pi) for row in girth])
-        return np.stack([SKIRT_AXIS[0] + radius * np.cos(angles), SKIRT_AXIS[1] + radius * np.sin(angles), np.repeat(z[:, None], len(angles), 1)], 2)
 
-    rows = outline(turn)
-    depth = 0.0022 + 0.0138 * down
-    rows[..., :2] += (depth[:, None] * (fold[None, :] - 0.4))[..., None] * np.stack([np.cos(turn), np.sin(turn)], 1)
-    obj = parts.grid('skirt', 'skirt', rows, wrap=True)
-
+def swing(obj: bpy.types.Object, cone: Cone, turn: np.ndarray, down: np.ndarray) -> dict[str, tuple[str, Vector, Vector]]:
+    """Hangs cloth on chains of bones all around her, for the game to swing. `turn` and `down` tell the angle and the share of the length for every point."""
     count = len(SKIRT_CHAINS)
     levels = np.linspace(SKIRT_ROOT, 1, SKIRT_LINKS + 1)
-    ring = outline(SKIRT_CHAINS)
-    nodes = np.array([[[np.interp(v, down, ring[:, c, a]) for a in range(3)] for v in levels] for c in range(count)])
+    ring = cone.at(SKIRT_CHAINS)
+    heights = np.linspace(0, 1, len(cone.z))
+    nodes = np.array([[[np.interp(v, heights, ring[:, c, a]) for a in range(3)] for v in levels] for c in range(count)])
     bones, names = {}, []
     for c in range(count):
         for i in range(SKIRT_LINKS):
             name = f'skirt{c + 1}_{i + 1}'
             bones[name] = ('hips' if i == 0 else f'skirt{c + 1}_{i}', Vector(nodes[c, i]), Vector(nodes[c, i + 1]))
             names.append(name)
-    grid_turn, grid_down = np.tile(turn, len(down)), np.repeat(down, len(turn))
-    between = np.interp(grid_turn % (2 * np.pi), [*SKIRT_CHAINS, 2 * np.pi], np.arange(count + 1))
+    between = np.interp(turn % (2 * np.pi), [*SKIRT_CHAINS, 2 * np.pi], np.arange(count + 1))
     # Hands over from one chain to the next on a curve, or the hem would have a corner at every chain. `strands.ts` uses the same curve.
     between = np.floor(between) + rig.smoothstep(0.0, 1.0, between % 1)
-    along = (grid_down - SKIRT_ROOT) / (1 - SKIRT_ROOT) * SKIRT_LINKS - 0.5
-    table = np.zeros((len(grid_turn), len(names) + 1))
+    along = (down - SKIRT_ROOT) / (1 - SKIRT_ROOT) * SKIRT_LINKS - 0.5
+    table = np.zeros((len(turn), len(names) + 1))
     for c in range(count):
         apart = np.abs((between - c + count / 2) % count - count / 2)
         for i in range(SKIRT_LINKS):
             table[:, c * SKIRT_LINKS + i] = np.clip(1 - apart, 0, 1) * np.clip(1 - np.abs(np.clip(along, 0, SKIRT_LINKS - 1) - i), 0, 1)
-    sewn = rig.smoothstep(SKIRT_ROOT + 0.06, SKIRT_ROOT - 0.02, grid_down)
+    sewn = rig.smoothstep(SKIRT_ROOT + 0.06, SKIRT_ROOT - 0.02, down)
     table *= (1 - sewn)[:, None]
     table[:, -1] = sewn
     rig.assign(obj, [*names, 'hips'], table)
-    mark_loose(obj, 0.5 * rig.smoothstep(SKIRT_ROOT, 1.0, grid_down))
-    return obj, bones
+    mark_loose(obj, 0.5 * rig.smoothstep(SKIRT_ROOT, 1.0, down))
+    return bones
+
+
+def skirt(under: bpy.types.Object) -> tuple[bpy.types.Object, dict[str, tuple[str, Vector, Vector]]]:
+    """A pleated skirt, with chains of bones all around it."""
+    turn = 2 * np.pi * (np.arange(PLEATS)[:, None] + PLEAT[None, :, 0]).ravel() / PLEATS
+    fold = np.tile(PLEAT[:, 1], PLEATS)
+    cone = cone_around([under], SKIRT_HEM, SKIRT_FLARE)
+    down = np.linspace(0, 1, len(cone.z))
+    rows = cone.at(turn)
+    depth = 0.0022 + 0.0138 * down
+    rows[..., :2] += (depth[:, None] * (fold[None, :] - 0.4))[..., None] * np.stack([np.cos(turn), np.sin(turn)], 1)
+    obj = parts.grid('skirt', 'skirt', rows, wrap=True)
+    return obj, swing(obj, cone, np.tile(turn, len(down)), np.repeat(down, len(turn)))
 
 
 def short_sleeves(co: np.ndarray, share: float = 0.56) -> np.ndarray:

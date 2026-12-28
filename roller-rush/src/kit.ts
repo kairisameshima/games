@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { weather } from './atmosphere.ts'
 import { addLightSurface, castLightly, detailReady, lightSurface, type Detail } from './detail.ts'
 import { loadLayers, loadModel, loadTexture } from './library.ts'
+import { swim, swimPars, swimSurface, swimSurfacePars } from './swim.ts'
 
 type Finish = {
   /** Image set and metres per repeat, for textured finishes. */
@@ -27,6 +28,8 @@ const FINISHES: Readonly<Record<string, Finish>> = {
   paint: { rough: 0.42 }, gloss: { rough: 0.16 }, chrome: { rough: 0.18, metal: 1 }, steel: { rough: 0.38, metal: 1 }, rubber: { rough: 0.7 }, cloth: { rough: 0.85, sheer: 0.45 }, skin: { rough: 0.55, sheer: 0.18 }, hair: { rough: 0.5 },
   glass: { rough: 0.05, window: true }, window: { rough: 0.08, window: true },
   neon: { rough: 0.4, glow: 1.1, duskGlow: 6.5 }, lamp: { rough: 0.4, glow: 0.25, duskGlow: 6 },
+  // Skin of the animals in the aquarium: silver scales, wet hide, and the one with dots.
+  scales: { rough: 0.24, metal: 0.35 }, hide: { rough: 0.4 }, spotted: { rough: 0.4 },
 }
 const NAMES = Object.keys(FINISHES)
 const LAYERS = [...new Set(NAMES.flatMap(name => FINISHES[name].layer ?? []))]
@@ -34,7 +37,7 @@ const COLORLESS: Readonly<Record<string, true>> = { weave: true }
 const LAYER_SIZE = 512
 
 // Light reaching the far side of cloth and leaves.
-const sheerLighting = /* glsl */`
+export const sheerLighting = /* glsl */`
 float sheer;
 void directSheer(const in IncidentLight light, const in vec3 p, const in vec3 n, const in vec3 v, const in vec3 c, const in PhysicalMaterial m, inout ReflectedLight r) {
   RE_Direct_Physical(light, p, n, v, c, m, r);
@@ -107,7 +110,7 @@ vec3 dyed(vec3 c, float turn, float pastel) {
   vec3 grey = vec3(0.57735);
   vec3 spun = c * cos(a) + cross(grey, c) * sin(a) + grey * dot(grey, c) * (1.0 - cos(a));
   float high = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b));
-  float pale = smoothstep(0.5, 0.25, (high - low) / max(high, 1e-4)) * smoothstep(0.3, 0.55, high);
+  float pale = (1.0 - smoothstep(0.25, 0.5, (high - low) / max(high, 1e-4))) * smoothstep(0.3, 0.55, high);
   return max(mix(spun, high * (0.68 + 0.32 * cos(a + vec3(0.0, 4.19, 2.09))), pale * pastel), 0.0);
 }
 vec2 yawed(vec2 xz, float angle) {
@@ -143,7 +146,7 @@ if (limb >= 1 && limb <= 5) {
   float seed = 6.2832 * fract(sin(dot(standing.xz, vec2(12.9898, 78.233))) * 43758.5453);
   vec3 toHero = transpose(mat3(instanceMatrix)) * (uHero - standing);
   float gaze = atan(toHero.x, toHero.z);
-  gaze = clamp(gaze, -1.2, 1.2) * smoothstep(3.1, 2.3, abs(gaze)) * smoothstep(34.0, 18.0, length(toHero.xz));
+  gaze = clamp(gaze, -1.2, 1.2) * (1.0 - smoothstep(2.3, 3.1, abs(gaze))) * (1.0 - smoothstep(18.0, 34.0, length(toHero.xz)));
   transformed.xz = yawed(transformed.xz, (gaze + 0.13 * sin(uTime * 0.37 + seed)) * share);
   transformed.xz += vec2(sin(uTime * 0.83 + seed), 0.5 * sin(uTime * 0.61 + seed * 1.7)) * 0.014 * smoothstep(0.1, 1.5, position.y);
   if (limb == 6) {
@@ -153,19 +156,28 @@ if (limb >= 1 && limb <= 5) {
 }
 `
 
-type Role = 'scenery' | 'hazard' | 'person'
+type Role = 'scenery' | 'hazard' | 'person' | 'swimmer'
 
-/** Hazards dissolve where they would hide the skater. People carry a limb map that moves them. */
+/** What the models of a file are. */
+function roleOf(file: string): Role {
+  if (file === 'people' || file === 'students') return 'person'
+  if (file === 'sealife') return 'swimmer'
+  return file.startsWith('track') || file.startsWith('gadgets') ? 'hazard' : 'scenery'
+}
+
+/** Hazards dissolve where they would hide the skater. People carry a limb map that moves them, and animals swim. */
 function kitMaterial(uniforms: Record<string, T.IUniform>, role: Role): T.Material {
-  const living = role === 'person'
+  const living = role === 'person', swimming = role === 'swimmer'
   return weather(new T.MeshStandardMaterial({ vertexColors: true }), {
     key: role, parts: role === 'hazard', uniforms: { ...uniforms, ...finishTables() },
     vertexPars: `attribute float finish;
       flat varying float vFinish;
       varying vec2 vKitUv;
-      ${living ? alivePars : ''}`,
+      ${living ? alivePars : ''}
+      ${swimming ? swimPars : ''}`,
     displace: `vFinish = finish; vKitUv = uv;
-      ${living ? alive : ''}`,
+      ${living ? alive : ''}
+      ${swimming ? swim : ''}`,
     fragmentPars: /* glsl */`flat varying float vFinish;
       varying vec2 vKitUv;
       uniform sampler2DArray uAlbedo;
@@ -173,7 +185,8 @@ function kitMaterial(uniforms: Record<string, T.IUniform>, role: Role): T.Materi
       uniform sampler2D uGrunge;
       uniform vec4 uFinish[${NAMES.length}];
       uniform vec4 uFinishExtra[${NAMES.length}];
-      ${rooms}`,
+      ${rooms}
+      ${swimming ? swimSurfacePars : ''}`,
     surface: /* glsl */`
       int finishId = int(vFinish + 0.5);
       vec4 finishA = uFinish[finishId];
@@ -198,14 +211,21 @@ function kitMaterial(uniforms: Record<string, T.IUniform>, role: Role): T.Materi
         glow = roomBehind(vWorld, face, normalize(vWorld - cameraPosition), vec3(1.0, 0.74, 0.46));
         surfaceMetal = 0.0;
         occlusion = 1.0;
-      }`,
+      }
+      ${swimming ? swimSurface(NAMES.indexOf('spotted'), NAMES.indexOf('scales')) : ''}`,
     lighting: sheerLighting,
   })
 }
 
-function signMaterial(signs: T.Texture): T.Material {
+/** Atlases are pictures for a few surfaces, for example the lettering of shops. One whose name ends in `leaf` has cut-out shapes that move in the wind. */
+function atlasMaterial(name: string, atlas: T.Texture): T.Material {
+  return name.endsWith('leaf') ? leafMaterial(atlas) : signMaterial(atlas, name.startsWith('gadgets'))
+}
+
+/** `inTheWay` dissolves lettering that would hide the skater. */
+function signMaterial(signs: T.Texture, inTheWay: boolean): T.Material {
   return weather(new T.MeshStandardMaterial({ map: signs, vertexColors: true, roughness: 0.55 }), {
-    key: 'signs', surface: `${openOcclusion} glow = diffuseColor.rgb * uDusk * 0.42;`,
+    key: `signs-${inTheWay}`, parts: inTheWay, surface: `${openOcclusion} glow = diffuseColor.rgb * uDusk * 0.42;`,
   })
 }
 
@@ -267,7 +287,7 @@ export function finishGeometry(geometry: T.BufferGeometry, finish: string, tint:
 /** A material for each way of drawing. three.js looks the program of a shared one up again whenever it switches, which cost a quarter of the frame. */
 type Skin = { single: T.Material; instanced: T.Material; tinted: T.Material }
 
-function skin(make: () => T.Material): Skin {
+export function skin(make: () => T.Material): Skin {
   return { single: make(), instanced: make(), tinted: make() }
 }
 
@@ -286,8 +306,12 @@ export function part(geometry: T.BufferGeometry, skin: Skin): Part {
 
 type Asset = { name: string; parts: Part[]; origin: T.Vector3; data: Record<string, unknown> }
 
+const UNTINTED = new T.Color(1, 1, 1)
+
 /** One asset drawn many times. Copies beyond the shadow range go to a second batch that skips the shadow passes. */
 export class Stamp {
+  /** Place of the model in the one that it is a part of. */
+  readonly origin: T.Vector3
   private readonly near: T.InstancedMesh[]
   private readonly far: T.InstancedMesh[]
   private nearCount = 0
@@ -295,6 +319,7 @@ export class Stamp {
 
   /** A tinted stamp takes a colour with every copy. */
   constructor(asset: Asset, capacity: number, group: T.Object3D, { shadows = true, tinted = false } = {}) {
+    this.origin = asset.origin
     const batch = (casts: boolean): T.InstancedMesh[] => asset.parts.map(({ geometry, detail, distant, skin }) => {
       const mesh = new T.InstancedMesh(casts || !shadows ? geometry : distant, tinted ? skin.tinted : skin.instanced, capacity)
       if (tinted) mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(capacity * 3), 3)
@@ -315,14 +340,14 @@ export class Stamp {
     this.nearCount = this.farCount = 0
   }
 
-  add(matrix: T.Matrix4, distant = false, tint?: T.Color): void {
+  add(matrix: T.Matrix4, distant = false, tint = UNTINTED): void {
     const far = distant || this.near.length === 0
     const batch = far ? this.far : this.near
     const index = far ? this.farCount++ : this.nearCount++
     if (index >= batch[0].instanceMatrix.count) throw new Error(`Too many ${batch[0].name}`)
     for (const mesh of batch) {
       mesh.setMatrixAt(index, matrix)
-      if (tint) mesh.setColorAt(index, tint)
+      if (mesh.instanceColor) mesh.setColorAt(index, tint)
     }
   }
 
@@ -339,10 +364,10 @@ export class Stamp {
 }
 
 /** Merges an asset's meshes into one part per material. */
-function gather(meshes: T.Mesh<T.BufferGeometry, T.Material>[], solid: Skin, sign: Skin, leaf: Skin): Part[] {
+function gather(meshes: T.Mesh<T.BufferGeometry, T.Material>[], solid: Skin, atlases: ReadonlyMap<string, Skin>): Part[] {
   const batches = new Map<Skin, T.BufferGeometry[]>()
   for (const { geometry, material } of meshes) {
-    const target = material.name === 'leaf' ? leaf : material.name === 'signs' ? sign : solid
+    const target = atlases.get(material.name) ?? solid
     if (target === solid) {
       const finish = NAMES.indexOf(material.name)
       if (finish < 0) throw new Error(`Unknown finish ${material.name}`)
@@ -357,40 +382,75 @@ function gather(meshes: T.Mesh<T.BufferGeometry, T.Material>[], solid: Skin, sig
 
 export class Kit {
   readonly assets = new Map<string, Asset>()
-  readonly layers: { uAlbedo: T.IUniform; uSurface: T.IUniform; uGrunge: T.IUniform }
-  /** For everything with a finish attribute, including geometry built at run time. */
-  readonly solid: Skin
+  /** Pictures of all atlases. */
+  readonly pictures: T.Texture[] = []
+  readonly layers = { uAlbedo: { value: null as T.Texture | null }, uSurface: { value: null as T.Texture | null }, uGrunge: { value: null as T.Texture | null } }
+  private readonly skins: Readonly<Record<Role, Skin>> = {
+    scenery: skin(() => kitMaterial(this.layers, 'scenery')), hazard: skin(() => kitMaterial(this.layers, 'hazard')), person: skin(() => kitMaterial(this.layers, 'person')),
+    swimmer: skin(() => kitMaterial(this.layers, 'swimmer')),
+  }
+  private readonly atlases = new Map<string, Skin>()
+  /** Files that are here or on their way. */
+  private readonly fetched = new Map<string, Promise<void>>()
 
-  private constructor(layers: Kit['layers']) {
-    this.layers = layers
-    this.solid = skin(() => kitMaterial(layers, 'scenery'))
+  /** For everything with a finish attribute, including geometry built at run time. */
+  get solid(): Skin {
+    return this.skins.scenery
   }
 
+  /** With what every place needs. */
   static async load(): Promise<Kit> {
-    const files = ['shops', 'props', 'rides', 'track', 'people'] as const
-    const [albedo, surface, grunge, signs, leaves, ...models] = await Promise.all([
+    const kit = new Kit()
+    await Promise.all([kit.paint(), kit.add(['track'], [])])
+    return kit
+  }
+
+  private async paint(): Promise<void> {
+    const { uAlbedo, uSurface, uGrunge } = this.layers;
+    [uAlbedo.value, uSurface.value, uGrunge.value] = await Promise.all([
       loadLayers([...LAYERS.map(name => COLORLESS[name] ? null : `${name}_c`), null], 'color', LAYER_SIZE, [255, 255, 255]),
       loadLayers([...LAYERS.map(name => `${name}_n`), null], 'data', LAYER_SIZE, [128, 128, 128]),
-      loadTexture('grunge', 'data', true), loadTexture('signs_c', 'color'), loadTexture('leaf_c', 'color'), ...files.map(loadModel),
+      loadTexture('grunge', 'data', true),
     ])
-    await detailReady
-    const kit = new Kit({ uAlbedo: { value: albedo }, uSurface: { value: surface }, uGrunge: { value: grunge } })
-    const sign = skin(() => signMaterial(signs)), leaf = skin(() => leafMaterial(leaves))
-    const hazard = skin(() => kitMaterial(kit.layers, 'hazard')), person = skin(() => kitMaterial(kit.layers, 'person'))
-    for (const [i, model] of models.entries()) {
-      const solid = files[i] === 'people' ? person : files[i] === 'track' ? hazard : kit.solid
-      model.scene.updateMatrixWorld(true)
-      const visit = (node: T.Object3D, top: boolean): void => {
-        // One mesh per material. Unlike the assets nested below, these have no name of their own in the file.
-        const meshes = node instanceof T.Mesh ? [node] : node.children.filter(child => child instanceof T.Mesh && !child.userData.name)
-        const parts = gather(meshes as T.Mesh<T.BufferGeometry, T.Material>[], solid, sign, leaf)
-        // Top-level placement is only the artist's contact-sheet layout.
-        if (parts.length) kit.assets.set(node.name, { name: node.name, parts, origin: top ? new T.Vector3() : node.position.clone(), data: node.userData })
-        for (const child of node.children) if (!meshes.includes(child as T.Mesh)) visit(child, false)
-      }
-      for (const node of model.scene.children) visit(node, true)
-    }
-    return kit
+  }
+
+  /** Takes in the models of some files, and the atlases that their materials are named after. What is here already is not fetched again. */
+  async add(files: readonly string[], atlases: readonly string[]): Promise<void> {
+    const painted = Promise.all(atlases.map(name => this.once(name, () => this.addAtlas(name))))
+    await Promise.all(files.map(name => this.once(name, () => this.addModels(name, painted))))
+    await painted
+  }
+
+  private once(name: string, fetch: () => Promise<void>): Promise<void> {
+    const known = this.fetched.get(name)
+    if (known) return known
+    const arriving = fetch()
+    this.fetched.set(name, arriving)
+    // A failed download may succeed next time.
+    arriving.catch(() => this.fetched.delete(name))
+    return arriving
+  }
+
+  private async addAtlas(name: string): Promise<void> {
+    const atlas = await loadTexture(`${name}_c`, 'color')
+    this.pictures.push(atlas)
+    this.atlases.set(name, skin(() => atlasMaterial(name, atlas)))
+  }
+
+  /** The models are split up by material, so their atlases have to be there first. */
+  private async addModels(name: string, painted: Promise<unknown>): Promise<void> {
+    const [{ scene }] = await Promise.all([loadModel(name), detailReady, painted])
+    scene.updateMatrixWorld(true)
+    for (const node of scene.children) this.take(node, this.skins[roleOf(name)], true)
+  }
+
+  private take(node: T.Object3D, solid: Skin, top: boolean): void {
+    // One mesh per material. Unlike the assets nested below, these have no name of their own in the file.
+    const meshes = node instanceof T.Mesh ? [node] : node.children.filter(child => child instanceof T.Mesh && !child.userData.name)
+    const parts = gather(meshes as T.Mesh<T.BufferGeometry, T.Material>[], solid, this.atlases)
+    // Top-level placement is only the artist's contact-sheet layout.
+    if (parts.length) this.assets.set(node.name, { name: node.name, parts, origin: top ? new T.Vector3() : node.position.clone(), data: node.userData })
+    for (const child of node.children) if (!meshes.includes(child as T.Mesh)) this.take(child, solid, false)
   }
 
   asset(name: string): Asset {

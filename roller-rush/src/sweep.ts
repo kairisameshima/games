@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { center } from './path.ts'
-import { METER } from './run.ts'
+import { METER } from './course.ts'
 
 /** A flat band given by its two edges, as offsets from the middle of the course. */
 type Strip = { x1: number; y1: number; x2: number; y2: number }

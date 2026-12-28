@@ -1,13 +1,14 @@
 import * as T from 'three'
 import { Body } from './motion.ts'
 import {
-  APEX, CARVE_RIGHT, CHANNELS, DUCK, GRIND, IDLE, LAND, LAUNCH, mirror, mix, REACH, smooth, STAND, stride, TRICKS, trickShape, TWIRL, waver,
+  APEX, CARVE_RIGHT, CHANNELS, DUCK, GRIND, IDLE, LAND, LAUNCH, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, STYLES, TRICKS, trickShape, TWIRL, waver,
   type Channel, type Pose, type Trick,
 } from './moves.ts'
 import type { Outfit } from './outfits.ts'
 import { center, curvature, heading } from './path.ts'
 import type { Rig } from './rig.ts'
-import { clamp, HALF_TRACK, HEIGHT, LANE_WIDTH, METER, rampRise, type Run } from './run.ts'
+import { clamp, HALF_TRACK, HEIGHT, LANE_WIDTH, METER, rampRise } from './course.ts'
+import type { Run } from './run.ts'
 import type { Skater } from './skater.ts'
 import { Strands } from './strands.ts'
 import { Tumble, type Terrain } from './tumble.ts'
@@ -23,10 +24,15 @@ const TWIRL_TIME = 0.72
 const FULL_TURN = Math.PI * 2
 /** Seconds from touching down to skating on. */
 const LANDING_TIME = 0.46
+/** Seconds that she holds a pose for a well-timed tap, and how much of it she shows if the tap was only good. */
+const STYLE_TIME = 0.4
+const HALF_STYLE = 0.6
+/** Angle by which she leans off a wall that she rides. Almost flat, so that it looks as if she fell the other way. */
+const RIDE_ANGLE = 64 * Math.PI / 180
 
-type State = 'idle' | 'stride' | 'land' | 'duck' | 'air' | 'trick' | 'grind'
+type State = 'idle' | 'stride' | 'land' | 'duck' | 'air' | 'trick' | 'grind' | 'ride'
 /** Seconds for a leftover difference between two states to halve. Impacts snap, everything else flows. */
-const SETTLE: Record<State, number> = { idle: 0.12, stride: 0.085, land: 0.022, duck: 0.036, air: 0.045, trick: 0.045, grind: 0.05 }
+const SETTLE: Record<State, number> = { idle: 0.12, stride: 0.085, land: 0.022, duck: 0.036, air: 0.045, trick: 0.045, grind: 0.05, ride: 0.06 }
 
 // Arms, ribs and head arrive a little late and overshoot. Hips and feet must not.
 const LOOSE: Partial<Record<Channel, readonly [frequency: number, damping: number]>> = {}
@@ -44,6 +50,7 @@ LOOSE.headRoll = [3.6, 0.6]
 
 const CARVE_LEFT = mirror(CARVE_RIGHT)
 const GRIND_LEFT = mirror(GRIND)
+const RIDE_LEFT = mirror(RIDE_RIGHT)
 
 function eased(t: number): number {
   return t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2
@@ -87,6 +94,12 @@ export class Performer {
   private lean = 0
   private courseYaw = 0
   private tricks = 0
+  /** The pose of a well-timed tap: which one, how far it is, and how much of it she shows. */
+  private styles = 0
+  private styled = 1
+  private flair = 0
+  /** Side of the wall that she rode last. */
+  private wall = 1
   private readonly position = new T.Vector3()
   private readonly velocity = new T.Vector3()
   private readonly lastPosition = new T.Vector3()
@@ -155,6 +168,7 @@ export class Performer {
     this.started = title ? 0 : 1
     this.bounce = this.bounceRate = this.joy = 0
     this.landing = LANDING_TIME
+    this.styled = 1
     this.phase = 0.12
     this.wasGrounded = true
     this.hasLast = false
@@ -165,6 +179,13 @@ export class Performer {
   /** Picks the next trick. Each one comes round before any repeats. */
   startTrick(): void {
     this.trick = TRICKS[this.tricks++ % TRICKS.length]
+  }
+
+  /** Strikes a pose. A perfect one is complete, with a turn where it has one. */
+  strike(perfect: boolean): void {
+    this.styles++
+    this.styled = 0
+    this.flair = perfect ? 1 : HALF_STYLE
   }
 
   /** Velocity along the course at a given speed, in world space. */
@@ -226,6 +247,9 @@ export class Performer {
     this.wasGrounded = run.grounded
     this.wasSpinning = run.spin > 0
 
+    if (run.riding) this.wall = run.riding.side
+    this.styled = Math.min(1, this.styled + dt / STYLE_TIME)
+
     const state = this.choose(run, ready)
     const pulledIn = Math.sin(Math.PI * this.twirl)
     const target = ready || rolling < 1 ? mix(mix(this.idle(time), TWIRL, pulledIn), this.ground(run, drive), rolling) : this.shape(run, state, drive, time)
@@ -237,9 +261,9 @@ export class Performer {
     const bend = Math.atan(calm * calm * curvature(s) / 9.8) * T.MathUtils.RAD2DEG
     const wantedLean = run.grounded && !run.grinding ? -21 * run.lean + 0.62 * bend * rolling : -9 * run.lean
     this.lean = T.MathUtils.damp(this.lean, wantedLean, 14, dt)
-    this.body.wheelSpin += speed * dt / 0.031 * (run.grounded && !run.grinding ? 1 : 0.6)
+    this.body.wheelSpin += speed * dt / 0.031 * ((run.grounded && !run.grinding) || run.riding ? 1 : 0.6)
     this.look(run, s, ready, gaze, dt, time)
-    this.body.solve(this.shown, this.lean, Math.min(0, this.bounce) + 0.4 * Math.max(0, this.bounce))
+    this.body.solve(this.shown, this.lean, Math.min(0, this.bounce) * (1 - run.crouch) + 0.4 * Math.max(0, this.bounce))
     this.place(run, s, dt)
     this.face(run, ready, dt, time)
     this.sway(calm, dt)
@@ -249,6 +273,7 @@ export class Performer {
 
   private choose(run: Run, ready: boolean): State {
     if (ready) return 'idle'
+    if (run.riding) return 'ride'
     if (run.grinding) return 'grind'
     if (!run.grounded) return run.spin > 0.02 ? 'trick' : 'air'
     if (run.crouch > 0.3) return 'duck'
@@ -257,10 +282,19 @@ export class Performer {
 
   private shape(run: Run, state: State, drive: number, time: number): Pose {
     if (state === 'trick') return trickShape(this.trick, 1 - run.spin)
-    if (state === 'air') return this.air(run, time)
-    if (state === 'grind') return this.grind(run, time)
+    if (state === 'air') return this.style(this.air(run, time))
+    if (state === 'grind') return this.style(this.grind(run, time))
+    if (state === 'ride') return waver({ ...(run.riding!.side > 0 ? RIDE_RIGHT : RIDE_LEFT) }, time, 0.45)
     const out = this.ground(run, drive)
     return state === 'duck' ? waver(out, time, 0.7) : out
+  }
+
+  /** Adds the pose of a well-timed tap. It snaps in and melts away. */
+  private style(base: Pose): Pose {
+    const share = smooth(0, 0.2, this.styled) * (1 - smooth(0.58, 1, this.styled)) * this.flair
+    if (share === 0) return base
+    const { pose } = STYLES[this.styles % STYLES.length]
+    return mix(base, this.jump % 2 ? pose : mirror(pose), share)
   }
 
   private ground(run: Run, drive: number): Pose {
@@ -395,6 +429,8 @@ export class Performer {
     if (run.grinding) spin.multiply(new T.Quaternion().setFromAxisAngle(Y, -this.grindSide * 1.2 * smooth(0, 0.9, run.balance)))
     const slope = Math.atan(Math.tan(run.angle) * METER / HEIGHT)
     if (slope !== 0) spin.multiply(new T.Quaternion().setFromAxisAngle(X, -slope))
+    if (run.tilt > 0) spin.multiply(new T.Quaternion().setFromAxisAngle(Z, this.wall * RIDE_ANGLE * smooth(0, 1, run.tilt)))
+    if (this.styled < 1 && this.flair === 1 && run.spin === 0) spin.multiply(new T.Quaternion().setFromAxisAngle(Y, FULL_TURN * STYLES[this.styles % STYLES.length].turns * smooth(0.02, 0.9, this.styled)))
     const pivot = new T.Vector3(0, CENTRE_OF_MASS, 0)
     this.root.quaternion.copy(spin)
     this.root.position.copy(this.position)
@@ -465,13 +501,13 @@ export class Performer {
     }
     const direction = this.travel(Math.max(run.speed / run.boost / METER, 6))
     direction.y = -run.vy / HEIGHT
-    const terrain = { floor: run.crash === 'gap' ? () => null : ground, water: SEA_LEVEL - base.y, wall: this.stopper(run, base) }
+    const terrain = { floor: run.fell ? () => null : ground, water: SEA_LEVEL - base.y, wall: this.stopper(run, base) }
     this.tumble = new Tumble(this.rig, this.root.quaternion, direction, run.crash ?? 'gap', terrain)
   }
 
   /** The upright face that ends her flight: a wall in the lane, or the front of the next deck after a missed jump. */
   private stopper(run: Run, base: T.Vector3): Terrain['wall'] {
-    if (run.crash === 'gap') {
+    if (run.fell) {
       const next = run.course.decks.find(deck => deck.start > run.x)
       if (!next) return null
       const middle = center(next.start / METER) - base.x

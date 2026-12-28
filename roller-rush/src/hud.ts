@@ -1,8 +1,8 @@
-import type { Coach } from './coach.ts'
+import type { Coach, Gesture } from './coach.ts'
 import { calm } from './device.ts'
 import { element } from './page.ts'
-import { COMBO_STAGES, comboStage, METER, PACE_LIMIT, PACE_STRETCH, SHIELD_COST, type Run } from './run.ts'
-import type { Way } from './swipes.ts'
+import { METER, PACE_LIMIT, PACE_STRETCH } from './course.ts'
+import { COMBO_STAGES, comboStage, SHIELD_COST, type Run } from './run.ts'
 
 /** Milliseconds that the name of a trick stays, and a banner. */
 const TRICK_TIME = 950
@@ -11,9 +11,9 @@ const BANNER_TIME = 1650
 const FLYERS = 8
 /** Steps in which a gauge moves. More would only cost drawing time. */
 const FINENESS = 32
-const SWIPES: Record<Way, string> = { up: 'Swipe up', down: 'Swipe down', left: 'Swipe left', right: 'Swipe right' }
+const GESTURES: Record<Gesture, string> = { up: 'Swipe up', down: 'Swipe down', left: 'Swipe left', right: 'Swipe right', tap: 'Tap' }
 
-type Banner = { text: string; kind: 'combo' | 'pace' | 'best'; stage: number }
+type Banner = { text: string; kind: 'combo' | 'pace' | 'best' | 'arrive'; stage: number }
 
 function write(target: Element, text: string): void {
   if (target.textContent !== text) target.textContent = text
@@ -28,10 +28,13 @@ function tune(target: HTMLElement, name: string, value: number): void {
 /** What is on screen during a run. */
 export class Hud {
   private readonly coach: Coach
+  private readonly points = element('#points')
   private readonly distance = element('#distance')
   private readonly revs = element('#revs')
   private readonly meter = element('#meter')
   private readonly ring = element('#ring')
+  private readonly charge = element('#charge')
+  private readonly times = element('#times')
   private readonly combo = element('#combo')
   private readonly unit = element('#meter small')
   private readonly climb = element('#climb')
@@ -45,11 +48,14 @@ export class Hud {
   private readonly counter = element('#count')
   private readonly flyers: SVGElement[] = []
   private flight = 0
-  /** Banners that wait for the one on screen. */
+  /** Banners that wait for the one on screen, or for the coach to stop asking for something. */
   private readonly waiting: Banner[] = []
   private showing: Animation | null = null
-  /** The combo on screen. */
+  /** A trick that came while a banner had the spot, shown once it is gone. */
+  private pendingTrick: string | null = null
+  /** The combo on screen, and the multiplier it last showed. */
   private counted = 0
+  private multiplied = 1
 
   constructor(coach: Coach) {
     this.coach = coach
@@ -70,6 +76,8 @@ export class Hud {
   /** Clears everything that a run left behind. */
   reset(): void {
     this.waiting.length = 0
+    this.pendingTrick = null
+    this.multiplied = 1
     this.showing?.cancel()
     this.clearTrick()
     this.hush()
@@ -85,12 +93,17 @@ export class Hud {
   }
 
   update(run: Run): void {
+    write(this.points, run.score.toLocaleString('en-US'))
     write(this.distance, run.distance.toLocaleString('en-US'))
     tune(this.revs, '--steps', Math.min(PACE_LIMIT, (run.x - run.course.cleanFrom) / (PACE_STRETCH * METER)))
     tune(this.ring, '--share', run.shield ? 1 : run.charge / SHIELD_COST)
+    write(this.charge, run.shield ? '' : `${run.charge}/${SHIELD_COST}`)
     this.meter.classList.toggle('safe', run.shield)
     if (run.combo !== this.counted) this.recount(run.combo)
+    if (run.multiplier !== this.multiplied) this.remultiply(run.multiplier)
     this.advise(run)
+    // The coach just stepped out of the way of a banner that was waiting for it.
+    if (!this.showing && this.waiting.length && !this.prompt.dataset.way) this.unroll()
   }
 
   private recount(combo: number): void {
@@ -107,6 +120,13 @@ export class Hud {
     else this.combo.animate({ scale: ['1.28', '1'] }, { duration: 170, easing: 'ease-out' })
   }
 
+  /** The multiplier changed stage. It pops like a stat that just went up. */
+  private remultiply(multiplier: number): void {
+    this.multiplied = multiplier
+    write(this.times, `×${multiplier}`)
+    if (!calm) this.times.animate({ scale: ['1.5', '1'] }, { duration: 220, easing: 'ease-out' })
+  }
+
   private advise(run: Run): void {
     const advice = this.coach.advise(run)
     if (!advice) return this.hush()
@@ -115,23 +135,37 @@ export class Hud {
     this.prompt.classList.toggle('bare', form === 'arrow')
     write(this.promptText, text)
     this.gesture.dataset.way = form === 'gesture' ? way : ''
-    write(this.gestureText, lesson === 'flip' ? `${SWIPES.up} again` : SWIPES[way])
+    write(this.gestureText, lesson === 'flip' ? `${GESTURES.up} again` : GESTURES[way])
   }
 
-  /** Names a trick. It stands where banners do, and they matter more. */
+  /** Names a trick. It stands where banners do, and they matter more: it waits its turn behind one, or behind another trick still on screen. */
   trick(name: string): void {
-    if (this.showing) return
-    write(this.trickName, name)
-    this.trickName.animate({ opacity: [0, 1, 1, 0], scale: calm ? ['1', '1', '1', '1'] : ['.6', '1.08', '1', '.96'], offset: [0, 0.14, 0.82, 1] }, { duration: TRICK_TIME })
+    if (this.showing || this.trickName.getAnimations().length) { this.pendingTrick = name; return }
+    this.showTrick(name)
   }
 
-  /** Sends a band across the screen for something that does not happen often. */
+  private showTrick(name: string): void {
+    write(this.trickName, name)
+    const animation = this.trickName.animate({ opacity: [0, 1, 1, 0], scale: calm ? ['1', '1', '1', '1'] : ['.6', '1.08', '1', '.96'], offset: [0, 0.14, 0.82, 1] }, { duration: TRICK_TIME })
+    animation.addEventListener('finish', this.settleTrick)
+  }
+
+  /** The trick on screen is gone, so a name that was waiting behind it can show. */
+  private readonly settleTrick = (): void => {
+    if (this.showing || !this.pendingTrick) return
+    const name = this.pendingTrick
+    this.pendingTrick = null
+    this.showTrick(name)
+  }
+
+  /** Sends a band across the screen for something that does not happen often. It waits behind the coach, who matters more. */
   banner(text: string, kind: Banner['kind'], stage = 0): void {
     this.waiting.push({ text, kind, stage })
-    if (!this.showing) this.unroll()
+    if (!this.showing && !this.prompt.dataset.way) this.unroll()
   }
 
   private unroll(): void {
+    if (this.prompt.dataset.way) return
     const next = this.waiting.shift()
     if (!next) return
     const { band, bandText } = this
@@ -151,10 +185,11 @@ export class Hud {
     this.showing.addEventListener('cancel', this.settle)
   }
 
-  /** A banner is gone, so the next one can come. */
+  /** A banner is gone, so the next one can come, or the trick name it was standing in front of. */
   private readonly settle = (): void => {
     this.showing = null
     this.unroll()
+    if (!this.showing) this.settleTrick()
   }
 
   /** Lets a star fly from a point of the screen, in pixels, to the counter. */

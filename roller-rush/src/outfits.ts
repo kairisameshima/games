@@ -1,9 +1,16 @@
-/** What is counted. All of them add up over every run, except `best`, the longest single one. */
-export type Tally = 'falls' | 'stars' | 'grinds' | 'flips' | 'shields' | 'best'
+/**
+ * What is counted. The first line adds up over every run. The second holds records of a single run: the longest distance, the highest combo
+ * and score, and the most tricks in time without a miss.
+ */
+export const TALLIES = [
+  'falls', 'stars', 'grinds', 'flips', 'shields', 'smashes', 'bounces', 'hops', 'rides', 'perfects', 'metres',
+  'best', 'combo', 'score', 'streak',
+] as const
+export type Tally = (typeof TALLIES)[number]
 
 export type Goal = { tally: Tally; target: number; task: string }
 
-export type OutfitId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon'
+export type OutfitId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil'
 
 /** Hair dye at the roots, halfway down and at the tips. */
 export type Dye = readonly [root: number, middle: number, tip: number]
@@ -35,6 +42,16 @@ export const OUTFITS: readonly Outfit[] = [
   { id: 'punk', name: 'Rail Punk', goal: { tally: 'grinds', target: 25, task: 'Land 25 rail grinds' }, dye: [0x1a1a1c, 0x5fae14, 0xd8ff3c], wheels: 0xc8ff4a },
   { id: 'stunt', name: 'Daredevil', goal: { tally: 'flips', target: 50, task: 'Land 50 flips' }, dye: [0x5a1c0c, 0xb8431a, 0xff8d42], wheels: 0xffd98a },
   { id: 'neon', name: 'Afterglow', goal: { tally: 'best', target: 1000, task: 'Skate 1,000 m in one run' }, dye: [0x5a6a8c, 0xb4cdf0, 0xf2fbff], wheels: 0xffa851, trail: [0xffa63c, 0xff2f8e] },
+  { id: 'matsuri', name: 'Festival Crew', goal: { tally: 'smashes', target: 30, task: 'Smash 30 stacks' }, dye: [0x0f0d14, 0x2a1820, 0xd1342a], wheels: 0xff6a4a },
+  { id: 'parade', name: 'Drum Major', goal: { tally: 'bounces', target: 40, task: 'Bounce 40 times' }, dye: [0x3a1d12, 0x7a4424, 0xd9a05a], wheels: 0xffd36a, glitters: true },
+  { id: 'jelly', name: 'Moon Jelly', goal: { tally: 'hops', target: 25, task: 'Hop to 25 rails' }, dye: [0x6a4fa8, 0xa58be8, 0x9ff0ff], wheels: 0x7ff5ff, glitters: true },
+  { id: 'shark', name: 'Land Shark', goal: { tally: 'rides', target: 25, task: 'Ride 25 walls' }, dye: [0x0d1c33, 0x1f5fae, 0x7fd0ff], wheels: 0x9fe8ff },
+  { id: 'kitsune', name: 'Fox Fire', goal: { tally: 'combo', target: 250, task: 'Reach a 250 combo' }, dye: [0x8d93a8, 0xd9def0, 0xffffff], wheels: 0x6fd4ff, trail: [0x9af4ff, 0x2a5cff] },
+  { id: 'diver', name: 'Deep End', goal: { tally: 'metres', target: 20_000, task: 'Skate 20 km in all' }, dye: [0x2b1a12, 0x6e3a1e, 0xc9803f], wheels: 0xff3b2e },
+  { id: 'tide', name: 'High Tide', goal: { tally: 'falls', target: 20, task: 'Fall in the water 20 times' }, dye: [0x5a2a18, 0xc06a2c, 0xffc46b], wheels: 0x5fe8e0 },
+  { id: 'bunny', name: 'Lucky Bunny', goal: { tally: 'perfects', target: 77, task: 'Hit 77 perfect tricks' }, dye: [0x1a1014, 0x3a1626, 0x9c2f52], wheels: 0xffd36a, glitters: true },
+  { id: 'dragon', name: 'Jade Dragon', goal: { tally: 'streak', target: 12, task: 'Time 12 tricks in a row' }, dye: [0x0c0f12, 0x12352e, 0x2fbf8f], wheels: 0x5fffc0 },
+  { id: 'devil', name: 'Hell on Wheels', goal: { tally: 'score', target: 66_600, task: 'Score 66,600 in one run' }, dye: [0x2a0508, 0x8c0f1c, 0xff3b30], wheels: 0xff4a2a, trail: [0xff7a2a, 0xd0102a] },
 ]
 
 export function outfitNamed(id: OutfitId): Outfit {

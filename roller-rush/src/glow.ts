@@ -3,7 +3,8 @@ import { atmosphere } from './atmosphere.ts'
 import type { Effects } from './effects.ts'
 import type { Outfit } from './outfits.ts'
 import { center, heading } from './path.ts'
-import { comboStage, HALF_TRACK, HEIGHT, LANE_WIDTH, METER, type Run } from './run.ts'
+import { HALF_TRACK, HEIGHT, LANE_WIDTH, METER } from './course.ts'
+import { comboStage, type Run } from './run.ts'
 import { wheelLight } from './skater.ts'
 import { Trail, type Ribbon } from './trail.ts'
 
@@ -73,13 +74,13 @@ void main() {
   float shape = mix(1.0, notch.y / (cos(b) * notch.y - sin(b) * (notch.x - 1.0)), uStar);
   float front = 1.02 - exp(-uAge * 4.2), left = 1.0 - uAge;
   float d = r / shape;
-  float line = smoothstep(0.075, 0.0, abs(d - front * 0.94)) + 0.7 * uEcho * smoothstep(0.055, 0.0, abs(d - front * 0.62));
-  float inside = smoothstep(front, front * 0.35, d) * step(d, front);
-  float rays = pow(max(0.5 + 0.5 * cos(a * 15.0), 0.0), 9.0) * smoothstep(front * 0.25, front * 0.7, r) * smoothstep(front * 1.25, front * 0.8, r) * uRays;
+  float line = (1.0 - smoothstep(0.0, 0.075, abs(d - front * 0.94))) + 0.7 * uEcho * (1.0 - smoothstep(0.0, 0.055, abs(d - front * 0.62)));
+  float inside = (1.0 - smoothstep(front * 0.35, front, d)) * step(d, front);
+  float rays = pow(max(0.5 + 0.5 * cos(a * 15.0), 0.0), 9.0) * smoothstep(front * 0.25, front * 0.7, r) * (1.0 - smoothstep(front * 0.8, front * 1.25, r)) * uRays;
   vec3 color = mix(uFar, uNear, clamp(line + 0.3, 0.0, 1.0));
   color = mix(color, max(vec3(0.0), 0.42 + 0.7 * cos(a - uAge * 5.0 + vec3(0.0, 4.2, 2.1))), uRainbow);
   color = mix(color, vec3(1.0), 0.16 * clamp(line, 0.0, 1.0) * left);
-  float alpha = (line + 0.4 * inside * left + 0.8 * rays) * left * left * smoothstep(1.0, 0.86, r);
+  float alpha = (line + 0.4 * inside * left + 0.8 * rays) * left * left * (1.0 - smoothstep(0.86, 1.0, r));
   gl_FragColor = vec4(color * mix(3.0, 1.6, uDusk), alpha);
 }
 `

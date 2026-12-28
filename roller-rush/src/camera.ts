@@ -3,7 +3,8 @@ import { calm } from './device.ts'
 import { Filmer } from './filmer.ts'
 import { center, curvature } from './path.ts'
 import type { Performer } from './performer.ts'
-import { clamp, HEIGHT, LANE_WIDTH, METER, type Run } from './run.ts'
+import { clamp, HEIGHT, LANE_WIDTH, METER } from './course.ts'
+import type { Run } from './run.ts'
 import { SEA_LEVEL } from './water.ts'
 
 const { damp, lerp, smoothstep, DEG2RAD } = T.MathUtils
@@ -15,6 +16,8 @@ const ASIDE_DELAY = 0.45
 const ASIDE_TIME = 0.9
 /** How far she moves out of the middle of the picture then, as a share of the way to its edge. */
 const ASIDE = 0.45
+/** Radians that the camera leans with her when she rides a wall. */
+const RIDE_LEAN = 0.23
 /** Her knees are not quite straight in the title pose. */
 const SLOUCH = 0.03
 
@@ -53,6 +56,8 @@ export class ChaseCamera {
   private dip = 0
   private dipRate = 0
   private roll = 0
+  /** Side of the wall that she rode last. */
+  private wall = 1
   private trauma = 0
   private surge = 0
   private kicked = 0
@@ -119,7 +124,8 @@ export class ChaseCamera {
     const portrait = clamp((1.25 - lens.aspect) / 0.75)
     const height = -run.y / HEIGHT
     if (run.grounded) this.floor = damp(this.floor, height, 14, dt)
-    this.air = damp(this.air, run.grounded ? 0 : 1, 6, dt)
+    this.air = damp(this.air, run.grounded || run.riding ? 0 : 1, 6, dt)
+    if (run.riding) this.wall = run.riding.side
     this.lift = damp(this.lift, Math.max(-0.75, this.floor * 0.45 + height * 0.55), 8, dt)
     this.lane = damp(this.lane, run.lane * LANE_WIDTH, 8.5, dt)
     this.dipRate += (-120 * this.dip - 15 * this.dipRate) * dt
@@ -177,7 +183,7 @@ export class ChaseCamera {
     if (run.crash) {
       // Drift after the body instead of cutting, and lean over the edge when she drops into the water.
       const { middle } = performer
-      const sunk = run.crash === 'gap', near = eased(this.closing)
+      const sunk = run.fell, near = eased(this.closing)
       if (this.wreck === 0) this.wreckEye.copy(lens.position)
       this.wreck += dt
       const up = sunk ? 3.1 - 1.3 * near : 1.5 - 0.6 * near, back = sunk ? 2.9 - 0.6 * near : 3.9 - 1.4 * near
@@ -200,12 +206,12 @@ export class ChaseCamera {
     }
     // Noise rather than random jumps, so the shake has direction and frame-rate does not matter.
     const jolt = this.trauma ** 2
-    const buzz = run.grinding ? 0.0035 : 0.0011 * speed * (run.grounded ? 1 : 0.3) * (1 - this.reveal)
+    const buzz = run.grinding ? 0.0035 : run.riding ? 0.002 : 0.0011 * speed * (run.grounded ? 1 : 0.3) * (1 - this.reveal)
     const shakeYaw = Math.sin(time * 53) * 0.6 + Math.sin(time * 87 + 1) * 0.4
     const shakePitch = Math.sin(time * 61 + 2) * 0.6 + Math.sin(time * 97) * 0.4
     lens.rotation.set(
       pitch + shakePitch * (jolt * 0.05 + buzz), yaw + shakeYaw * (jolt * 0.045 + buzz * 0.7),
-      roll * (1 - this.reveal) + shakeYaw * jolt * 0.04 - 1.2 * DEG2RAD * this.reveal,
+      (roll + this.wall * RIDE_LEAN * run.tilt * (calm ? 0 : 1)) * (1 - this.reveal) + shakeYaw * jolt * 0.04 - 1.2 * DEG2RAD * this.reveal,
     )
     lens.updateMatrixWorld(true)
   }

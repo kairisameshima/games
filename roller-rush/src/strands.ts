@@ -21,6 +21,19 @@ const HAIR: Feel = { drag: 1.35, jolt: 1, glide: 0.986, swing: Math.PI, bend: Ma
 const CAPE: Feel = { drag: 0.5, jolt: 0.6, glide: 0.95, swing: 0.75, bend: 0.4 }
 /** Light and springy. */
 const SKIRT: Feel = { drag: 0.4, jolt: 0.55, glide: 0.955, swing: 0.76, bend: 0.8 }
+/**
+ * What else an outfit can hang on her, one chain at a time. Its joints are called `<kind><base>_<name>_<link>`, for example `tailHips_brush_1` to `tailHips_brush_5`.
+ * `hold` is how strongly it keeps the shape it has at rest, and `girth` the room it needs, in metres.
+ */
+const LOOSE = {
+  /** Thin and light: the ends of a headband, a sash, tentacles. */
+  ribbon: { feel: { drag: 1.1, jolt: 0.9, glide: 0.98, swing: 1.9, bend: 0.9 }, hold: 0.02, girth: 0 },
+  /** The tails of a coat and other cloth with some weight. */
+  flap: { feel: { drag: 0.5, jolt: 0.6, glide: 0.95, swing: 0.8, bend: 0.45 }, hold: 0.035, girth: 0 },
+  /** Thick and springy, and comes back to where it was. */
+  tail: { feel: { drag: 0.3, jolt: 0.75, glide: 0.965, swing: 0.7, bend: 0.4 }, hold: 0.09, girth: 0.055 },
+} as const satisfies Record<string, { feel: Feel; hold: number; girth: number }>
+const LOOSE_JOINT = /^(ribbon|flap|tail)(Head|Chest|Hips)_(\w+)_1$/
 const DOWN = new T.Vector3(0, -1, 0)
 
 type Strand = {
@@ -34,6 +47,8 @@ type Strand = {
   /** How strongly each segment keeps the shape it has at rest. */
   stiffness: number
   feel: Feel
+  /** Room around it, in metres. */
+  girth: number
   phase: number
   /** The side of her that it covers, for cloth that lies on the thighs. */
   covers: T.Vector3 | null
@@ -88,7 +103,8 @@ const LEGS: readonly Obstacle[] = SIDES.flatMap(side => [
 ])
 
 /** Sets `way` to the shortest way out of a solid. False if the point is outside already. */
-function wayOut(point: T.Vector3, { from, along, radius }: Solid, way: T.Vector3): boolean {
+function wayOut(point: T.Vector3, { from, along, radius: solid }: Solid, way: T.Vector3, girth = 0): boolean {
+  const radius = solid + girth
   way.subVectors(point, from)
   way.addScaledVector(along, -T.MathUtils.clamp(way.dot(along) / Math.max(along.lengthSq(), 1e-9), 0, 1))
   const reach = way.length()
@@ -120,12 +136,13 @@ function spotsBetween(left: Strand, right: Strand, link: number, ring: Strand[])
   })
 }
 
-/** Ponytail, loose locks, and the cape or skirt of an outfit. Simulated in world axes around the skater so flips and landings throw them. */
+/** Ponytail, loose locks, and whatever swings on an outfit. Simulated in world axes around the skater so flips and landings throw them. */
 export class Strands {
   private readonly rig: Rig
   private readonly hair: Strand[]
   private readonly cape: Sheet
   private readonly skirt: Sheet
+  private readonly loose: readonly Strand[]
   private readonly all: readonly Strand[]
   private readonly body = solids(BODY)
   private readonly legs = solids(LEGS)
@@ -144,13 +161,13 @@ export class Strands {
 
   constructor(rig: Rig) {
     this.rig = rig
-    const strand = (joints: string[], tip: T.Vector3 | null, stiffness: number, phase: number, base: Strand['base'] = 'head', feel = HAIR, covers: Strand['covers'] = null): Strand => {
+    const strand = (joints: string[], tip: T.Vector3 | null, stiffness: number, phase: number, base: Strand['base'] = 'head', feel = HAIR, covers: Strand['covers'] = null, girth = 0): Strand => {
       const points = joints.map(joint => rig.rest(joint))
       const segments = points.slice(1).map((p, i) => new T.Vector3().subVectors(p, points[i]))
       // Without a tip of its own, the last link goes on like the one before.
       segments.push(tip ?? segments[segments.length - 1].clone())
       const nodes = [...points, points[points.length - 1]].map(p => p.clone())
-      return { joints, base, segments, nodes, previous: nodes.map(p => p.clone()), stiffness, feel, phase, covers, out: new T.Vector3(), carried: 0, turn: new T.Quaternion(), bent: joints.map(() => new T.Quaternion()) }
+      return { joints, base, segments, nodes, previous: nodes.map(p => p.clone()), stiffness, feel, girth, phase, covers, out: new T.Vector3(), carried: 0, turn: new T.Quaternion(), bent: joints.map(() => new T.Quaternion()) }
     }
     const tie = (left: Strand, right: Strand): Tie => (
       { left, right, gaps: right.nodes.map((node, link) => node.distanceTo(left.nodes[link])), spots: right.nodes.map(() => []) }
@@ -175,7 +192,14 @@ export class Strands {
     const ring = skirt.map((chain, i) => tie(skirt.at(i - 1)!, chain))
     for (const { left, right, spots } of ring) for (const [link, row] of spots.entries()) row.push(...spotsBetween(left, right, link, skirt))
     this.skirt = { chains: skirt, ties: ring, bunch: 0.6, stretch: 1.5 }
-    this.all = [...this.hair, ...cape, ...skirt]
+    this.loose = rig.names.flatMap((name, i) => {
+      const [, kind, base] = LOOSE_JOINT.exec(name) ?? []
+      if (!kind) return []
+      const { feel, hold, girth } = LOOSE[kind as keyof typeof LOOSE], joints = [name]
+      for (let link = 2; rig.has(name.replace(/1$/, String(link))); link++) joints.push(name.replace(/1$/, String(link)))
+      return [strand(joints, null, hold, i * 0.7, base.toLowerCase() as Strand['base'], feel, null, girth)]
+    })
+    this.all = [...this.hair, ...cape, ...skirt, ...this.loose]
   }
 
   reset(): void {
@@ -192,13 +216,14 @@ export class Strands {
       for (const strand of this.all) this.settle(strand)
     }
     this.accumulated = Math.min(this.accumulated + dt, 0.05)
-    const { hair, cape, skirt, body, legs } = this
+    const { hair, cape, skirt, loose, body, legs } = this
     this.place(body, facing)
     if (skirt.chains.length) this.place(legs, facing)
     while (this.accumulated >= SUBSTEP) {
       this.accumulated -= SUBSTEP
       this.time += SUBSTEP
       for (const strand of hair) this.advance(strand, wind, push, body)
+      for (const strand of loose) this.advance(strand, wind, push, body)
       this.wave(cape, wind, push, body)
       this.wave(skirt, wind, push, legs)
       this.clear(skirt, legs)
@@ -249,7 +274,7 @@ export class Strands {
   }
 
   private advance(strand: Strand, wind: T.Vector3, push: T.Vector3, solids: readonly Solid[]): void {
-    const { nodes, previous, segments, feel, turn, out, carried } = strand
+    const { nodes, previous, segments, feel, girth, turn, out, carried } = strand
     const gust = 1 + 0.42 * Math.sin(this.time * 6.1 + strand.phase) + 0.26 * Math.sin(this.time * 14.3 + strand.phase * 2.3)
     for (let i = 1; i < nodes.length; i++) {
       const velocity = this.velocity.subVectors(nodes[i], previous[i]).multiplyScalar(feel.glide)
@@ -268,7 +293,7 @@ export class Strands {
         const hold = strand.stiffness / (1 + i * 1.6)
         hang.copy(segment).applyQuaternion(turn)
         b.lerp(direction.addVectors(a, hang), hold)
-        for (const solid of solids) if (wayOut(b, solid, way)) b.add(way)
+        for (const solid of solids) if (wayOut(b, solid, way, girth)) b.add(way)
         direction.subVectors(b, a).normalize()
         keepWithin(direction, hang.normalize(), feel.swing)
         if (carried) {

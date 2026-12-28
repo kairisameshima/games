@@ -13,7 +13,9 @@ TEXTURES = ART.parent / 'src' / 'assets' / 'tex'
 ASSETS = ART.parent / 'src' / 'assets'
 PACKER = ART.parent / 'node_modules' / '.bin' / 'gltfpack'
 # How far the surface may move in the light copies for phones, relative to the largest object in the file.
-LITE_ERROR = {'shops': 0.003, 'props': 0.003, 'rides': 0.002, 'track': 0.003, 'people': 0.008, 'skater': 0.002}
+# Sealife spans a tiny lanternfish and an 8 m whale shark in one file; the tolerance is absolute (a share
+# of the largest object), so it has to be small enough that the smallest objects survive simplification.
+LITE_ERROR = {'shops': 0.003, 'props': 0.003, 'rides': 0.002, 'track': 0.003, 'people': 0.008, 'skater': 0.002, 'school': 0.003, 'autumn': 0.003, 'students': 0.008, 'aquarium': 0.003, 'sealife': 0.0004, 'gadgets': 0.003}
 LITE_SHARE = 0.25
 
 # Metres covered by one repeat of each tiling texture. The runtime uses the same table.
@@ -28,6 +30,7 @@ PLAIN = {
     'paint': (0.42, 0.0, 0.0), 'chrome': (0.18, 1.0, 0.0), 'steel': (0.38, 1.0, 0.0), 'rubber': (0.7, 0.0, 0.0),
     'cloth': (0.85, 0.0, 0.0), 'skin': (0.55, 0.0, 0.0), 'hair': (0.5, 0.0, 0.0), 'gloss': (0.16, 0.0, 0.0), 'glass': (0.05, 0.0, 0.0),
     'neon': (0.4, 0.0, 6.0), 'lamp': (0.4, 0.0, 5.0), 'window': (0.3, 0.0, 1.6),
+    'jelly': (0.08, 0.0, 0.3), 'scales': (0.24, 0.35, 0.0), 'hide': (0.4, 0.0, 0.0), 'spotted': (0.4, 0.0, 0.0),
 }
 
 Color = tuple[float, float, float]
@@ -42,6 +45,11 @@ def srgb(value: int) -> Color:
 
 def reset() -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def tile(name: str) -> float:
+    """Metres per repeat. Further atlases are called `<file>_signs` and `<file>_leaf`, after the model file that uses them."""
+    return 1.0 if name.endswith(('_signs', '_leaf')) else TILE[name]
 
 
 def material(name: str) -> bpy.types.Material:
@@ -65,7 +73,7 @@ def material(name: str) -> bpy.types.Material:
         return mat
     coordinates = nodes.new('ShaderNodeUVMap')
     mapping = nodes.new('ShaderNodeMapping')
-    mapping.inputs['Scale'].default_value = (1 / TILE[name],) * 3
+    mapping.inputs['Scale'].default_value = (1 / tile(name),) * 3
     links.new(coordinates.outputs['UV'], mapping.inputs['Vector'])
 
     def image(suffix: str, data: bool) -> bpy.types.Node:
@@ -77,7 +85,7 @@ def material(name: str) -> bpy.types.Material:
 
     if list(TEXTURES.glob(f'{name}_c.*')):
         picture = image('c', False)
-        if name == 'leaf':
+        if name.endswith('leaf'):
             links.new(picture.outputs['Alpha'], shader.inputs['Alpha'])
         mix = nodes.new('ShaderNodeMix')
         mix.data_type, mix.blend_type = 'RGBA', 'MULTIPLY'

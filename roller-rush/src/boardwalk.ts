@@ -1,18 +1,21 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { groundLighting, LAMP, weather } from './atmosphere.ts'
-import { Crowd } from './crowd.ts'
+import { Crowd, VISITORS } from './crowd.ts'
 import { handheld } from './device.ts'
 import { finishGeometry, part, Stamp, type Kit } from './kit.ts'
 import { center, heading } from './path.ts'
-import { METER, seeded } from './run.ts'
+import { METER, seeded } from './course.ts'
+import type { Stretch } from './route.ts'
+import { FLOOR, type Frame } from './scenery.ts'
 import { sweep } from './sweep.ts'
 
-export const FLOOR = -0.48
 const CHUNK = 28
 /** The visible stretch is laid out again each time the skater has covered this many metres. */
 const STEP = 14
 const BEHIND = 12
+/** Metres that stay empty where a tunnel ends or begins. */
+const MARGIN = 3
 const AHEAD = 252
 /** Length of the stretch with full detail and shadows. */
 const NEAR = handheld ? 70 : 84
@@ -130,11 +133,13 @@ export class Boardwalk {
   private readonly ground: T.Material
   private readonly bays: Bay[] = []
   private readonly crowd: Crowd
+  /** Where the part that is laid out begins, and what it has to stay within. */
   private start = Number.NaN
+  private stretch: Stretch = { from: 0, to: 0 }
 
   constructor(kit: Kit, ground: Record<string, T.IUniform>) {
     this.ground = groundMaterial(ground)
-    this.crowd = new Crowd(kit, FLOOR)
+    this.crowd = new Crowd(kit, FLOOR, VISITORS)
     this.root.add(this.crowd.root)
     const painted = new Set([...FRONTS, ...BACKS].map(lot => lot.name))
     for (const [name, limit] of Object.entries(LIMITS)) this.stamps.set(name, new Stamp(kit.asset(name), limit, this.root, { tinted: painted.has(name) }))
@@ -143,10 +148,20 @@ export class Boardwalk {
     this.stamps.set('festoon', new Stamp({ name: 'festoon', parts: [part(festoon(6.15, 7), kit.solid)], origin: new T.Vector3(), data: {} }, 60, this.root, { shadows: false }))
   }
 
-  update(s: number, time: number): void {
+  update({ s, time, stretch }: Frame): void {
     const start = Math.floor((s - BEHIND) / STEP) * STEP
+    if (stretch !== this.stretch) this.move(stretch)
     if (start !== this.start) this.lay(start, s + AHEAD)
-    this.crowd.stroll(s - BEHIND, s + AHEAD, time, this.nearEnd)
+    this.crowd.stroll(Math.max(s - BEHIND, stretch.from + MARGIN), Math.min(s + AHEAD, stretch.to - MARGIN), time, this.nearEnd)
+  }
+
+  private move(stretch: Stretch): void {
+    this.stretch = stretch
+    this.start = Number.NaN
+    for (const { mesh } of this.bays.splice(0)) {
+      this.root.remove(mesh)
+      mesh.geometry.dispose()
+    }
   }
 
   private get nearEnd(): number {
@@ -155,9 +170,10 @@ export class Boardwalk {
 
   private lay(start: number, end: number): void {
     this.start = start
-    const chunk = Math.floor(start / CHUNK), last = Math.ceil(end / CHUNK)
+    const { from, to } = this.stretch
+    const chunk = Math.floor(Math.max(start, from) / CHUNK), last = Math.floor(Math.min(end, to) / CHUNK)
     for (const stamp of this.stamps.values()) stamp.clear()
-    this.crowd.clear(start)
+    this.crowd.clear(Math.max(start, from + MARGIN), to - MARGIN)
     for (const bay of [...this.bays]) {
       if (bay.chunk >= chunk && bay.chunk <= last) continue
       this.root.remove(bay.mesh)
@@ -173,10 +189,10 @@ export class Boardwalk {
   }
 
   private pave(k: number): void {
-    const start = k * CHUNK
+    const start = Math.max(k * CHUNK, this.stretch.from), end = Math.min((k + 1) * CHUNK, this.stretch.to)
     const strips = [{ x1: NEAR_EDGE, y1: FLOOR, x2: PLANK_EDGE, y2: FLOOR }, { x1: PLANK_EDGE, y1: FLOOR + 0.002, x2: 46, y2: FLOOR + 0.002 }]
     if (jettyAt(k)) strips.push({ x1: -8.5, y1: FLOOR, x2: -4.2, y2: FLOOR })
-    const mesh = new T.Mesh(sweep(start * METER, (start + CHUNK) * METER, () => 0, strips, [0, 0, 0, 0], 3), this.ground)
+    const mesh = new T.Mesh(sweep(start * METER, end * METER, () => 0, strips, [0, 0, 0, 0], 3), this.ground)
     mesh.position.z = -start
     mesh.receiveShadow = true
     this.bays.push({ mesh, chunk: k })
@@ -184,7 +200,7 @@ export class Boardwalk {
   }
 
   private put(name: string, s: number, across: number, yaw = 0, size = 1, height = FLOOR, tint?: T.Color): void {
-    if (s < this.start) return
+    if (s < this.start || s < this.stretch.from + MARGIN || s > this.stretch.to - MARGIN) return
     const matrix = new T.Matrix4().compose(
       new T.Vector3(center(s) + across, height, -s), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), heading(s) + yaw), new T.Vector3(size, size, size),
     )

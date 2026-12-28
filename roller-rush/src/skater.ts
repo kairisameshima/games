@@ -364,18 +364,18 @@ function eyeMaterial(centre: T.Vector3, radius: number): T.Material {
       float t = r / iris;
       float fibre = eyeNoise(a) * 0.5 + 0.5;
       vec3 teal = mix(vec3(0.008, 0.06, 0.085), vec3(0.05, 0.36, 0.38), smoothstep(0.2, 0.95, t) * (0.55 + 0.45 * fibre));
-      teal = mix(teal, vec3(0.5, 0.36, 0.1), smoothstep(0.62, 0.32, t) * 0.75 * (0.5 + 0.5 * fibre));
+      teal = mix(teal, vec3(0.5, 0.36, 0.1), (1.0 - smoothstep(0.32, 0.62, t)) * 0.75 * (0.5 + 0.5 * fibre));
       teal *= mix(1.0, 0.16, smoothstep(0.78, 1.0, t));
-      teal *= 0.75 + 0.7 * smoothstep(0.5, -0.8, q.y / iris);
-      teal = mix(teal, vec3(0.002), smoothstep(0.43, 0.38, t));
+      teal *= 0.75 + 0.7 * (1.0 - smoothstep(-0.8, 0.5, q.y / iris));
+      teal = mix(teal, vec3(0.002), (1.0 - smoothstep(0.38, 0.43, t)));
       vec3 white = mix(vec3(0.72, 0.68, 0.66), vec3(0.6, 0.3, 0.27), smoothstep(0.6, 1.0, r) * 0.6);
       diffuseColor.rgb = mix(teal, white, smoothstep(0.96, 1.06, t));
       // Upper lid shades the ball.
-      occlusion = mix(0.42, 1.0, smoothstep(0.62, 0.05, q.y));
+      occlusion = mix(0.42, 1.0, (1.0 - smoothstep(0.05, 0.62, q.y)));
       diffuseColor.rgb *= occlusion;
-      glow = teal * smoothstep(1.0, 0.8, t) * 0.22 * smoothstep(0.35, 0.45, t);
+      glow = teal * (1.0 - smoothstep(0.8, 1.0, t)) * 0.22 * smoothstep(0.35, 0.45, t);
       // A fixed catch light keeps the eyes alive when nothing bright is in front of her.
       vec2 spark = q.xy - vec2(-0.17, 0.2);
-      glow += vec3(1.0, 0.95, 0.88) * (smoothstep(0.115, 0.085, length(spark)) + 0.4 * smoothstep(0.06, 0.04, length(q.xy - vec2(0.16, -0.17)))) * 0.85;`,
+      glow += vec3(1.0, 0.95, 0.88) * ((1.0 - smoothstep(0.085, 0.115, length(spark))) + 0.4 * (1.0 - smoothstep(0.04, 0.06, length(q.xy - vec2(0.16, -0.17))))) * 0.85;`,
   })
 }

@@ -3,12 +3,15 @@ import test from 'node:test'
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import { Filmer } from '../src/filmer.ts'
 import { center } from '../src/path.ts'
-import { type Hazard, HEIGHT, LANE_WIDTH, METER, PACE_STRETCH, Run, STEP, seeded } from '../src/run.ts'
+import { type Hazard, HEIGHT, LANE_WIDTH, METER, PACE_STRETCH, seeded } from '../src/course.ts'
+import { Run, STEP } from '../src/run.ts'
 
 const SCREENS = [{ name: 'a wide', aspect: 16 / 9, portrait: 0 }, { name: 'an upright', aspect: 9 / 19.5, portrait: 1 }]
 const STEPS_PER_FRAME = 2
 const HEAD = 1.72
 const SLIDING_HEAD = 1.17
+/** On a wall she leans away from it by this angle. */
+const RIDE_ANGLE = 64 * Math.PI / 180
 
 /** Presses everything at random and never runs out of shields. Gets into far more odd places than a good player. */
 function mash(run: Run, random: () => number): void {
@@ -25,7 +28,8 @@ function holds(hazard: Hazard, { x, y, z }: Vector3): boolean {
   if (Math.abs(-z - hazard.x / METER) > hazard.half / METER) return false
   if (Math.abs(x - center(-z) - hazard.lane * LANE_WIDTH) > hazard.span * LANE_WIDTH / 2) return false
   if (hazard.kind === 'wall') return height < 3.8
-  return hazard.kind === 'gate' ? height > 1.4 && height < 2.5 : height < 0.92
+  if (hazard.kind === 'gate') return height > 1.4 && height < 2.5
+  return height < (hazard.kind === 'stack' ? 1.15 : 0.92)
 }
 
 for (const { name, aspect, portrait } of SCREENS) {
@@ -49,11 +53,12 @@ for (const { name, aspect, portrait } of SCREENS) {
         lens.updateProjectionMatrix()
         lens.updateMatrixWorld()
         const s = run.x / METER, skates = -run.y / HEIGHT
-        for (const height of [skates, skates + MathUtils.lerp(HEAD, SLIDING_HEAD, run.crouch)]) {
-          point.set(center(s) + run.lane * LANE_WIDTH, height, -s).project(lens)
+        for (const length of [0, MathUtils.lerp(HEAD, SLIDING_HEAD, run.crouch)]) {
+          const lying = RIDE_ANGLE * run.tilt
+          point.set(center(s) + run.lane * LANE_WIDTH - Math.sign(run.lane) * length * Math.sin(lying), skates + length * Math.cos(lying), -s).project(lens)
           assert.ok(Math.abs(point.x) < 1 && Math.abs(point.y) < 1, `seed ${seed}, frame ${frame}: she is cut off`)
         }
-        const obstacle = run.course.hazards.find(hazard => holds(hazard, eye))
+        const obstacle = run.course.hazards.find(hazard => !run.smashed.includes(hazard) && holds(hazard, eye))
         assert.equal(obstacle, undefined, `seed ${seed}, frame ${frame}: the lens is in a ${obstacle?.kind}`)
       }
     }

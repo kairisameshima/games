@@ -50,6 +50,9 @@ def add_bones(armature: bpy.types.Object, extra: dict[str, tuple[str, Vector, Ve
 
 
 def bind(obj: bpy.types.Object, armature: bpy.types.Object) -> None:
+    # Without weights a part would stay behind in the air whenever she leaves the pose it was made in.
+    if any(not v.groups for v in obj.data.vertices):
+        raise ValueError(f'{obj.name} is not sewn to anything')
     obj.parent = armature
     if not any(m.type == 'ARMATURE' for m in obj.modifiers):
         obj.modifiers.new('rig', 'ARMATURE').object = armature
@@ -88,7 +91,7 @@ def main() -> None:
     collision = body.modifiers.new('collision', 'COLLISION')
     body.collision.thickness_outer = 0.003
     body.collision.cloth_friction = 12
-    clothes = outfits.BUILD[rig.OUTFIT]()
+    clothes = outfits.build(rig.OUTFIT)
     body.modifiers.remove(collision)
 
     left = [*clothes.left, *clothes.boots]

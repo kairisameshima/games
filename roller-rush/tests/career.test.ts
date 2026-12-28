@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Career } from '../src/career.ts'
-import { OUTFITS, outfitNamed } from '../src/outfits.ts'
+import { OUTFITS, outfitNamed, TALLIES } from '../src/outfits.ts'
 import { Run, SHIELD_COST, STEP } from '../src/run.ts'
+
+const NOTHING = Object.fromEntries(TALLIES.map(tally => [tally, 0]))
 
 /** Plays for a while and lets the career count along, the way the game does. */
 function play(career: Career, run: Run, seconds: number): void {
@@ -25,18 +27,18 @@ test('a flip counts once she lands it, and not when a wipeout or a shield ends i
 
   for (const end of ['save', 'crash'] as const) {
     const lost = new Career(null, 0)
-    lost.record('flip', { crash: null })
-    lost.record(end, { crash: end === 'crash' ? 'gap' : null })
-    lost.record('land', { crash: null })
+    lost.record('flip', { fell: false })
+    lost.record(end, { fell: end === 'crash' })
+    lost.record('land', { fell: false })
     assert.equal(lost.totals.flips, 0)
   }
 })
 
 test('a flip onto a rail counts as a flip and as a grind', () => {
   const career = new Career(null, 0)
-  career.record('flip', { crash: null })
-  career.record('grind', { crash: null })
-  career.record('land', { crash: null })
+  career.record('flip', { fell: false })
+  career.record('grind', { fell: false })
+  career.record('land', { fell: false })
   assert.equal(career.totals.flips, 1)
   assert.equal(career.totals.grinds, 1)
 })
@@ -53,7 +55,7 @@ test('every star counts, including the one that completes a shield', () => {
 
 test('a shield counts when it saves her, not when she earns it', () => {
   const career = new Career(null, 0), run = new Run(7)
-  career.record('shield', { crash: null })
+  career.record('shield', { fell: false })
   assert.equal(career.totals.shields, 0)
   // Rolls into the first gap or obstacle that comes up.
   run.shield = true
@@ -67,8 +69,15 @@ test('only wipeouts in the sea count as falls', () => {
   play(career, run, 30)
   assert.equal(run.crash, 'gap')
   assert.equal(career.totals.falls, 1)
-  career.record('crash', { crash: 'wall' })
+  career.record('crash', { fell: false })
   assert.equal(career.totals.falls, 1)
+})
+
+test('every new move has a total of its own', () => {
+  const career = new Career(null, 0)
+  for (const cue of ['smash', 'hop', 'hop', 'ride', 'bounce', 'slam'] as const) career.record(cue, { fell: false })
+  const { smashes, hops, rides, bounces } = career.totals
+  assert.deepEqual({ smashes, hops, rides, bounces }, { smashes: 1, hops: 2, rides: 1, bounces: 2 })
 })
 
 test('an outfit unlocks exactly at its goal and is announced once', () => {
@@ -76,7 +85,7 @@ test('an outfit unlocks exactly at its goal and is announced once', () => {
   const career = new Career(JSON.stringify({ falls: sea.goal!.target - 1 }), 0)
   assert.equal(career.owns(sea), false)
   assert.throws(() => career.wear(sea))
-  career.record('crash', { crash: 'gap' })
+  career.record('crash', { fell: true })
   assert.deepEqual(career.claim(), [sea])
   assert.deepEqual(career.claim(), [])
   career.wear(sea)
@@ -95,17 +104,17 @@ test('a record from before there were outfits still unlocks one, and shows it as
 
 test('progress and the chosen outfit survive a reload', () => {
   const career = new Career(JSON.stringify({ stars: 499, grinds: 3 }), 80)
-  career.record('star', { crash: null })
+  career.record('star', { fell: false })
   career.wear(outfitNamed('disco'))
   const again = new Career(career.serialize(), career.totals.best)
-  assert.deepEqual(again.totals, { falls: 0, stars: 500, grinds: 3, flips: 0, shields: 0, best: 80 })
+  assert.deepEqual(again.totals, { ...NOTHING, stars: 500, grinds: 3, best: 80 })
   assert.equal(again.worn.id, 'disco')
 })
 
 test('damaged or edited progress never breaks the game or hands out a locked outfit', () => {
   for (const saved of ['', 'nonsense', 'null', '[]', '7', '{"stars":"many","falls":-4,"flips":1e999,"seen":"all"}']) {
     const career = new Career(saved, Number.NaN)
-    assert.deepEqual(career.totals, { falls: 0, stars: 0, grinds: 0, flips: 0, shields: 0, best: 0 })
+    assert.deepEqual(career.totals, NOTHING)
     assert.equal(career.worn.id, 'classic')
   }
   assert.equal(new Career('{"worn":"stunt"}', 0).worn.id, 'classic')
@@ -116,4 +125,11 @@ test('the next goal is the locked outfit that is closest', () => {
   assert.equal(new Career('{"stars":300,"flips":45}', 0).next()?.id, 'stunt')
   const everything = Object.fromEntries(OUTFITS.flatMap(({ goal }) => (goal ? [[goal.tally, goal.target]] : [])))
   assert.equal(new Career(JSON.stringify(everything), 1000).next(), null)
+})
+
+test('metres add up over runs, and records of a single run stay', () => {
+  const career = new Career(null, 0)
+  for (const [distance, combo, score, streak] of [[0, 0, 0, 0], [120, 60, 900, 5], [300, 140, 4000, 2], [0, 0, 0, 0], [50, 20, 700, 3]]) career.reach({ distance, combo, score, streak })
+  const { metres, best, combo, score, streak } = career.totals
+  assert.deepEqual({ metres, best, combo, score, streak }, { metres: 350, best: 300, combo: 140, score: 4000, streak: 5 })
 })

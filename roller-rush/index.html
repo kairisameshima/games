@@ -27,32 +27,46 @@
     <symbol id="flick" viewBox="0 0 32 48"><path d="M16 2L28 16H21L19.500 33H12.500L11 16H4Z" fill="var(--gold)"/><circle cx="16" cy="38" r="7.500" fill="var(--paper)"/></symbol>
     <symbol id="flick-twice" viewBox="0 0 32 48"><path d="M16 0L27 11.500H20.500L19.800 16H12.200L11.500 11.500H5Z M16 15L28 27.500H21L20 34H12L11 27.500H4Z" fill="var(--gold)"/><circle cx="16" cy="39.500" r="7" fill="var(--paper)"/></symbol>
     <symbol id="flick-sides" viewBox="0 0 48 32"><path d="M1 16L13 5V12L24 13.500L35 12V5L47 16L35 27V20L24 18.500L13 20V27Z" fill="var(--gold)"/><circle cx="24" cy="16" r="7.500" fill="var(--paper)"/></symbol>
+    <!-- A single press: the fingertip and the ripple it sends out. -->
+    <symbol id="tap" viewBox="0 0 32 32"><circle cx="16" cy="16" r="5" fill="currentColor"/><circle cx="16" cy="16" r="10.5" fill="none" stroke="currentColor" stroke-width="2.6" opacity=".55"/><circle cx="16" cy="16" r="15" fill="none" stroke="currentColor" stroke-width="2.2" opacity=".28"/></symbol>
   </svg>
   <main>
     <canvas aria-label="Third-person roller skating. Steer left and right, jump over gaps and barriers, grind rails and slide under signs. In the wardrobe, drag to turn the skater."></canvas>
     <div id="shade"></div>
+    <div id="cover" aria-hidden="true"></div>
 
     <section id="hud" class="screen" aria-hidden="true">
       <div id="numbers">
+        <div id="score"><b id="points">0</b></div>
         <div id="far"><b id="distance">0</b>m</div>
         <div id="revs"><svg><use href="#go"/></svg></div>
         <div id="meter">
-          <i id="ring"><svg class="star"><use href="#gold"/></svg><svg class="guard"><use href="#shield"/></svg></i>
+          <div class="shield"><i id="ring"><svg class="star"><use href="#gold"/></svg><svg class="guard"><use href="#shield"/></svg></i><b id="charge"></b></div>
+          <i id="times">×1</i>
           <div><b id="combo">0</b><small>Stars</small><i id="climb" class="bar"></i></div>
         </div>
       </div>
       <div id="trick"></div>
       <div id="banner"><span></span></div>
       <div id="prompt"><svg><use href="#arrow"/></svg><span></span></div>
-      <div id="coach"><i class="finger"></i><kbd><svg><use href="#arrow"/></svg><span>Space</span></kbd><b></b></div>
+      <div id="coach"><i class="finger"></i><kbd><svg><use href="#arrow"/></svg><span class="jump">Space</span><span class="trick">X</span></kbd><b></b></div>
       <div id="count"></div>
       <div id="unlocked"><img alt="" draggable="false"><span>New outfit<b></b></span></div>
     </section>
 
     <section id="title" class="screen">
       <img class="logo" src="/src/logo.svg" alt="Roller Rush" draggable="false">
+      <div id="venues" aria-label="Where to start"></div>
       <div id="loading" role="status"><i class="bar"></i><span>Loading</span></div>
       <button id="play" class="go"><span>Start run</span><svg><use href="#go"/></svg></button>
+    </section>
+
+    <section id="board" class="screen">
+      <div class="slab">
+        <h1 class="sticker">Leaderboard</h1>
+        <ol id="ranks"></ol>
+        <p id="empty">Nobody has skated yet. Be the first on the board.</p>
+      </div>
     </section>
 
     <section id="closet" class="screen">
@@ -77,7 +91,7 @@
         <p id="so-far"></p>
         <button id="resume" class="go"><span>Resume</span><svg><use href="#go"/></svg></button>
         <button id="restart" class="chip"><svg><use href="#redo"/></svg><span>Restart</span></button>
-        <button id="lens" class="toggle" role="switch" aria-label="Close camera"><svg><use href="#lens-mark"/></svg><span>Camera</span><i><b>Wide</b><b>Close</b></i></button>
+        <button id="lens" class="toggle" role="switch" aria-label="Near camera"><svg><use href="#lens-mark"/></svg><span>Camera</span><i><b>Far</b><b>Near</b></i></button>
       </div>
     </section>
 
@@ -85,23 +99,34 @@
       <div class="slab">
         <h1 id="headline" class="sticker" aria-live="polite"></h1>
         <p id="reason"></p>
-        <div id="reached"><b>0</b>m</div>
+        <div id="reached"><b>0</b><small id="rank"></small></div>
         <div id="race"><svg><use href="#flag"/></svg></div>
         <p id="versus"><b></b><span></span></p>
-        <ul id="stats"><li><b id="collected"></b>Stars</li><li><b id="peak"></b>Best combo</li><li><b><i id="fastest"></i> km/h</b>Top speed</li></ul>
+        <ul id="stats">
+          <li><b id="skated"></b>Distance</li>
+          <li><b id="peak"></b>Best combo</li>
+          <li><b id="streak"></b>Trick streak</li>
+          <li><b id="collected"></b>Stars</li>
+          <li><b id="timed"></b>Perfect tricks</li>
+          <li><b><i id="fastest"></i> km/h</b>Top speed</li>
+        </ul>
+        <div id="enter" hidden>
+          <p><b>Top 10!</b>Your initials</p>
+          <div id="initials"></div>
+        </div>
         <button id="reward"><img alt="" draggable="false"><span><small></small><em></em><b></b><i class="bar"></i></span></button>
         <button id="again" class="go"><span>Try again</span><svg><use href="#go"/></svg></button>
       </div>
     </section>
 
     <div id="legend">
-      <ul class="keys skating"><li><kbd><svg class="left"><use href="#arrow"/></svg></kbd><kbd><svg class="right"><use href="#arrow"/></svg></kbd>Steer</li><li><kbd>Space</kbd>Jump</li><li><kbd>Space</kbd><kbd>Space</kbd>Flip</li><li><kbd><svg class="down"><use href="#arrow"/></svg></kbd>Slide</li><li><kbd>C</kbd>Camera</li></ul>
-      <ul class="touch skating"><li><svg class="wide"><use href="#flick-sides"/></svg>Steer</li><li><svg><use href="#flick"/></svg>Jump</li><li><svg><use href="#flick-twice"/></svg>Flip</li><li><svg class="down"><use href="#flick"/></svg>Slide</li></ul>
+      <ul class="keys skating"><li><kbd><svg class="left"><use href="#arrow"/></svg></kbd><kbd><svg class="right"><use href="#arrow"/></svg></kbd>Steer</li><li><kbd>Space</kbd>Jump</li><li><kbd>Space</kbd><i class="x2">×2</i>Flip</li><li><kbd><svg class="down"><use href="#arrow"/></svg></kbd>Slide</li><li><kbd>X</kbd>Trick</li><li><kbd>C</kbd>Camera</li></ul>
+      <ul class="touch skating"><li><svg class="wide"><use href="#flick-sides"/></svg>Steer</li><li><svg><use href="#flick"/></svg>Jump</li><li><svg><use href="#flick-twice"/></svg>Flip</li><li><svg class="down"><use href="#flick"/></svg>Slide</li><li><svg><use href="#tap"/></svg>Trick</li></ul>
       <ul class="keys dressing"><li><kbd><svg class="left"><use href="#arrow"/></svg></kbd><kbd><svg class="right"><use href="#arrow"/></svg></kbd>Change</li><li>Drag to turn</li><li><kbd>Esc</kbd>Back</li></ul>
     </div>
 
     <nav>
-      <div id="best" class="chip"><svg><use href="#trophy"/></svg><span></span></div>
+      <button id="best" class="chip" aria-label="Leaderboard"><svg><use href="#trophy"/></svg><span></span></button>
       <button id="back" class="chip"><svg class="left"><use href="#arrow"/></svg><span>Back</span></button>
       <button id="home" class="chip"><svg><use href="#house"/></svg><span>Home</span></button>
       <i></i>

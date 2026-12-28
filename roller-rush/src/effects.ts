@@ -65,7 +65,7 @@ void main() {
   float shape = vState.z, age = vState.y;
   float alpha;
   vec3 color = vTint.rgb;
-  if (shape < 0.5) alpha = smoothstep(1.0, 0.1, abs(vPoint.x)) * smoothstep(1.0, 0.3, abs(vPoint.y)) * (1.0 - age * age);
+  if (shape < 0.5) alpha = (1.0 - smoothstep(0.1, 1.0, abs(vPoint.x))) * (1.0 - smoothstep(0.3, 1.0, abs(vPoint.y))) * (1.0 - age * age);
   else if (shape < 1.5) {
     // Lobes around the edge, so a puff is not a ball.
     float a = atan(vPoint.y, vPoint.x);
@@ -74,9 +74,9 @@ void main() {
   }
   else if (shape < 2.5) {
     vec2 p = abs(vPoint);
-    alpha = (0.03 / (p.x * p.y * 34.0 + 0.03)) * smoothstep(1.0, 0.1, r) * (1.0 - age);
-  } else if (shape < 3.5) alpha = smoothstep(1.0, 0.4, length(vPoint * vec2(1.0, 0.9))) * 0.8 * (1.0 - age * age);
-  else if (shape < 4.5) alpha = step(max(abs(vPoint.x), abs(vPoint.y) * 1.6), 0.95) * smoothstep(1.0, 0.8, age);
+    alpha = (0.03 / (p.x * p.y * 34.0 + 0.03)) * (1.0 - smoothstep(0.1, 1.0, r)) * (1.0 - age);
+  } else if (shape < 3.5) alpha = (1.0 - smoothstep(0.4, 1.0, length(vPoint * vec2(1.0, 0.9)))) * 0.8 * (1.0 - age * age);
+  else if (shape < 4.5) alpha = step(max(abs(vPoint.x), abs(vPoint.y) * 1.6), 0.95) * (1.0 - smoothstep(0.8, 1.0, age));
   else {
     // Seven squares wide and six high, with a glint at the top left and shade along the lower right.
     vec2 square = floor(vec2(vPoint.x, -vPoint.y) * 3.6 + vec2(3.5, 3.0));
@@ -123,7 +123,7 @@ void main() {
   vec3 dir = normalize(vLocal);
   vec2 around = vec2(atan(dir.x, dir.z) * 3.2, asin(clamp(dir.y, -1.0, 1.0)) * 3.2) * 1.55;
   float line = smoothstep(0.41, 0.49, cell(around));
-  float sweep = smoothstep(0.22, 0.0, abs(fract(dir.y * 0.5 - uTime * 0.34) - 0.5));
+  float sweep = (1.0 - smoothstep(0.0, 0.22, abs(fract(dir.y * 0.5 - uTime * 0.34) - 0.5)));
   // The middle stays clear so the skater reads through it.
   float body = rim * rim * 0.3 + line * rim * (0.1 * sweep + 0.14 * rim);
   vec3 color = mix(vec3(0.1, 0.85, 1.0), vec3(0.55, 1.0, 0.95), rim) * 2.2;
@@ -139,9 +139,9 @@ void main() {
   vec2 p = (vUv - 0.5) * 2.0;
   float r = length(p);
   float a = atan(p.y, p.x);
-  float ring = smoothstep(0.05, 0.02, abs(r - 0.8)) * smoothstep(0.18, 0.3, abs(fract(a / 6.2831853 * 4.0 + uTime * 0.35) - 0.5));
-  float inner = smoothstep(0.03, 0.01, abs(r - 0.56 - 0.05 * sin(uTime * 9.0)));
-  float fill = smoothstep(0.8, 0.1, r) * 0.14;
+  float ring = (1.0 - smoothstep(0.02, 0.05, abs(r - 0.8))) * smoothstep(0.18, 0.3, abs(fract(a / 6.2831853 * 4.0 + uTime * 0.35) - 0.5));
+  float inner = (1.0 - smoothstep(0.01, 0.03, abs(r - 0.56 - 0.05 * sin(uTime * 9.0))));
+  float fill = (1.0 - smoothstep(0.1, 0.8, r)) * 0.14;
   gl_FragColor = vec4(vec3(0.2, 1.0, 0.95) * 1.7, (ring + inner * 0.6 + fill) * uStrength);
 }
 `
@@ -161,12 +161,12 @@ void main() {
   for (int i = 0; i < 3; i++) {
     float at = front - float(i) * (0.1 + 0.05 * uAge);
     float wide = 0.012 + 0.02 * uAge;
-    ring += smoothstep(wide, 0.0, abs(r - at + (lace - 0.5) * 0.03)) * step(0.0, at) * (1.0 - float(i) * 0.3);
+    ring += (1.0 - smoothstep(0.0, wide, abs(r - at + (lace - 0.5) * 0.03))) * step(0.0, at) * (1.0 - float(i) * 0.3);
   }
   // Solid froth at first, which tears into a web as it settles.
-  float web = max(smoothstep(0.09, 0.02, abs(lace - 0.5)), 0.8 * smoothstep(0.08, 0.02, abs(texture2D(uWaves, vUv.yx * 4.3 - uAge * 0.04).b - 0.5)));
-  float boil = smoothstep(min(front, 0.46), 0.04, r) * mix(web, 1.0, exp(-uAge * 2.4));
-  float alpha = (ring * 0.4 * exp(-uAge * 0.9) + boil * 0.75 * exp(-uAge * 0.7)) * smoothstep(0.0, 0.06, uAge) * smoothstep(1.0, 0.8, r);
+  float web = max((1.0 - smoothstep(0.02, 0.09, abs(lace - 0.5))), 0.8 * (1.0 - smoothstep(0.02, 0.08, abs(texture2D(uWaves, vUv.yx * 4.3 - uAge * 0.04).b - 0.5))));
+  float boil = (1.0 - smoothstep(0.04, min(front, 0.46), r)) * mix(web, 1.0, exp(-uAge * 2.4));
+  float alpha = (ring * 0.4 * exp(-uAge * 0.9) + boil * 0.75 * exp(-uAge * 0.7)) * smoothstep(0.0, 0.06, uAge) * (1.0 - smoothstep(0.8, 1.0, r));
   gl_FragColor = vec4(uUpper * 0.7 + uHorizon * 0.45 + 0.05, alpha);
 }
 `

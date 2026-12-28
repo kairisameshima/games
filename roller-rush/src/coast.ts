@@ -1,10 +1,10 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { atmosphere, skyModel } from './atmosphere.ts'
-import { FLOOR } from './boardwalk.ts'
 import { finishGeometry, Stamp, type Kit } from './kit.ts'
 import { center } from './path.ts'
-import { SEA_LEVEL, Water } from './water.ts'
+import { FLOOR, type Frame } from './scenery.ts'
+import { SEA_LEVEL } from './water.ts'
 
 /** The fun park returns at this spacing, so there is always one ahead or beside the skater. */
 const PARK_SPACING = 420
@@ -95,8 +95,6 @@ type Gull = { radius: number; height: number; speed: number; phase: number; drif
 
 export class Coast {
   readonly root = new T.Group()
-  readonly water: Water
-  readonly ridges = ridges()
   private readonly kit: Kit
   private readonly park = new T.Group()
   private readonly rotor: T.Group
@@ -112,10 +110,9 @@ export class Coast {
   private readonly wings: Stamp[]
   private parkIndex = Number.NaN
 
-  constructor(kit: Kit, water: Water) {
+  constructor(kit: Kit) {
     this.kit = kit
-    this.water = water
-    this.root.add(water.mesh, this.ridges, this.park)
+    this.root.add(ridges(), this.park)
 
     const base = new T.Mesh(platform(), kit.solid.single)
     base.castShadow = base.receiveShadow = true
@@ -155,8 +152,7 @@ export class Coast {
     this.wings = ['gull_wing_l', 'gull_wing_r'].map(name => new Stamp(kit.asset(name), GULLS, this.root, { shadows: false }))
   }
 
-  update(s: number, time: number, camera: T.Camera): void {
-    this.water.follow(camera)
+  update({ s, time }: Frame): void {
     const index = Math.max(0, Math.round((s - PARK_START) / PARK_SPACING + 0.12))
     if (index !== this.parkIndex) {
       this.parkIndex = index

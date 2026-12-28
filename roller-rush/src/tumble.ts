@@ -66,7 +66,7 @@ export class Tumble {
       const { now, before } = this.points[node]
       const height = now.y - middle
       const kick = new T.Vector3((Math.random() - 0.5) * 1.4, Math.random() * 0.8, (Math.random() - 0.5) * 0.8)
-      if (reason === 'barrier') {
+      if (reason === 'barrier' || reason === 'stack') {
         // Feet stop at the barrier while the body carries on over it.
         kick.add(new T.Vector3(velocity.x * 0.6, 2.9 + height * 1.6, velocity.z * (0.52 + height * 0.62)))
       } else if (reason === 'gate') {

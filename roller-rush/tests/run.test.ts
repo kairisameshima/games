@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { COMBO_STAGES, comboStage, GATE_HEIGHT, METER, PACE_STRETCH, Run, STEP } from '../src/run.ts'
+import { GATE_HEIGHT, type Hazard, laneOf, METER, PACE_STRETCH, tunnelDeck } from '../src/course.ts'
+import { tunnelAfter } from '../src/route.ts'
+import { BEAT, COMBO_STAGES, comboStage, type Cue, Run, STEP } from '../src/run.ts'
 import { findWay } from './pathfinder.ts'
+import { Player } from './player.ts'
 
 function skateTo(run: Run, x: number): void {
   while (run.x < x && !run.crash) run.step()
@@ -41,7 +44,7 @@ test('rolling off a ledge ends the run, but a late takeoff still counts as the f
   assert.equal(run.grounded, false)
   run.jump()
   run.step()
-  assert.equal(run.events.at(-1), 'pop')
+  assert.deepEqual(run.events.slice(-2), ['pop', 'edge'])
   skateTo(run, run.course.decks[1].start + 250)
   assert.equal(run.crash, null)
   assert.equal(run.grounded, true)
@@ -129,44 +132,208 @@ test('a side lane bypasses the barricade that ends a center-lane grind', () => {
   }
 })
 
-test('multiple kilometers at rising speed remain playable without consuming a shield', () => {
-  for (const seed of [0, 7, 18, 93, 211, 905]) {
-    const run = new Run(seed)
-    let lastHazard = -1
-    let lastGap = -1
-    let flipAt = Infinity
-    const actions = new Set<string>()
-    while (!run.crash && run.distance < 4000) {
-      const hazard = run.course.hazards.find(h => h.x > run.x)
-      if (hazard && hazard.x !== lastHazard && hazard.x - run.x < run.speed * 0.38) {
-        lastHazard = hazard.x
-        if (hazard.kind === 'wall') {
-          const clearLane = [-1, 0, 1].find(lane => !run.course.hazards.some(h => h.x === hazard.x && h.lane === lane))!
-          run.steer(clearLane > run.lane ? 1 : -1)
-        } else if (hazard.kind === 'barrier') run.jump()
-        else {
-          run.slide(true)
-          run.slide(false)
-        }
-      }
-      const deck = run.course.decks.find(d => d.end > run.x)!
-      if (!deck.ramp && deck.end !== lastGap && deck.end - run.x < run.speed * 0.17) {
-        lastGap = deck.end
-        run.jump()
-        if (deck.wide) flipAt = run.elapsed + 0.43
-      }
-      if (run.elapsed >= flipAt) {
-        run.jump()
-        flipAt = Infinity
-      }
+test('someone who knows every move gets far without losing a shield, and needs all of them', () => {
+  const moves = new Set<Cue>()
+  for (let seed = 0; seed < 40; seed++) {
+    const run = new Run(seed), player = new Player()
+    while (!run.crash && run.distance < 3000) {
+      player.act(run)
       run.step()
-      for (const event of run.events) actions.add(event)
+      for (const cue of run.events) moves.add(cue)
       run.events.length = 0
     }
     assert.equal(run.crash, null, `seed ${seed} at ${run.distance} m`)
-    assert.ok(run.shield && !actions.has('save'), `seed ${seed} needed a rescue`)
-    for (const action of ['grind', 'launch', 'flip']) assert.ok(actions.has(action))
   }
+  assert.ok(!moves.has('save'))
+  for (const move of ['pop', 'flip', 'grind', 'launch', 'hop', 'ride', 'bounce', 'smash', 'arrive'] as const) assert.ok(moves.has(move), move)
+})
+
+/** Plays a run up to the first deck that ends in a certain way, and on until just before its edge. */
+function reach(exit: string): { run: Run; edge: number; next: number } {
+  const run = new Run(5), player = new Player()
+  for (;;) {
+    const { decks } = run.course, i = decks.findIndex(deck => deck.exit === exit && deck.end > run.x + run.speed * 0.75)
+    if (i >= 0 && decks[i].end - run.x < run.speed * 0.8) return { run, edge: decks[i].end, next: decks[i + 1].start }
+    assert.equal(run.crash, null)
+    player.act(run)
+    run.step()
+  }
+}
+
+/** Puts an obstacle in front of her on an empty stretch. */
+function meet(kind: Hazard['kind']): Run {
+  const run = new Run(3)
+  skateTo(run, 200)
+  run.course.hazards = [{ kind, x: 420, y: 0, half: 27, lane: 0, span: 1 }]
+  return run
+}
+
+test('a stack breaks when she slides into it or lands on it, and stops her otherwise', () => {
+  const upright = meet('stack')
+  skateTo(upright, 440)
+  assert.equal(upright.crash, 'stack')
+  const sliding = meet('stack')
+  skateTo(sliding, 330)
+  sliding.slide(true)
+  sliding.slide(false)
+  skateTo(sliding, 440)
+  assert.equal(sliding.crash, null)
+  assert.equal(sliding.events.filter(cue => cue === 'smash').length, 1)
+  const falling = meet('stack')
+  skateTo(falling, 360)
+  falling.y = -200
+  falling.vy = 300
+  falling.grounded = false
+  skateTo(falling, 450)
+  assert.equal(falling.crash, null)
+  assert.ok(falling.events.includes('smash') && falling.vy < 0)
+})
+
+test('pads throw her over their gap without a jump, and higher if she slams onto them', () => {
+  const height = (slam: boolean): number => {
+    const { run, edge, next } = reach('pads')
+    let highest = 0
+    if (slam) {
+      skateTo(run, edge - run.speed * 0.5)
+      run.jump()
+      skateTo(run, edge - run.speed * 0.26)
+      run.slide(true)
+      run.slide(false)
+    }
+    while (!run.crash && run.x < next + 200) {
+      run.step()
+      highest = Math.min(highest, run.y)
+    }
+    assert.equal(run.crash, null)
+    assert.ok(run.events.includes(slam ? 'slam' : 'bounce'))
+    return -highest
+  }
+  assert.ok(height(true) > height(false) + 100)
+})
+
+test('no jump crosses the gap beside a wall, but a ride along it does, from the deck and from the air', () => {
+  const jumper = reach('board')
+  jumper.run.shield = false
+  skateTo(jumper.run, jumper.edge)
+  jumper.run.jump()
+  for (let t = 0; t < 0.43; t += STEP) jumper.run.step()
+  jumper.run.jump()
+  skateTo(jumper.run, jumper.next + 300)
+  assert.equal(jumper.run.crash, 'board')
+  for (const airborne of [false, true]) {
+    const { run, edge, next } = reach('board')
+    const { side } = run.course.boards.find(board => board.end > edge)!
+    if (airborne) {
+      run.jump()
+      for (let t = 0; t < 0.3; t += STEP) run.step()
+    }
+    while (!run.riding && run.x < edge) {
+      run.steer(side)
+      run.step()
+    }
+    assert.ok(run.riding)
+    skateTo(run, next + run.speed * 0.8)
+    assert.equal(run.crash, null)
+    assert.equal(run.grounded, true)
+    assert.equal(run.lane, side)
+  }
+})
+
+test('on a rail she can only hop to where another one is', () => {
+  const { run } = reach('rails')
+  const player = new Player()
+  while (!run.grinding) {
+    player.act(run)
+    run.step()
+  }
+  const lane = run.targetLane
+  run.course.rails = run.course.rails.filter(rail => rail.lane === lane)
+  run.steer(-1)
+  run.steer(1)
+  assert.equal(run.targetLane, lane)
+  const beside = lane === 1 ? 0 : lane + 1
+  run.course.rails.push({ start: run.x, end: run.x + 900, y: run.y, lane: beside })
+  run.steer(beside > lane ? 1 : -1)
+  for (let t = 0; t < 0.5; t += STEP) run.step()
+  assert.ok(run.grinding)
+  assert.equal(run.lane, beside)
+})
+
+test('a tap counts at the top of a jump and on the beat of a rail, once each', () => {
+  const tapAt = (vy: number): Run => {
+    const run = new Run(3)
+    skateTo(run, 100)
+    run.jump()
+    do run.step()
+    while (run.vy < vy)
+    run.tap()
+    return run
+  }
+  const perfect = tapAt(-40)
+  assert.deepEqual([perfect.events.at(-1), perfect.combo, perfect.streak], ['perfect', 5, 1])
+  const { score } = perfect
+  perfect.tap()
+  assert.deepEqual([perfect.combo, perfect.score], [5, score])
+  assert.equal(tapAt(-230).events.at(-1), 'good')
+  const early = tapAt(-600)
+  assert.deepEqual([early.events.at(-1), early.combo, early.streak], ['miss', 0, 0])
+  const rider = new Run(3)
+  skateTo(rider, 100)
+  rider.course.rails = [{ start: 0, end: 5000, y: rider.y - 20, lane: 0 }]
+  rider.jump()
+  while (!rider.grinding) rider.step()
+  for (const _ of [1, 2, 3]) {
+    for (let t = 0; t < BEAT - STEP / 2; t += STEP) rider.step()
+    rider.tap()
+  }
+  assert.equal(rider.streak, 3)
+})
+
+test('everything is worth more with a higher combo, and the distance counts as well', () => {
+  const plain = new Run(3), lit = new Run(3)
+  lit.combo = COMBO_STAGES[1]
+  skateTo(plain, 400)
+  skateTo(lit, 400)
+  assert.equal(plain.multiplier, 1)
+  assert.equal(lit.multiplier, 3)
+  assert.ok(plain.score >= 90)
+  assert.ok(Math.abs(lit.score - plain.score * 3) <= 3)
+})
+
+test('tunnels lie at the same place in every course, on one deck without obstacles', () => {
+  for (let seed = 0; seed < 60; seed++) {
+    const { course } = new Run(seed), { start, end } = tunnelDeck(0), { from, to } = tunnelAfter(0)
+    course.extend(start - 600)
+    const deck = course.decks.find(({ start: at }) => at === start)
+    assert.ok(deck && deck.end === end && deck.start < from * METER && deck.end > to * METER, `seed ${seed}`)
+    assert.ok(!course.hazards.some(({ x }) => x > start && x < end))
+    const before = course.decks.find(({ id }) => id === deck.id - 1)!
+    assert.ok(start - before.end < 340, `seed ${seed} has to jump ${start - before.end}`)
+  }
+})
+
+test('the shield carries her over the widest gap', () => {
+  const { run, edge, next } = reach('board')
+  run.shield = true
+  skateTo(run, edge + 60)
+  skateTo(run, next + 60)
+  assert.equal(run.events.filter(cue => cue === 'save').length, 1)
+  assert.equal(run.crash, null)
+})
+
+test('whatever walks into a lane stands still there long before she arrives', () => {
+  let movers = 0
+  for (let seed = 0; seed < 40; seed++) {
+    const { course } = new Run(seed)
+    course.extend(330 * METER)
+    for (const hazard of course.hazards) {
+      if (hazard.from === undefined) continue
+      movers++
+      assert.equal(laneOf(hazard, 0.9), hazard.lane)
+      assert.ok(Math.abs(laneOf(hazard, 3) - hazard.lane) > 1)
+    }
+  }
+  assert.ok(movers > 0)
 })
 
 test('every stretch without a lost shield raises the pace, and losing one brings the calm pace back', () => {

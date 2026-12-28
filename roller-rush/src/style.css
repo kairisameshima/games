@@ -42,7 +42,7 @@ main, canvas { position: absolute; inset: 0; width: 100%; height: 100%; overflow
 main { background: linear-gradient(#5b7fe0, #b98ae0 34%, #ff9486 62%, #ffb35e 80%, #2f6f86 81%, #1d4a63) }
 canvas { display: block; transition: opacity .5s }
 body:is([data-mode=loading], [data-mode=failed]) canvas { opacity: 0 }
-h1, h2, p, ul { margin: 0; padding: 0; font-size: inherit; font-weight: inherit; list-style: none }
+h1, h2, p, ul, ol { margin: 0; padding: 0; font-size: inherit; font-weight: inherit; list-style: none }
 button { padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: inherit; text-transform: inherit; touch-action: none; -webkit-appearance: none }
 button:focus-visible { outline: .22rem solid #fff; outline-offset: .35rem; border-radius: .5rem }
 svg { flex: none; width: 1.3em; height: 1.3em; pointer-events: none }
@@ -53,8 +53,12 @@ svg { flex: none; width: 1.3em; height: 1.3em; pointer-events: none }
 
 /* One screen for every state of the game. They stay in the page, so that they can leave as smoothly as they come. */
 .screen { position: absolute; inset: 0; visibility: hidden; opacity: 0; pointer-events: none; transition: opacity .2s, visibility 0s .2s }
-body:is([data-mode=loading], [data-mode=failed], [data-mode=ready]) #title, body[data-mode=wardrobe] #closet, body[data-mode=playing] #hud, body[data-mode=paused] #rest, body[data-mode=over] #over { visibility: visible; opacity: 1; transition: opacity .2s }
+body:is([data-mode=loading], [data-mode=failed], [data-mode=ready]) #title, body[data-mode=wardrobe] #closet, body[data-mode=playing] #hud, body[data-mode=paused] #rest, body[data-mode=over] #over, body[data-mode=board] #board { visibility: visible; opacity: 1; transition: opacity .2s }
 .screen button { pointer-events: auto }
+/* A run starts clean: nothing from the title or the pause panel lingers behind the numbers. */
+body[data-mode=playing] .screen:not(#hud) { transition: none }
+/* A quick veil over the switch to a new place, so it reads as a cut and not a glitch. */
+#cover { position: absolute; inset: 0; z-index: 1; background: var(--night); opacity: 0; pointer-events: none }
 
 /* Lettering like the logo: an ink outline that stands on a coral edge. */
 .sticker { position: relative; width: fit-content; font-weight: 900; font-style: italic; line-height: .92; letter-spacing: -.035em; color: var(--paper); paint-order: stroke fill; -webkit-text-stroke: .16em var(--ink); text-shadow: 0 .06em 0 var(--coral), 0 .1em 0 var(--coral), 0 .16em 0 var(--ink); rotate: -3deg }
@@ -95,12 +99,12 @@ kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75e
 kbd svg { width: 1em; height: 1em }
 
 /* A slab of ink that carries a menu, along the left side of a wide screen. */
-.slab { position: absolute; isolation: isolate; inset: 0 auto 0 0; width: 34rem; display: flex; flex-direction: column; justify-content: center; gap: 1.05rem; padding: 5.4rem 5.4rem 1.6rem max(env(safe-area-inset-left) + .8rem, 2.8rem) }
+.slab { position: absolute; isolation: isolate; inset: 0 auto 0 0; width: 34rem; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 1.05rem; padding: 6.8rem 5.4rem 1.6rem max(env(safe-area-inset-left) + .8rem, 2.8rem) }
 .slab::before { content: ''; position: absolute; z-index: -1; inset: -1rem 1.6rem -1rem -20rem; background: radial-gradient(circle, #ffffff12 26%, #fff0 29%) 0 0 / .85rem .85rem, linear-gradient(90deg, var(--ink) 70%, #2b1f52); border-right: .5rem solid var(--coral); box-shadow: .38rem 0 0 var(--ink), .6rem 0 0 var(--gold); transform: skewX(-5deg) }
 #shade { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .35s }
 body[data-mode=paused] #shade { opacity: 1; background: #120b2840 }
 /* On ink, a button needs a lighter ground. */
-body:not([data-mode=ready]) :is(#home, #back)::before { background: var(--plum) }
+body:not([data-mode=ready]) :is(#home, #back, #best)::before { background: var(--plum) }
 
 /* The bar at the top. */
 nav { position: absolute; top: var(--top); left: var(--left); right: var(--right); display: flex; gap: .85rem; pointer-events: none }
@@ -111,17 +115,51 @@ body[data-mode=ready] nav > :is(#best, #outfits, #audio), body[data-mode=wardrob
 nav > .chip[hidden] { display: none !important }
 #audio, #hold { padding: 0; font-size: 1.25rem }
 #audio svg, #hold svg { color: var(--paper) }
+body[data-mode=board] nav > :is(#back, #audio), body[data-mode=over] nav > #best { display: inline-flex }
+/* The panel shows the numbers already. */
+body[data-mode=over] #best { padding: 0 }
+body[data-mode=over] #best span { display: none }
 
 /* Title. */
-#title { right: auto; left: max(env(safe-area-inset-left), 1vw); width: 54%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(var(--top) + var(--touch)) 0 calc(var(--bottom) + 3.8rem) }
+#title { right: auto; left: max(env(safe-area-inset-left), 1vw); width: 54%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(var(--top) + var(--touch) + .6rem) 0 calc(var(--bottom) + 3.8rem) }
 .logo { width: min(100%, 88vh); filter: drop-shadow(0 .5rem 0 #64205f3d) }
 #title .go { margin-top: 1.5rem; font-size: 2.7rem }
+/* Where a run begins: one picture per place, picked like an outfit. */
+#venues { display: flex; gap: .8rem; margin-top: 1.6rem }
+.venue { position: relative; width: 10.4rem; height: 5.8rem; border: .24rem solid var(--night); border-radius: .75rem; background: var(--night); box-shadow: 0 .24rem 0 var(--night); overflow: hidden; transition: translate .14s }
+.venue img { display: block; width: 100%; height: 100%; object-fit: cover }
+/* Darker toward the foot, where the name stands. */
+.venue::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#120b2800 34%, #120b28e0 92%) }
+.venue span { position: absolute; z-index: 1; left: .3rem; right: .3rem; bottom: .42rem; font-size: max(1.02rem, 11px); font-weight: 900; font-style: italic; line-height: 1; letter-spacing: -.01em; text-wrap: balance }
+.venue[aria-pressed=true] { border-color: var(--gold); translate: 0 -.3rem }
+.venue[aria-pressed=true] span { color: var(--gold) }
+.venue :is(.spin, .warn) { display: none; position: absolute; z-index: 1; top: .4rem; right: .4rem; width: 1.3rem; height: 1.3rem; color: var(--paper) }
+.venue.loading .spin, .venue.failed .warn { display: block }
+.venue.loading img, .venue.failed img { filter: brightness(.55) }
+@media (prefers-reduced-motion: no-preference) { .venue.loading .spin { animation: spin 1s linear infinite } }
+@keyframes spin { to { rotate: 360deg } }
 body[data-mode=loading] #play, body:not([data-mode=loading], [data-mode=failed]) #loading { display: none }
 #loading { width: 17rem; margin-top: 2.2rem; font-size: 1.2rem; letter-spacing: .1em; text-align: center }
 #loading .bar { height: 1rem; margin-bottom: .7rem; border: .22rem solid var(--ink); border-radius: .35rem; background: var(--ink) }
 #loading .bar::before { background: linear-gradient(90deg, #ff8a3d, var(--gold)); transition: width .25s }
 body[data-mode=failed] #loading { width: auto; max-width: 24rem; padding: .9rem 1.4rem; background: var(--ink); border-radius: .6rem; letter-spacing: .03em }
 body[data-mode=failed] #loading .bar { display: none }
+
+/* The leaderboard. */
+#board h1 { font-size: 4rem }
+#ranks, #ranks * { touch-action: pan-y }
+#ranks { display: flex; flex-direction: column; gap: .45rem; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none }
+#ranks li { position: relative; isolation: isolate; flex: none; display: flex; align-items: center; gap: .8rem; padding: .32rem 1rem .32rem .6rem; border-radius: .6rem; background: var(--plum) }
+#ranks li:first-child { background: linear-gradient(100deg, #7b2f8f, #d0406f); box-shadow: inset 0 0 0 .16rem var(--gold) }
+#ranks b.pos { width: 1.8rem; font-size: 1.3rem; text-align: center; color: var(--lilac) }
+#ranks li:first-child b.pos { color: var(--gold) }
+#ranks img { width: 2.6rem; height: 2.6rem; object-fit: cover; object-position: 50% 12%; border-radius: .4rem }
+#ranks .who { flex: 1; font-size: var(--fine); color: var(--lilac); white-space: nowrap }
+#ranks .who b { display: block; font-size: 1.35rem; line-height: 1; letter-spacing: .08em; color: var(--paper) }
+#ranks .score { font-size: 1.75rem; font-weight: 900; font-style: italic; letter-spacing: -.02em; font-variant-numeric: tabular-nums }
+#empty { display: none; margin-top: .4rem; font-size: 1.15rem; color: var(--lilac) }
+#board.empty #ranks { display: none }
+#board.empty #empty { display: block }
 
 /* How to play. */
 #legend { position: absolute; left: var(--left); bottom: var(--bottom); visibility: hidden; opacity: 0; pointer-events: none; font-size: 1.1rem; letter-spacing: .03em; transition: opacity .2s, visibility 0s .2s }
@@ -131,22 +169,29 @@ body:is([data-mode=ready], [data-mode=wardrobe], [data-mode=paused]) #legend { v
 #legend li { display: flex; align-items: center; gap: .42rem; white-space: nowrap }
 #legend .touch svg { width: 1.7rem; height: 2.3rem }
 #legend .touch svg.wide { width: 2.7rem; height: 1.8rem }
+/* Reads as "Space, twice" rather than a row of the same key. */
+#legend .x2 { font-size: max(.85em, var(--fine)); font-weight: 900; color: var(--gold) }
 body[data-input=keys]:not([data-mode=wardrobe]) #legend .keys.skating, body[data-input=touch]:not([data-mode=wardrobe]) #legend .touch.skating, body[data-input=keys][data-mode=wardrobe] #legend .keys.dressing { display: flex }
 /* The slab has the left side. */
 body:is([data-mode=wardrobe], [data-mode=paused]) #legend { left: auto; right: var(--right) }
+/* The panel has a switch for the camera, and the shorter list stays clear of it. */
+body[data-mode=paused] #legend .keys li:last-child { display: none }
 
 /* Run. */
 #hud { font-weight: 900; font-style: italic; line-height: 1 }
-#far, #combo, #meter small, #trick, #count, #banner span { paint-order: stroke fill; -webkit-text-stroke: .16em var(--ink); letter-spacing: -.03em }
+#far, #combo, #meter small, #trick, #count, #banner span, #points { paint-order: stroke fill; -webkit-text-stroke: .16em var(--ink); letter-spacing: -.03em }
 #numbers { position: absolute; top: var(--top); left: var(--left) }
-#far { font-size: 1.7rem; text-shadow: 0 .1em 0 var(--ink) }
-#distance { margin-right: .1em; font-size: 3.7rem; line-height: .86; font-variant-numeric: tabular-nums }
+/* The score leads, the distance follows underneath it in a quieter size. */
+#points { display: inline-block; font-size: 3.9rem; line-height: .84; font-variant-numeric: tabular-nums; text-shadow: 0 .1em 0 var(--ink) }
+#far { margin-top: .55rem; font-size: 1.3rem; color: var(--lilac) }
+#distance { margin-right: .1em; font-size: 1.3rem; line-height: .86; font-variant-numeric: tabular-nums; color: var(--paper) }
 /* One bar for every step the pace has gone up, and the next one filling. */
 #revs { display: flex; align-items: center; gap: .2rem; width: fit-content; margin-top: .5rem; padding: .34rem .5rem; background: var(--ink); border-radius: .35rem; transform: skewX(var(--slant)) }
 #revs svg { width: 1rem; height: 1rem; margin-right: .2rem; color: var(--gold) }
 #revs i { width: 1.05rem; height: .68rem; border-radius: .1rem; background: var(--hollow); overflow: hidden }
 #revs i::before { content: ''; display: block; height: 100%; background: var(--gold); background: color-mix(in srgb, var(--coral) calc(var(--n) * 14%), var(--gold)); transform-origin: 0 50%; transform: scaleX(clamp(0, var(--steps, 0) - var(--n), 1)) }
-#meter { display: flex; align-items: center; gap: .75rem; margin: .75rem 0 0 .15rem }
+#meter { display: flex; align-items: center; gap: .6rem; margin: .75rem 0 0 .15rem }
+.shield { display: flex; flex-direction: column; align-items: center; gap: .15rem }
 /* The ring is the way to the next shield. */
 #ring { position: relative; display: grid; place-items: center; width: 3.2rem; height: 3.2rem; border-radius: 50%; background: radial-gradient(circle closest-side, var(--ink) 72%, #fff0 75%), conic-gradient(var(--teal) calc(var(--share, 0) * 1turn), var(--hollow) 0); box-shadow: 0 0 0 .22rem var(--ink); transition: box-shadow .3s }
 #ring svg { grid-area: 1 / 1; width: 1.75rem; height: 1.75rem; transition: scale .28s cubic-bezier(.3, 1.6, .5, 1), opacity .16s }
@@ -155,6 +200,11 @@ body:is([data-mode=wardrobe], [data-mode=paused]) #legend { left: auto; right: v
 .safe .guard { opacity: 1; scale: 1 }
 .safe .star { opacity: 0; scale: .3 }
 .safe #ring { box-shadow: 0 0 0 .22rem var(--ink), 0 0 1.2rem .3rem var(--teal) }
+/* How many of the stars toward the next shield are already hers. */
+#charge { font-size: .8rem; letter-spacing: .02em; color: var(--lilac); font-style: normal }
+/* The multiplier that every point is worth right now. */
+#times { padding: .1em .38em .14em; font-size: 1.75rem; font-weight: 900; color: var(--ink); background: var(--glow); border-radius: .22em; box-shadow: 0 0 0 .2rem var(--ink); transform: skewX(var(--slant)) }
+[data-stage="0"] #times { display: none }
 #meter > div { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: .4rem }
 #combo { font-size: 2.3rem; transform-origin: 0 100%; font-variant-numeric: tabular-nums }
 #meter small { font-size: max(1.2rem, 12.5px); letter-spacing: 0 }
@@ -173,6 +223,7 @@ body:is([data-mode=wardrobe], [data-mode=paused]) #legend { left: auto; right: v
 #banner span { display: inline-block; font-size: 3.4rem; text-shadow: 0 .09em 0 var(--ink); transform: skewX(calc(var(--slant) * -.4)) }
 #banner.pace { --glow: #ff8a3d }
 #banner.best { --glow: #ffcf26 }
+#banner.arrive { --glow: #45e3ee }
 /* What to do next. */
 #prompt { position: absolute; isolation: isolate; top: 17.5%; left: 50%; translate: -50%; display: flex; align-items: center; gap: .55rem; padding: .5rem 1.3rem .56rem .95rem; font-size: 1.95rem; letter-spacing: -.02em; color: var(--gold); white-space: nowrap }
 #prompt::before { content: ''; position: absolute; z-index: -1; inset: 0; border: .2rem solid var(--paper); border-radius: .55rem; background: var(--ink); box-shadow: 0 .24rem 0 var(--night); transform: skewX(var(--slant)) }
@@ -190,9 +241,13 @@ body:is([data-mode=wardrobe], [data-mode=paused]) #legend { left: auto; right: v
 .finger { position: relative; width: 3.6rem; height: 10.5rem }
 .finger::before { content: ''; position: absolute; left: .55rem; bottom: 1.8rem; width: 2.5rem; height: 7rem; border-radius: 1.3rem; background: linear-gradient(to top, #ffda2800, #ffda28e6); transform-origin: 50% 100% }
 .finger::after { content: ''; position: absolute; left: 0; bottom: 0; width: 3.6rem; height: 3.6rem; border-radius: 50%; border: .3rem solid var(--ink); background: radial-gradient(circle at 50% 38%, #fff, var(--paper) 45%, #ffd9a8); box-shadow: 0 0 0 .3rem #ffda28cc; translate: 0 -6.9rem }
+/* A tap presses straight down instead of swiping, so the streak stays off and the fingertip just bounces. */
+#coach[data-way=tap] .finger::before { opacity: 0 }
 #coach kbd { min-width: 4.6rem; height: 4.4rem; padding: 0 1.5rem; font-size: 2rem; font-style: normal; border-radius: .7rem; box-shadow: 0 .6rem 0 #b293af, 0 .6rem 0 .3rem var(--ink), 0 0 0 .3rem var(--ink) }
-#coach kbd svg { width: 2.4rem; height: 2.4rem }
-#coach:not([data-way=up]) kbd span, #coach[data-way=up] kbd svg, body[data-input=keys] #coach :is(.finger, b), body[data-input=touch] #coach kbd { display: none }
+#coach kbd svg, #coach kbd span { display: none }
+#coach:not([data-way=up], [data-way=tap]) kbd svg { display: block; width: 2.4rem; height: 2.4rem }
+#coach[data-way=up] kbd span.jump, #coach[data-way=tap] kbd span.trick { display: block }
+body[data-input=keys] #coach :is(.finger, b), body[data-input=touch] #coach kbd { display: none }
 body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(ellipse at 50% 52%, #120b2800 34%, #120b28c4 100%) }
 #count { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11rem; color: var(--gold); text-shadow: 0 .07em 0 var(--coral), 0 .13em 0 var(--ink) }
 #unlocked { position: absolute; isolation: isolate; left: var(--left); bottom: var(--bottom); display: flex; align-items: center; gap: 1rem; padding: .6rem 1.8rem .6rem .7rem; font-size: 1.1rem; opacity: 0 }
@@ -207,10 +262,15 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
 #goal svg { color: var(--paper) }
 #goal .bar { flex: 1; height: .8rem }
 #goal.done :is(svg, .bar) { display: none }
-#shelf { display: grid; gap: 1.5rem }
-#rail { display: grid; grid-template-columns: repeat(4, 1fr); gap: .8rem }
+/* Flex, not a fixed height: the rail always fills whatever is left after the button, in any layout. flex-basis auto (not the 0% that "flex: 1" implies) keeps it in the shrink math when the slab itself is tight, instead of being skipped for a zero weight. */
+#shelf { display: flex; flex-direction: column; gap: 1.5rem; flex: 1 1 auto; min-height: 0 }
+#skate { flex: none }
+/* minmax(0, 1fr) keeps WebKit from growing the tracks past the box when a gap is in play. A border of its own marks it as the part that scrolls. */
+#rail { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: min-content; align-content: start; gap: .8rem; padding: .7rem; border: .14rem solid var(--hollow); border-radius: .7rem; overflow-y: auto; overscroll-behavior: contain }
+/* Fingers have to be able to push the list along, also where they land on a picture. */
+#rail, .outfit { touch-action: pan-x pan-y }
 /* The last place counts the outfits she has. */
-#rail::after { content: attr(data-owned); display: grid; place-items: center; font-size: 2.4rem; font-weight: 900; font-style: italic; letter-spacing: -.03em; color: var(--lilac) }
+#rail::after { content: attr(data-owned); display: grid; place-items: center; font-size: 1.9rem; font-weight: 900; font-style: italic; letter-spacing: -.03em; color: var(--lilac) }
 .outfit { position: relative; aspect-ratio: .94; border: .24rem solid var(--night); border-radius: .75rem; background: linear-gradient(#a98be0, #ffab7a); box-shadow: 0 .24rem 0 var(--night); transition: translate .14s }
 .outfit img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 10%; border-radius: .5rem }
 .outfit svg, .outfit .bar { display: none; position: absolute }
@@ -250,15 +310,30 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
 .record #versus b { color: var(--gold) }
 #reached { font-size: 2.1rem; font-weight: 900; font-style: italic; line-height: .9 }
 #reached b { margin-right: .06em; font-size: 5.6rem; letter-spacing: -.045em; font-variant-numeric: tabular-nums }
+#reached small { display: block; margin-top: .2rem; font-size: 1.1rem; font-weight: 800; font-style: normal; letter-spacing: .02em; color: var(--lilac); white-space: nowrap }
 .record #reached { color: var(--gold) }
+/* The tip about what went wrong does not belong next to a record. */
+.record #reason { display: none }
 /* A race against the best run, which has its flag on the bar. */
 #race { position: relative; height: 1.15rem; margin-top: .9rem; border-radius: .25rem; background: var(--night); transform: skewX(var(--slant)) }
 #race::before { content: ''; position: absolute; inset: .18rem; width: calc(var(--share, 0) * 100% - .36rem); border-radius: .12rem; background: repeating-linear-gradient(90deg, #ffffff38 0 .5rem, #fff0 .5rem 1rem), linear-gradient(90deg, #ff6b2d, var(--gold)) }
 #race svg { --flag: var(--coral); position: absolute; left: calc(var(--best, 0) * 100% - .4rem); bottom: 0; width: 2.3rem; height: 2.3rem; color: var(--paper) }
 #race.first svg { display: none }
-#stats { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; margin-top: .3rem; font-size: var(--fine); letter-spacing: .03em; color: var(--lilac) }
+#stats { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: .6rem 0; margin-top: .3rem; font-size: var(--fine); letter-spacing: .03em; color: var(--lilac) }
 #stats b { display: block; font-size: 2rem; font-weight: 900; font-style: italic; letter-spacing: -.03em; line-height: 1.1; color: var(--paper); text-transform: none }
 #stats i { font-style: inherit }
+/* The initials of an arcade high score, one wheel per letter: a tap on its top or bottom half steps the letter that way. */
+#enter { grid-row: 4; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .7rem .8rem .7rem 1.2rem; border-radius: .75rem; background: linear-gradient(100deg, #7b2f8f, #d0406f); box-shadow: inset 0 0 0 .18rem var(--gold) }
+#enter p { font-size: 1.1rem; letter-spacing: .02em; white-space: nowrap }
+#enter p b { display: block; margin-bottom: .1rem; font-size: 2rem; font-weight: 900; font-style: italic; letter-spacing: -.03em; color: var(--gold) }
+#initials { display: flex; gap: .5rem }
+/* Each half is big enough for a thumb. */
+.letter { display: grid; justify-items: center; align-content: space-between; width: max(3.1rem, 44px); height: max(5.6rem, 84px); padding: .5rem 0; border-radius: .55rem; background: var(--night); cursor: pointer }
+/* The board has the room of the race. */
+.placed :is(#race, #reason) { display: none }
+.letter:focus-visible { outline: .18rem solid #fff; outline-offset: .2rem }
+.letter b { font-size: 2.1rem; font-weight: 900; line-height: 1 }
+.letter svg { width: 1rem; height: 1rem; color: var(--gold) }
 #reward { display: flex; align-items: center; gap: .9rem; padding: .5rem 1.1rem .5rem .5rem; background: var(--plum); border-radius: .75rem; text-align: left; font-size: 1.1rem; letter-spacing: .02em }
 #reward[hidden] { display: none }
 #reward img { width: 3.5rem; height: 3.5rem; object-fit: cover; object-position: 50% 12%; border-radius: .5rem }
@@ -273,6 +348,7 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
 #reward.new b { margin-bottom: 0; font-size: 1.5rem }
 #reward.new b { grid-column: 1 }
 #reward.new em { grid-area: 1 / 2 / 3; align-self: center; padding: .55rem .85rem; color: var(--ink); background: var(--gold); border-radius: .4rem }
+#enter[hidden] { display: none }
 
 @media (hover: hover) {
   .go:not(:disabled):hover { scale: 1.04 }
@@ -286,15 +362,15 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
   /* On an upright screen the slab lies along the bottom, where the thumbs are. */
   .slab, #shelf { inset: auto 0 0 0; width: auto; justify-content: flex-start; gap: .95rem; padding: 2.1rem 1.7rem max(env(safe-area-inset-bottom) + .5rem, 1.7rem) }
   .slab::before, #shelf::before { content: ''; position: absolute; z-index: -1; inset: 0 -2rem -4rem; background: radial-gradient(circle, #ffffff12 26%, #fff0 29%) 0 0 / .85rem .85rem, linear-gradient(#2b1f52, var(--ink) 9rem); border: 0; border-top: .42rem solid var(--coral); box-shadow: 0 -.32rem 0 var(--ink), 0 -.52rem 0 var(--gold); transform: skewY(-2.2deg) }
-  body:not([data-mode=ready]) :is(#home, #back)::before { background: var(--ink) }
+  body:not([data-mode=ready]) :is(#home, #back, #best)::before { background: var(--ink) }
   .chip { gap: .4em; padding: 0 .85em; font-size: 1.02rem }
   nav { gap: .6rem }
   /* The lettering breaks through the upper edge. */
   #rest h1, #headline { margin-top: -4.3rem }
   #title { left: 0; width: 100%; justify-content: flex-start; padding: calc(var(--top) + var(--touch) + 1.1rem) 0 calc(var(--bottom) + 6.4rem) }
   .logo { width: min(92vw, 43vh) }
-  #title .go { margin-top: auto; font-size: 2.5rem }
-  #loading { margin-top: auto }
+  #title .go { margin-top: 1.1rem; font-size: 2.5rem }
+  #loading { margin-top: 1.1rem }
   /* A strip that the title stands on. */
   #legend { left: 0; right: 0; bottom: 0 }
   body[data-mode=paused] #legend { left: 0; right: 0 }
@@ -304,13 +380,18 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
   body[data-mode=paused] #legend ul::before { display: none }
   body[data-mode=wardrobe] #legend { visibility: hidden; opacity: 0 }
   #rest .slab { padding-bottom: calc(var(--bottom) + 6.2rem) }
-  #far { font-size: 1.6rem }
-  #distance { font-size: 3.3rem }
-  #trick { top: 21% }
+  #points { font-size: 3.3rem }
+  /* Right above the button, within reach of the thumb. */
+  #venues { width: min(86vw, 25rem); gap: .6rem; margin-top: auto }
+  .venue { flex: 1; width: auto; height: 5.2rem }
+  .venue span { font-size: max(.92rem, 11px) }
+  body[data-mode=over] #outfits span { display: none }
+  /* All three below the numbers, which take the upper quarter. */
+  #trick { top: 25% }
   /* From edge to edge. */
-  #banner { top: 19.5%; left: -1rem; right: -1rem; width: auto; min-width: 0; padding-inline: 0 }
-  #banner span { font-size: 3.1rem }
-  #prompt { top: 29.5% }
+  #banner { top: 24.2%; left: -1rem; right: -1rem; width: auto; min-width: 0; padding-inline: 0 }
+  #banner span { font-size: 2.7rem }
+  #prompt { top: 33.5% }
   #unlocked { left: 50%; margin-left: -10.5rem; width: 21rem }
   #outfit { margin: 0 auto; font-size: min(4rem, 13.2vw) }
   /* Name and task stand above her head, the outfits below her skates. */
@@ -321,10 +402,11 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
   #caption .card::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: .6rem; background: #21183feb; transform: skewX(-6deg) }
   #task { margin-top: 0; font-size: 1.1rem }
   #goal { justify-content: center; margin-top: .45rem; font-size: 1rem }
-  #shelf { position: relative; isolation: isolate; gap: 1.15rem }
-  #rail { gap: .75rem .65rem }
-  .outfit { aspect-ratio: 1.3; border-width: .2rem }
-  .outfit img { object-position: 50% 14% }
+  #shelf { position: relative; isolation: isolate; flex: none; gap: 1.1rem }
+  /* Two rows that slide sideways under the thumb, so that most of the screen is left for her. */
+  #rail { flex: none; margin: 0 -1.7rem; padding: .8rem 1.7rem .5rem; grid-template: repeat(2, auto) / none; grid-auto-flow: column; grid-auto-columns: 4.5rem; gap: .9rem .65rem; border: 0; overflow: auto hidden; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #0000, #000 1.7rem calc(100% - 1.7rem), #0000); mask-image: linear-gradient(90deg, #0000, #000 1.7rem calc(100% - 1.7rem), #0000) }
+  #rail::after { display: none }
+  .outfit { border-width: .2rem }
   #rest h1 { font-size: 4.6rem }
   #headline { font-size: 4.4rem }
   #over .slab { column-gap: .8rem }
@@ -332,36 +414,66 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
   #over #versus { font-size: 1rem }
   /* A narrow window on a computer has no room for the last key. */
   #legend .keys li:last-child { display: none }
+  #board h1 { font-size: 3.5rem }
+  #ranks { max-height: 62vh }
 }
 @media (max-height: 460px) and (min-aspect-ratio: 1/1) {
-  .slab { gap: .6rem; padding-block: 5.2rem 1rem }
-  #over .slab { gap: .42rem }
-  #headline { font-size: 3.6rem }
+  .slab { gap: .6rem; padding-block: 6.3rem 1rem; justify-content: flex-start }
+  #over .slab { gap: .3rem; padding-top: 6.4rem }
+  #headline { font-size: 3rem }
   #reason { display: none }
-  #reached b { font-size: 4rem }
-  #race { margin-top: .9rem }
+  #reached b { font-size: 3.4rem }
+  #reached small { display: none }
+  #race { display: none }
   #rest h1, #outfit { font-size: 3.8rem }
-  /* One line instead of two. The bars on the pictures say the same as this one. */
-  .card { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-top: 1rem }
-  #task, #goal { margin-top: 0 }
-  #goal :is(svg, .bar) { display: none }
-  .outfit { aspect-ratio: 1.12 }
+  #venues { gap: .5rem; margin-top: .8rem }
+  .venue { width: 8.6rem; height: max(3.4rem, 44px) }
+  .letter { height: var(--touch); padding: .1rem 0 }
+  .letter b { font-size: 1.4rem }
+  #enter { padding: .4rem .6rem .4rem 1rem }
+  #enter p b { font-size: 1.5rem }
+  #title .go { margin-top: .8rem }
+  #task { margin-top: .5rem }
+  #outfit { font-size: 2.6rem }
+  .outfit { aspect-ratio: .98 }
+  /* Fades out where the list goes on. */
+  #rail { padding-bottom: 1.6rem; -webkit-mask-image: linear-gradient(#000 calc(100% - 2.2rem), #0000); mask-image: linear-gradient(#000 calc(100% - 2.2rem), #0000) }
+  .logo { width: min(100%, 74vh) }
   #shelf { gap: 1.1rem }
 }
 
 /* The smallest phones, held sideways. */
 @media (max-height: 345px) and (min-aspect-ratio: 1/1) {
-  .slab { gap: .5rem; padding-block: 4.4rem .6rem }
-  #headline { font-size: 3rem }
-  .slab .outfit { aspect-ratio: 1.4 }
-  #over .slab { gap: .2rem }
+  .slab { gap: .5rem; padding-block: 4.4rem .6rem; padding-inline: 1.3rem; justify-content: flex-start }
+  #headline { font-size: 2.3rem }
+  .slab .outfit { aspect-ratio: 1.22 }
+  #over .slab { gap: .15rem }
   #stats { margin-top: 0 }
-  body[data-mode=paused] #legend { visibility: hidden }
+  /* The first run explains the moves, and the pictures need the room. */
+  body #legend { visibility: hidden !important }
+  #title { padding-bottom: var(--bottom) }
+  .logo { width: min(100%, 60vh) }
+  #venues { gap: .4rem; margin-top: .5rem }
+  .venue { width: 7.6rem }
+  #title .go { margin-top: .5rem; font-size: 2.2rem }
+  /* No room below the buttons at the top, but beside them. */
+  #board h1, #rest h1, #outfit { margin: -.6rem 0 1.7rem 8.8rem; font-size: 2.2rem }
+  #headline { margin: -.6rem 0 0 11.6rem }
+  #board .slab, #rest .slab, #closet .slab, #over .slab { padding-top: 2.4rem }
+  /* The score and its rank matter most; everything around them gives way. */
+  #reached b { font-size: 2.6rem }
+  #reached small, #race, #reward { display: none }
+  #enter p { display: none }
+  #enter { margin-top: 0 }
+  /* One row has room for five. */
+  #stats { grid-template-columns: repeat(5, auto); column-gap: .6rem; row-gap: 0 }
+  #stats li:nth-child(5) { display: none }
+  #stats b { font-size: 1.3rem }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .slab { translate: -106%; transition: translate .26s cubic-bezier(.5, 0, .8, .5) }
-  body[data-mode=wardrobe] #closet .slab, body[data-mode=paused] #rest .slab, body[data-mode=over] #over .slab { translate: 0; transition: translate .42s cubic-bezier(.15, .9, .25, 1) }
+  body[data-mode=wardrobe] #closet .slab, body[data-mode=paused] #rest .slab, body[data-mode=over] #over .slab, body[data-mode=board] #board .slab { translate: 0; transition: translate .42s cubic-bezier(.15, .9, .25, 1) }
   .slab > * { --wait: .1s; animation: rise .36s calc(var(--wait) + var(--i, 0) * 45ms) cubic-bezier(.2, .9, .3, 1) backwards }
   .slab > :nth-child(2) { --i: 1 }
   .slab > :nth-child(3) { --i: 2 }
@@ -369,7 +481,7 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
   .slab > :nth-child(5) { --i: 4 }
   .slab > :nth-child(n + 6) { --i: 5 }
   /* An animation starts over when its screen comes back. */
-  body:not([data-mode=wardrobe]) #closet .slab > *, body:not([data-mode=paused]) #rest .slab > *, body:not([data-mode=over]) #over .slab > * { animation: none }
+  body:not([data-mode=wardrobe]) #closet .slab > *, body:not([data-mode=paused]) #rest .slab > *, body:not([data-mode=over]) #over .slab > *, body:not([data-mode=board]) #board .slab > * { animation: none }
   /* The tumble gets the screen to itself for a moment. */
   body[data-mode=over] :is(#shade, #over .slab) { transition-delay: .95s }
   #over .slab > * { --wait: 1.05s }
@@ -386,7 +498,9 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
   .finger::before { animation: streak 1.15s infinite }
   .finger::after { animation: flick 1.15s infinite }
   #coach kbd { animation: push .85s infinite }
-  #banner { animation: hatch .5s linear infinite }
+#coach[data-way=tap] .finger::after { animation: press 1.15s infinite }
+@keyframes press { 0%, 100% { translate: 0 -3.4rem; scale: 1 } 24% { translate: 0 -2.2rem; scale: .86 } 42%, 100% { translate: 0 -3.4rem; scale: 1 } }
+#banner { animation: hatch .5s linear infinite }
   .record #headline { animation: slam .4s cubic-bezier(.2, .9, .3, 1.2) }
   [data-stage="5"] { animation: rainbow 1.6s linear infinite }
   @keyframes rise { from { opacity: 0; translate: 0 1.8rem } }

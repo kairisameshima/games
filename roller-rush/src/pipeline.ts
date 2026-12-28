@@ -2,9 +2,12 @@ import * as T from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { atmosphere, skyModel } from './atmosphere.ts'
 import { handheld } from './device.ts'
+import { spread } from './spread.ts'
 import { SEA_LEVEL, seaSlope } from './water.ts'
 
 const BLOOM_LEVELS = 6
+/** Layer on which only the lights and the part that is being rehearsed are seen. */
+const REHEARSAL = 1
 const SAMPLES = handheld ? 2 : 4
 
 const vertexShader = /* glsl */`
@@ -145,7 +148,7 @@ void main() {
       }
       vec4 s = texture2D(uScene, uv);
       vec2 edge = smoothstep(0.0, 0.08, uv) * smoothstep(0.0, 0.08, 1.0 - uv);
-      found = edge.x * edge.y * smoothstep(24.0, 5.0, travelled);
+      found = edge.x * edge.y * (1.0 - smoothstep(5.0, 24.0, travelled));
       hit = min(s.rgb, vec3(12.0));
       break;
     }
@@ -191,7 +194,7 @@ void main() {
     ao += s.r * w;
     weight += w;
   }
-  ao = mix(1.0, ao / weight, smoothstep(60.0, 30.0, z));
+  ao = mix(1.0, ao / weight, (1.0 - smoothstep(30.0, 60.0, z)));
   float bright = dot(color, vec3(0.2126, 0.7152, 0.0722));
   // Occlusion belongs to ambient light, so strongly lit pixels keep most of their energy.
   vec3 tinted = mix(vec3(ao), vec3(1.0), (1.0 - ao) * color / (bright + 0.4) * 0.35);
@@ -213,7 +216,7 @@ uniform float uAspect;
 ${geometry}
 float guard(vec3 world) {
   vec3 d = (world - uRider) * vec3(1.0, 0.72, 1.0);
-  return smoothstep(1.25, 1.0, length(d)) * smoothstep(0.015, 0.05, world.y - uFloor);
+  return (1.0 - smoothstep(1.0, 1.25, length(d))) * smoothstep(0.015, 0.05, world.y - uFloor);
 }
 vec3 worldAt(vec2 uv) { return (uCameraWorld * vec4(viewAt(uv), 1.0)).xyz; }
 void main() {
@@ -408,7 +411,7 @@ void main() {
   float tone = dot(color, vec3(0.2126, 0.7152, 0.0722));
   vec3 shadow = mix(vec3(0.972, 0.99, 1.05), vec3(1.02, 0.97, 1.07), uDusk);
   color *= mix(shadow, vec3(1.018, 1.0, 0.972), smoothstep(0.08, 0.6, tone));
-  float vignette = smoothstep(0.98, 0.24, length(centred * vec2(mix(1.0, uAspect, 0.35), 1.0)) * (1.05 + 0.16 * uSpeed));
+  float vignette = (1.0 - smoothstep(0.24, 0.98, length(centred * vec2(mix(1.0, uAspect, 0.35), 1.0)) * (1.05 + 0.16 * uSpeed)));
   color *= mix(0.62, 1.0, vignette);
   color = mix(color, uFlash, uFade);
   color = encode(color);
@@ -515,6 +518,8 @@ export class Pipeline {
     ...this.common, uColor: { value: this.lit.texture }, uPrevious: { value: this.previous }, uRider: { value: new T.Vector3() }, uFloor: { value: 0 },
     uShutter: { value: 0 },
   })
+  /** Parts that the graphics chip knows already. */
+  private readonly rehearsed = new WeakSet<T.Object3D>()
   private readonly focus = { uFocus: { value: 5 }, uAperture: { value: 0 } }
   private readonly shrinkPass = pass(shrinkShader, { ...this.common, uScene: { value: this.scene.texture }, uTexel: { value: this.texel } })
   private readonly lensPass = pass(lensShader, { ...this.focus, uColor: { value: null }, uSpread: { value: 0 }, uAspect: this.common.uAspect })
@@ -570,6 +575,45 @@ export class Pipeline {
     quad.render(this.renderer)
   }
 
+  /** Compiles the shaders of something that is about to join the scene, without holding up the picture. */
+  async prepare(root: T.Object3D, camera: T.PerspectiveCamera, scene: T.Scene): Promise<void> {
+    const { renderer } = this
+    // Programs depend on what they draw into.
+    renderer.setRenderTarget(this.scene)
+    const compiled = renderer.compileAsync(root, camera, scene)
+    renderer.setRenderTarget(null)
+    await compiled
+  }
+
+  /**
+   * Draws each part of something new once, into a picture that nobody sees. Shapes and textures travel to the graphics chip
+   * when they are first drawn, and all of them at once would hold up the game. `root` has to be in the scene, and may be hidden.
+   */
+  async rehearse(root: T.Object3D, camera: T.PerspectiveCamera, scene: T.Scene): Promise<void> {
+    const parts: T.Object3D[] = [], stage = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: this.scene.samples })
+    root.traverse(part => { if ((part instanceof T.Mesh || part instanceof T.Points) && !this.rehearsed.has(part)) parts.push(part) })
+    scene.traverse(light => { if (light instanceof T.Light) light.layers.enable(REHEARSAL) })
+    await spread(parts, part => this.introduce(part, root, camera, scene, stage))
+    stage.dispose()
+  }
+
+  private introduce(part: T.Object3D, root: T.Object3D, camera: T.PerspectiveCamera, scene: T.Scene, stage: T.WebGLRenderTarget): void {
+    const { renderer } = this, { visible, frustumCulled } = part, shown = root.visible, shadows = renderer.shadowMap.autoUpdate
+    const lens = camera.clone()
+    lens.layers.set(REHEARSAL)
+    part.layers.enable(REHEARSAL)
+    part.visible = root.visible = true
+    part.frustumCulled = renderer.shadowMap.autoUpdate = false
+    renderer.setRenderTarget(stage)
+    renderer.render(scene, lens)
+    renderer.setRenderTarget(null)
+    Object.assign(part, { visible, frustumCulled })
+    root.visible = shown
+    renderer.shadowMap.autoUpdate = shadows
+    part.layers.disable(REHEARSAL)
+    this.rehearsed.add(part)
+  }
+
   render(scene: T.Scene, camera: T.PerspectiveCamera, look: Look): void {
     const { renderer, common } = this
     renderer.autoClear = true
@@ -620,7 +664,8 @@ export class Pipeline {
     this.sun.copy(atmosphere.uSunDirection.value).multiplyScalar(500).add(camera.position).project(camera)
     const { grade } = this
     const visible = this.sun.z < 1 ? T.MathUtils.smoothstep(1.7 - Math.abs(this.sun.x), 0, 0.5) * T.MathUtils.smoothstep(1.7 - Math.abs(this.sun.y), 0, 0.5) : 0
-    if (visible > 0) {
+    // The sun may first come into view in the middle of a run, and this pass must not be new by then.
+    if (visible > 0 || !this.hasHistory) {
       const shaft = this.uniforms(this.shaftPass)
       shaft.uSource.value = this.bloom[1].texture
       shaft.uSun.value.set(this.sun.x * 0.5 + 0.5, this.sun.y * 0.5 + 0.5)

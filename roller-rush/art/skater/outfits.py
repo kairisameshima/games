@@ -1,4 +1,5 @@
 """What each outfit is made of. The helmet and the hair are the same for all of them."""
+import importlib
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -249,3 +250,8 @@ def egirl() -> Clothes:
 
 
 BUILD = {'classic': classic, 'sea': sea, 'disco': disco, 'stunt': stunt, 'punk': punk, 'neon': neon, 'egirl': egirl}
+
+
+def build(name: str) -> Clothes:
+    """The first outfits are made above. Every later one has a file of its own in `closet`."""
+    return BUILD[name]() if name in BUILD else importlib.import_module(f'closet.{name}_cut').build()

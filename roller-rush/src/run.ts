@@ -1,162 +1,76 @@
+import {
+  calmPace, clamp, Course, METER, obstacleTop, openingAt, PACE_STEP, RAMP_HEIGHT, RAMP_LENGTH, rampRise, type Board, type Deck, type Exit, type Hazard, type Rail,
+} from './course.ts'
+import { legAt } from './route.ts'
+
 export const STEP = 1 / 120
 export const SHIELD_COST = 20
-/** Metres without a lost shield after which the pace goes up a step. */
-export const PACE_STRETCH = 500
-const PACE_STEP = 1.12
-/** Beyond this many steps nobody can react any more. */
-export const PACE_LIMIT = 8
-/** Stars since the last lost shield at which the skates light up, and light up more. */
+/** Stars since the last lost shield at which the skates light up, and light up more. Every one also adds to what points are worth. */
 export const COMBO_STAGES = [100, 150, 200, 300, 400] as const
-export const METER = 42
-export const HEIGHT = 94
-export const LANE_WIDTH = 2.25
-export const HALF_TRACK = 3.6
-export const LANES = [-1, 0, 1] as const
 const LANE_TIME = 0.24
 const GRAVITY = 1960
-const PUSH = 835
-const DOUBLE_PUSH = 728
 const COYOTE_TIME = 0.105
 const BUFFER = 0.125
 const LIP = 14
-export const RAMP_LENGTH = 165
-const RAMP_HEIGHT = 64
-export const GATE_HEIGHT = 238
-export const BARRIER_HEIGHT = 86
+/** How far below the top of a deck she still gets onto it. A ramp rises almost this much in one step at the highest pace. */
+const STEP_UP = 20
+/** Speeds upward: a jump, the second one in the air, off a ramp, off a pad, off a pad that she slammed onto, over to the next rail, and off a stack. */
+const PUSH = 835
+const DOUBLE_PUSH = 728
+const RAMP_PUSH = PUSH + 64
+const BOUNCE_PUSH = 1090
+const SLAM_PUSH = 1330
+const HOP_PUSH = 430
+const SMASH_PUSH = 480
+/** Seconds that a hop takes. */
+const HOP_TIME = 2 * HOP_PUSH / GRAVITY
+/** Height to which the shield lifts her over a gap, and seconds it takes at the least. */
+const RESCUE_HEIGHT = 320
+const RESCUE_TIME = 1.14
+/** Reach of a pad along the track, and to each side in lanes. */
+const PAD_REACH = 40
+const PAD_WIDTH = 0.44
 
-/** `boost` is how much faster than the calm pace she is expected to reach its end. */
-export type Deck = { start: number; end: number; y: number; ramp: boolean; wide: boolean; id: number; boost: number }
-export type Rail = { start: number; end: number; y: number; lane: number }
-export type Hazard = { kind: 'barrier' | 'gate' | 'wall'; x: number; y: number; half: number; lane: number; span: number }
-export type Pickup = { x: number; y: number; lane: number; taken: boolean }
+/** A ride along a wall: lanes from the middle to its foot, how much further out it is at every unit of height, and the heights at which she starts and passes the middle. */
+const WALL_LANE = 1.711
+const WALL_LEAN = 0.00105
+const WALL_LOW = 30
+const WALL_HIGH = 118
+/** Lanes from her own within which she can reach the wall, and seconds that a swipe toward it stays good. */
+const WALL_REACH = 0.62
+const WALL_BUFFER = 0.3
+
+/** Seconds by which a tap may miss its moment, and seconds between the beats of a grind or a ride. */
+const PERFECT = 0.07
+const GOOD = 0.15
+export const BEAT = 0.5
+/** What a well-timed trick adds to the combo. */
+const PERFECT_COMBO = 5
+const GOOD_COMBO = 2
+/** What every further hit in a row adds to its points, and up to how many count. */
+const STREAK_POINTS = 50
+const STREAK_LIMIT = 10
+/** Seconds before the edge of a deck within which a jump was taken at the last moment. */
+const LAST_MOMENT = 0.075
+
 export type Cue = 'pop' | 'flip' | 'land' | 'grind' | 'launch' | 'star' | 'shield' | 'save' | 'crash' | 'combo' | 'faster'
-export type Crash = 'gap' | Hazard['kind']
-
-export function openingAt(hazards: readonly Hazard[], x: number): number {
-  return LANES.find(lane => !hazards.some(h => h.x === x && h.lane === lane))!
+  | 'hop' | 'ride' | 'bounce' | 'slam' | 'smash' | 'edge' | 'perfect' | 'good' | 'miss' | 'arrive'
+/** Points for what happens, before they are multiplied. */
+export const POINTS: Readonly<Partial<Record<Cue, number>>> = {
+  star: 25, shield: 100, flip: 150, grind: 100, launch: 50, faster: 500, hop: 200, ride: 200, bounce: 100, slam: 250, smash: 150, edge: 100, perfect: 200, good: 75, arrive: 1000,
 }
-
-export function obstacleTop(h: Hazard): number {
-  if (h.kind === 'wall') return h.y - HEIGHT * 3.8
-  return h.y - (h.kind === 'gate' ? GATE_HEIGHT : BARRIER_HEIGHT)
-}
+const METRE_POINTS = 10
+/** Per second on a rail or a wall. */
+const HOLD_POINTS = 200
+/** What ended a run. She fell between two decks, off a rail or beside a wall, or ran into something. */
+export type Crash = 'gap' | 'rail' | 'board' | Hazard['kind']
+const FALLS: Record<Exit, Crash> = { jump: 'gap', wide: 'gap', ramp: 'gap', pads: 'gap', rails: 'rail', board: 'board' }
+/** Depth below the first deck at which a fall is final. */
+const DEPTH = 146
 
 /** How many stages of light a combo has reached. */
 export function comboStage(combo: number): number {
   return COMBO_STAGES.filter(stage => combo >= stage).length
-}
-
-export function clamp(value: number, min = 0, max = 1): number {
-  return Math.min(max, Math.max(min, value))
-}
-
-export function rampRise(deck: Deck, x: number): number {
-  if (!deck.ramp) return 0
-  return RAMP_HEIGHT * clamp((x - deck.end + RAMP_LENGTH) / RAMP_LENGTH) ** 2
-}
-
-export function seeded(seed: number): () => number {
-  return () => {
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
-    return seed / 4294967296
-  }
-}
-
-function pace(x: number): number {
-  return 410 + 345 * (1 - Math.exp(-x / 20600))
-}
-
-class Course {
-  decks: Deck[] = [{ start: -2200, end: 580, y: 0, ramp: false, wide: false, id: 0, boost: 1 }]
-  rails: Rail[] = []
-  hazards: Hazard[] = []
-  stars: Pickup[] = []
-  /** Where the current stretch without a lost shield began. */
-  cleanFrom = 0
-  private random: () => number
-  private line = 0
-
-  constructor(seed: number) {
-    this.random = seeded(seed)
-    this.extend(0)
-  }
-
-  /** Steps the pace has gone up at a point of the course, if no shield is lost before. */
-  paceAt(x: number): number {
-    return clamp(Math.floor((x - this.cleanFrom) / (PACE_STRETCH * METER)), 0, PACE_LIMIT)
-  }
-
-  extend(x: number): void {
-    while (this.decks[this.decks.length - 1].end < x + 148 * METER) this.append()
-    const behind = x - 1300
-    while (this.decks[0].end < behind) this.decks.shift()
-    while (this.rails.length && this.rails[0].end < behind) this.rails.shift()
-    while (this.hazards.length && this.hazards[0].x < behind) this.hazards.shift()
-    while (this.stars.length && this.stars[0].x < behind) this.stars.shift()
-  }
-
-  private trail(start: number, end: number, from: number, to: number, lift: number, count: number): void {
-    for (let i = 0; i < count; i++) {
-      const t = i / (count - 1)
-      this.stars.push({ x: start + (end - start) * t, y: from + (to - from) * t - lift * 4 * t * (1 - t), lane: this.line, taken: false })
-    }
-  }
-
-  private append(): void {
-    const last = this.decks[this.decks.length - 1]
-    const id = last.id + 1
-    // Gaps stay as wide as the calm pace can jump, because a lost shield brings it back at any moment. Everything else is laid out
-    // for the speed she will have here, and half of what the pace adds to it is taken from the time between obstacles.
-    const calm = pace(last.end), boost = PACE_STEP ** this.paceAt(last.end), speed = calm * boost, stride = calm * Math.sqrt(boost)
-    const difficulty = clamp(last.end / 33000)
-    const rail = !last.ramp && !last.wide && (id === 2 || (id > 3 && this.random() < 0.28))
-    const wide = !last.wide && (id === 5 || (id > 6 && this.random() < 0.16 + difficulty * 0.15))
-    const ramp = !wide && (id === 3 || (id > 3 && this.random() < 0.21))
-    const gapTime = rail ? 1.29 : last.wide ? 1.01 : last.ramp ? 0.76 : 0.42 + this.random() * (0.09 + difficulty * 0.08)
-    const start = last.end + (rail ? speed : calm) * gapTime
-    const landing = last.end + speed * gapTime
-    const y = id < 3 ? 0 : clamp(last.y + (Math.floor(this.random() * 3) - 1) * 55, -55, 55)
-    if (rail) {
-      const top = Math.min(last.y, y) - 52
-      const bar = { start: last.end + speed * 0.21, end: start + 48, y: top, lane: this.line }
-      this.rails.push(bar)
-      if (id === 2) this.rails.push({ ...bar, lane: -1 }, { ...bar, lane: 1 })
-      this.trail(last.end - speed * 0.1, bar.start + speed * 0.29, last.y - 140, top - 103, 86, 5)
-      this.trail(bar.start + speed * 0.55, bar.end - 22, top - 63, top - 63, 0, 4)
-    } else if (last.wide) {
-      this.trail(last.end - speed * 0.13, last.end + speed * 0.27, last.y - 129, last.y - 236, 32, 4)
-      this.trail(last.end + speed * 0.4, landing + speed * 0.04, last.y - 314, y - 224, 98, 6)
-    } else if (last.ramp) {
-      this.trail(last.end, landing, last.y - 126, y - 200, 167, 6)
-    } else {
-      this.trail(last.end - speed * 0.13, landing + speed * 0.11, last.y - 133, y - 136, 106, 5)
-    }
-
-    const count = id <= 3 ? 1 : Math.floor(this.random() * (2.5 + difficulty + this.paceAt(last.end) * 0.35))
-    // Never sooner than she can have landed and looked up.
-    const clear = rail ? start + speed * 0.8 : last.end + speed * (last.wide ? 1.7 : last.ramp ? 1.36 : 1.2)
-    let cursor = Math.max(clear, start + stride * (1.12 - difficulty * 0.32))
-    for (let i = 0; i < count; i++) {
-      if (id === 3 || (id > 3 && this.random() < 0.29)) {
-        // The clear line always moves by one lane, even on successive walls.
-        this.line = this.line === 0 ? (this.random() < 0.5 ? -1 : 1) : 0
-        for (const lane of LANES) {
-          if (lane !== this.line) this.hazards.push({ kind: 'wall', lane, span: 1, x: cursor, half: 27, y })
-        }
-        this.trail(cursor - speed * 0.38, cursor + speed * 0.14, y - 68, y - 68, 0, 4)
-      } else {
-        const gate = id === 1 || (id !== 2 && this.random() < 0.48)
-        const span = id === 1 || (id > 3 && this.random() < 0.48) ? 3 : 1
-        const half = gate ? 50 : 27
-        this.hazards.push({ kind: gate ? 'gate' : 'barrier', x: cursor, half, y, span, lane: span === 3 ? 0 : this.line })
-        if (gate) this.trail(cursor - 75, cursor + 75, y - 39, y - 39, 0, 3)
-        else this.trail(cursor - 133 * boost, cursor + 133 * boost, y - 134, y - 134, 98, 5)
-      }
-      cursor += stride * (1.43 - difficulty * 0.44 + this.random() * 0.32)
-    }
-    const end = cursor + stride * (0.28 + this.random() * 0.48) + (ramp ? RAMP_LENGTH : 0)
-    this.decks.push({ start, end, y, ramp, wide, id, boost: PACE_STEP ** this.paceAt(end) })
-  }
 }
 
 export class Run {
@@ -169,7 +83,7 @@ export class Run {
   stars = 0
   charge = 0
   shield = false
-  /** Stars since the last lost shield. */
+  /** Stars and well-timed tricks since the last lost shield. */
   combo = 0
   /** Steps the pace has gone up since the last lost shield. */
   pace = 0
@@ -177,9 +91,18 @@ export class Run {
   boost = 1
   bestCombo = 0
   topSpeed = 0
+  /** Well-timed tricks in a row. */
+  streak = 0
+  bestStreak = 0
+  /** Tricks that were timed perfectly. */
+  perfects = 0
   sliding = false
   crouch = 0
   grinding = false
+  /** The wall she is on. */
+  riding: Board | null = null
+  /** 1 while she stands on a wall instead of the track. */
+  tilt = 0
   grounded = true
   spin = 0
   impact = 0
@@ -190,10 +113,15 @@ export class Run {
   lane = 0
   targetLane = 0
   lean = 0
+  /** The leg of the route she is on. */
+  leg = 0
+  crash: Crash | null = null
+  /** Stacks that she broke. Replaced and never changed, so that copies of a run stay apart. */
+  smashed: readonly Hazard[] = []
+  events: Cue[] = []
+  private points = 0
   private laneOrigin = 0
   private carveTime = 1
-  crash: Crash | null = null
-  events: Cue[] = []
   private grace = 0
   private jumpBuffer = 0
   private jumps = 0
@@ -201,6 +129,16 @@ export class Run {
   private slideHeld = false
   private slideTime = 0
   private gateEnd = 0
+  /** Gravity of this flight. The shield carries her more gently. */
+  private pull = GRAVITY
+  /** She swiped down in this flight. */
+  private slammed = false
+  /** The side of a swipe outward, and how long it stays good. */
+  private reach: -1 | 1 = 1
+  private reachTime = 0
+  /** When the grind or ride began, and the beat of it that was tapped last. In the air 0 is the top, once for every push. */
+  private heldFrom = 0
+  private tapped = -1
 
   constructor(seed: number) {
     this.course = new Course(seed)
@@ -208,17 +146,65 @@ export class Run {
 
   get distance(): number { return Math.floor(this.x / METER) }
 
+  /** Whether the run ended in the water. */
+  get fell(): boolean { return this.crash !== null && this.y > DEPTH }
+
+  get score(): number { return Math.floor(this.points) }
+
+  /** What points are worth. */
+  get multiplier(): number { return 1 + comboStage(this.combo) }
+
   landingX(y: number): number {
-    const remaining = Math.sqrt(Math.max(0, this.vy ** 2 + 2 * GRAVITY * (y - this.y)))
-    return this.x + this.speed * Math.max(0, remaining - this.vy) / GRAVITY
+    const remaining = Math.sqrt(Math.max(0, this.vy ** 2 + 2 * this.pull * (y - this.y)))
+    return this.x + this.speed * Math.max(0, remaining - this.vy) / this.pull
+  }
+
+  /** Something happened that is worth something. */
+  private mark(cue: Cue, extra = 0): void {
+    this.events.push(cue)
+    this.points += ((POINTS[cue] ?? 0) + extra) * this.multiplier
+  }
+
+  /** Raises the combo, one by one so that no stage is missed. */
+  private gain(count: number): void {
+    for (let i = 0; i < count; i++) {
+      this.combo++
+      if (COMBO_STAGES.some(stage => stage === this.combo)) this.mark('combo')
+    }
+    this.bestCombo = Math.max(this.bestCombo, this.combo)
   }
 
   steer(direction: -1 | 1): void {
-    const next = clamp(this.targetLane + direction, -1, 1)
-    if (next === this.targetLane) return
+    if (this.riding) return
+    const next = this.targetLane + direction
+    if (this.grinding) {
+      // Above a gap there is only the next rail to go to.
+      if (this.railBeside(direction)) {
+        this.shift(next)
+        this.takeoff(HOP_PUSH)
+        this.mark('hop')
+      } else if (Math.abs(next) <= 1 && this.deckAt(this.x)) this.shift(next)
+      return
+    }
+    if (Math.abs(next) <= 1) return this.shift(next)
+    this.reach = direction
+    this.reachTime = WALL_BUFFER
+  }
+
+  private shift(lane: number): void {
     this.laneOrigin = this.lane
-    this.targetLane = next
+    this.targetLane = lane
     this.carveTime = 0
+  }
+
+  /** The rail that a hop to that side would reach. */
+  railBeside(direction: -1 | 1): Rail | undefined {
+    const landing = this.x + this.speed * HOP_TIME
+    return this.course.rails.find(({ lane, start, end }) => lane === this.targetLane + direction && landing >= start - LIP && landing <= end)
+  }
+
+  private deckAt(x: number): Deck | undefined {
+    return this.course.decks.find(deck => x >= deck.start - LIP && x <= deck.end + LIP)
   }
 
   private carve(): void {
@@ -231,7 +217,7 @@ export class Run {
   }
 
   private overlaps(h: Hazard): boolean {
-    return Math.abs(h.x - this.x) <= h.half + 12 && Math.abs(this.lane - h.lane) < h.span / 2 + 0.06
+    return !this.smashed.includes(h) && Math.abs(h.x - this.x) <= h.half + 12 && Math.abs(this.lane - h.lane) < h.span / 2 + 0.06
   }
 
   jump(): void {
@@ -244,63 +230,172 @@ export class Run {
 
   slide(held: boolean): void {
     this.slideHeld = held
-    if (!held) return
+    if (!held || this.riding) return
     this.slideTime = 0.65
     this.jumpBuffer = 0
-    if (!this.grounded) this.vy = Math.max(this.vy, 700)
+    if (this.grounded) return
+    this.vy = Math.max(this.vy, 700)
+    this.slammed = true
+  }
+
+  /** Seconds until the next good moment for a tap, negative right after it, or null if there is none: the top of a flight, and every beat on a rail or a wall. */
+  get moment(): number | null {
+    if (this.grinding || this.riding) {
+      const beat = this.nextBeat
+      return beat === this.tapped ? null : this.heldFrom + beat * BEAT - this.elapsed
+    }
+    if (this.grounded || this.rescue > 0 || this.tapped === 0) return null
+    const left = -this.vy / this.pull
+    return left < -GOOD ? null : left
+  }
+
+  private get nextBeat(): number {
+    return Math.max(1, Math.round((this.elapsed - this.heldFrom) / BEAT))
+  }
+
+  /** An extra trick. It takes no skill to survive without it, and good timing to make it count. */
+  tap(): void {
+    const left = this.moment
+    if (left === null || this.crash) return
+    this.tapped = this.grinding || this.riding ? this.nextBeat : 0
+    const off = Math.abs(left)
+    if (off > GOOD) {
+      this.streak = 0
+      this.events.push('miss')
+      return
+    }
+    this.streak++
+    this.bestStreak = Math.max(this.bestStreak, this.streak)
+    if (off <= PERFECT) this.perfects++
+    this.mark(off <= PERFECT ? 'perfect' : 'good', STREAK_POINTS * Math.min(this.streak - 1, STREAK_LIMIT))
+    this.gain(off <= PERFECT ? PERFECT_COMBO : GOOD_COMBO)
   }
 
   step(): void {
     if (this.crash) return
     this.elapsed += STEP
     this.hurry()
-    this.speed = pace(this.x) * this.boost * Math.min(1, 0.36 + this.elapsed * 1.1)
+    this.speed = calmPace(this.x) * this.boost * Math.min(1, 0.36 + this.elapsed * 1.1)
     this.topSpeed = Math.max(this.topSpeed, this.speed)
     this.protection -= STEP
     this.impact = Math.max(0, this.impact - STEP * 4.6)
     this.rescue = Math.max(0, this.rescue - STEP * 1.8)
     this.slideTime -= STEP
     this.grace -= STEP
+    this.reachTime -= STEP
     if (this.spin > 0) this.spin = Math.max(0, this.spin - STEP / 0.51)
-    this.sliding = this.slideHeld || this.slideTime > 0 || this.x < this.gateEnd
+    this.sliding = !this.riding && (this.slideHeld || this.slideTime > 0 || this.x < this.gateEnd)
     this.crouch = clamp(this.crouch + (this.sliding ? 17 : -8) * STEP)
     this.balance = clamp(this.balance + (this.grinding ? 8 : -6) * STEP)
-    if (this.jumpBuffer > 0 && this.jumps < 2 && this.x >= this.gateEnd) {
-      this.slideTime = 0
-      this.slideHeld = false
-      const double = this.jumps === 1
-      this.takeoff(double ? DOUBLE_PUSH : PUSH)
-      if (double) this.spin = 1
-      this.events.push(double ? 'flip' : 'pop')
-    }
+    this.tilt = clamp(this.tilt + (this.riding ? 6 : -5) * STEP)
+    if (this.jumpBuffer > 0 && this.jumps < 2 && this.x >= this.gateEnd) this.spring()
     this.jumpBuffer -= STEP
-    this.carve()
+    if (this.reachTime > 0) this.mount()
     this.x += this.speed * STEP
     this.course.extend(this.x)
-    const oldY = this.y
-    this.vy += GRAVITY * STEP
-    this.y += this.vy * STEP
-    this.moveOverGround(oldY)
-    this.airborne = this.grounded ? 0 : this.airborne + STEP
+    if (this.riding) this.ride(this.riding)
+    else {
+      this.carve()
+      const oldY = this.y
+      this.vy += this.pull * STEP
+      this.y += this.vy * STEP
+      this.moveOverGround(oldY)
+    }
+    this.airborne = this.grounded || this.riding ? 0 : this.airborne + STEP
     this.collide()
+    this.points += (this.speed / METER * METRE_POINTS + (this.grinding || this.riding ? HOLD_POINTS : 0)) * STEP * this.multiplier
+    const leg = legAt(this.x / METER)
+    if (leg > this.leg) this.mark('arrive')
+    this.leg = leg
   }
 
   private hurry(): void {
     const pace = this.course.paceAt(this.x)
-    if (pace > this.pace) this.events.push('faster')
+    if (pace > this.pace) this.mark('faster')
     this.pace = pace
     const wanted = PACE_STEP ** pace
     // Speeds up over a second or two, and drops back at once.
     this.boost += (wanted - this.boost) * STEP * (wanted > this.boost ? 1.6 : 4)
   }
 
+  /** A jump from the ground, a rail or a wall, or the one more that she has in the air. */
+  private spring(): void {
+    this.slideTime = 0
+    this.slideHeld = false
+    const double = this.jumps === 1 && !this.riding
+    const edge = !double && !this.riding && this.atTheEdge()
+    if (this.riding) this.dismount()
+    this.takeoff(double ? DOUBLE_PUSH : PUSH)
+    if (double) this.spin = 1
+    this.mark(double ? 'flip' : 'pop')
+    if (edge) this.mark('edge')
+  }
+
+  /** Whether she leaves a deck at the last moment, or even a little later. */
+  private atTheEdge(): boolean {
+    if (this.grinding) return false
+    if (!this.grounded) return this.grace > 0
+    const deck = this.deckAt(this.x)
+    return deck !== undefined && deck.exit !== 'ramp' && deck.exit !== 'pads' && deck.end - this.x < this.speed * LAST_MOMENT
+  }
+
   private takeoff(force: number): void {
     this.vy = -force
+    this.pull = GRAVITY
     this.grounded = false
     this.grinding = false
+    this.slammed = false
+    this.tapped = -1
     this.jumps++
     this.grace = 0
     this.jumpBuffer = 0
+  }
+
+  /** Steps onto the wall that she swiped toward, as soon as she is beside it. */
+  private mount(): void {
+    const { reach, speed } = this
+    if (this.targetLane !== reach || Math.abs(this.lane - reach) > WALL_REACH) return
+    const board = this.course.boards.find(({ side, start, end }) => side === reach && this.x >= start && this.x < end - speed * 0.35)
+    if (!board) return
+    const above = this.wallLine(board) - this.y
+    if (above < -60 || above > 290) return
+    this.reachTime = 0
+    this.riding = board
+    this.heldFrom = this.elapsed
+    this.tapped = -1
+    this.jumps = 0
+    this.vy = 0
+    this.grounded = this.grinding = false
+    this.slideTime = this.spin = 0
+    this.slideHeld = false
+    this.mark('ride')
+  }
+
+  /** Height of the track beside a wall. */
+  private wallLine({ start, end, from, to }: Board): number {
+    return from + (to - from) * clamp((this.x - start) / (end - start))
+  }
+
+  private ride(board: Board): void {
+    const along = clamp((this.x - board.start) / (board.end - board.start)), high = WALL_LOW + (WALL_HIGH - WALL_LOW) * Math.sin(Math.PI * along)
+    // Glides up to where a ride belongs, however she got onto the wall.
+    const settle = Math.min(1, STEP * 13)
+    this.y += (this.wallLine(board) - high - this.y) * settle
+    const out = board.side * (WALL_LANE + (this.wallLine(board) - this.y) * WALL_LEAN)
+    this.lane += (out - this.lane) * settle
+    this.lean += (-0.35 * board.side - this.lean) * 0.1
+    if (this.x < board.end) return
+    this.dismount()
+    this.vy = -260
+    this.pull = GRAVITY
+    this.tapped = 0
+  }
+
+  private dismount(): void {
+    const { side } = this.riding!
+    this.riding = null
+    this.jumps = 0
+    this.shift(side)
   }
 
   private moveOverGround(oldY: number): void {
@@ -313,10 +408,14 @@ export class Run {
     for (const h of this.course.hazards) {
       if (!this.overlaps(h)) continue
       const roof = obstacleTop(h)
-      if (oldY <= roof + 5 && this.y >= roof) {
-        this.land(roof, false, !wasOnGround)
-        return
+      if (oldY > roof + 5 || this.y < roof) continue
+      this.land(roof, false, !wasOnGround)
+      // Nothing that breaks can carry her.
+      if (h.kind === 'stack') {
+        this.smash(h)
+        this.takeoff(SMASH_PUSH)
       }
+      return
     }
     for (const bar of this.course.rails) {
       if (Math.abs(this.lane - bar.lane) > 0.29 || this.x < bar.start - LIP || this.x > bar.end || oldY > bar.y + 8 || this.y < bar.y) continue
@@ -327,12 +426,18 @@ export class Run {
       if (this.x < deck.start - LIP || this.x > deck.end + LIP) continue
       const rise = rampRise(deck, this.x)
       const top = deck.y - rise
-      if (oldY > top + 10 || this.y < top) continue
+      if (oldY > top + STEP_UP || this.y < top) continue
+      const { slammed } = this
       this.angle = -Math.atan(2 * Math.sqrt(rise * RAMP_HEIGHT) / RAMP_LENGTH)
       this.land(top, false, !wasOnGround)
-      if (deck.ramp && this.x >= deck.end) {
-        this.takeoff(PUSH + 64)
-        this.events.push('launch')
+      // A little before its end, because at the highest pace one step can be longer than the lip.
+      if (deck.exit === 'ramp' && this.x >= deck.end - LIP) {
+        this.takeoff(RAMP_PUSH)
+        this.mark('launch')
+      } else if (this.course.pads.some(pad => Math.abs(pad.x - this.x) < PAD_REACH && Math.abs(pad.lane - this.lane) < PAD_WIDTH)) {
+        this.slideTime = 0
+        this.takeoff(slammed ? SLAM_PUSH : BOUNCE_PUSH)
+        this.mark(slammed ? 'slam' : 'bounce')
       }
       return
     }
@@ -342,15 +447,26 @@ export class Run {
 
   private land(top: number, rail: boolean, fresh: boolean): void {
     if (fresh) {
-      this.events.push(rail ? 'grind' : 'land')
+      if (rail) {
+        this.heldFrom = this.elapsed
+        this.tapped = -1
+        this.mark('grind')
+      } else this.events.push('land')
       this.impact = clamp(this.vy / 800)
     }
     this.grounded = true
     this.grinding = rail
+    this.slammed = false
     this.jumps = 0
+    this.pull = GRAVITY
     this.y = top
     this.vy = 0
     this.spin = 0
+  }
+
+  private smash(stack: Hazard): void {
+    this.smashed = [...this.smashed.filter(({ x }) => x > this.x - 30 * METER), stack]
+    this.mark('smash')
   }
 
   private collide(): void {
@@ -359,28 +475,28 @@ export class Run {
       if (Math.abs(star.y - (this.y - (this.sliding ? 38 : 71))) > (this.grounded ? 78 : 94)) continue
       star.taken = true
       this.stars++
-      this.combo++
-      this.bestCombo = Math.max(this.bestCombo, this.combo)
       if (!this.shield && ++this.charge === SHIELD_COST) {
         this.shield = true
-        this.events.push('shield')
-      } else this.events.push('star')
-      if (COMBO_STAGES.some(stage => stage === this.combo)) this.events.push('combo')
+        this.mark('shield')
+      } else this.mark('star')
+      this.gain(1)
     }
     for (const hazard of this.course.hazards) {
       if (!this.overlaps(hazard)) continue
-      if (hazard.kind === 'gate' && this.sliding && this.y >= hazard.y - 16) {
+      if (this.sliding && hazard.kind === 'gate' && this.y >= hazard.y - 16) {
         // A tap that clears the leading edge keeps the skater low through the exit.
         this.gateEnd = hazard.x + hazard.half + 39
         continue
       }
       if (this.y <= obstacleTop(hazard)) continue
-      if (this.protection <= 0) this.hit(hazard.kind, hazard.x)
+      if (this.sliding && hazard.kind === 'stack') this.smash(hazard)
+      else if (this.protection <= 0) this.hit(hazard.kind, hazard.x)
     }
-    if (this.y > 146) this.hit('gap')
+    if (this.y > DEPTH && this.vy > 0) this.hit(FALLS[this.course.decks.findLast(deck => deck.end < this.x)?.exit ?? 'jump'])
   }
 
   private hit(reason: Crash, x = this.x): void {
+    this.streak = 0
     if (!this.shield) {
       this.crash = reason
       this.events.push('crash')
@@ -394,17 +510,24 @@ export class Run {
     this.course.cleanFrom = this.x
     this.protection = 0.85
     this.rescue = 1
-    if (reason === 'wall') {
-      this.laneOrigin = this.lane
-      this.targetLane = openingAt(this.course.hazards, x)
-      this.carveTime = 0
-    } else if (reason === 'gate') {
-      this.slideTime = 0.6
-    } else {
+    if (reason === 'wall') this.shift(openingAt(this.course.hazards, x))
+    else if (reason === 'gate') this.slideTime = 0.6
+    else {
       this.jumps = 0
       this.slideTime = 0
-      this.takeoff(reason === 'gap' ? 1120 : PUSH)
+      if (this.y > DEPTH) this.float()
+      else this.takeoff(PUSH)
     }
     this.events.push('save')
+  }
+
+  /** The shield carries her over to the next deck. It always lifts her equally high, so a wide gap only takes longer. */
+  private float(): void {
+    const next = this.course.decks.find(deck => deck.end > this.x)!
+    const time = Math.max(RESCUE_TIME, (next.start - this.x) / calmPace(this.x) + 0.25)
+    this.takeoff(4 * RESCUE_HEIGHT / time)
+    this.pull = 8 * RESCUE_HEIGHT / time ** 2
+    // Down to the middle, where something can carry her from.
+    this.shift(clamp(this.targetLane, -1, 1))
   }
 }

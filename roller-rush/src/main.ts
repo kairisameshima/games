@@ -1,20 +1,27 @@
 import './style.css'
+import { Board } from './board.ts'
 import { Career } from './career.ts'
 import { Coach } from './coach.ts'
-import { handheld } from './device.ts'
+import { calm, handheld } from './device.ts'
 import { Hud } from './hud.ts'
 import { watchLoading } from './library.ts'
 import { TRICK_NAMES } from './moves.ts'
 import type { Outfit } from './outfits.ts'
 import { element } from './page.ts'
 import { Report } from './report.ts'
-import { clamp, comboStage, Run, STEP, type Crash, type Cue } from './run.ts'
+import { VENUES, VENUE_NAMES, type Venue } from './route.ts'
+import { clamp } from './course.ts'
+import { comboStage, POINTS, Run, STEP, type Crash, type Cue } from './run.ts'
+import { Scores } from './scores.ts'
 import { Sounds } from './sound.ts'
 import { Swipes, type Way } from './swipes.ts'
+import { Venues } from './venues.ts'
 import { ChaseView } from './view.ts'
 import { Wardrobe } from './wardrobe.ts'
 
-type Mode = 'loading' | 'failed' | 'ready' | 'wardrobe' | 'playing' | 'paused' | 'over'
+type Mode = 'loading' | 'failed' | 'ready' | 'wardrobe' | 'playing' | 'paused' | 'over' | 'board'
+/** A run has to clear this many points before a mid-run "new best" means anything. */
+const MIN_RECORD_SCORE = 500
 /** Milliseconds of slow motion after a wipeout. */
 const SLOW_MOTION = 480
 /** Beats that are counted before a paused run goes on, and their length in milliseconds. */
@@ -26,13 +33,22 @@ const BEAT = 430
  */
 const LESSON_RATE = 0.1
 const LESSON_FADE = 0.7
+/** Seconds of that after which an extra trick, which nobody has to do, is let go. */
+const PATIENCE = 1.6
+/** Speed of the world as she smashes through something or slams down. It is back to normal within a tenth of a second, just long enough to feel the hit. */
+const HIT_RATE = 0.06
 /** Milliseconds between frames. Phones with fast displays draw every other frame, which keeps them cool. */
 const SHORTEST_FRAME = handheld ? 10 : 0
 const SOONEST_RELOAD = 10_000
 /** Radians the skater turns per pixel of dragging on the wardrobe screen. */
 const TURN_PER_PIXEL = 0.012
-const hints: Record<Crash, string> = { gap: 'Jump at the arrows, flip for more', barrier: 'Jump or dodge striped barriers', gate: 'Slide under the arrows', wall: 'Steer into the open lane' }
-const tricks: Partial<Record<Cue, string>> = { grind: 'Rail grind!', launch: 'Big air!', shield: 'Shield up!', save: 'Saved!' }
+const hints: Record<Crash, string> = {
+  gap: 'Jump at the arrows, flip for more', rail: 'Hop to the next rail before one ends', board: 'Steer into the wall to ride across', barrier: 'Jump or dodge striped barriers',
+  gate: 'Slide under the arrows', wall: 'Steer into the open lane', stack: 'Slide through stacks to smash them',
+}
+const tricks: Partial<Record<Cue, string>> = {
+  grind: 'Rail grind!', launch: 'Big air!', shield: 'Shield up!', save: 'Saved!', hop: 'Rail hop!', ride: 'Wall ride!', bounce: 'Bounce!', slam: 'Power slam!', smash: 'Smash!', edge: 'Last second!',
+}
 
 const canvas = element<HTMLCanvasElement>('canvas')
 const play = element<HTMLButtonElement>('#play')
@@ -43,7 +59,8 @@ const shelf = element('#shelf')
 const lens = element('#lens')
 const audio = element('#audio')
 const loading = element('#loading')
-const bestChip = element('#best')
+const bestChip = element<HTMLButtonElement>('#best')
+const cover = element('#cover')
 
 let mode: Mode = 'loading'
 let run = new Run(7)
@@ -58,9 +75,13 @@ let stoppedAt = 0
 /** When the count before a paused run is over. */
 let goesOn = 0
 let turning: { id: number; x: number } | null = null
-/** Longest run before the current one, and whether this one is longer already. */
-let previousBest = 0
-let surpassed = false
+/** Best score before the current run, and whether this one has passed it already. */
+let previousBestScore = 0
+let surpassedScore = false
+/** Where the leaderboard was opened from, to go back to it. */
+let boardFrom: 'ready' | 'over' = 'ready'
+/** The place that was chosen and is not here yet. */
+let heading: Venue | null = null
 /** Outfits unlocked in the current run. */
 let fresh: Outfit[] = []
 /** Where the row under the results leads. */
@@ -72,11 +93,18 @@ const sounds = new Sounds()
 const career = new Career(recall('career'), Number(recall('best')))
 const coach = new Coach(recall('coach'))
 const hud = new Hud(coach)
+const scores = new Scores(recall('scores'))
+const board = new Board(scores)
 const report = new Report(share => sounds.tick(share), () => sounds.fanfare())
 const swipes = new Swipes(swipe)
 sounds.muted = recall('mute') === 'true'
 /** The low camera right behind her, instead of the wide view from above. */
 let close = recall('camera') === 'close'
+/** The place where runs begin. */
+let venue: Venue = VENUES.find(name => name === recall('venue')) ?? VENUES[0]
+/** The initials she had last time, kept as the default. */
+let lastInitials = recall('initials') ?? 'YOU'
+const venues = new Venues(venue, pickVenue)
 
 /** Saved values, or null in browsers that keep none. */
 function recall(key: string): string | null {
@@ -104,9 +132,9 @@ function remember(): void {
 }
 
 function updateBest(): void {
-  const { best } = career.totals
+  const { best } = scores
   bestChip.hidden = best === 0
-  bestChip.querySelector('span')!.textContent = `${best.toLocaleString('en-US')} m`
+  bestChip.querySelector('span')!.textContent = best.toLocaleString('en-US')
 }
 
 function updateSound(): void {
@@ -117,9 +145,9 @@ function updateSound(): void {
 function updateStart(): void {
   const locked = mode === 'wardrobe' && wardrobe.locked
   for (const button of [play, skate]) {
-    button.disabled = locked || dressing !== null
+    button.disabled = locked || dressing !== null || heading !== null
     button.querySelector('use')!.setAttribute('href', locked ? '#lock' : '#go')
-    button.querySelector('span')!.textContent = locked ? 'Locked' : dressing ? 'Changing' : 'Start run'
+    button.querySelector('span')!.textContent = locked ? 'Locked' : dressing ? 'Changing' : heading ? 'Loading' : 'Start run'
   }
 }
 
@@ -132,7 +160,7 @@ function switchCamera(): void {
   sounds.unlock()
   sounds.swish()
   if (mode === 'paused') render(0)
-  else hud.trick(close ? 'Close camera' : 'Wide camera')
+  else hud.trick(close ? 'Near camera' : 'Far camera')
 }
 
 function resize(): void {
@@ -150,8 +178,92 @@ function topOf(part: HTMLElement): number {
 function frameTitle(): void {
   if (mode !== 'ready' && mode !== 'wardrobe') return
   const { clientWidth: width, clientHeight: height } = canvas
-  const [above, below, gap] = mode === 'ready' ? [logo, play, 0.02] : [caption, shelf, 0.045]
+  const [above, below, gap] = mode === 'ready' ? [logo, venues.root, 0.02] : [caption, shelf, 0.045]
   view.frameTitle(width <= height ? { top: (topOf(above) + above.offsetHeight) / height + 0.015, bottom: topOf(below) / height - gap } : null)
+}
+
+/** Opens the leaderboard, from the title or from the results. */
+function openBoard(from: 'ready' | 'over'): void {
+  if (mode !== 'ready' && mode !== 'over') return
+  sounds.unlock()
+  boardFrom = from
+  enter('board')
+  board.refresh()
+}
+
+function closeBoard(): void {
+  if (mode !== 'board') return
+  enter(boardFrom)
+  if (boardFrom === 'ready') frameTitle()
+}
+
+/** The back chip means different things depending on what it is behind. */
+function back(): void {
+  if (mode === 'wardrobe') closeWardrobe()
+  else if (mode === 'board') closeBoard()
+}
+
+/** Lets the cover fall over the picture, or lifts it. */
+async function draw(covered: boolean): Promise<void> {
+  const [from, to] = covered ? [0, 1] : [1, 0]
+  await cover.animate({ opacity: [from, to] }, { duration: calm ? 0 : 200, easing: 'ease-out', fill: 'forwards' }).finished
+}
+
+/** Chooses the place where runs begin. Until its files are here, the start button waits for them, and the player may still choose another. */
+async function pickVenue(next: Venue): Promise<void> {
+  if (mode !== 'ready' || next === (heading ?? venue)) return
+  sounds.unlock()
+  sounds.swish()
+  heading = next === venue ? null : next
+  venues.select(next)
+  updateStart()
+  try {
+    await view.open(next)
+    venues.mark(next, 'ready')
+  } catch (error) {
+    venues.mark(next, 'failed')
+    console.warn('This place did not load', error)
+    if (heading !== next) return
+    heading = null
+    venues.select(venue)
+    updateStart()
+    return
+  }
+  if (heading !== next) return
+  venue = next
+  save('venue', next)
+  await draw(true)
+  await view.visit(venue)
+  render(0)
+  frameTitle()
+  // Behind the curtain the player may have chosen a third one, which then follows by itself.
+  if (heading === next) heading = null
+  updateStart()
+  await draw(false)
+}
+
+/** Readies the rest of the place on the title, and then fetches the others, one after another. */
+async function openPlaces(): Promise<void> {
+  await view.settle()
+  for (const place of VENUES) {
+    if (place === venue) continue
+    try {
+      await view.open(place)
+      venues.mark(place, 'ready')
+    } catch (error) {
+      venues.mark(place, 'failed')
+      console.warn('This place did not load', error)
+    }
+  }
+}
+
+/** The extra trick: a tap on touch, X on a keyboard, or a right or middle click. */
+function trick(): void {
+  if (mode !== 'playing' || goesOn) return
+  const hits = run.streak
+  run.tap()
+  // Only a tap at the right moment shows that the player has understood it.
+  if (run.streak > hits) coach.made('tap')
 }
 
 function enter(next: Mode): void {
@@ -170,8 +282,8 @@ function begin(title: boolean): void {
 }
 
 function launch(): void {
-  previousBest = career.totals.best
-  surpassed = false
+  previousBestScore = scores.best
+  surpassedScore = false
   enter('playing')
   hud.update(run)
 }
@@ -214,6 +326,7 @@ function halt(next: 'paused' | 'over'): void {
   hud.hush()
   run.slide(false)
   sounds.roll(0, false, false)
+  if (next === 'paused') sounds.surround(null, false)
 }
 
 function pause(): void {
@@ -221,7 +334,7 @@ function pause(): void {
   if (mode !== 'playing') return
   halt('paused')
   remember()
-  element('#so-far').textContent = `${run.distance.toLocaleString('en-US')} m${run.combo ? `, combo ${run.combo}` : ''}`
+  element('#so-far').textContent = `${run.score.toLocaleString('en-US')} points, ${run.distance.toLocaleString('en-US')} m`
   render(0)
 }
 
@@ -230,11 +343,20 @@ function finish(crash: Crash): void {
   coach.missed(crash)
   remember()
   element('#reason').textContent = hints[crash]
-  report.show(run, previousBest)
+  report.show(run, scores, { venue, outfit: career.worn.id }, lastInitials, onInitials)
+  updateBest()
   offered = wardrobe.report(fresh)
   wardrobe.refresh()
   // Ready before the player gets to try it on.
   for (const outfit of fresh) view.prepare(outfit).catch(unavailable)
+}
+
+/** The initials on the board changed, by a run that just made it or by the player steering a wheel. */
+function onInitials(initials: string): void {
+  lastInitials = initials
+  save('initials', initials)
+  save('scores', scores.serialize())
+  updateBest()
 }
 
 /** Opens the wardrobe, on a certain outfit if there is one. */
@@ -247,6 +369,7 @@ function openWardrobe(outfit: Outfit | null): void {
   updateStart()
   frameTitle()
   if (outfit) wardrobe.pick(outfit)
+  wardrobe.reveal()
 }
 
 function closeWardrobe(): void {
@@ -307,14 +430,14 @@ function key(event: KeyboardEvent): void {
   const left = code === 'ArrowLeft' || code === 'KeyA'
   const right = code === 'ArrowRight' || code === 'KeyD'
   const down = code === 'ArrowDown' || code === 'KeyS'
-  if (!left && !right && !down && !['KeyP', 'Escape', 'Space', 'KeyW', 'ArrowUp', 'Enter', 'KeyR', 'KeyC'].includes(code)) return
+  if (!left && !right && !down && !['KeyP', 'Escape', 'Space', 'KeyW', 'ArrowUp', 'Enter', 'KeyR', 'KeyC', 'KeyX'].includes(code)) return
   event.preventDefault()
   if (event.repeat) return
   if (event.type === 'keyup') {
     // Until here the slide was held.
     if (down) run.slide(false)
   } else if (code === 'KeyP' || code === 'Escape') {
-    if (mode === 'wardrobe') closeWardrobe()
+    if (mode === 'wardrobe' || mode === 'board') back()
     else pause()
   } else if (code === 'KeyC') switchCamera()
   else if (code === 'KeyR' && mode === 'paused') restart()
@@ -323,10 +446,16 @@ function key(event: KeyboardEvent): void {
     if (!left && !right && !down) start()
   } else if (left || right) move(left ? 'left' : 'right')
   else if (down) move('down')
+  else if (code === 'KeyX') trick()
   else if (code !== 'Enter' && code !== 'KeyR') move('up')
 }
 
 function press(event: PointerEvent): void {
+  if (event.button === 1 || event.button === 2) {
+    event.preventDefault()
+    trick()
+    return
+  }
   if (event.button !== 0) return
   if (mode === 'wardrobe') turning = { id: event.pointerId, x: event.clientX }
   else if (mode === 'playing') swipes.press(event)
@@ -344,29 +473,39 @@ function release(event: PointerEvent): void {
   if (turning?.id === event.pointerId) turning = null
   const tapped = swipes.release(event) && event.type === 'pointerup'
   if (!tapped || mode !== 'playing') return
-  // A finger that only taps expects something, so it learns what to do instead.
   if (event.pointerType === 'mouse') move('up')
+  else if (run.moment !== null) trick()
+  // A finger that taps where there is no trick to time expects something, so it learns what to do instead.
   else hud.trick('Swipe to move')
+}
+
+/** A named cue with the points it was worth, multiplied as they were when it happened. Some, like a shield save, carry none of their own. */
+function worth(name: string, cue: Cue): string {
+  const amount = (POINTS[cue] ?? 0) * run.multiplier
+  return amount > 0 ? `${name} +${amount.toLocaleString('en-US')}` : name
 }
 
 function step(): void {
   run.step()
   const stage = comboStage(run.combo)
   for (const cue of run.events) {
-    sounds.play(cue, cue === 'combo' ? stage : run.stars)
+    sounds.play(cue, cue === 'combo' ? stage : cue === 'star' ? run.stars : run.streak)
     if (cue === 'land' && stage) sounds.chime(stage)
-    view.burst(run, cue)
+    if (cue === 'smash' || cue === 'slam') rate = HIT_RATE
+    view.burst(run, cue, clock)
     career.record(cue, run)
     if (cue === 'star' || cue === 'shield') hud.collect(view.spot())
     if (cue === 'combo') hud.banner(`${run.combo} combo!`, 'combo', stage)
-    else if (cue === 'faster') hud.banner('Speed up!', 'pace')
-    const name = cue === 'flip' ? TRICK_NAMES[view.trick] : tricks[cue]
-    if (name) hud.trick(name)
+    else if (cue === 'faster') hud.banner(worth('Speed up!', cue), 'pace')
+    else if (cue === 'arrive') hud.banner(worth(VENUE_NAMES[view.whereabouts(run).venue], cue), 'arrive')
+    else if (cue === 'perfect' || cue === 'good') hud.trick(run.streak > 1 ? `${cue === 'perfect' ? 'Perfect' : 'Good'} x${run.streak}` : `${cue === 'perfect' ? 'Perfect' : 'Good'}!`)
+    else if (cue === 'flip') hud.trick(worth(TRICK_NAMES[view.trick], cue))
+    else if (tricks[cue]) hud.trick(worth(tricks[cue]!, cue))
   }
   run.events.length = 0
-  career.reach(run.distance)
-  if (previousBest && !surpassed && run.distance > previousBest) {
-    surpassed = true
+  career.reach(run)
+  if (!surpassedScore && run.score > previousBestScore && run.score >= MIN_RECORD_SCORE) {
+    surpassedScore = true
     hud.banner('New best!', 'best')
     sounds.fanfare()
   }
@@ -381,7 +520,7 @@ function step(): void {
 }
 
 function render(dt: number): void {
-  view.draw(run, clock, dt, mode === 'ready' || mode === 'wardrobe')
+  view.draw(run, clock, dt, mode === 'ready' || mode === 'wardrobe' || (mode === 'board' && boardFrom === 'ready'))
 }
 
 /** Counts the beats before a paused run goes on. Returns whether it still waits. */
@@ -406,6 +545,7 @@ function tick(now: number): void {
   if (mode === 'loading' || mode === 'failed' || mode === 'paused' || waits(now)) return
   if (mode !== 'over') view.adapt(passed)
   waited = mode === 'playing' && coach.firstTime ? waited + passed : 0
+  if (waited > PATIENCE) coach.skip()
   if (mode === 'over') rate = 0.3 + 0.7 * clamp((now - stoppedAt - SLOW_MOTION) / 260)
   else rate += ((waited ? LESSON_RATE * Math.exp(-waited / LESSON_FADE) : 1) - rate) * (1 - Math.exp(-22 * passed))
   const dt = Math.min(0.075, passed) * rate
@@ -423,6 +563,8 @@ function tick(now: number): void {
     }
   }
   render(dt)
+  const { venue: around, tunnel } = view.whereabouts(run)
+  sounds.surround(around, tunnel)
 }
 
 function fail(reason: string): void {
@@ -452,19 +594,22 @@ updateBest()
 updateSound()
 const wardrobe = new Wardrobe(career, change)
 watchLoading(share => loading.style.setProperty('--share', String(share)))
-const view = await ChaseView.load(canvas, career.worn).catch((error: unknown) => {
+const view = await ChaseView.load(canvas, career.worn, venue).catch((error: unknown) => {
   const supported = document.createElement('canvas').getContext('webgl2') !== null
   fail(supported ? 'The game did not load. Check your connection' : 'This game needs WebGL 2, which this browser lacks')
   throw error
 })
 view.film(close, true)
+venues.mark(venue, 'ready')
+for (const place of VENUES) if (place !== venue) venues.mark(place, 'loading')
 for (const button of document.querySelectorAll('.go')) button.addEventListener('click', start)
 element('#hold').addEventListener('click', pause)
 element('#restart').addEventListener('click', restart)
 element('#home').addEventListener('click', leave)
 element('#outfits').addEventListener('click', () => openWardrobe(null))
-element('#back').addEventListener('click', closeWardrobe)
+element('#back').addEventListener('click', back)
 element('#reward').addEventListener('click', () => openWardrobe(offered))
+bestChip.addEventListener('click', () => openBoard(mode === 'over' ? 'over' : 'ready'))
 lens.addEventListener('click', switchCamera)
 audio.addEventListener('click', () => {
   sounds.muted = !sounds.muted
@@ -475,6 +620,7 @@ audio.addEventListener('click', () => {
 canvas.addEventListener('pointerdown', press)
 canvas.addEventListener('touchstart', claim, { passive: false })
 canvas.addEventListener('webglcontextlost', restore)
+canvas.addEventListener('contextmenu', event => event.preventDefault())
 window.addEventListener('pointerdown', event => { if (event.pointerType !== 'mouse') document.body.dataset.input = 'touch' })
 window.addEventListener('pointermove', drag)
 window.addEventListener('pointerup', release)
@@ -487,12 +633,17 @@ window.addEventListener('click', event => {
   if (event.detail && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur()
 })
 window.addEventListener('blur', () => { if (mode === 'playing') pause() })
-document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'playing') pause() })
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return
+  if (mode === 'playing') pause()
+  else sounds.surround(null, false)
+})
 mode = 'ready'
 // The first frame compiles every shader. Drawn now, the wait falls behind the loading bar and not on a frozen title.
 render(0)
 document.body.dataset.mode = mode
 // Both also call back once right away. The second one covers the logo and the fonts, which can arrive late.
 new ResizeObserver(resize).observe(canvas)
-for (const part of [logo, play, caption, shelf]) new ResizeObserver(frameTitle).observe(part)
+for (const part of [logo, play, caption, shelf, venues.root]) new ResizeObserver(frameTitle).observe(part)
 requestAnimationFrame(tick)
+void openPlaces()

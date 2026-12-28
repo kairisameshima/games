@@ -1,11 +1,11 @@
 import * as T from 'three'
 import { SunLight } from 'three/addons/lights/SunLight.js'
-import { atmosphere, keyColor, keyDirection, setTimeOfDay } from './atmosphere.ts'
-import { Boardwalk } from './boardwalk.ts'
+import { atmosphere, keyColor, keyDirection } from './atmosphere.ts'
+import { Beat } from './beat.ts'
 import { ChaseCamera, type Room } from './camera.ts'
-import { Coast } from './coast.ts'
 import { handheld } from './device.ts'
 import { Effects } from './effects.ts'
+import { Gadgets } from './gadgets.ts'
 import { Glow } from './glow.ts'
 import { Kit } from './kit.ts'
 import { loadTexture } from './library.ts'
@@ -14,11 +14,15 @@ import { Pace } from './pace.ts'
 import { center } from './path.ts'
 import { Performer } from './performer.ts'
 import { Pipeline, type Extras, type Look } from './pipeline.ts'
-import { clamp, HEIGHT, LANE_WIDTH, METER, rampRise, type Cue, type Run } from './run.ts'
+import { clamp, HEIGHT, LANE_WIDTH, METER, rampRise } from './course.ts'
+import type { Venue } from './route.ts'
+import type { Cue, Run } from './run.ts'
 import { heroFill, Skater } from './skater.ts'
 import { Sky } from './sky.ts'
+import { spread } from './spread.ts'
 import { Track } from './track.ts'
 import { Water } from './water.ts'
+import { World } from './world.ts'
 
 const SHADOW_REACH = handheld ? 46 : 62
 const SHADOW_SIZE = handheld ? 1024 : 2048
@@ -39,7 +43,6 @@ const LADDER: readonly (Extras & { scale: number })[] = handheld ? [
   { scale: 0.64, depth: false, mirror: false },
   { scale: 0.55, depth: false, mirror: false },
 ]
-const HALF_DAY = 465
 /** Outfits that stay in memory, so that changing back and forth is instant. */
 const CLOSET_SIZE = handheld ? 2 : 4
 const GOLD = new T.Color(5.2, 3.1, 0.5)
@@ -47,25 +50,23 @@ const TEAL = new T.Color(0.5, 4.2, 4.6)
 const FILL = new T.Color(1, 0.86, 0.78)
 const STILL = new T.Vector3()
 
-/** Darkness from 0 (sunset) to 1 (night) along the course. */
-function duskAt(s: number): number {
-  return T.MathUtils.smoothstep(0.5 - 0.5 * Math.cos(s * Math.PI / HALF_DAY), 0.22, 0.91)
-}
-
 export class ChaseView {
   readonly pointer = new T.Vector2()
   private readonly renderer: T.WebGLRenderer
+  private readonly kit: Kit
   private readonly pipeline: Pipeline
-  private readonly scene = new T.Scene()
+  private readonly scene: T.Scene
   private readonly sun = new SunLight(0xffffff, 1)
   private readonly sky: Sky
   private readonly camera = new ChaseCamera()
   private readonly effects: Effects
   private readonly glow: Glow
+  private readonly beat = new Beat()
   private readonly palms = [new T.Vector3(), new T.Vector3()]
   private readonly track: Track
-  private readonly boardwalk: Boardwalk
-  private readonly coast: Coast
+  private readonly gadgets: Gadgets
+  private readonly world: World
+  private readonly water: Water
   private readonly performer: Performer
   private readonly look: Look = {
     exposure: 1, bloom: 0.05, speed: 0, shutter: 0, aperture: 0, focus: 4, rider: new T.Vector3(), floor: 0, fade: 0, flash: new T.Color(0, 0, 0),
@@ -81,18 +82,24 @@ export class ChaseView {
   /** Loaded outfits, the one used longest ago first. */
   private readonly closet = new Map<OutfitId, Promise<Skater>>()
   private wanted: OutfitId
+  /** Where runs begin. */
+  private first: Venue
 
-  private constructor(renderer: T.WebGLRenderer, clouds: T.Texture, track: Track, boardwalk: Boardwalk, coast: Coast, skater: Skater, outfit: Outfit) {
+  private constructor(renderer: T.WebGLRenderer, kit: Kit, scene: T.Scene, sky: Sky, world: World, track: Track, gadgets: Gadgets, water: Water, skater: Skater, outfit: Outfit, first: Venue) {
     this.renderer = renderer
+    this.kit = kit
+    this.first = first
     this.wanted = outfit.id
     this.closet.set(outfit.id, Promise.resolve(skater))
-    this.pipeline = new Pipeline(renderer, coast.water.waves)
-    this.sky = new Sky(renderer, clouds)
-    this.effects = new Effects(coast.water.waves)
+    this.scene = scene
+    this.sky = sky
+    this.world = world
+    this.water = water
+    this.pipeline = new Pipeline(renderer, water.waves)
+    this.effects = new Effects(water.waves)
     this.glow = new Glow(this.effects)
     this.track = track
-    this.boardwalk = boardwalk
-    this.coast = coast
+    this.gadgets = gadgets
     this.performer = new Performer(skater)
     const { shadow } = this.sun
     this.sun.castShadow = true
@@ -101,14 +108,13 @@ export class ChaseView {
     shadow.bias = -0.0003
     shadow.normalBias = 0.025
     shadow.radius = 2.4
-    this.scene.environment = this.sky.light
     // Front to back, so that a GPU without hidden surface removal skips what is behind the skater and the track.
-    for (const [order, { root }] of [this.performer, track, boardwalk, coast].entries()) root.renderOrder = order - 4
-    this.scene.add(this.sun, this.sky.dome, coast.root, track.root, boardwalk.root, this.performer.root, this.effects.root, this.glow.root)
+    for (const [order, { root }] of [this.performer, track, gadgets, world].entries()) root.renderOrder = order - 4
+    this.scene.add(this.sun, this.sky.dome, water.mesh, track.root, gadgets.root, world.root, this.performer.root, this.effects.root, this.glow.root, this.beat.mesh)
     this.resize()
   }
 
-  static async load(canvas: HTMLCanvasElement, outfit: Outfit): Promise<ChaseView> {
+  static async load(canvas: HTMLCanvasElement, outfit: Outfit, venue: Venue): Promise<ChaseView> {
     const renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' })
     renderer.shadowMap.enabled = true
     renderer.toneMapping = T.NoToneMapping
@@ -122,7 +128,11 @@ export class ChaseView {
     clouds.minFilter = T.LinearFilter
     clouds.wrapS = T.MirroredRepeatWrapping
     const ground = { uCourt: { value: court }, uCourtSurface: { value: courtSurface }, uPlanks: { value: planks }, uPlanksSurface: { value: planksSurface }, uGrunge: kit.layers.uGrunge }
-    return new ChaseView(renderer, clouds, new Track(kit, ground), new Boardwalk(kit, ground), new Coast(kit, water), skater, outfit)
+    const scene = new T.Scene(), sky = new Sky(renderer, clouds), gadgets = new Gadgets(kit), world = new World(scene, kit, sky, gadgets, ground)
+    // The first picture compiles whatever it shows, behind the loading bar.
+    await world.open(venue, new T.PerspectiveCamera(), () => Promise.resolve())
+    world.reset(venue)
+    return new ChaseView(renderer, kit, scene, sky, world, new Track(kit, ground), gadgets, water, skater, outfit, venue)
   }
 
   /** Fetches an outfit ahead of time. */
@@ -139,11 +149,7 @@ export class ChaseView {
 
   private async unpack(outfit: Outfit): Promise<Skater> {
     const skater = await Skater.load(outfit)
-    for (const texture of skater.textures) {
-      // One upload per frame, so that the picture keeps moving.
-      await new Promise(requestAnimationFrame)
-      this.renderer.initTexture(texture)
-    }
+    await this.send(skater.textures)
     return skater
   }
 
@@ -164,6 +170,40 @@ export class ChaseView {
       this.closet.delete(id)
       void skater.then(old => this.performer.release(old))
     }
+  }
+
+  /** Sends pictures to the graphics chip. */
+  private send(pictures: readonly T.Texture[]): Promise<void> {
+    return spread(pictures, picture => this.renderer.initTexture(picture))
+  }
+
+  /** Fetches a place ahead of time and readies it, so that it can appear in the middle of a run without a pause. */
+  open(venue: Venue): Promise<void> {
+    return this.world.open(venue, this.camera.lens, root => this.ready(root))
+  }
+
+  /** Readies what the first picture does not show, such as everything further down the course. Call it as soon as the title is up. */
+  settle(): Promise<void> {
+    return this.world.settle(root => this.ready(root))
+  }
+
+  private async ready(root: T.Object3D): Promise<void> {
+    const { lens } = this.camera
+    await this.send(this.kit.pictures)
+    await this.pipeline.prepare(root, lens, this.scene)
+    await this.pipeline.rehearse(root, lens, this.scene)
+  }
+
+  /** Goes to the place where the next runs begin. */
+  async visit(venue: Venue): Promise<void> {
+    await this.open(venue)
+    this.first = venue
+    this.world.reset(venue)
+  }
+
+  /** Where she is, for whatever should fit the place. */
+  whereabouts(run: Run): { venue: Venue; tunnel: boolean } {
+    return { venue: this.world.venue, tunnel: this.world.inTunnel(run.x / METER) }
   }
 
   /** Turns her by hand, in radians. */
@@ -209,19 +249,23 @@ export class ChaseView {
 
   /** Cuts to the start of a run, or to the title screen. */
   reset(title: boolean): void {
+    this.world.reset(this.first)
     this.performer.reset(title)
     this.camera.reset(title)
     this.effects.reset()
     this.glow.reset()
+    this.beat.reset()
+    this.gadgets.reset()
     this.pipeline.cut()
     this.splashed = false
   }
 
   /** Visible answer to something that just happened in the run. */
-  burst(run: Run, cue: Cue): void {
+  burst(run: Run, cue: Cue, time: number): void {
     const { performer, effects, camera } = this
     const s = run.x / METER
     const travel = performer.travel(run.speed / METER)
+    this.gadgets.react(run, cue, time, travel, this.world.venue)
     const feet = new T.Vector3(center(s) + run.lane * LANE_WIDTH, -run.y / HEIGHT + 0.05, -s)
     const middle = performer.middle
     if (cue === 'grind') effects.sparks(feet, travel, 26)
@@ -254,6 +298,35 @@ export class ChaseView {
       camera.kick(0.7)
       performer.cheer(0.75)
       effects.burst(middle, travel, TEAL, 8)
+    } else if (cue === 'hop') camera.kick(0.35)
+    else if (cue === 'ride') {
+      effects.sparks(feet, travel, 16)
+      effects.dust(feet, travel, 10, 1.2)
+      camera.kick(1)
+      performer.cheer(0.8)
+    } else if (cue === 'bounce' || cue === 'slam') {
+      const hard = cue === 'slam'
+      effects.dust(feet, travel, hard ? 22 : 12, hard ? 2.4 : 1.5)
+      effects.burst(feet, travel, hard ? GOLD : TEAL, hard ? 26 : 12)
+      camera.kick(hard ? 1.6 : 1)
+      if (hard) camera.shake(0.5)
+      performer.cheer(0.9)
+    } else if (cue === 'smash') {
+      effects.dust(feet, travel, 18, 2.2)
+      camera.shake(0.42)
+      camera.punch(0.8)
+      performer.cheer(0.6)
+    } else if (cue === 'perfect' || cue === 'good') {
+      const perfect = cue === 'perfect'
+      performer.strike(perfect)
+      this.beat.judge(perfect ? 2 : 1)
+      effects.burst(middle, travel, perfect ? GOLD : TEAL, perfect ? 22 : 8)
+      if (perfect) camera.kick(0.5)
+      performer.cheer(perfect ? 1 : 0.6)
+    } else if (cue === 'miss') this.beat.judge(0.5)
+    else if (cue === 'arrive') {
+      this.shower(travel, 46)
+      performer.cheer(1)
     } else if (cue === 'combo') {
       this.glow.reach(middle, travel, run.combo)
       this.shower(travel, 24)
@@ -267,7 +340,7 @@ export class ChaseView {
       performer.crash(run)
       camera.shake(1)
       effects.dust(feet, travel, 14, 2.4)
-      if (run.crash !== 'gap') effects.sparks(middle, travel.multiplyScalar(0.3), 18)
+      if (!run.fell) effects.sparks(middle, travel.multiplyScalar(0.3), 18)
     }
   }
 
@@ -291,7 +364,7 @@ export class ChaseView {
   private mark(run: Run): void {
     const { marker } = this.effects
     marker.visible = false
-    if (run.grounded || run.crash) return
+    if (run.grounded || run.riding || run.crash) return
     for (const deck of run.course.decks) {
       const x = run.landingX(deck.y)
       if (x < deck.start || x > deck.end || rampRise(deck, x) > 0) continue
@@ -314,29 +387,31 @@ export class ChaseView {
     shield.position.y -= 0.07
     shield.scale.set(0.84 * swell, (1.1 - run.crouch * 0.4) * swell, 0.84 * swell)
     shield.material.uniforms.uBreak.value = breaking ? 1 - run.rescue : 0
-    shield.material.uniforms.uStrength.value = 1 + (breaking ? 2.5 : 3.5 * this.charge)
+    // Only a faint rim once she has it, because it stays for most of a good run.
+    shield.material.uniforms.uStrength.value = breaking ? 3.5 : 0.34 + 4.2 * this.charge
   }
 
   draw(run: Run, time: number, dt: number, ready: boolean): void {
     const { camera, performer, look, effects } = this
     const s = run.x / METER
-    setTimeOfDay(duskAt(s), time)
-    this.sun.position.copy(keyDirection)
-    this.sun.color.copy(keyColor)
     if (performer.update(run, time, dt, ready, this.pointer) && ready) {
       this.shower(STILL, 26)
       effects.burst(performer.middle, STILL, GOLD, 16)
     }
     camera.update(run, performer, dt, time, ready)
+    this.world.update(s, time, dt, camera.lens)
+    this.sun.position.copy(keyDirection)
+    this.sun.color.copy(keyColor)
+    this.water.follow(camera.lens)
     atmosphere.uHero.value.copy(performer.middle)
     atmosphere.uClose.value = camera.closeness
     performer.soles(atmosphere.uFeet.value)
     performer.palms(this.palms)
     this.glow.update(run, dt, performer.travel(run.speed / METER), atmosphere.uFeet.value, this.palms, performer.outfit.trail)
     this.track.update(run, time)
-    this.boardwalk.update(s, time)
-    this.coast.update(s, time, camera.lens)
-    if (run.grinding) effects.sparks(new T.Vector3(center(s) + run.lane * LANE_WIDTH, -run.y / HEIGHT + 0.02, -s), performer.travel(run.speed / METER), Math.round(dt * 260))
+    this.gadgets.update(run, time, dt, leg => this.world.venueAt(leg))
+    this.beat.update(run, performer.middle, camera.lens, camera.closeness, dt)
+    if (run.grinding || run.riding) effects.sparks(new T.Vector3(center(s) + run.lane * LANE_WIDTH, -run.y / HEIGHT + 0.02, -s), performer.travel(run.speed / METER), Math.round(dt * (run.riding ? 90 : 260)))
     const { tumble } = performer
     if (tumble) {
       for (const { at, speed } of tumble.impacts) {
@@ -359,12 +434,13 @@ export class ChaseView {
     effects.update(dt)
 
     const speed = clamp((run.speed / METER - 9.5) / 8.5, 0, 1.8)
-    look.exposure = 0.92 + 0.5 * atmosphere.uDusk.value
-    look.bloom = 0.045 + 0.05 * atmosphere.uDusk.value
+    look.exposure = this.world.exposure
+    look.bloom = this.world.bloom
     heroFill.uFill.value.copy(FILL).multiplyScalar(0.07 + 0.3 * camera.reveal + 0.13 * camera.closeness)
     look.speed = speed * (1 - camera.reveal)
-    look.shutter = dt > 0 ? Math.min(0.9, 0.42 / 60 / Math.max(dt, 1 / 240)) * (1 - camera.reveal) : 0
-    look.aperture = camera.titleWeight * 1.25
+    look.shutter = dt > 0 ? Math.min(0.9, 0.42 / 60 / Math.max(dt, 1 / 240)) * (1 - camera.reveal) * this.world.blur : 0
+    // Soft enough for the title to stand out, sharp enough to tell the places apart.
+    look.aperture = camera.titleWeight * 0.6
     look.rider.copy(performer.middle)
     look.focus = camera.focusOn(performer.middle)
     look.floor = -run.y / HEIGHT

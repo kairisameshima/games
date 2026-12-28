@@ -1,5 +1,10 @@
-import { OUTFITS, type Outfit, type OutfitId, type Tally } from './outfits.ts'
+import { OUTFITS, TALLIES, type Outfit, type OutfitId, type Tally } from './outfits.ts'
 import type { Cue, Run } from './run.ts'
+
+/** What adds to which total. The star that fills the shield is only reported as a shield. */
+const COUNTED: Partial<Record<Cue, Tally>> = {
+  star: 'stars', shield: 'stars', grind: 'grinds', save: 'shields', smash: 'smashes', bounce: 'bounces', slam: 'bounces', hop: 'hops', ride: 'rides', perfect: 'perfects',
+}
 
 function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0
@@ -14,6 +19,8 @@ export class Career {
   private readonly announced: Set<OutfitId>
   private chosen: OutfitId = 'classic'
   private flipping = false
+  /** Metres of the current run that are already counted. */
+  private walked = 0
 
   /** `saved` is the text of an earlier `serialize`, or anything else that was found in its place. */
   constructor(saved: string | null, best: number) {
@@ -24,7 +31,7 @@ export class Career {
     } catch (error) {
       console.warn('Saved progress is damaged, starting over', error)
     }
-    this.totals = { falls: count(stored.falls), stars: count(stored.stars), grinds: count(stored.grinds), flips: count(stored.flips), shields: count(stored.shields), best: count(best) }
+    this.totals = Object.fromEntries(TALLIES.map(tally => [tally, count(tally === 'best' ? best : stored[tally])])) as Record<Tally, number>
     const names: unknown[] = Array.isArray(stored.seen) ? stored.seen : []
     this.seen = new Set(OUTFITS.filter(outfit => names.includes(outfit.id)).map(outfit => outfit.id))
     this.announced = new Set(OUTFITS.filter(outfit => this.owns(outfit)).map(outfit => outfit.id))
@@ -38,22 +45,28 @@ export class Career {
   }
 
   /** Counts what just happened in a run. */
-  record(cue: Cue, run: Pick<Run, 'crash'>): void {
-    // The star that fills the shield is only reported as a shield.
-    if (cue === 'star' || cue === 'shield') this.totals.stars++
-    if (cue === 'grind') this.totals.grinds++
-    if (cue === 'crash' && run.crash === 'gap') this.totals.falls++
-    if (cue === 'save') this.totals.shields++
+  record(cue: Cue, run: Pick<Run, 'fell'>): void {
+    const tally = COUNTED[cue]
+    if (tally) this.totals[tally]++
+    if (cue === 'crash' && run.fell) this.totals.falls++
     if (cue === 'flip') this.flipping = true
     else if (cue === 'crash' || cue === 'save') this.flipping = false
-    else if (this.flipping && (cue === 'land' || cue === 'grind')) {
+    else if (this.flipping && (cue === 'land' || cue === 'grind' || cue === 'ride')) {
       this.flipping = false
       this.totals.flips++
     }
   }
 
-  reach(distance: number): void {
-    this.totals.best = Math.max(this.totals.best, distance)
+  /** Call while a run goes on, for everything that is measured and not counted. */
+  reach({ distance, combo, score, streak }: Pick<Run, 'distance' | 'combo' | 'score' | 'streak'>): void {
+    const { totals } = this
+    // A shorter distance than before belongs to a new run.
+    totals.metres += distance - (distance < this.walked ? 0 : this.walked)
+    this.walked = distance
+    totals.best = Math.max(totals.best, distance)
+    totals.combo = Math.max(totals.combo, combo)
+    totals.score = Math.max(totals.score, score)
+    totals.streak = Math.max(totals.streak, streak)
   }
 
   owns({ goal }: Outfit): boolean {

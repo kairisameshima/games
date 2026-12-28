@@ -1,4 +1,36 @@
+import type { Venue } from './route.ts'
 import type { Cue } from './run.ts'
+
+/** Tones that glide from one pitch to another, in hertz. */
+const TONES: Partial<Record<Cue, readonly [from: number, to: number]>> = {
+  pop: [190, 470], flip: [380, 850], launch: [160, 850], shield: [650, 1840], save: [1120, 122], hop: [330, 990], ride: [150, 620], bounce: [210, 980], slam: [120, 1240],
+}
+/** Noise through a filter that closes: how bright it starts, and how many seconds it takes. */
+const HITS: Partial<Record<Cue, readonly [brightness: number, duration: number]>> = {
+  crash: [990, 0.41], land: [990, 0.11], grind: [3600, 0.23], ride: [2100, 0.34], smash: [3100, 0.3], slam: [1400, 0.3],
+}
+/** Something with a skin or a body that is struck: its pitch at the stroke and after it, and how many seconds it rings. */
+const DRUMS: Partial<Record<Cue, readonly [struck: number, rings: number, duration: number]>> = {
+  bounce: [185, 66, 0.5], slam: [150, 46, 0.8], smash: [310, 95, 0.16],
+}
+/** What a place sounds like from afar: noise around a pitch, in how wide a band, how loud, and how much and how often it swells. */
+const AIRS: Readonly<Record<Venue, { pitch: number; focus: number; level: number; swell: number; rate: number }>> = {
+  // Surf, a crowd, and the hum of deep water.
+  pier: { pitch: 430, focus: 0.5, level: 0.055, swell: 0.75, rate: 0.13 },
+  school: { pitch: 640, focus: 1.4, level: 0.05, swell: 0.3, rate: 0.7 },
+  aquarium: { pitch: 120, focus: 1.1, level: 0.2, swell: 0.35, rate: 0.19 },
+}
+/** Beats of the drum at the festival, in seconds, and how long until they start over. */
+const TAIKO = [0, 0.42, 0.84, 1.05, 1.26, 2.1, 2.31, 2.52]
+const TAIKO_BAR = 5.2
+/** Average seconds between two groups of bubbles. */
+const BUBBLES = 1.7
+/** How much of every sound comes back in a tunnel, after how many seconds, and how much of that again. */
+const ECHO = { level: 0.42, delay: 0.085, again: 0.46 }
+const TONE_TIME = 0.23
+const SHIELD_TIME = 0.58
+/** Steps of the scale that well-timed tricks climb, in semitones. It never sounds wrong, wherever a row of them stops. */
+const SCALE = [0, 2, 4, 7, 9]
 
 export class Sounds {
   muted = false
@@ -6,6 +38,13 @@ export class Sounds {
   private wheels?: GainNode
   private rumble?: BiquadFilterNode
   private buffer?: AudioBuffer
+  /** Everything goes through here, and in a tunnel some of it comes back. */
+  private out?: GainNode
+  private echo?: GainNode
+  private air?: { filter: BiquadFilterNode; gain: GainNode }
+  /** Time at which the next accent of a place is due. */
+  private accent = 0
+  private adjusted = 0
   /** The sound of the wheels, until it is started. */
   private noise?: AudioBufferSourceNode
 
@@ -23,7 +62,18 @@ export class Sounds {
     this.rumble.type = 'bandpass'
     this.wheels = audio.createGain()
     this.wheels.gain.value = 0
-    noise.connect(this.rumble).connect(this.wheels).connect(audio.destination)
+    const out = this.out = audio.createGain(), echo = this.echo = audio.createGain(), delay = audio.createDelay(), again = audio.createGain()
+    out.connect(audio.destination)
+    echo.gain.value = 0
+    delay.delayTime.value = ECHO.delay
+    again.gain.value = ECHO.again
+    out.connect(echo).connect(delay).connect(audio.destination)
+    delay.connect(again).connect(delay)
+    const air = this.air = { filter: audio.createBiquadFilter(), gain: audio.createGain() }
+    air.filter.type = 'bandpass'
+    air.gain.gain.value = 0
+    noise.connect(this.rumble).connect(this.wheels).connect(out)
+    noise.connect(air.filter).connect(air.gain).connect(out)
   }
 
   /** Browsers only let a page make sound after a click, a tap or a key. Phones also stop it for a call or a trip to another app. */
@@ -34,6 +84,34 @@ export class Sounds {
     void this.context.resume()
   }
 
+  /** The sound of the place around her, or silence if there is none. Call it in every frame. */
+  surround(venue: Venue | null, tunnel: boolean): void {
+    const { context: audio, air, echo } = this
+    if (!audio || !air || !echo) return
+    const now = audio.currentTime, silent = venue === null || this.muted
+    echo.gain.setTargetAtTime(tunnel && !silent ? ECHO.level : 0, now, 0.12)
+    if (silent) {
+      air.gain.gain.setTargetAtTime(0, now, 0.08)
+      return
+    }
+    // Ten times a second is as good as in every frame, and leaves the browser fewer changes to keep track of.
+    if (now < this.adjusted) return
+    this.adjusted = now + 0.1
+    const { pitch, focus, level, swell, rate } = AIRS[venue]
+    const wave = 1 - swell * (0.5 + 0.3 * Math.sin(now * rate * Math.PI * 2) + 0.2 * Math.sin(now * rate * 14.7))
+    air.filter.frequency.setTargetAtTime(pitch, now, 0.3)
+    air.filter.Q.setTargetAtTime(focus, now, 0.3)
+    air.gain.gain.setTargetAtTime(level * wave * (tunnel ? 0.35 : 1), now, 0.25)
+    if (now < this.accent) return
+    if (venue === 'school') {
+      this.accent = now + TAIKO_BAR
+      if (!tunnel) for (const [i, beat] of TAIKO.entries()) this.drum(i % 3 ? 118 : 142, 58, 0.34, beat, 0.075)
+    } else if (venue === 'aquarium') {
+      this.accent = now + BUBBLES * (0.4 + Math.random() * 1.2)
+      for (let i = 0; i < 4; i++) this.note(260 + Math.random() * 300, 700 + Math.random() * 500, i * 0.07 + Math.random() * 0.05, 0.08, 0.014)
+    }
+  }
+
   roll(speed: number, grind: boolean, slide: boolean): void {
     if (!this.context || !this.wheels || !this.rumble) return
     const now = this.context.currentTime
@@ -42,38 +120,61 @@ export class Sounds {
     this.rumble.frequency.setTargetAtTime(grind ? 2550 : slide ? 1250 : speed * 0.73, now, 0.05)
   }
 
+  /** `count` raises the pitch: stars so far, the stage of the combo, or how many tricks in a row were timed well. */
   play(cue: Cue, count: number): void {
+    const tone = TONES[cue], hit = HITS[cue], drum = DRUMS[cue]
+    if (tone) this.note(tone[0], tone[1], 0, cue === 'shield' ? SHIELD_TIME : TONE_TIME)
+    if (hit) this.hit(hit[0], hit[1])
+    if (drum) this.drum(drum[0], drum[1], drum[2])
+    if (cue === 'star') {
+      const pitch = 955 + (count % 5) * 105
+      this.note(pitch, pitch * 1.35, 0, TONE_TIME)
+    } else if (cue === 'combo') this.sparkle(count)
+    else if (cue === 'faster') this.rush()
+    else if (cue === 'perfect' || cue === 'good') this.bell(count, cue === 'perfect')
+    else if (cue === 'edge') this.note(990, 1480, 0.03, 0.16)
+    else if (cue === 'miss') this.note(196, 147, 0, 0.13)
+    else if (cue === 'arrive') this.arrive()
+  }
+
+  private hit(brightness: number, duration: number): void {
     const audio = this.context
     if (!audio || this.muted) return
-    const now = audio.currentTime
-    const gain = audio.createGain()
-    const noise = cue === 'crash' || cue === 'land' || cue === 'grind'
-    const duration = cue === 'crash' ? 0.41 : cue === 'land' ? 0.11 : cue === 'shield' ? 0.58 : 0.23
-    gain.gain.value = 0.0001
-    gain.gain.exponentialRampToValueAtTime(noise ? 0.45 : 0.092, now + 0.008)
+    const now = audio.currentTime, gain = audio.createGain(), filter = audio.createBiquadFilter(), noise = audio.createBufferSource()
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.exponentialRampToValueAtTime(0.45, now + 0.008)
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
-    gain.connect(audio.destination)
-    if (noise) {
-      const hit = audio.createBufferSource()
-      hit.buffer = this.buffer!
-      const filter = audio.createBiquadFilter()
-      filter.frequency.value = cue === 'grind' ? 3600 : 990
-      filter.frequency.exponentialRampToValueAtTime(86, now + duration)
-      hit.connect(filter).connect(gain)
-      hit.start(now, 0, duration)
-      return
-    }
-    if (cue === 'combo' || cue === 'faster') return cue === 'combo' ? this.sparkle(count) : this.rush()
-    const pitch = 955 + (count % 5) * 105
-    const frequencies = { star: [pitch, pitch * 1.35], pop: [190, 470], flip: [380, 850], launch: [160, 850], shield: [650, 1840], save: [1120, 122] }
-    const [from, to] = frequencies[cue]
-    const tone = audio.createOscillator()
-    tone.type = cue === 'star' ? 'sine' : 'triangle'
-    tone.frequency.value = from
-    tone.frequency.exponentialRampToValueAtTime(to, now + duration * 0.55)
-    tone.connect(gain)
-    tone.start()
-    tone.stop(now + duration)
+    filter.frequency.setValueAtTime(brightness, now)
+    filter.frequency.exponentialRampToValueAtTime(86, now + duration)
+    noise.buffer = this.buffer!
+    noise.connect(filter).connect(gain).connect(this.out!)
+    noise.start(now, 0, duration)
+  }
+
+  private drum(struck: number, rings: number, duration: number, delay = 0, level = 0.5): void {
+    const audio = this.context
+    if (!audio || this.muted) return
+    const now = audio.currentTime + delay, gain = audio.createGain(), skin = audio.createOscillator()
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.exponentialRampToValueAtTime(level, now + 0.006)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
+    skin.frequency.setValueAtTime(struck, now)
+    skin.frequency.exponentialRampToValueAtTime(rings, now + 0.09)
+    skin.connect(gain).connect(this.out!)
+    skin.start(now)
+    skin.stop(now + duration)
+  }
+
+  /** A trick at the right moment, one step up the scale for every one in a row. */
+  private bell(streak: number, perfect: boolean): void {
+    const step = Math.min(streak - 1, 14), root = 784 * 2 ** ((SCALE[step % SCALE.length] + 12 * Math.floor(step / SCALE.length)) / 12)
+    this.note(root, root, 0, perfect ? 0.5 : 0.22)
+    if (perfect) this.note(root * 1.5, root * 1.5, 0.05, 0.6)
+  }
+
+  /** Out of the tunnel and into a new place. */
+  private arrive(): void {
+    for (const [i, frequency] of [392, 523, 659, 784, 1047].entries()) this.note(frequency, frequency, i * 0.07, i === 4 ? 0.9 : 0.24)
   }
 
   /** Four rising notes, for an outfit that was just unlocked. */
@@ -120,19 +221,19 @@ export class Sounds {
     this.note(320, 1250, 0.18, 0.26)
   }
 
-  private note(from: number, to: number, delay: number, duration: number): void {
+  private note(from: number, to: number, delay: number, duration: number, level = 0.085): void {
     const audio = this.context
     if (!audio || this.muted) return
     const start = audio.currentTime + delay
     const gain = audio.createGain()
     gain.gain.setValueAtTime(0.0001, start)
-    gain.gain.exponentialRampToValueAtTime(0.085, start + 0.012)
+    gain.gain.exponentialRampToValueAtTime(level, start + 0.012)
     gain.gain.exponentialRampToValueAtTime(0.0001, start + duration)
     const tone = audio.createOscillator()
     tone.type = 'triangle'
     tone.frequency.setValueAtTime(from, start)
     tone.frequency.exponentialRampToValueAtTime(to, start + duration)
-    tone.connect(gain).connect(audio.destination)
+    tone.connect(gain).connect(this.out!)
     tone.start(start)
     tone.stop(start + duration)
   }
