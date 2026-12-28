@@ -29,6 +29,8 @@ BOOT_TOP = 0.178
 BRIEFS_TOP, BRIEFS_FRONT_HIP, BRIEFS_BACK_HIP = 0.992, 0.955, 0.97
 
 Reshape = Callable[[np.ndarray], np.ndarray]
+# Name of a bone, then its parent, head and tail.
+Bones = dict[str, tuple[str, Vector, Vector]]
 
 
 def armhole(co: np.ndarray, at: float = ARMHOLE, shoulder: float = 0.0) -> np.ndarray:

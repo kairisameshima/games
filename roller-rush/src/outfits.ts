@@ -10,7 +10,7 @@ export type Tally = (typeof TALLIES)[number]
 
 export type Goal = { tally: Tally; target: number; task: string }
 
-export type OutfitId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil'
+export type OutfitId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race'
 
 /** Hair dye at the roots, halfway down and at the tips. */
 export type Dye = readonly [root: number, middle: number, tip: number]
@@ -52,6 +52,9 @@ export const OUTFITS: readonly Outfit[] = [
   { id: 'bunny', name: 'Lucky Bunny', goal: { tally: 'perfects', target: 77, task: 'Hit 77 perfect tricks' }, dye: [0x1a1014, 0x3a1626, 0x9c2f52], wheels: 0xffd36a, glitters: true },
   { id: 'dragon', name: 'Jade Dragon', goal: { tally: 'streak', target: 12, task: 'Time 12 tricks in a row' }, dye: [0x0c0f12, 0x12352e, 0x2fbf8f], wheels: 0x5fffc0 },
   { id: 'devil', name: 'Hell on Wheels', goal: { tally: 'score', target: 66_600, task: 'Score 66,600 in one run' }, dye: [0x2a0508, 0x8c0f1c, 0xff3b30], wheels: 0xff4a2a, trail: [0xff7a2a, 0xd0102a] },
+  { id: 'maid', name: 'Clean Sweep', goal: { tally: 'smashes', target: 100, task: 'Smash 100 stacks' }, dye: [0x1b1420, 0x4a3050, 0x9d7fae], wheels: 0xf4ecff },
+  { id: 'nurse', name: 'First Aid', goal: { tally: 'shields', target: 40, task: 'Use up 40 shields' }, dye: [0x6e2f4a, 0xd9789c, 0xffd0de], wheels: 0xff9fc0, hearts: true },
+  { id: 'race', name: 'Pole Position', goal: { tally: 'metres', target: 50_000, task: 'Skate 50 km in all' }, dye: [0x14121a, 0x4a1420, 0xe0283c], wheels: 0xff4d4d, trail: [0xff5a4a, 0xffffff] },
 ]
 
 export function outfitNamed(id: OutfitId): Outfit {
