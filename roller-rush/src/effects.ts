@@ -4,11 +4,11 @@ import { atmosphere, keyColor, skyModel } from './atmosphere.ts'
 const LIMIT = 420
 const STILL = new T.Vector3()
 
-type Kind = 'spark' | 'dust' | 'glint' | 'drop' | 'confetti' | 'heart'
+type Kind = 'spark' | 'dust' | 'glint' | 'drop' | 'confetti' | 'heart' | 'wind'
 // Shape id, gravity, drag, stretch along the velocity.
 const KINDS: Readonly<Record<Kind, readonly [shape: number, gravity: number, drag: number, stretch: number]>> = {
   spark: [0, 9, 1.2, 0.028], dust: [1, -0.25, 3.2, 0], glint: [2, 0, 3.4, 0], drop: [3, 9.8, 0.4, 0.022], confetti: [4, 3.2, 2.1, 0],
-  heart: [5, -0.9, 1.4, 0],
+  heart: [5, -0.9, 1.4, 0], wind: [0, 0, 0, 0.05],
 }
 
 type Particle = { kind: Kind; at: T.Vector3; velocity: T.Vector3; carry: T.Vector3; color: T.Color; size: number; age: number; life: number; seed: number }
@@ -260,6 +260,37 @@ export class Effects {
       const v = new T.Vector3().randomDirection().multiplyScalar(1.4 + Math.random() * 2.6).add(drift)
       if (i % 3) this.emit('spark', at, v, color, 0.008, 0.2 + Math.random() * 0.22, drift)
       else this.emit('glint', at, v, color, 0.05 + Math.random() * 0.05, 0.3 + Math.random() * 0.3)
+    }
+  }
+
+  /** Sparks of light thrown up in a ring around a landing. */
+  crown(at: T.Vector3, travel: T.Vector3, colors: readonly T.Color[], count: number, reach: number): void {
+    const drift = travel.clone().multiplyScalar(0.93), v = new T.Vector3()
+    for (let i = 0; i < count; i++) {
+      const a = (i + Math.random()) / count * Math.PI * 2, out = reach * (1 + Math.random() * 0.8)
+      v.set(Math.cos(a) * out, 1.2 + Math.random() * 2.6, Math.sin(a) * out).add(drift)
+      const color = colors[i % colors.length]
+      if (i % 4) this.emit('spark', at, v, color, 0.007 + Math.random() * 0.006, 0.3 + Math.random() * 0.35, drift)
+      else this.emit('glint', at, v, color, 0.07 + Math.random() * 0.07, 0.35 + Math.random() * 0.3)
+    }
+  }
+
+  /** Light that the wheels shed on the way. */
+  shed(at: T.Vector3, travel: T.Vector3, color: T.Color): void {
+    const v = travel.clone().multiplyScalar(0.45 + Math.random() * 0.25)
+    v.add(new T.Vector3((Math.random() - 0.5) * 1.5, 0.35 + Math.random() * 1.3, 0))
+    this.emit(Math.random() < 0.3 ? 'glint' : 'spark', at, v, color, 0.012 + Math.random() * 0.012, 0.25 + Math.random() * 0.3, travel.clone().multiplyScalar(0.5))
+  }
+
+  /** Streaks of air that she shoots through. They stand still, and look long because she is fast. */
+  wind(at: T.Vector3, travel: T.Vector3, count: number): void {
+    const color = atmosphere.uHorizon.value.clone().multiplyScalar(0.8).addScalar(0.35), forward = travel.clone().normalize()
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI, out = 1.7 + Math.random() * 1.9
+      const from = at.clone().addScaledVector(forward, 9 + Math.random() * 16)
+      from.x += Math.cos(a) * out
+      from.y += Math.sin(a) * out * 0.9 - 0.3
+      this.emit('wind', from, STILL, color, 0.004 + Math.random() * 0.004, 0.55 + Math.random() * 0.4, travel)
     }
   }
 

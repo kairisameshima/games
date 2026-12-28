@@ -6,72 +6,111 @@
   <meta name="theme-color" content="#21183f">
   <title>Roller Rush</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2321183f'/%3E%3Cpath fill='%23ffcc29' d='M16 2L21 11L31 12L24 20L26 30L16 25L6 30L8 20L1 12L11 11Z'/%3E%3C/svg%3E">
-  <script type="module" crossorigin src="./assets/index-CNKmR5CZ.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-B6wsQzPX.css">
+  <script type="module" crossorigin src="./assets/index-BEuEzi-R.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-z4DnUBda.css">
 </head>
-<body data-mode="loading">
+<body data-mode="loading" data-input="keys">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="trophy" viewBox="0 0 32 32"><path d="M7 5H3Q3 16 11 16M25 5H29Q29 16 21 16M16 18V25M9 28H23" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><path d="M7 2H25V10C25 25 7 25 7 10Z M12 23H20V27H12Z" fill="currentColor"/><path d="M12 5V12" stroke="#fff7b0" stroke-width="3"/></symbol>
     <symbol id="sound" viewBox="0 0 32 32"><path d="M3 12H8L16 5V27L8 20H3Z" fill="currentColor"/><path d="M21 11Q26 16 21 21M25 6Q34 16 25 26" stroke="currentColor" stroke-width="3.5" fill="none" stroke-linecap="round"/></symbol>
     <symbol id="mute" viewBox="0 0 32 32"><path d="M3 12H8L16 5V27L8 20H3Z" fill="currentColor"/><path d="M22 12L30 20M30 12L22 20" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></symbol>
-    <symbol id="wide" viewBox="0 0 32 32"><path d="M3 10V6Q3 4 5 4H9M23 4H27Q29 4 29 6V10M29 22V26Q29 28 27 28H23M9 28H5Q3 28 3 26V22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="13" r="2.6" fill="currentColor"/><path d="M12 23Q12 17 16 17T20 23Z" fill="currentColor"/></symbol>
-    <symbol id="close" viewBox="0 0 32 32"><path d="M3 10V6Q3 4 5 4H9M23 4H27Q29 4 29 6V10M29 22V26Q29 28 27 28H23M9 28H5Q3 28 3 26V22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="11.5" r="4.6" fill="currentColor"/><path d="M8 27Q8 18 16 18T24 27Z" fill="currentColor"/></symbol>
+    <symbol id="lens-mark" viewBox="0 0 32 32"><path d="M3 10V6Q3 4 5 4H9M23 4H27Q29 4 29 6V10M29 22V26Q29 28 27 28H23M9 28H5Q3 28 3 26V22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="13" r="3.4" fill="currentColor"/><path d="M10 25Q10 18 16 18T22 25Z" fill="currentColor"/></symbol>
     <symbol id="pause" viewBox="0 0 32 32"><path d="M6 5H13V27H6ZM19 5H26V27H19Z" fill="currentColor"/></symbol>
     <symbol id="go" viewBox="0 0 32 32"><path d="M1 5H10L18 16L10 27H1L9 16ZM14 5H23L31 16L23 27H14L22 16Z" fill="currentColor"/></symbol>
     <symbol id="arrow" viewBox="0 0 32 32"><path d="M4 17L16 5L28 17M16 5V28" stroke="currentColor" stroke-width="5" stroke-linejoin="round" fill="none"/></symbol>
+    <symbol id="house" viewBox="0 0 32 32"><path d="M16 3L31 17H26V29H19.500V20H12.500V29H6V17H1Z" fill="currentColor"/></symbol>
+    <symbol id="redo" viewBox="0 0 32 32"><path d="M26 18.500A10.500 10.500 0 1 1 22.500 9" fill="none" stroke="currentColor" stroke-width="4"/><path d="M27 2V14H15Z" fill="currentColor"/></symbol>
+    <symbol id="flag" viewBox="0 0 32 32"><path d="M6 3H10V30H6Z" fill="currentColor"/><path d="M10 4H29L23.500 11.500L29 19H10Z" fill="var(--flag, currentColor)"/></symbol>
+    <symbol id="shield" viewBox="0 0 32 32"><path d="M16 1.500L28 6V15C28 23 22.500 28 16 30.500C9.500 28 4 23 4 15V6Z" fill="currentColor"/><path d="M16 6V25.500C20 23.500 23.500 20.500 23.500 15V9Z" fill="#fff" opacity=".38"/></symbol>
     <symbol id="hanger" viewBox="0 0 32 32"><path d="M12 8.5A4 4 0 1 1 17.5 12.2Q16 13 16 15L29 23.2Q31 26 27.6 26H4.4Q1 26 3 23.2L16 15" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="lock" viewBox="0 0 32 32"><path d="M9.5 15V10.5A6.5 6.5 0 0 1 22.5 10.5V15" fill="none" stroke="currentColor" stroke-width="3.6"/><rect x="5" y="14" width="22" height="15" rx="4" fill="currentColor"/></symbol>
     <symbol id="gold" viewBox="0 0 32 32"><path d="M16 1L21 11L32 12L24 20L26 31L16 26L6 31L8 20L0 12L11 11Z" fill="#ffcf26" stroke="#fff399" stroke-linejoin="round"/></symbol>
+    <!-- A fingertip and where it goes: once, twice, or to either side. -->
+    <symbol id="flick" viewBox="0 0 32 48"><path d="M16 2L28 16H21L19.500 33H12.500L11 16H4Z" fill="var(--gold)"/><circle cx="16" cy="38" r="7.500" fill="var(--paper)"/></symbol>
+    <symbol id="flick-twice" viewBox="0 0 32 48"><path d="M16 0L27 11.500H20.500L19.800 16H12.200L11.500 11.500H5Z M16 15L28 27.500H21L20 34H12L11 27.500H4Z" fill="var(--gold)"/><circle cx="16" cy="39.500" r="7" fill="var(--paper)"/></symbol>
+    <symbol id="flick-sides" viewBox="0 0 48 32"><path d="M1 16L13 5V12L24 13.500L35 12V5L47 16L35 27V20L24 18.500L13 20V27Z" fill="var(--gold)"/><circle cx="24" cy="16" r="7.500" fill="var(--paper)"/></symbol>
   </svg>
   <main>
     <canvas aria-label="Third-person roller skating. Steer left and right, jump over gaps and barriers, grind rails and slide under signs. In the wardrobe, drag to turn the skater."></canvas>
-    <div id="prompt"></div>
-    <div class="corner best"><svg><use href="#trophy"/></svg><span>Best</span><strong id="best">0 m</strong></div>
-    <button id="back" class="corner pill"><svg><use href="#arrow"/></svg><span>Back</span></button>
-    <div class="corner tools">
-      <button id="outfits" class="pill"><svg><use href="#hanger"/></svg><span>Outfits</span></button>
-      <button id="camera" class="round"><svg><use href="#wide"/></svg></button>
-      <button id="audio" class="round" aria-label="Mute sound"><svg><use href="#sound"/></svg></button>
-      <button id="hold" class="round" aria-label="Pause game"><svg><use href="#pause"/></svg></button>
-    </div>
-    <div class="hud">
-      <div class="score"><span id="distance">0 m</span><span id="timer">0:00</span></div>
-      <div class="meter"><svg><use href="#gold"/></svg><b id="stars">0</b><div class="track"><div id="fill"></div></div><span id="power">Shield</span></div>
-      <div id="trick"></div>
-      <div id="unlocked"><img alt="" draggable="false"><span>New outfit<b></b></span></div>
-    </div>
-    <div class="center">
-      <img class="logo" src="data:image/svg+xml,%3csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20698%20316'%20stroke-linejoin='round'%3e%3cdefs%3e%3cpath%20id='r'%20fill-rule='evenodd'%20d='M0%20101V1H58Q83%201%2083%2023V41Q83%2056%2067%2060L86%20101H50L36%2066H31V101ZM31%2024V45H43Q52%2045%2052%2038V30Q52%2024%2043%2024Z'/%3e%3cpath%20id='o'%20fill-rule='evenodd'%20d='M0%2027Q0%20-1%2032%20-1H52Q84%20-1%2084%2027V75Q84%20103%2052%20103H32Q0%20103%200%2075ZM32%2031V72Q32%2079%2041%2079Q52%2079%2052%2072V31Q52%2023%2042%2023Q32%2023%2032%2031Z'/%3e%3cpath%20id='l'%20d='M0%201H32V74H69V101H0Z'/%3e%3cpath%20id='e'%20d='M0%201H72V26H31V39H64V60H31V75H72V101H0Z'/%3e%3cpath%20id='u'%20d='M0%201H32V70Q32%2078%2042%2078Q52%2078%2052%2070V1H84V75Q84%20103%2051%20103H32Q0%20103%200%2075Z'/%3e%3cpath%20id='s'%20d='M76%201V26H37Q30%2026%2031%2032Q32%2036%2041%2038L61%2043Q80%2048%2080%2065V77Q80%20101%2053%20101H1V76H43Q50%2076%2049%2070Q48%2066%2040%2064L19%2059Q0%2053%200%2036V25Q0%201%2026%201Z'/%3e%3cpath%20id='h'%20d='M0%201H32V39H53V1H85V101H53V64H32V101H0Z'/%3e%3cg%20id='top'%3e%3cuse%20href='%23r'/%3e%3cuse%20href='%23o'%20x='89'/%3e%3cuse%20href='%23l'%20x='179'/%3e%3cuse%20href='%23l'%20x='253'/%3e%3cuse%20href='%23e'%20x='327'/%3e%3cuse%20href='%23r'%20x='404'/%3e%3c/g%3e%3cg%20id='bottom'%20transform='translate(50%20100)%20scale(1.21%201.23)'%3e%3cuse%20href='%23r'/%3e%3cuse%20href='%23u'%20x='89'/%3e%3cuse%20href='%23s'%20x='179'/%3e%3cuse%20href='%23h'%20x='265'/%3e%3c/g%3e%3cg%20id='both'%3e%3cuse%20href='%23top'/%3e%3cuse%20href='%23bottom'/%3e%3c/g%3e%3clinearGradient%20id='ice'%20x2='0'%20y2='1'%3e%3cstop%20stop-color='%23fff'/%3e%3cstop%20offset='.63'%20stop-color='%23fffce2'/%3e%3cstop%20offset='.64'%20stop-color='%23ffeebc'/%3e%3cstop%20offset='1'%20stop-color='%23ffcea3'/%3e%3c/linearGradient%3e%3clinearGradient%20id='heat'%20x2='0'%20y2='1'%3e%3cstop%20stop-color='%23fff67d'/%3e%3cstop%20offset='.18'%20stop-color='%23ffe735'/%3e%3cstop%20offset='.6'%20stop-color='%23ffbf17'/%3e%3cstop%20offset='.61'%20stop-color='%23ffa51d'/%3e%3cstop%20offset='1'%20stop-color='%23ff6b2d'/%3e%3c/linearGradient%3e%3cpath%20id='spark'%20d='M0%20-37Q3%20-5%2027%200Q3%204%200%2037Q-3%204%20-27%200Q-3%20-5%200%20-37'/%3e%3c/defs%3e%3cg%20transform='translate(136%2056)%20rotate(-5)%20skewX(-15)'%3e%3cpath%20d='M-99%2071L60%2052L18%2084L-70%2093L114%2095L110%20139L-87%20148L86%20157L52%20190L-29%20195L115%20204L466%20198L536%20179L490%20164L548%20133L493%20139L567%20100L416%20128L479%2054L-10%2056Z'%20fill='%23ff3e5c'%20stroke='%2322163f'%20stroke-width='8'/%3e%3cpath%20d='M-70%20113L126%20103L128%20129L-9%20134L19%20122Z%20M470%20147L535%20135L469%20162Z%20M-55%20166L97%20169L48%20182Z'%20fill='%23ffe239'/%3e%3cg%20fill='%2324193e'%20stroke='%2324193e'%3e%3cuse%20href='%23both'%20transform='translate(-5%2016)'%20stroke-width='22'/%3e%3cuse%20href='%23both'%20transform='translate(-4%2010)'%20stroke-width='15'%20stroke='%23fb385d'/%3e%3cuse%20href='%23both'%20stroke-width='20'/%3e%3c/g%3e%3cuse%20href='%23top'%20stroke='%2324193e'%20stroke-width='9'/%3e%3cuse%20href='%23top'%20fill='url(%23ice)'/%3e%3cuse%20href='%23bottom'%20stroke='%2324193e'%20stroke-width='15'/%3e%3cuse%20href='%23bottom'%20fill='url(%23heat)'%20stroke='%2324193e'%20stroke-width='1.4'/%3e%3cpath%20d='M56%20130V107H100M164%20141V107H191M274%20125Q274%20107%20301%20107H350M377%20132V107H404M441%20145V107H468'%20fill='none'%20stroke='%23fffdd0'%20stroke-width='4'/%3e%3c/g%3e%3cg%20fill='%23fffad5'%20stroke='%2324193e'%20stroke-width='5'%3e%3cuse%20href='%23spark'%20transform='translate(120%2061)%20scale(.85)'/%3e%3cuse%20href='%23spark'%20transform='translate(563%20222)%20scale(.7)'/%3e%3c/g%3e%3cuse%20href='%23spark'%20fill='%23fff'%20transform='translate(627%2071)%20scale(.44)'/%3e%3cuse%20href='%23spark'%20fill='%23fff'%20transform='translate(99%20213)%20scale(.38)'/%3e%3c/svg%3e" alt="Roller Rush" draggable="false">
-      <div id="caption" aria-live="polite">
-        <h2 id="outfit"></h2>
-        <div class="card">
-          <div id="task"></div>
-          <div id="goal"><svg><use href="#lock"/></svg><i class="bar"></i><span></span></div>
+    <div id="shade"></div>
+
+    <section id="hud" class="screen" aria-hidden="true">
+      <div id="numbers">
+        <div id="far"><b id="distance">0</b>m</div>
+        <div id="revs"><svg><use href="#go"/></svg></div>
+        <div id="meter">
+          <i id="ring"><svg class="star"><use href="#gold"/></svg><svg class="guard"><use href="#shield"/></svg></i>
+          <div><b id="combo">0</b><small>Stars</small><i id="climb" class="bar"></i></div>
         </div>
       </div>
-      <div id="result" aria-live="polite">
-        <h1 id="headline"></h1>
-        <div id="stats"></div>
-        <div id="reason"></div>
-        <button id="reward"><img alt="" draggable="false"><span><small></small><b></b><i class="bar"></i></span><em></em></button>
+      <div id="trick"></div>
+      <div id="banner"><span></span></div>
+      <div id="prompt"><svg><use href="#arrow"/></svg><span></span></div>
+      <div id="coach"><i class="finger"></i><kbd><svg><use href="#arrow"/></svg><span>Space</span></kbd><b></b></div>
+      <div id="count"></div>
+      <div id="unlocked"><img alt="" draggable="false"><span>New outfit<b></b></span></div>
+    </section>
+
+    <section id="title" class="screen">
+      <img class="logo" src="data:image/svg+xml,%3csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20698%20316'%20stroke-linejoin='round'%3e%3cdefs%3e%3cpath%20id='r'%20fill-rule='evenodd'%20d='M0%20101V1H58Q83%201%2083%2023V41Q83%2056%2067%2060L86%20101H50L36%2066H31V101ZM31%2024V45H43Q52%2045%2052%2038V30Q52%2024%2043%2024Z'/%3e%3cpath%20id='o'%20fill-rule='evenodd'%20d='M0%2027Q0%20-1%2032%20-1H52Q84%20-1%2084%2027V75Q84%20103%2052%20103H32Q0%20103%200%2075ZM32%2031V72Q32%2079%2041%2079Q52%2079%2052%2072V31Q52%2023%2042%2023Q32%2023%2032%2031Z'/%3e%3cpath%20id='l'%20d='M0%201H32V74H69V101H0Z'/%3e%3cpath%20id='e'%20d='M0%201H72V26H31V39H64V60H31V75H72V101H0Z'/%3e%3cpath%20id='u'%20d='M0%201H32V70Q32%2078%2042%2078Q52%2078%2052%2070V1H84V75Q84%20103%2051%20103H32Q0%20103%200%2075Z'/%3e%3cpath%20id='s'%20d='M76%201V26H37Q30%2026%2031%2032Q32%2036%2041%2038L61%2043Q80%2048%2080%2065V77Q80%20101%2053%20101H1V76H43Q50%2076%2049%2070Q48%2066%2040%2064L19%2059Q0%2053%200%2036V25Q0%201%2026%201Z'/%3e%3cpath%20id='h'%20d='M0%201H32V39H53V1H85V101H53V64H32V101H0Z'/%3e%3cg%20id='top'%3e%3cuse%20href='%23r'/%3e%3cuse%20href='%23o'%20x='89'/%3e%3cuse%20href='%23l'%20x='179'/%3e%3cuse%20href='%23l'%20x='253'/%3e%3cuse%20href='%23e'%20x='327'/%3e%3cuse%20href='%23r'%20x='404'/%3e%3c/g%3e%3cg%20id='bottom'%20transform='translate(50%20100)%20scale(1.21%201.23)'%3e%3cuse%20href='%23r'/%3e%3cuse%20href='%23u'%20x='89'/%3e%3cuse%20href='%23s'%20x='179'/%3e%3cuse%20href='%23h'%20x='265'/%3e%3c/g%3e%3cg%20id='both'%3e%3cuse%20href='%23top'/%3e%3cuse%20href='%23bottom'/%3e%3c/g%3e%3clinearGradient%20id='ice'%20x2='0'%20y2='1'%3e%3cstop%20stop-color='%23fff'/%3e%3cstop%20offset='.63'%20stop-color='%23fffce2'/%3e%3cstop%20offset='.64'%20stop-color='%23ffeebc'/%3e%3cstop%20offset='1'%20stop-color='%23ffcea3'/%3e%3c/linearGradient%3e%3clinearGradient%20id='heat'%20x2='0'%20y2='1'%3e%3cstop%20stop-color='%23fff67d'/%3e%3cstop%20offset='.18'%20stop-color='%23ffe735'/%3e%3cstop%20offset='.6'%20stop-color='%23ffbf17'/%3e%3cstop%20offset='.61'%20stop-color='%23ffa51d'/%3e%3cstop%20offset='1'%20stop-color='%23ff6b2d'/%3e%3c/linearGradient%3e%3cpath%20id='spark'%20d='M0%20-37Q3%20-5%2027%200Q3%204%200%2037Q-3%204%20-27%200Q-3%20-5%200%20-37'/%3e%3c/defs%3e%3cg%20transform='translate(136%2056)%20rotate(-5)%20skewX(-15)'%3e%3cpath%20d='M-99%2071L60%2052L18%2084L-70%2093L114%2095L110%20139L-87%20148L86%20157L52%20190L-29%20195L115%20204L466%20198L536%20179L490%20164L548%20133L493%20139L567%20100L416%20128L479%2054L-10%2056Z'%20fill='%23ff3e5c'%20stroke='%2322163f'%20stroke-width='8'/%3e%3cpath%20d='M-70%20113L126%20103L128%20129L-9%20134L19%20122Z%20M470%20147L535%20135L469%20162Z%20M-55%20166L97%20169L48%20182Z'%20fill='%23ffe239'/%3e%3cg%20fill='%2324193e'%20stroke='%2324193e'%3e%3cuse%20href='%23both'%20transform='translate(-5%2016)'%20stroke-width='22'/%3e%3cuse%20href='%23both'%20transform='translate(-4%2010)'%20stroke-width='15'%20stroke='%23fb385d'/%3e%3cuse%20href='%23both'%20stroke-width='20'/%3e%3c/g%3e%3cuse%20href='%23top'%20stroke='%2324193e'%20stroke-width='9'/%3e%3cuse%20href='%23top'%20fill='url(%23ice)'/%3e%3cuse%20href='%23bottom'%20stroke='%2324193e'%20stroke-width='15'/%3e%3cuse%20href='%23bottom'%20fill='url(%23heat)'%20stroke='%2324193e'%20stroke-width='1.4'/%3e%3cpath%20d='M56%20130V107H100M164%20141V107H191M274%20125Q274%20107%20301%20107H350M377%20132V107H404M441%20145V107H468'%20fill='none'%20stroke='%23fffdd0'%20stroke-width='4'/%3e%3c/g%3e%3cg%20fill='%23fffad5'%20stroke='%2324193e'%20stroke-width='5'%3e%3cuse%20href='%23spark'%20transform='translate(120%2061)%20scale(.85)'/%3e%3cuse%20href='%23spark'%20transform='translate(563%20222)%20scale(.7)'/%3e%3c/g%3e%3cuse%20href='%23spark'%20fill='%23fff'%20transform='translate(627%2071)%20scale(.44)'/%3e%3cuse%20href='%23spark'%20fill='%23fff'%20transform='translate(99%20213)%20scale(.38)'/%3e%3c/svg%3e" alt="Roller Rush" draggable="false">
+      <div id="loading" role="status"><i class="bar"></i><span>Loading</span></div>
+      <button id="play" class="go"><span>Start run</span><svg><use href="#go"/></svg></button>
+    </section>
+
+    <section id="closet" class="screen">
+      <div class="slab">
+        <div id="caption" aria-live="polite">
+          <h2 id="outfit" class="sticker"></h2>
+          <div class="card">
+            <p id="task"></p>
+            <div id="goal"><svg><use href="#lock"/></svg><i class="bar"></i><span></span></div>
+          </div>
+        </div>
+        <div id="shelf">
+          <div id="rail"></div>
+          <button id="skate" class="go"><span>Start run</span><svg><use href="#go"/></svg></button>
+        </div>
       </div>
-      <div id="loading" role="status"><i></i><span>Loading</span></div>
-      <div id="rail"></div>
-      <button id="play"><span>Start run</span><svg><use href="#go"/></svg></button>
-      <button id="lens" class="pill"><svg><use href="#wide"/></svg><span>Camera</span><b></b></button>
+    </section>
+
+    <section id="rest" class="screen">
+      <div class="slab">
+        <h1 class="sticker">Paused</h1>
+        <p id="so-far"></p>
+        <button id="resume" class="go"><span>Resume</span><svg><use href="#go"/></svg></button>
+        <button id="restart" class="chip"><svg><use href="#redo"/></svg><span>Restart</span></button>
+        <button id="lens" class="toggle" role="switch" aria-label="Close camera"><svg><use href="#lens-mark"/></svg><span>Camera</span><i><b>Wide</b><b>Close</b></i></button>
+      </div>
+    </section>
+
+    <section id="over" class="screen">
+      <div class="slab">
+        <h1 id="headline" class="sticker" aria-live="polite"></h1>
+        <p id="reason"></p>
+        <div id="reached"><b>0</b>m</div>
+        <div id="race"><svg><use href="#flag"/></svg></div>
+        <p id="versus"><b></b><span></span></p>
+        <ul id="stats"><li><b id="collected"></b>Stars</li><li><b id="peak"></b>Best combo</li><li><b><i id="fastest"></i> km/h</b>Top speed</li></ul>
+        <button id="reward"><img alt="" draggable="false"><span><small></small><em></em><b></b><i class="bar"></i></span></button>
+        <button id="again" class="go"><span>Try again</span><svg><use href="#go"/></svg></button>
+      </div>
+    </section>
+
+    <div id="legend">
+      <ul class="keys skating"><li><kbd><svg class="left"><use href="#arrow"/></svg></kbd><kbd><svg class="right"><use href="#arrow"/></svg></kbd>Steer</li><li><kbd>Space</kbd>Jump</li><li><kbd>Space</kbd><kbd>Space</kbd>Flip</li><li><kbd><svg class="down"><use href="#arrow"/></svg></kbd>Slide</li><li><kbd>C</kbd>Camera</li></ul>
+      <ul class="touch skating"><li><svg class="wide"><use href="#flick-sides"/></svg>Steer</li><li><svg><use href="#flick"/></svg>Jump</li><li><svg><use href="#flick-twice"/></svg>Flip</li><li><svg class="down"><use href="#flick"/></svg>Slide</li></ul>
+      <ul class="keys dressing"><li><kbd><svg class="left"><use href="#arrow"/></svg></kbd><kbd><svg class="right"><use href="#arrow"/></svg></kbd>Change</li><li>Drag to turn</li><li><kbd>Esc</kbd>Back</li></ul>
     </div>
-    <div class="legend">
-      <div class="desktop skating"><kbd>←</kbd><kbd>→</kbd>Steer<i></i><kbd>Space</kbd>Jump<i></i><kbd>Space ×2</kbd>Flip<i></i><kbd>↓</kbd>Slide<i></i><kbd>C</kbd>Camera</div>
-      <div class="touch skating">Swipe to steer, jump or slide<br><span>Tap twice to flip</span></div>
-      <div class="desktop dressing"><kbd>←</kbd><kbd>→</kbd>Change<i></i>Drag to turn<i></i><kbd>Esc</kbd>Back</div>
-      <div class="touch dressing">Drag to turn her</div>
-    </div>
-    <div class="pads">
-      <button class="round" id="left" aria-label="Steer left"><svg><use href="#arrow"/></svg></button>
-      <button class="round" id="right" aria-label="Steer right"><svg><use href="#arrow"/></svg></button>
-      <button class="round" id="duck" aria-label="Slide"><svg class="down"><use href="#arrow"/></svg><span>Slide</span></button>
-      <button class="round" id="leap" aria-label="Jump"><svg><use href="#arrow"/></svg><span>Jump</span></button>
-    </div>
+
+    <nav>
+      <div id="best" class="chip"><svg><use href="#trophy"/></svg><span></span></div>
+      <button id="back" class="chip"><svg class="left"><use href="#arrow"/></svg><span>Back</span></button>
+      <button id="home" class="chip"><svg><use href="#house"/></svg><span>Home</span></button>
+      <i></i>
+      <button id="outfits" class="chip"><svg><use href="#hanger"/></svg><span>Outfits</span><b></b></button>
+      <button id="audio" class="chip" aria-label="Mute sound"><svg><use href="#sound"/></svg></button>
+      <button id="hold" class="chip" aria-label="Pause game"><svg><use href="#pause"/></svg></button>
+    </nav>
   </main>
 </body>
 </html>

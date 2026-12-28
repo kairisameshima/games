@@ -50,12 +50,15 @@ function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
       uniform sampler2D uCourt;
       uniform sampler2D uCourtSurface;
       uniform sampler2D uGrunge;
+      uniform vec2 uWave;
+      uniform vec3 uWaveColor;
       ${contactShadow}
       ${deckPaint}`,
     surface: /* glsl */`
       float o = vDeck.x, along = vDeck.y;
-      float left = vInfo.y - along, since = along - vInfo.x;
-      float kind = vInfo.z, scheme = vInfo.w;
+      // The fraction of the kind is how far the pace stretches the arrows, so that they stay on screen as long at any speed.
+      float kind = floor(vInfo.z), scheme = vInfo.w, stretch = 1.0 + (vInfo.z - kind) * 10.0;
+      float left = (vInfo.y - along) / stretch, since = along - vInfo.x;
       vec2 courtUv = vec2(o, along) / 3.0;
       vec3 grain = texture2D(uCourt, courtUv).rgb;
       vec3 packed = texture2D(uCourtSurface, courtUv).rgb;
@@ -76,10 +79,12 @@ function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
       // Painted shoulders.
       float shoulder = abs(o) - 3.12;
       color = mix(color, pop, ink(-shoulder));
-      color = mix(color, cream, ink(abs(abs(o) - 3.06) - 0.055));
+      float border = ink(abs(abs(o) - 3.06) - 0.055);
+      color = mix(color, cream, border);
       // Dashed lane lines.
       float dash = abs(fract(along / 3.2) - 0.5) * 3.2 - 0.62;
-      color = mix(color, cream, 0.82 * ink(max(abs(abs(o) - 1.125) - 0.034, dash)));
+      float dashes = ink(max(abs(abs(o) - 1.125) - 0.034, dash));
+      color = mix(color, cream, 0.82 * dashes);
 
       float lit = 0.0, fresh = 0.0;
       if (kind < 2.5) {
@@ -92,7 +97,7 @@ function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
         float pitch = kind > 0.5 && kind < 1.5 ? 1.32 : 1.66;
         float cell = mod(left - start, pitch) - pitch * 0.5;
         float mark = chevron(vec2(lane, -cell - 0.33), 0.86, kind > 0.5 && kind < 1.5 ? 0.15 : 0.21);
-        float paint = inkAt(mark, fwidth(along) + 0.78 * fwidth(o)) * inside;
+        float paint = inkAt(mark, fwidth(along) / stretch + 0.78 * fwidth(o)) * inside;
         float backing = ink(max(abs(lane) - 1.0, abs(left - (reach + start) * 0.5) - (reach - start) * 0.5));
         color = mix(color, vec3(0.026, 0.02, 0.055), backing * 0.9);
         fresh = backing;
@@ -104,6 +109,9 @@ function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
         color = mix(color, mix(vec3(0.02), signal, ink(abs(fract((o + left) * 1.35) - 0.5) - 0.25)), strip);
         glow = signal * lit * mix(0.16, 1.5, uDusk);
       }
+
+      // A combo lands: its light runs down the painted lines.
+      glow += uWaveColor * (border + dashes) * uWave.y * 7.0 * smoothstep(6.0, 0.0, abs(along - uWave.x));
 
       // Wear: scuffed traffic lines and dark wheel marks, both drawn out along the direction of travel.
       float traffic = 0.35 + 0.65 * max(0.0, cos(o * 2.792));
@@ -298,7 +306,7 @@ export class Track {
   constructor(kit: Kit, ground: Record<string, T.IUniform>) {
     this.deck = deckMaterial(ground)
     const limits: Record<string, number> = {
-      barrier_a: 16, barrier_b: 16, barrier_wide: 16, gate_a: 16, gate_wide: 16, wall_a: 24, wall_b: 24, rail_post: 48, pylon: 56, deck_lip: 40, arch: 1,
+      barrier_a: 16, barrier_b: 16, barrier_wide: 16, gate_a: 16, gate_wide: 16, wall_a: 24, wall_b: 24, rail_post: 48, pylon: 80, deck_lip: 40, arch: 1,
     }
     for (const [name, limit] of Object.entries(limits)) this.stamps[name] = new Stamp(kit.asset(name), limit, this.root)
     this.stars = new Stamp(kit.asset('star'), STAR_LIMIT, this.root)
@@ -345,7 +353,7 @@ export class Track {
     const rise = (x: number): number => (rampRise(deck, x) - deck.y) / HEIGHT
     const toRail = course.rails.some(r => r.start > deck.end && r.start < deck.end + 180)
     const kind = deck.ramp || toRail ? SIGNALS.boost : deck.wide ? SIGNALS.double : SIGNALS.jump
-    const info = [deck.start / METER, deck.end / METER, kind, deck.id % 3]
+    const info = [deck.start / METER, deck.end / METER, kind + (deck.boost - 1) / 10, deck.id % 3]
     const top = new T.Mesh(sweep(deck.start, deck.end, rise, [{ x1: -HALF_TRACK, y1: 0, x2: HALF_TRACK, y2: 0 }], info, 4), this.deck)
     const sides = new T.Mesh(skirt(deck, rise), this.edge)
     const front = new T.Mesh(brow(), this.edge)
@@ -358,7 +366,7 @@ export class Track {
       if (wall.kind !== 'wall' || wall.x === marked || wall.x < deck.start || wall.x > deck.end) continue
       marked = wall.x
       const middle = openingAt(course.hazards, wall.x) * LANE_WIDTH
-      const from = wall.x - 7.2 * METER, to = wall.x + 1.2 * METER
+      const from = wall.x - 7.2 * deck.boost * METER, to = wall.x + 1.2 * METER
       const lines = new T.Mesh(sweep(from, to, x => rise(x) + 0.006, [{ x1: middle - 1.1, y1: 0, x2: middle + 1.1, y2: 0 }], [from / METER, to / METER, middle, 0], 1), this.guide)
       lines.position.z = (deck.start - from) / METER
       lines.receiveShadow = true

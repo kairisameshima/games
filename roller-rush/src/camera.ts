@@ -10,6 +10,11 @@ const { damp, lerp, smoothstep, DEG2RAD } = T.MathUtils
 const TITLE_BLEND = 1.05
 /** Seconds it takes to go from one camera to the other in the middle of a run. */
 const SWITCH_TIME = 0.7
+/** Seconds after a wipeout at which the camera starts to turn away from the results, and how long it takes. */
+const ASIDE_DELAY = 0.45
+const ASIDE_TIME = 0.9
+/** How far she moves out of the middle of the picture then, as a share of the way to its edge. */
+const ASIDE = 0.45
 /** Her knees are not quite straight in the title pose. */
 const SLOUCH = 0.03
 
@@ -123,7 +128,8 @@ export class ChaseCamera {
     // Follows within a few frames. Jumping straight to the new view reads as a dropped frame.
     this.surge = damp(this.surge, this.kicked, 16, dt)
     this.trauma = Math.max(0, this.trauma - dt * (run.crash ? 0.9 : 1.7))
-    const speed = clamp((run.speed / METER - 9.5) / 8.5)
+    // Beyond 1 only at a raised pace.
+    const speed = clamp((run.speed / METER - 9.5) / 8.5, 0, 1.8)
     const bend = curvature(s + 4)
     this.roll = damp(this.roll, -0.036 * run.lean + clamp(bend * 2.2, -0.05, 0.05), 6, dt)
 
@@ -184,8 +190,14 @@ export class ChaseCamera {
       this.look.copy(this.wreckLook)
     }
     const toward = this.look.clone().sub(lens.position)
-    const yaw = Math.atan2(-toward.x, -toward.z)
-    const pitch = Math.atan2(toward.y, Math.hypot(toward.x, toward.z))
+    let yaw = Math.atan2(-toward.x, -toward.z)
+    let pitch = Math.atan2(toward.y, Math.hypot(toward.x, toward.z))
+    if (run.crash) {
+      // The results cover the left side of a wide screen and the lower part of an upright one.
+      const share = ASIDE * eased(clamp((this.wreck - ASIDE_DELAY) / ASIDE_TIME)), reach = Math.tan(lens.fov * DEG2RAD / 2)
+      if (lens.aspect > 1) yaw += Math.atan(share * reach * lens.aspect)
+      else pitch -= Math.atan(share * reach)
+    }
     // Noise rather than random jumps, so the shake has direction and frame-rate does not matter.
     const jolt = this.trauma ** 2
     const buzz = run.grinding ? 0.0035 : 0.0011 * speed * (run.grounded ? 1 : 0.3) * (1 - this.reveal)

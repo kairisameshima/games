@@ -3,13 +3,17 @@ import { weather } from './atmosphere.ts'
 import { addLightSurface, castLightly, detailReady } from './detail.ts'
 import { loadModel, loadTexture } from './library.ts'
 import type { Dye, Outfit } from './outfits.ts'
-import { Rig } from './rig.ts'
+import { Rig, SIDES } from './rig.ts'
 
 const WEAVE_TILE = 0.06
 const SEQUIN = 0.008
+/** Heights between which the shaft of a boot goes over from the foot to the shin, and how much of the shin's bend its top follows. */
+const SHAFT = { from: 0.17, to: 0.285, follow: 0.7 }
 
 /** Soft light from the lens, for the skater only. Keeps her readable against the sun. */
 export const heroFill = { uFill: { value: new T.Color(0, 0, 0) } }
+/** Light of the wheels during a combo, and how much of it there is. */
+export const wheelLight = { uHeat: { value: new T.Color() }, uHeated: { value: 0 } }
 const fillPars = 'uniform vec3 uFill;'
 const fill = 'outgoingLight += diffuseColor.rgb * uFill * occlusion * (0.35 + 0.65 * saturate(dot(normal, normalize(vViewPosition))));'
 
@@ -101,6 +105,20 @@ float eyeNoise(float a) { return sin(a * 23.0) * 0.5 + sin(a * 41.0 + 1.7) * 0.3
 
 type Expression = 'blink' | 'smile' | 'shout' | 'focus'
 
+/** The boots are modelled in one stiff piece. This lets their shafts give way at the ankle. */
+function softenBoots({ geometry, skeleton }: T.SkinnedMesh): void {
+  const { position, skinIndex, skinWeight } = geometry.attributes
+  for (const side of SIDES) {
+    const [foot, shin] = ['foot', 'shin'].map(name => skeleton.bones.findIndex(bone => bone.name === name + side))
+    for (let i = 0; i < position.count; i++) {
+      if (skinIndex.getX(i) !== foot || skinWeight.getX(i) < 1) continue
+      const share = SHAFT.follow * T.MathUtils.smoothstep(position.getY(i), SHAFT.from, SHAFT.to)
+      skinIndex.setY(i, shin)
+      skinWeight.setXY(i, 1 - share, share)
+    }
+  }
+}
+
 export class Skater {
   readonly outfit: Outfit
   readonly root: T.Object3D
@@ -122,6 +140,7 @@ export class Skater {
       if (!(node instanceof T.SkinnedMesh)) return
       const kind = (node.material as T.Material).name
       node.material = materials[kind]
+      if (kind === 'gear' || kind === 'shell') softenBoots(node)
       node.receiveShadow = true
       castLightly(node, addLightSurface(node.geometry))
       node.frustumCulled = false
@@ -251,10 +270,10 @@ function skinMaterial(uniforms: Textures, head: boolean): T.Material {
 function gearMaterial(uniforms: Textures): T.Material {
   const material = new T.MeshStandardMaterial()
   return weather(material, {
-    key: 'skater-gear', uniforms: { ...uniforms, ...heroFill },
+    key: 'skater-gear', uniforms: { ...uniforms, ...heroFill, ...wheelLight },
     vertexPars: atlasVertex,
     displace: atlasPlace,
-    fragmentPars: `${atlas} ${fillPars} uniform vec3 uWheels;`,
+    fragmentPars: `${atlas} ${fillPars} uniform vec3 uWheels; uniform vec3 uHeat; uniform float uHeated;`,
     finish: fill,
     surface: /* glsl */`
       vec3 packed = texture2D(uRelief, vAtlas).rgb;
@@ -265,8 +284,8 @@ function gearMaterial(uniforms: Textures): T.Material {
       surfaceRoughness = packed.b;
       surfaceMetal = masks.g;
       occlusion = masks.r;
-      // Light-up wheels take over once the sun is gone.
-      glow = uWheels * masks.b * (0.12 + 3.4 * uDusk) + shine(diffuseColor.rgb, masks.a);`,
+      // Light-up wheels take over once the sun is gone, or once a combo sets them alight.
+      glow = mix(uWheels, uHeat, min(uHeated, 1.0)) * masks.b * (0.12 + 3.4 * max(uDusk, uHeated)) + shine(diffuseColor.rgb, masks.a);`,
   })
 }
 

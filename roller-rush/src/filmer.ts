@@ -20,7 +20,7 @@ const ASIDE_LIMIT = 0.64
 const SHOW = 0.18
 /** Share of the height that her head and her skates stay inside, and the share they never leave. */
 const FRAMED = 0.8
-const FRAMED_LIMIT = 0.95
+const FRAMED_LIMIT = 0.935
 /** Seconds by which the crane is ahead of her. More on the way up, so that it rises beside her and never films her from below. */
 const LEAD = { up: 0.14, down: 0.07 }
 /** Seconds ahead in which a pair of walls decides over which shoulder the camera looks. */
@@ -39,7 +39,7 @@ const SIGN = { bottom: 1.37, top: 2.53 }
 const BARRIER_TOP = 0.94
 const OPENING = 0.72
 const SPARE = 0.3
-/** Metres before an obstacle at which the lens begins to move out of its way, and at which it is done. */
+/** Metres before an obstacle at which the lens begins to move out of its way, and at which it is done, at the calm pace. */
 const EVADE = { from: 2.4, until: 0.4 }
 
 /** Follows a value like a weight on a spring: late, a little too far, and back. Exact for any frame rate. */
@@ -118,7 +118,7 @@ export class Filmer {
     this.fresh = true
   }
 
-  /** `portrait` is 1 on upright phones and 0 on wide screens, `speed` runs from 0 to 1, and `surge` is a burst of speed. */
+  /** `portrait` is 1 on upright phones and 0 on wide screens, `speed` runs from 0 to 1 and beyond at a raised pace, and `surge` is a burst of speed. */
   film(run: Run, aspect: number, portrait: number, speed: number, surge: number, dt: number): Shot {
     const { shot } = this
     const setup = (key: keyof typeof WIDE): number => lerp(WIDE[key], UPRIGHT[key], portrait)
@@ -193,7 +193,7 @@ export class Filmer {
   /** Slips through walls, under or over signs, and over barriers and decks that pass the camera. */
   private avoid(run: Run, at: number, across: number, height: number): { across: number; height: number } {
     for (const { kind, x, y, half, lane, span } of run.course.hazards) {
-      const near = 1 - smoothstep(Math.abs(x / METER - at) - half / METER, EVADE.until, EVADE.from)
+      const near = 1 - smoothstep(Math.abs(x / METER - at) - half / METER, EVADE.until * run.boost, EVADE.from * run.boost)
       if (!near) continue
       const base = -y / HEIGHT
       if (kind === 'wall') {

@@ -1,13 +1,11 @@
 import type { Career } from './career.ts'
+import { calm } from './device.ts'
 import { OUTFITS, type Outfit } from './outfits.ts'
+import { element } from './page.ts'
 
 /** Milliseconds. */
 const ANNOUNCEMENT = 3200
 const PICTURES = import.meta.glob<string>('./assets/closet/*.webp', { eager: true, query: '?url', import: 'default' })
-
-function element<E extends HTMLElement = HTMLElement>(selector: string): E {
-  return document.querySelector<E>(selector)!
-}
 
 function picture(outfit: Outfit): string {
   return PICTURES[`./assets/closet/${outfit.id}.webp`]
@@ -37,6 +35,8 @@ export class Wardrobe {
   private readonly task = element('#task')
   private readonly goal = element('#goal')
   private readonly open = element('#outfits')
+  private readonly owned = element('#outfits b')
+  private readonly rail = element('#rail')
   private readonly reward = element<HTMLButtonElement>('#reward')
   private readonly unlocked = element('#unlocked')
 
@@ -45,7 +45,7 @@ export class Wardrobe {
     this.career = career
     this.change = change
     this.shown = this.worn = career.worn
-    const rail = element('#rail')
+    const { rail } = this
     for (const outfit of OUTFITS) {
       const button = document.createElement('button')
       button.className = 'outfit'
@@ -110,6 +110,7 @@ export class Wardrobe {
     this.goal.querySelector('span')!.textContent = this.locked ? tally(career, shown) : 'Unlocked'
     fill(this.goal.querySelector<HTMLElement>('.bar')!, career.progress(shown))
     this.open.classList.toggle('new', OUTFITS.some(outfit => career.isNew(outfit)))
+    this.owned.textContent = this.rail.dataset.owned = `${OUTFITS.filter(outfit => career.owns(outfit)).length}/${OUTFITS.length}`
   }
 
   /** Shows an outfit that was unlocked in the middle of a run. */
@@ -117,7 +118,7 @@ export class Wardrobe {
     const { unlocked } = this
     unlocked.querySelector('img')!.src = picture(outfit)
     unlocked.querySelector('b')!.textContent = outfit.name
-    unlocked.animate({ opacity: [0, 1, 1, 0], scale: [0.6, 1, 1, 0.9], offset: [0, 0.07, 0.9, 1] }, { duration: ANNOUNCEMENT, easing: 'ease-out' })
+    unlocked.animate({ opacity: [0, 1, 1, 0], translate: calm ? ['0', '0', '0', '0'] : ['0 5rem', '0 0', '0 0', '0 5rem'], offset: [0, 0.09, 0.92, 1] }, { duration: ANNOUNCEMENT, easing: 'ease-out' })
   }
 
   /** After a run: what was unlocked, or how far the nearest goal is. Returns the outfit the row leads to. */

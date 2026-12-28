@@ -6,6 +6,7 @@ import { ChaseCamera, type Room } from './camera.ts'
 import { Coast } from './coast.ts'
 import { handheld } from './device.ts'
 import { Effects } from './effects.ts'
+import { Glow } from './glow.ts'
 import { Kit } from './kit.ts'
 import { loadTexture } from './library.ts'
 import type { Outfit, OutfitId } from './outfits.ts'
@@ -17,7 +18,6 @@ import { clamp, HEIGHT, LANE_WIDTH, METER, rampRise, type Cue, type Run } from '
 import { heroFill, Skater } from './skater.ts'
 import { Sky } from './sky.ts'
 import { Track } from './track.ts'
-import { Trail } from './trail.ts'
 import { Water } from './water.ts'
 
 const SHADOW_REACH = handheld ? 46 : 62
@@ -61,7 +61,8 @@ export class ChaseView {
   private readonly sky: Sky
   private readonly camera = new ChaseCamera()
   private readonly effects: Effects
-  private readonly trail = new Trail()
+  private readonly glow: Glow
+  private readonly palms = [new T.Vector3(), new T.Vector3()]
   private readonly track: Track
   private readonly boardwalk: Boardwalk
   private readonly coast: Coast
@@ -69,7 +70,11 @@ export class ChaseView {
   private readonly look: Look = {
     exposure: 1, bloom: 0.05, speed: 0, shutter: 0, aperture: 0, focus: 4, rider: new T.Vector3(), floor: 0, fade: 0, flash: new T.Color(0, 0, 0),
   }
+  /** Whether everything has been drawn once. */
+  private warm = false
   private splashed = false
+  /** Streaks of wind that are still to come. */
+  private gusts = 0
   /** 1 when a shield appears, fading as it settles around the skater. */
   private charge = 0
   private readonly pace = new Pace(LADDER.length)
@@ -84,6 +89,7 @@ export class ChaseView {
     this.pipeline = new Pipeline(renderer, coast.water.waves)
     this.sky = new Sky(renderer, clouds)
     this.effects = new Effects(coast.water.waves)
+    this.glow = new Glow(this.effects)
     this.track = track
     this.boardwalk = boardwalk
     this.coast = coast
@@ -98,7 +104,7 @@ export class ChaseView {
     this.scene.environment = this.sky.light
     // Front to back, so that a GPU without hidden surface removal skips what is behind the skater and the track.
     for (const [order, { root }] of [this.performer, track, boardwalk, coast].entries()) root.renderOrder = order - 4
-    this.scene.add(this.sun, this.sky.dome, coast.root, track.root, boardwalk.root, this.performer.root, this.effects.root, this.trail.mesh)
+    this.scene.add(this.sun, this.sky.dome, coast.root, track.root, boardwalk.root, this.performer.root, this.effects.root, this.glow.root)
     this.resize()
   }
 
@@ -165,6 +171,13 @@ export class ChaseView {
     this.performer.heading += angle
   }
 
+  /** Where she is in the picture, in pixels from the top left. */
+  spot(): { x: number; y: number } {
+    const { clientWidth, clientHeight } = this.renderer.domElement
+    const { x, y } = this.performer.middle.clone().project(this.camera.lens)
+    return { x: (1 + x) / 2 * clientWidth, y: (1 - y) / 2 * clientHeight }
+  }
+
   /** Fits the render targets to the size of the canvas on the page. */
   resize(): void {
     const { renderer, pipeline } = this
@@ -199,6 +212,7 @@ export class ChaseView {
     this.performer.reset(title)
     this.camera.reset(title)
     this.effects.reset()
+    this.glow.reset()
     this.pipeline.cut()
     this.splashed = false
   }
@@ -230,6 +244,7 @@ export class ChaseView {
       effects.dust(feet, travel, Math.round(5 + run.impact * 10), 1.2 + run.impact)
       camera.punch(0.6 + run.impact * 1.7)
       camera.shake(run.impact * 0.34)
+      this.glow.land(run, feet, travel, run.impact)
     } else if (cue === 'pop' || cue === 'launch') {
       effects.dust(feet, travel, cue === 'launch' ? 12 : 6, 0.9)
       camera.kick(cue === 'launch' ? 1 : 0.3)
@@ -239,6 +254,15 @@ export class ChaseView {
       camera.kick(0.7)
       performer.cheer(0.75)
       effects.burst(middle, travel, TEAL, 8)
+    } else if (cue === 'combo') {
+      this.glow.reach(middle, travel, run.combo)
+      this.shower(travel, 24)
+      camera.kick(0.6)
+      performer.cheer(1)
+    } else if (cue === 'faster') {
+      effects.wind(middle, travel, 46)
+      camera.kick(1.2)
+      performer.cheer(0.7)
     } else if (cue === 'crash') {
       performer.crash(run)
       camera.shake(1)
@@ -307,7 +331,8 @@ export class ChaseView {
     atmosphere.uHero.value.copy(performer.middle)
     atmosphere.uClose.value = camera.closeness
     performer.soles(atmosphere.uFeet.value)
-    this.trail.update(dt, atmosphere.uFeet.value, performer.outfit.trail)
+    performer.palms(this.palms)
+    this.glow.update(run, dt, performer.travel(run.speed / METER), atmosphere.uFeet.value, this.palms, performer.outfit.trail)
     this.track.update(run, time)
     this.boardwalk.update(s, time)
     this.coast.update(s, time, camera.lens)
@@ -323,12 +348,17 @@ export class ChaseView {
         effects.splash(tumble.splash.clone().add(performer.root.position))
       }
     }
+    if (run.pace && !run.crash) {
+      this.gusts += Math.min(run.pace, 5) * 8 * dt
+      effects.wind(performer.middle, performer.travel(run.speed / METER), Math.floor(this.gusts))
+      this.gusts %= 1
+    }
     if (run.grounded) effects.floor.value = -run.y / HEIGHT
     this.mark(run)
     this.guard(run, time, dt)
     effects.update(dt)
 
-    const speed = clamp((run.speed / METER - 9.5) / 8.5)
+    const speed = clamp((run.speed / METER - 9.5) / 8.5, 0, 1.8)
     look.exposure = 0.92 + 0.5 * atmosphere.uDusk.value
     look.bloom = 0.045 + 0.05 * atmosphere.uDusk.value
     heroFill.uFill.value.copy(FILL).multiplyScalar(0.07 + 0.3 * camera.reveal + 0.13 * camera.closeness)
@@ -338,7 +368,22 @@ export class ChaseView {
     look.rider.copy(performer.middle)
     look.focus = camera.focusOn(performer.middle)
     look.floor = -run.y / HEIGHT
+    const hidden = this.warm ? [] : this.unveil()
     this.pipeline.render(this.scene, camera.lens, look)
+    for (const part of hidden) part.visible = false
+    this.warm = true
     this.renderer.info.reset()
+  }
+
+  /** Shows everything that waits for its moment, so that the first frame also compiles the shaders of the light effects. */
+  private unveil(): T.Object3D[] {
+    const hidden: T.Object3D[] = []
+    this.scene.traverse(part => { if (!part.visible) hidden.push(part) })
+    for (const part of hidden) {
+      part.visible = true
+      // Outside the picture it would be skipped. They are never far from her anyway.
+      part.frustumCulled = false
+    }
+    return hidden
   }
 }

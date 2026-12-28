@@ -1,5 +1,12 @@
 export const STEP = 1 / 120
 export const SHIELD_COST = 20
+/** Metres without a lost shield after which the pace goes up a step. */
+export const PACE_STRETCH = 500
+const PACE_STEP = 1.12
+/** Beyond this many steps nobody can react any more. */
+export const PACE_LIMIT = 8
+/** Stars since the last lost shield at which the skates light up, and light up more. */
+export const COMBO_STAGES = [100, 150, 200, 300, 400] as const
 export const METER = 42
 export const HEIGHT = 94
 export const LANE_WIDTH = 2.25
@@ -17,11 +24,12 @@ const RAMP_HEIGHT = 64
 export const GATE_HEIGHT = 238
 export const BARRIER_HEIGHT = 86
 
-export type Deck = { start: number; end: number; y: number; ramp: boolean; wide: boolean; id: number }
+/** `boost` is how much faster than the calm pace she is expected to reach its end. */
+export type Deck = { start: number; end: number; y: number; ramp: boolean; wide: boolean; id: number; boost: number }
 export type Rail = { start: number; end: number; y: number; lane: number }
 export type Hazard = { kind: 'barrier' | 'gate' | 'wall'; x: number; y: number; half: number; lane: number; span: number }
 export type Pickup = { x: number; y: number; lane: number; taken: boolean }
-export type Cue = 'pop' | 'flip' | 'land' | 'grind' | 'launch' | 'star' | 'shield' | 'save' | 'crash'
+export type Cue = 'pop' | 'flip' | 'land' | 'grind' | 'launch' | 'star' | 'shield' | 'save' | 'crash' | 'combo' | 'faster'
 export type Crash = 'gap' | Hazard['kind']
 
 export function openingAt(hazards: readonly Hazard[], x: number): number {
@@ -31,6 +39,11 @@ export function openingAt(hazards: readonly Hazard[], x: number): number {
 export function obstacleTop(h: Hazard): number {
   if (h.kind === 'wall') return h.y - HEIGHT * 3.8
   return h.y - (h.kind === 'gate' ? GATE_HEIGHT : BARRIER_HEIGHT)
+}
+
+/** How many stages of light a combo has reached. */
+export function comboStage(combo: number): number {
+  return COMBO_STAGES.filter(stage => combo >= stage).length
 }
 
 export function clamp(value: number, min = 0, max = 1): number {
@@ -54,16 +67,23 @@ function pace(x: number): number {
 }
 
 class Course {
-  decks: Deck[] = [{ start: -2200, end: 580, y: 0, ramp: false, wide: false, id: 0 }]
+  decks: Deck[] = [{ start: -2200, end: 580, y: 0, ramp: false, wide: false, id: 0, boost: 1 }]
   rails: Rail[] = []
   hazards: Hazard[] = []
   stars: Pickup[] = []
+  /** Where the current stretch without a lost shield began. */
+  cleanFrom = 0
   private random: () => number
   private line = 0
 
   constructor(seed: number) {
     this.random = seeded(seed)
     this.extend(0)
+  }
+
+  /** Steps the pace has gone up at a point of the course, if no shield is lost before. */
+  paceAt(x: number): number {
+    return clamp(Math.floor((x - this.cleanFrom) / (PACE_STRETCH * METER)), 0, PACE_LIMIT)
   }
 
   extend(x: number): void {
@@ -85,13 +105,16 @@ class Course {
   private append(): void {
     const last = this.decks[this.decks.length - 1]
     const id = last.id + 1
-    const speed = pace(last.end)
+    // Gaps stay as wide as the calm pace can jump, because a lost shield brings it back at any moment. Everything else is laid out
+    // for the speed she will have here, and half of what the pace adds to it is taken from the time between obstacles.
+    const calm = pace(last.end), boost = PACE_STEP ** this.paceAt(last.end), speed = calm * boost, stride = calm * Math.sqrt(boost)
     const difficulty = clamp(last.end / 33000)
     const rail = !last.ramp && !last.wide && (id === 2 || (id > 3 && this.random() < 0.28))
     const wide = !last.wide && (id === 5 || (id > 6 && this.random() < 0.16 + difficulty * 0.15))
     const ramp = !wide && (id === 3 || (id > 3 && this.random() < 0.21))
     const gapTime = rail ? 1.29 : last.wide ? 1.01 : last.ramp ? 0.76 : 0.42 + this.random() * (0.09 + difficulty * 0.08)
-    const start = last.end + speed * gapTime
+    const start = last.end + (rail ? speed : calm) * gapTime
+    const landing = last.end + speed * gapTime
     const y = id < 3 ? 0 : clamp(last.y + (Math.floor(this.random() * 3) - 1) * 55, -55, 55)
     if (rail) {
       const top = Math.min(last.y, y) - 52
@@ -102,15 +125,17 @@ class Course {
       this.trail(bar.start + speed * 0.55, bar.end - 22, top - 63, top - 63, 0, 4)
     } else if (last.wide) {
       this.trail(last.end - speed * 0.13, last.end + speed * 0.27, last.y - 129, last.y - 236, 32, 4)
-      this.trail(last.end + speed * 0.4, start + speed * 0.04, last.y - 314, y - 224, 98, 6)
+      this.trail(last.end + speed * 0.4, landing + speed * 0.04, last.y - 314, y - 224, 98, 6)
     } else if (last.ramp) {
-      this.trail(last.end, start, last.y - 126, y - 200, 167, 6)
+      this.trail(last.end, landing, last.y - 126, y - 200, 167, 6)
     } else {
-      this.trail(last.end - speed * 0.13, start + speed * 0.11, last.y - 133, y - 136, 106, 5)
+      this.trail(last.end - speed * 0.13, landing + speed * 0.11, last.y - 133, y - 136, 106, 5)
     }
 
-    const count = id <= 3 ? 1 : Math.floor(this.random() * (2.5 + difficulty))
-    let cursor = start + speed * (1.12 - difficulty * 0.32)
+    const count = id <= 3 ? 1 : Math.floor(this.random() * (2.5 + difficulty + this.paceAt(last.end) * 0.35))
+    // Never sooner than she can have landed and looked up.
+    const clear = rail ? start + speed * 0.8 : last.end + speed * (last.wide ? 1.7 : last.ramp ? 1.36 : 1.2)
+    let cursor = Math.max(clear, start + stride * (1.12 - difficulty * 0.32))
     for (let i = 0; i < count; i++) {
       if (id === 3 || (id > 3 && this.random() < 0.29)) {
         // The clear line always moves by one lane, even on successive walls.
@@ -125,12 +150,12 @@ class Course {
         const half = gate ? 50 : 27
         this.hazards.push({ kind: gate ? 'gate' : 'barrier', x: cursor, half, y, span, lane: span === 3 ? 0 : this.line })
         if (gate) this.trail(cursor - 75, cursor + 75, y - 39, y - 39, 0, 3)
-        else this.trail(cursor - 133, cursor + 133, y - 134, y - 134, 98, 5)
+        else this.trail(cursor - 133 * boost, cursor + 133 * boost, y - 134, y - 134, 98, 5)
       }
-      cursor += speed * (1.43 - difficulty * 0.44 + this.random() * 0.32)
+      cursor += stride * (1.43 - difficulty * 0.44 + this.random() * 0.32)
     }
-    const end = cursor + speed * (0.28 + this.random() * 0.48) + (ramp ? RAMP_LENGTH : 0)
-    this.decks.push({ start, end, y, ramp, wide, id })
+    const end = cursor + stride * (0.28 + this.random() * 0.48) + (ramp ? RAMP_LENGTH : 0)
+    this.decks.push({ start, end, y, ramp, wide, id, boost: PACE_STEP ** this.paceAt(end) })
   }
 }
 
@@ -144,6 +169,14 @@ export class Run {
   stars = 0
   charge = 0
   shield = false
+  /** Stars since the last lost shield. */
+  combo = 0
+  /** Steps the pace has gone up since the last lost shield. */
+  pace = 0
+  /** How much faster than the calm pace she is right now. */
+  boost = 1
+  bestCombo = 0
+  topSpeed = 0
   sliding = false
   crouch = 0
   grinding = false
@@ -220,7 +253,9 @@ export class Run {
   step(): void {
     if (this.crash) return
     this.elapsed += STEP
-    this.speed = pace(this.x) * Math.min(1, 0.36 + this.elapsed * 1.1)
+    this.hurry()
+    this.speed = pace(this.x) * this.boost * Math.min(1, 0.36 + this.elapsed * 1.1)
+    this.topSpeed = Math.max(this.topSpeed, this.speed)
     this.protection -= STEP
     this.impact = Math.max(0, this.impact - STEP * 4.6)
     this.rescue = Math.max(0, this.rescue - STEP * 1.8)
@@ -248,6 +283,15 @@ export class Run {
     this.moveOverGround(oldY)
     this.airborne = this.grounded ? 0 : this.airborne + STEP
     this.collide()
+  }
+
+  private hurry(): void {
+    const pace = this.course.paceAt(this.x)
+    if (pace > this.pace) this.events.push('faster')
+    this.pace = pace
+    const wanted = PACE_STEP ** pace
+    // Speeds up over a second or two, and drops back at once.
+    this.boost += (wanted - this.boost) * STEP * (wanted > this.boost ? 1.6 : 4)
   }
 
   private takeoff(force: number): void {
@@ -315,10 +359,13 @@ export class Run {
       if (Math.abs(star.y - (this.y - (this.sliding ? 38 : 71))) > (this.grounded ? 78 : 94)) continue
       star.taken = true
       this.stars++
+      this.combo++
+      this.bestCombo = Math.max(this.bestCombo, this.combo)
       if (!this.shield && ++this.charge === SHIELD_COST) {
         this.shield = true
         this.events.push('shield')
       } else this.events.push('star')
+      if (COMBO_STAGES.some(stage => stage === this.combo)) this.events.push('combo')
     }
     for (const hazard of this.course.hazards) {
       if (!this.overlaps(hazard)) continue
@@ -341,6 +388,10 @@ export class Run {
     }
     this.shield = false
     this.charge = 0
+    this.combo = 0
+    // A stage reached in this very step is lost again.
+    this.events = this.events.filter(cue => cue !== 'combo')
+    this.course.cleanFrom = this.x
     this.protection = 0.85
     this.rescue = 1
     if (reason === 'wall') {

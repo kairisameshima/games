@@ -22,6 +22,9 @@ type Joint = {
   loose: boolean
 }
 
+/** The hinge of two bones, and the direction of each. */
+type Bow = { axis: T.Vector3; first: T.Vector3; second: T.Vector3 }
+
 const RIGHT = new T.Vector3(1, 0, 0)
 
 function basis(out: T.Matrix4, direction: T.Vector3, axis: T.Vector3): T.Matrix4 {
@@ -44,6 +47,7 @@ const to = new T.Matrix4()
 export class Rig {
   private readonly joints: Joint[] = []
   private readonly index = new Map<string, number>()
+  private readonly bowed: Bow = { axis: new T.Vector3(), first: new T.Vector3(), second: new T.Vector3() }
 
   constructor(root: T.Object3D, bones: ReadonlyMap<string, T.Bone>) {
     root.updateMatrixWorld(true)
@@ -128,26 +132,26 @@ export class Rig {
     joint.turn.setFromRotationMatrix(to.multiply(from.transpose()))
   }
 
-  /**
-   * Two-bone reach. `pole` is where the middle joint should point.
-   * Returns how far the target lies beyond full extension.
-   */
-  reach(upper: string, lower: string, end: string, target: T.Vector3, pole: T.Vector3): number {
+  /** The plane and the directions of a two-bone reach, without moving anything. `pole` is where the middle joint should point. */
+  bow(upper: string, lower: string, end: string, target: T.Vector3, pole: T.Vector3): Readonly<Bow> {
+    const { axis, first, second } = this.bowed
     const start = this.position(upper)
-    const first = this.at(upper).rest.distanceTo(this.at(lower).rest)
-    const second = this.at(lower).rest.distanceTo(this.at(end).rest)
-    const span = new T.Vector3().subVectors(target, start)
-    const wanted = span.length()
-    const distance = T.MathUtils.clamp(wanted, Math.abs(first - second) + 0.02, (first + second) * 0.9985)
+    const upperLength = this.at(upper).rest.distanceTo(this.at(lower).rest), lowerLength = this.at(lower).rest.distanceTo(this.at(end).rest)
+    const span = scratchC.subVectors(target, start)
+    const distance = T.MathUtils.clamp(span.length(), Math.abs(upperLength - lowerLength) + 0.02, (upperLength + lowerLength) * 0.9985)
     span.normalize()
-    const axis = new T.Vector3().crossVectors(span, pole).normalize()
-    const angle = Math.acos(T.MathUtils.clamp((first * first + distance * distance - second * second) / (2 * first * distance), -1, 1))
-    const upperDirection = span.clone().applyAxisAngle(axis, angle)
-    const middle = start.clone().addScaledVector(upperDirection, first)
-    const tip = start.clone().addScaledVector(span, distance)
-    this.aim(upper, lower, upperDirection, axis)
-    this.aim(lower, end, tip.sub(middle), axis)
-    return wanted - distance
+    axis.crossVectors(span, pole).normalize()
+    const angle = Math.acos(T.MathUtils.clamp((upperLength ** 2 + distance ** 2 - lowerLength ** 2) / (2 * upperLength * distance), -1, 1))
+    first.copy(span).applyAxisAngle(axis, angle)
+    second.copy(span).multiplyScalar(distance).addScaledVector(first, -upperLength).normalize()
+    return this.bowed
+  }
+
+  /** Two-bone reach. Stretches out straight towards a target that is too far away. */
+  reach(upper: string, lower: string, end: string, target: T.Vector3, pole: T.Vector3): void {
+    const { axis, first, second } = this.bow(upper, lower, end, target, pole)
+    this.aim(upper, lower, first, axis)
+    this.aim(lower, end, second, axis)
   }
 
   /** Writes the pose to the scene graph. */

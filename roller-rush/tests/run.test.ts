@@ -1,9 +1,27 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { GATE_HEIGHT, Run, STEP } from '../src/run.ts'
+import { COMBO_STAGES, comboStage, GATE_HEIGHT, METER, PACE_STRETCH, Run, STEP } from '../src/run.ts'
+import { findWay } from './pathfinder.ts'
 
 function skateTo(run: Run, x: number): void {
   while (run.x < x && !run.crash) run.step()
+}
+
+/** Carries her over everything, so that only the distance counts. */
+function glide(run: Run, metres: number): void {
+  while (run.distance < metres) {
+    run.y = -2000
+    run.vy = 0
+    run.step()
+  }
+}
+
+/** Lets her fall between two decks, where the shield saves her. */
+function loseShield(run: Run): void {
+  run.shield = true
+  run.y = 147
+  run.step()
+  assert.equal(run.events.at(-1), 'save')
 }
 
 function approachSign(): Run {
@@ -148,5 +166,61 @@ test('multiple kilometers at rising speed remain playable without consuming a sh
     assert.equal(run.crash, null, `seed ${seed} at ${run.distance} m`)
     assert.ok(run.shield && !actions.has('save'), `seed ${seed} needed a rescue`)
     for (const action of ['grind', 'launch', 'flip']) assert.ok(actions.has(action))
+  }
+})
+
+test('every stretch without a lost shield raises the pace, and losing one brings the calm pace back', () => {
+  const run = new Run(3)
+  let before = 0
+  for (const steps of [0, 1, 2, 3]) {
+    glide(run, PACE_STRETCH * (steps + 1) - 20)
+    assert.equal(run.pace, steps)
+    assert.ok(run.boost > before * 1.1, `step ${steps} is hardly faster`)
+    before = run.boost
+  }
+  assert.equal(run.events.filter(cue => cue === 'faster').length, 3)
+  const fast = run.speed, lostAt = run.distance
+  loseShield(run)
+  glide(run, lostAt + 60)
+  assert.equal(run.pace, 0)
+  assert.ok(run.speed < fast * 0.75)
+  glide(run, lostAt + PACE_STRETCH + 1)
+  assert.equal(run.pace, 1)
+})
+
+test('a combo counts the stars since the last lost shield, and says when it reaches a stage', () => {
+  const run = new Run(3), [first] = COMBO_STAGES
+  const offer = (count: number): void => {
+    run.course.stars = Array.from({ length: count }, () => ({ x: run.x + 20, y: run.y - 71, lane: 0, taken: false }))
+    run.step()
+  }
+  offer(first - 1)
+  assert.equal(comboStage(run.combo), 0)
+  assert.ok(!run.events.includes('combo'))
+  offer(1)
+  assert.equal(comboStage(run.combo), 1)
+  assert.equal(run.events.filter(cue => cue === 'combo').length, 1)
+  run.course.stars = []
+  loseShield(run)
+  assert.equal(run.combo, 0)
+  assert.equal(run.stars, first)
+  // The last star and the end of the combo in the same step.
+  glide(run, run.distance + 40)
+  run.combo = first - 1
+  run.course.stars = [{ x: run.x, y: 76, lane: 0, taken: false }]
+  loseShield(run)
+  assert.equal(run.stars, first + 1)
+  assert.ok(!run.events.slice(-3).includes('combo'))
+})
+
+test('there is a way through the course at the highest pace, and still one after it drops', () => {
+  for (const seed of [4, 11]) {
+    const run = new Run(seed)
+    // As if she had come far without losing a shield.
+    run.course.cleanFrom = -20 * PACE_STRETCH * METER
+    while (run.distance < 600) assert.ok(findWay(run), `seed ${seed} at ${run.distance} m`)
+    assert.ok(run.boost > 2.3)
+    run.course.cleanFrom = run.x
+    while (run.distance < 850) assert.ok(findWay(run), `seed ${seed} at ${run.distance} m, after a lost shield`)
   }
 })

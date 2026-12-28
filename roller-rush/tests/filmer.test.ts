@@ -3,7 +3,7 @@ import test from 'node:test'
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import { Filmer } from '../src/filmer.ts'
 import { center } from '../src/path.ts'
-import { type Hazard, HEIGHT, LANE_WIDTH, METER, Run, STEP, seeded } from '../src/run.ts'
+import { type Hazard, HEIGHT, LANE_WIDTH, METER, PACE_STRETCH, Run, STEP, seeded } from '../src/run.ts'
 
 const SCREENS = [{ name: 'a wide', aspect: 16 / 9, portrait: 0 }, { name: 'an upright', aspect: 9 / 19.5, portrait: 1 }]
 const STEPS_PER_FRAME = 2
@@ -33,8 +33,11 @@ for (const { name, aspect, portrait } of SCREENS) {
     const lens = new PerspectiveCamera(60, aspect), point = new Vector3()
     for (let seed = 1; seed <= 12; seed++) {
       const run = new Run(seed), random = seeded(seed), filmer = new Filmer(false)
+      // Every other run goes at a high pace all the time.
+      const pace = seed % 2 ? 0 : 6
       for (let frame = 0; frame < 2400; frame++) {
         for (let i = 0; i < STEPS_PER_FRAME; i++) {
+          run.course.cleanFrom = run.x - pace * PACE_STRETCH * METER
           mash(run, random)
           run.step()
         }

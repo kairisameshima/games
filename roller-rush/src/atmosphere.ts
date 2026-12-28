@@ -75,6 +75,9 @@ export const atmosphere = {
   uHero: { value: new T.Vector3() },
   /** 1 with the close camera. It slips past everything instead of through it, so less has to dissolve. */
   uClose: { value: 0 },
+  /** Light that a landing sends down the road: where it is, how bright, and its colour. */
+  uWave: { value: new T.Vector2() },
+  uWaveColor: { value: new T.Color() },
   /** Soles of both skates, for the soft shadow that pins her to the ground. */
   uFeet: { value: [new T.Vector3(0, 9, 0), new T.Vector3(0, 9, 0)] },
 }

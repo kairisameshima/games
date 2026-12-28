@@ -180,6 +180,11 @@ export class Performer {
     }
   }
 
+  /** World positions of both hands. */
+  palms(out: readonly T.Vector3[]): void {
+    for (const [i, side] of (['L', 'R'] as const).entries()) out[i].copy(this.rig.position(`middle${side}`)).applyMatrix4(this.root.matrixWorld)
+  }
+
   cheer(amount: number): void {
     this.joy = Math.max(this.joy, amount)
   }
@@ -198,12 +203,14 @@ export class Performer {
     if (!ready) this.heading = T.MathUtils.damp(this.heading, 0, 9, dt)
     const s = run.x / METER
     const speed = run.speed / METER
+    // However fast the road goes by, she moves as she does at the calm pace.
+    const calm = speed / run.boost
     if (!ready) this.started = Math.min(1, this.started + dt / TURN_TIME)
     this.facing = Math.PI * (1 - eased(this.started)) + FULL_TURN * eased(this.twirl) + this.heading
     const rolling = smooth(0.35, 1, this.started)
 
     // Rising drive early in a run reads as acceleration.
-    const drive = clamp((speed - 9.5) / 8 + 0.6 * (1 - smooth(0.4, 2.4, run.elapsed)))
+    const drive = clamp((calm - 9.5) / 8 + 0.6 * (1 - smooth(0.4, 2.4, run.elapsed)))
     if (run.grounded && !run.grinding) this.phase += dt / (1.22 - 0.26 * drive) * (1 - 0.75 * run.crouch - 0.35 * clamp(Math.abs(run.lean)))
     if (!run.grounded && (this.wasGrounded || (run.spin > 0 && !this.wasSpinning))) this.jump++
     if (run.grounded && !this.wasGrounded) {
@@ -227,7 +234,7 @@ export class Performer {
     this.bounceRate += (-150 * this.bounce - 13 * this.bounceRate) * dt
     this.bounce = T.MathUtils.clamp(this.bounce + this.bounceRate * dt, -0.24, 0.06)
     this.landing = Math.min(LANDING_TIME, this.landing + dt)
-    const bend = Math.atan(speed * speed * curvature(s) / 9.8) * T.MathUtils.RAD2DEG
+    const bend = Math.atan(calm * calm * curvature(s) / 9.8) * T.MathUtils.RAD2DEG
     const wantedLean = run.grounded && !run.grinding ? -21 * run.lean + 0.62 * bend * rolling : -9 * run.lean
     this.lean = T.MathUtils.damp(this.lean, wantedLean, 14, dt)
     this.body.wheelSpin += speed * dt / 0.031 * (run.grounded && !run.grinding ? 1 : 0.6)
@@ -235,7 +242,7 @@ export class Performer {
     this.body.solve(this.shown, this.lean, Math.min(0, this.bounce) + 0.4 * Math.max(0, this.bounce))
     this.place(run, s, dt)
     this.face(run, ready, dt, time)
-    this.sway(speed, dt)
+    this.sway(calm, dt)
     this.rig.apply()
     return changed
   }
@@ -402,7 +409,7 @@ export class Performer {
     if (this.hasLast && dt > 0) {
       const now = new T.Vector3().subVectors(this.position, this.lastPosition).divideScalar(dt)
       // A teleport to a new run is not an acceleration.
-      if (now.length() < 40) this.acceleration.lerp(now.clone().sub(this.velocity).divideScalar(dt).clampLength(0, 60), Math.min(1, dt * 24))
+      if (now.length() < 90) this.acceleration.lerp(now.clone().sub(this.velocity).divideScalar(dt).clampLength(0, 60), Math.min(1, dt * 24))
       this.velocity.copy(now)
     }
     this.lastPosition.copy(this.position)
@@ -456,7 +463,7 @@ export class Performer {
       }
       return null
     }
-    const direction = this.travel(Math.max(run.speed / METER, 6))
+    const direction = this.travel(Math.max(run.speed / run.boost / METER, 6))
     direction.y = -run.vy / HEIGHT
     const terrain = { floor: run.crash === 'gap' ? () => null : ground, water: SEA_LEVEL - base.y, wall: this.stopper(run, base) }
     this.tumble = new Tumble(this.rig, this.root.quaternion, direction, run.crash ?? 'gap', terrain)
