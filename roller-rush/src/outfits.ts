@@ -10,7 +10,7 @@ export type Tally = (typeof TALLIES)[number]
 
 export type Goal = { tally: Tally; target: number; task: string }
 
-export type OutfitId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race'
+export type OutfitId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal'
 
 /** Hair dye at the roots, halfway down and at the tips. */
 export type Dye = readonly [root: number, middle: number, tip: number]
@@ -23,6 +23,8 @@ export type Outfit = {
   dye: Dye
   /** Dye of her left half, where it differs. */
   split?: Dye
+  /** Colour of her eyes, where it is not her own. */
+  eyes?: number
   /** Light of the wheels after dark. */
   wheels: number
   /** Metallic parts flash like sequins and mirror tiles. */
@@ -55,6 +57,13 @@ export const OUTFITS: readonly Outfit[] = [
   { id: 'maid', name: 'Clean Sweep', goal: { tally: 'smashes', target: 100, task: 'Smash 100 stacks' }, dye: [0x1b1420, 0x4a3050, 0x9d7fae], wheels: 0xf4ecff },
   { id: 'nurse', name: 'First Aid', goal: { tally: 'shields', target: 40, task: 'Use up 40 shields' }, dye: [0x6e2f4a, 0xd9789c, 0xffd0de], wheels: 0xff9fc0, hearts: true },
   { id: 'race', name: 'Pole Position', goal: { tally: 'metres', target: 50_000, task: 'Skate 50 km in all' }, dye: [0x14121a, 0x4a1420, 0xe0283c], wheels: 0xff4d4d, trail: [0xff5a4a, 0xffffff] },
+  { id: 'gym', name: 'Personal Best', goal: { tally: 'bounces', target: 150, task: 'Bounce 150 times' }, dye: [0x2a1a14, 0x5a3322, 0xa8683c], wheels: 0x7dffd8 },
+  { id: 'cat', name: 'Nine Lives', goal: { tally: 'flips', target: 200, task: 'Land 200 flips' }, dye: [0x1c1614, 0xd9772c, 0xfff0dc], eyes: 0x7ccf3a, wheels: 0xffb15a, hearts: true },
+  { id: 'witch', name: 'Hex Appeal', goal: { tally: 'hops', target: 100, task: 'Hop to 100 rails' }, dye: [0x3a1206, 0xb8420e, 0xff9a3c], eyes: 0x59b84a, wheels: 0xb26bff, trail: [0xb26bff, 0x4dff9a] },
+  { id: 'gal', name: 'Sugar Rush', goal: { tally: 'stars', target: 2000, task: 'Collect 2,000 stars' }, dye: [0xa87848, 0xecc890, 0xffb0cc], wheels: 0xffd36a, glitters: true, hearts: true },
+  { id: 'vampire', name: 'Night Shift', goal: { tally: 'grinds', target: 100, task: 'Land 100 rail grinds' }, dye: [0x08070a, 0x18121a, 0x5c0c1c], eyes: 0xd01024, wheels: 0xff2a3c },
+  { id: 'darkelf', name: 'Moonblade', goal: { tally: 'rides', target: 100, task: 'Ride 100 walls' }, dye: [0x9a96ac, 0xd4d2e2, 0xffffff], eyes: 0xe0a020, wheels: 0x9affc8, trail: [0x9affc8, 0x6a4cff] },
+  { id: 'succubus', name: 'Heartbreaker', goal: { tally: 'perfects', target: 300, task: 'Hit 300 perfect tricks' }, dye: [0x3a0f4a, 0xa0309c, 0xff8ad8], eyes: 0xe0309c, wheels: 0xff5ac8, hearts: true, trail: [0xff5ac8, 0x7a2cff] },
 ]
 
 export function outfitNamed(id: OutfitId): Outfit {

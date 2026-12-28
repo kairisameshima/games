@@ -7,7 +7,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import garments as tailor
 import parts
-from closet.uniform import covered_briefs, smooth_skirt, stockings
+from closet.uniform import bind_edges, covered_briefs, smooth_skirt, stockings
 from outfits import Clothes, handwear, sewn_to, without_jacket_and_shorts
 from sew import settle_waist
 
@@ -25,16 +25,7 @@ def top_opening(co: np.ndarray) -> np.ndarray:
 
 def cropped_top() -> tuple[bpy.types.Object, list[bpy.types.Object]]:
     top = tailor.fitted('cropTop', 'coat', tailor.TORSO, [tailor.above(TOP_HEM)], 0.0050, opening=top_opening, hips=0.008, slack=0.004, bending=12.0, frames=16)
-    edges = []
-    for loop in tailor.loops(top):
-        middle = loop.mean(0)
-        if abs(middle[0]) > 0.05:
-            edges.append(tailor.tape('armhole', 'collar', loop, np.array([np.sign(middle[0]) * 0.93, 0, 0.36]), 0.010))
-        elif np.ptp(loop[:, 2]) < 0.02:
-            edges.append(tailor.tape('topHem', 'collar', loop, tailor.UP, 0.020, 0.0036))
-        else:
-            edges.append(tailor.tape('neckEdge', 'collar', loop, np.array([0, -0.35, 0.94]), 0.010))
-    return top, sewn_to(top, edges)
+    return top, bind_edges(top)
 
 
 def arm_covers() -> list[bpy.types.Object]:

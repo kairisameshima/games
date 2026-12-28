@@ -12,6 +12,10 @@ const SHAFT = { from: 0.17, to: 0.285, follow: 0.7 }
 
 /** Soft light from the lens, for the skater only. Keeps her readable against the sun. */
 export const heroFill = { uFill: { value: new T.Color(0, 0, 0) } }
+/** Her own eyes: the iris in the dark, and where light falls on it. */
+const IRIS = { deep: new T.Color().setRGB(0.008, 0.06, 0.085), light: new T.Color().setRGB(0.05, 0.36, 0.38) }
+/** How dark the shaded part of a coloured iris is. */
+const IRIS_SHADE = 0.17
 /** Light of the wheels during a combo, and how much of it there is. */
 export const wheelLight = { uHeat: { value: new T.Color() }, uHeated: { value: 0 } }
 const fillPars = 'uniform vec3 uFill;'
@@ -100,6 +104,8 @@ ${fillPars}
 varying vec3 vRest;
 uniform vec3 uEyeCentre;
 uniform float uEyeRadius;
+uniform vec3 uIrisDeep;
+uniform vec3 uIrisLight;
 float eyeNoise(float a) { return sin(a * 23.0) * 0.5 + sin(a * 41.0 + 1.7) * 0.3 + sin(a * 67.0 + 0.6) * 0.2; }
 `
 
@@ -192,7 +198,7 @@ export class Skater {
     const centre = eye.getWorldPosition(new T.Vector3())
     return new Skater(outfit, scene, {
       cloth: clothMaterial(wear), head: skinMaterial(wear, true), limbs: skinMaterial(wear, false), gear: gearMaterial(gear), shell: shellMaterial(gear),
-      hair: hairMaterial(outfit.dye, outfit.split ?? outfit.dye), eyes: eyeMaterial(centre, (ball.max.y - ball.min.y) / 2),
+      hair: hairMaterial(outfit.dye, outfit.split ?? outfit.dye), eyes: eyeMaterial(centre, (ball.max.y - ball.min.y) / 2, outfit.eyes),
     }, [wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks])
   }
 }
@@ -349,10 +355,12 @@ function hairMaterial(dye: Dye, split: Dye): T.Material {
   })
 }
 
-function eyeMaterial(centre: T.Vector3, radius: number): T.Material {
+function eyeMaterial(centre: T.Vector3, radius: number, color?: number): T.Material {
+  const light = color === undefined ? IRIS.light : new T.Color(color)
+  const deep = color === undefined ? IRIS.deep : light.clone().multiplyScalar(IRIS_SHADE)
   const material = new T.MeshPhysicalMaterial({ clearcoat: 0.32, clearcoatRoughness: 0.03, roughness: 0.5, specularIntensity: 0.25 })
   return weather(material, {
-    key: 'skater-eyes', uniforms: { uEyeCentre: { value: centre }, uEyeRadius: { value: radius }, ...heroFill }, finish: fill,
+    key: 'skater-eyes', uniforms: { uEyeCentre: { value: centre }, uEyeRadius: { value: radius }, uIrisDeep: { value: deep }, uIrisLight: { value: light }, ...heroFill }, finish: fill,
     vertexPars: 'varying vec3 vRest;',
     displace: 'vRest = position;',
     fragmentPars: eyePattern,
@@ -363,17 +371,17 @@ function eyeMaterial(centre: T.Vector3, radius: number): T.Material {
       const float iris = 0.46;
       float t = r / iris;
       float fibre = eyeNoise(a) * 0.5 + 0.5;
-      vec3 teal = mix(vec3(0.008, 0.06, 0.085), vec3(0.05, 0.36, 0.38), smoothstep(0.2, 0.95, t) * (0.55 + 0.45 * fibre));
-      teal = mix(teal, vec3(0.5, 0.36, 0.1), (1.0 - smoothstep(0.32, 0.62, t)) * 0.75 * (0.5 + 0.5 * fibre));
-      teal *= mix(1.0, 0.16, smoothstep(0.78, 1.0, t));
-      teal *= 0.75 + 0.7 * (1.0 - smoothstep(-0.8, 0.5, q.y / iris));
-      teal = mix(teal, vec3(0.002), (1.0 - smoothstep(0.38, 0.43, t)));
+      vec3 hue = mix(uIrisDeep, uIrisLight, smoothstep(0.2, 0.95, t) * (0.55 + 0.45 * fibre));
+      hue = mix(hue, vec3(0.5, 0.36, 0.1), (1.0 - smoothstep(0.32, 0.62, t)) * 0.75 * (0.5 + 0.5 * fibre));
+      hue *= mix(1.0, 0.16, smoothstep(0.78, 1.0, t));
+      hue *= 0.75 + 0.7 * (1.0 - smoothstep(-0.8, 0.5, q.y / iris));
+      hue = mix(hue, vec3(0.002), (1.0 - smoothstep(0.38, 0.43, t)));
       vec3 white = mix(vec3(0.72, 0.68, 0.66), vec3(0.6, 0.3, 0.27), smoothstep(0.6, 1.0, r) * 0.6);
-      diffuseColor.rgb = mix(teal, white, smoothstep(0.96, 1.06, t));
+      diffuseColor.rgb = mix(hue, white, smoothstep(0.96, 1.06, t));
       // Upper lid shades the ball.
       occlusion = mix(0.42, 1.0, (1.0 - smoothstep(0.05, 0.62, q.y)));
       diffuseColor.rgb *= occlusion;
-      glow = teal * (1.0 - smoothstep(0.8, 1.0, t)) * 0.22 * smoothstep(0.35, 0.45, t);
+      glow = hue * (1.0 - smoothstep(0.8, 1.0, t)) * 0.22 * smoothstep(0.35, 0.45, t);
       // A fixed catch light keeps the eyes alive when nothing bright is in front of her.
       vec2 spark = q.xy - vec2(-0.17, 0.2);
       glow += vec3(1.0, 0.95, 0.88) * ((1.0 - smoothstep(0.085, 0.115, length(spark))) + 0.4 * (1.0 - smoothstep(0.04, 0.06, length(q.xy - vec2(0.16, -0.17))))) * 0.85;`,
