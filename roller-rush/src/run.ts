@@ -40,17 +40,12 @@ const WALL_HIGH = 118
 const WALL_REACH = 0.62
 const WALL_BUFFER = 0.3
 
-/** Seconds by which a tap may miss its moment, and seconds between the beats of a grind or a ride. */
+/** Seconds by which a tap or the swipe onto a landing may miss its moment, and seconds between the beats of a grind or a ride. */
 const PERFECT = 0.07
 const GOOD = 0.15
 export const BEAT = 0.5
-/** Seconds before touching down from which a tap is meant for the landing. A second tap right after the top of a jump is not. */
-const LANDING_AHEAD = 0.3
 /** Seconds into a slide at which its trick is due. The shortest slide lasts a little longer than that and a late tap together. */
 const SLIDE_BEAT = 0.34
-/** Seconds from a perfect landing to the trick that it opens, and before that trick from which a tap is meant for it. */
-const LINK_BEAT = 0.55
-const LINK_AHEAD = 0.42
 /** What a well-timed trick adds to the combo. */
 const PERFECT_COMBO = 5
 const GOOD_COMBO = 2
@@ -60,10 +55,10 @@ const STREAK_LIMIT = 10
 /** Seconds before the edge of a deck within which a jump was taken at the last moment. */
 const LAST_MOMENT = 0.075
 
-/** Where a tap can make an extra trick. The ground only after a perfect landing. */
-export type Stage = 'air' | 'rail' | 'wall' | 'land' | 'slide' | 'ground'
-/** A chance for an extra trick, and the seconds until it is due, negative right after that. */
-type Opening = { stage: Stage; left: number }
+/** Where good timing makes an extra trick. On a landing with a swipe down, everywhere else with a tap. */
+export type Stage = 'air' | 'rail' | 'wall' | 'land' | 'slide'
+/** A chance for a tap, and the seconds until it is due, negative right after that. */
+type Opening = { stage: Exclude<Stage, 'land'>; left: number }
 
 export type Cue = 'pop' | 'flip' | 'land' | 'grind' | 'launch' | 'star' | 'shield' | 'save' | 'crash' | 'combo' | 'faster'
   | 'hop' | 'ride' | 'bounce' | 'slam' | 'smash' | 'edge' | 'perfect' | 'good' | 'miss' | 'arrive'
@@ -151,16 +146,15 @@ export class Run {
   /** When the grind or ride began, and the beat of it that was tapped last. In the air 0 is the top, once for every push. */
   private heldFrom = 0
   private tapped = -1
-  /** Where the last tap was made that had something to time. */
+  /** Where the last extra trick was tried. */
   struck: Stage = 'air'
-  /** When she last touched down on a deck, and whether this landing had its tap already. */
+  /** When she last touched down on a deck, whether she swiped down for that already, and whether it was well timed. */
   private landedAt = -Infinity
-  private landingTapped = false
+  private landingTried = false
+  private stuck = false
   /** When the slide on the ground began, and whether it had its tap already. */
   private slidFrom: number | null = null
   private slideTapped = false
-  /** When the trick is due that a perfect landing opened. */
-  private linkAt: number | null = null
 
   constructor(seed: number) {
     this.course = new Course(seed)
@@ -253,6 +247,7 @@ export class Run {
   slide(held: boolean): void {
     this.slideHeld = held
     if (!held || this.riding) return
+    this.stick()
     this.slideTime = 0.65
     this.jumpBuffer = 0
     if (this.grounded) return
@@ -265,35 +260,43 @@ export class Run {
     return this.opening?.left ?? null
   }
 
-  /** The next chance for an extra trick: every beat on a rail or a wall, the top of a flight and the landing after it, once in a slide, and once after a perfect landing. */
+  /** The next chance for a tap: every beat on a rail or a wall, the top of a flight, and once in a slide. */
   get opening(): Opening | null {
     if (this.grinding || this.riding) {
       const beat = this.nextBeat
       return beat === this.tapped ? null : { stage: this.riding ? 'wall' : 'rail', left: this.heldFrom + beat * BEAT - this.elapsed }
     }
     if (this.rescue > 0) return null
-    return this.grounded ? this.groundOpening : this.airOpening
-  }
-
-  private get airOpening(): Opening | null {
-    const top = -this.vy / this.pull
-    if (this.tapped !== 0 && top >= -GOOD) return { stage: 'air', left: top }
-    if (this.landingTapped) return null
-    const left = this.touchdown
-    return left === null || left > LANDING_AHEAD ? null : { stage: 'land', left }
-  }
-
-  private get groundOpening(): Opening | null {
-    const since = this.elapsed - this.landedAt
-    if (!this.landingTapped && since <= GOOD) return { stage: 'land', left: -since }
-    if (this.slidFrom !== null) {
-      const left = this.slidFrom + SLIDE_BEAT - this.elapsed
-      const lasts = this.slideHeld || this.slideTime > left || this.x < this.gateEnd
-      return this.slideTapped || left < -GOOD || !lasts ? null : { stage: 'slide', left }
+    if (!this.grounded) {
+      const left = -this.vy / this.pull
+      return this.tapped === 0 || left < -GOOD ? null : { stage: 'air', left }
     }
-    if (this.linkAt === null) return null
-    const left = this.linkAt - this.elapsed
-    return left < -GOOD || left > LINK_AHEAD ? null : { stage: 'ground', left }
+    if (this.slidFrom === null || this.slideTapped) return null
+    const left = this.slidFrom + SLIDE_BEAT - this.elapsed
+    const lasts = this.slideHeld || this.slideTime > left || this.x < this.gateEnd
+    return left < -GOOD || !lasts ? null : { stage: 'slide', left }
+  }
+
+  /** Whether a swipe down would stick the landing right now, or already has. */
+  get landingDue(): boolean {
+    const off = this.landingOff
+    return this.stuck || (off !== null && off <= GOOD)
+  }
+
+  /** Seconds between now and touching down on a deck, before or after it, or null if a swipe is not meant for a landing. Only the first one of a flight is. */
+  private get landingOff(): number | null {
+    if (this.landingTried || this.grinding || this.rescue > 0) return null
+    return this.grounded ? this.elapsed - this.landedAt : this.touchdown
+  }
+
+  /** Swiping down right as she touches down sticks the landing. At any other time it only brings her down, which costs nothing. */
+  private stick(): void {
+    const off = this.landingOff
+    this.landingTried = true
+    if (off === null || off > GOOD || this.crash) return
+    this.stuck = true
+    this.struck = 'land'
+    this.succeed(off)
   }
 
   /** Seconds until she touches down on a deck, or null if something else comes first: a rail, a pad, a ramp, or nothing at all. */
@@ -320,21 +323,23 @@ export class Run {
     if (!opening || this.crash) return
     const { stage, left } = opening, off = Math.abs(left)
     this.struck = stage
-    this.linkAt = null
-    if (stage === 'land') this.landingTapped = true
-    else if (stage === 'slide') this.slideTapped = true
-    else if (stage !== 'ground') this.tapped = stage === 'air' ? 0 : this.nextBeat
+    if (stage === 'slide') this.slideTapped = true
+    else this.tapped = stage === 'air' ? 0 : this.nextBeat
     if (off > GOOD) {
       this.streak = 0
       this.events.push('miss')
       return
     }
+    this.succeed(off)
+  }
+
+  /** An extra trick that worked, `off` seconds from its best moment. */
+  private succeed(off: number): void {
     this.streak++
     this.bestStreak = Math.max(this.bestStreak, this.streak)
     if (off <= PERFECT) this.perfects++
     this.mark(off <= PERFECT ? 'perfect' : 'good', STREAK_POINTS * Math.min(this.streak - 1, STREAK_LIMIT))
     this.gain(off <= PERFECT ? PERFECT_COMBO : GOOD_COMBO)
-    if (stage === 'land' && off <= PERFECT) this.linkAt = this.elapsed + left + LINK_BEAT
   }
 
   step(): void {
@@ -376,13 +381,13 @@ export class Run {
     this.leg = leg
   }
 
-  /** Notes when a slide begins on the ground. It takes the place of a trick that a landing opened. */
+  /** Notes when a slide begins on the ground. One that begins with a landing in style has had its trick. */
   private keepLow(): void {
     if (!this.sliding || !this.grounded || this.grinding) this.slidFrom = null
     else if (this.slidFrom === null) {
       this.slidFrom = this.elapsed
-      this.slideTapped = false
-      this.linkAt = null
+      this.slideTapped = this.stuck
+      this.stuck = false
     }
   }
 
@@ -423,8 +428,7 @@ export class Run {
     this.grinding = false
     this.slammed = false
     this.tapped = -1
-    this.landingTapped = false
-    this.linkAt = null
+    this.landingTried = this.stuck = false
     this.jumps++
     this.grace = 0
     this.jumpBuffer = 0
@@ -468,7 +472,7 @@ export class Run {
     this.vy = -260
     this.pull = GRAVITY
     this.tapped = 0
-    this.landingTapped = false
+    this.landingTried = false
   }
 
   private dismount(): void {
@@ -523,8 +527,7 @@ export class Run {
     }
     if (wasOnGround) {
       this.grace = COYOTE_TIME
-      this.landingTapped = false
-      this.linkAt = null
+      this.landingTried = false
     }
     if (this.grace <= 0 && this.jumps === 0) this.jumps = 1
   }

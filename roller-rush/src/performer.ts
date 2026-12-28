@@ -30,7 +30,7 @@ const FLAT = 80 * Math.PI / 180
 /** Seconds from touching down to skating on. */
 const LANDING_TIME = 0.46
 /** Seconds that she holds a pose for a well-timed tap, and how much of it she shows if the tap was only good. */
-const STYLE_TIMES: Readonly<Record<Stage, number>> = { air: 0.4, rail: 0.4, wall: 0.4, land: 0.5, slide: 0.42, ground: 0.6 }
+const STYLE_TIMES: Readonly<Record<Stage, number>> = { air: 0.4, rail: 0.4, wall: 0.4, land: 0.5, slide: 0.42 }
 const HALF_STYLE = 0.6
 /** Share of that time in which a turn is over. A ride can end 0.3 seconds after a tap, and she has to land on her skates. */
 const TURNED = 0.74
@@ -109,9 +109,9 @@ export class Performer {
   private styled = 1
   private flair = 0
   private stage: Stage = 'air'
-  /** The pose for a landing that was tapped in the air. It waits for the ground, so what she shows in the air is not cut off. */
+  /** The pose for a landing that was timed in the air. It waits for the ground, so what she shows in the air is not cut off. */
   private ahead: { style: Style; flair: number } | null = null
-  private readonly rounds: Record<Stage, number> = { air: 0, rail: 0, wall: 0, land: 0, slide: 0, ground: 0 }
+  private readonly rounds: Record<Stage, number> = { air: 0, rail: 0, wall: 0, land: 0, slide: 0 }
   /** Side of the wall that she rode last. */
   private wall = 1
   private readonly position = new T.Vector3()
@@ -205,7 +205,7 @@ export class Performer {
     this.hand = run.riding?.side ?? (run.grinding ? this.grindSide : this.jump % 2 ? 1 : -1)
   }
 
-  /** The style of the last tap, also while it still waits for the ground. */
+  /** The style of the last extra trick, also while it still waits for the ground. */
   get struck(): Style {
     return this.ahead?.style ?? this.style
   }
@@ -290,7 +290,7 @@ export class Performer {
     this.styled = Math.min(1, this.styled + dt / STYLE_TIMES[this.stage])
 
     // What is done on the ground ends there. Only a turn goes on, or she would snap around.
-    if (!run.grounded && !this.style.turn && ['land', 'slide', 'ground'].includes(this.stage)) this.styled = 1
+    if (!run.grounded && !this.style.turn && (this.stage === 'land' || this.stage === 'slide')) this.styled = 1
     const state = this.choose(run, ready)
     const pulledIn = Math.sin(Math.PI * this.twirl)
     const target = ready || rolling < 1 ? mix(mix(this.idle(time), TWIRL, pulledIn), this.ground(run, drive), rolling) : this.shape(run, state, drive, time)
@@ -328,14 +328,13 @@ export class Performer {
     if (state === 'air') return this.styling(this.air(run, time))
     if (state === 'grind') return this.styling(this.grind(run, time))
     if (state === 'ride') return this.styling(waver({ ...(run.riding!.side > 0 ? RIDE_RIGHT : RIDE_LEFT) }, time, 0.45))
-    // Under a sign there is no room for the pose of a landing.
-    const out = this.styling(this.ground(run, drive), this.stage === 'slide' ? 1 : 1 - run.crouch)
+    const out = this.styling(this.ground(run, drive))
     return state === 'duck' ? waver(out, time, 0.2) : out
   }
 
   /** Adds the pose of a well-timed tap. It snaps in and melts away. */
-  private styling(base: Pose, room = 1): Pose {
-    const share = smooth(0, 0.2, this.styled) * (1 - smooth(0.58, 1, this.styled)) * this.flair * room
+  private styling(base: Pose): Pose {
+    const share = smooth(0, 0.2, this.styled) * (1 - smooth(0.58, 1, this.styled)) * this.flair
     if (share === 0) return base
     const { pose } = this.style
     return mix(base, this.hand > 0 ? pose : mirror(pose), share)

@@ -45,7 +45,7 @@ const HIT_RATE = 0.06
 const SHOW_FROM = 0.07
 const SHOW_UNTIL = 0.6
 const SHOW_RATE = 0.2
-/** What is done on the ground comes too soon after a jump for that. The run would stop and start. */
+/** A landing or a slide comes too soon after a jump for that. The run would stop and start. */
 const SHOWN_SLOWLY: ReadonlySet<Stage> = new Set(['air', 'rail', 'wall'])
 /** Milliseconds between frames. Phones with fast displays draw every other frame, which keeps them cool. */
 const SHORTEST_FRAME = handheld ? 10 : 0

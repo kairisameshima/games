@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { BEAT, type Run, type Stage } from './run.ts'
+import { BEAT, type Run } from './run.ts'
 
 /** Metres of the ring that stays, and by how much the other one is larger for every second that is left. */
 const RADIUS = 0.8
@@ -14,9 +14,8 @@ const ANSWER = 0.45
 /** Metres of a very first run in which there is enough to learn already. */
 const QUIET = 60
 
-/** Colour of the ring while it closes, as light. A landing and what it opens look different from a trick in the air. */
-const TRICK = new T.Vector3(0.55, 1.5, 1.7), LANDING = new T.Vector3(2.2, 0.6, 1.5), LOW = new T.Vector3(0.7, 1.9, 0.6)
-const TINTS: Readonly<Record<Stage, T.Vector3>> = { air: TRICK, rail: TRICK, wall: TRICK, land: LANDING, slide: LOW, ground: LANDING }
+/** Colour of the ring while it closes, as light. In a slide it looks different from the others. */
+const TINT = new T.Vector3(0.55, 1.5, 1.7), SLIDE_TINT = new T.Vector3(0.7, 1.9, 0.6)
 
 const vertexShader = 'varying vec2 vAt; void main() { vAt = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
 const fragmentShader = /* glsl */`
@@ -58,7 +57,7 @@ export class Beat {
   constructor() {
     this.mesh = new T.Mesh(new T.PlaneGeometry(REACH * 2, REACH * 2), new T.ShaderMaterial({
       vertexShader, fragmentShader, transparent: true, depthWrite: false, depthTest: false, blending: T.AdditiveBlending,
-      uniforms: { uLeft: { value: 0 }, uShow: { value: 0 }, uAnswer: { value: 1 }, uGrade: { value: 0 }, uTint: { value: TINTS.air } },
+      uniforms: { uLeft: { value: 0 }, uShow: { value: 0 }, uAnswer: { value: 1 }, uGrade: { value: 0 }, uTint: { value: TINT } },
     }))
     this.mesh.renderOrder = 1100
   }
@@ -82,7 +81,7 @@ export class Beat {
     this.answer = Math.min(1, this.answer + dt / ANSWER)
     if (opening) {
       uniforms.uLeft.value = opening.left
-      uniforms.uTint.value = TINTS[opening.stage]
+      uniforms.uTint.value = opening.stage === 'slide' ? SLIDE_TINT : TINT
     }
     uniforms.uShow.value = this.show
     uniforms.uAnswer.value = this.answer

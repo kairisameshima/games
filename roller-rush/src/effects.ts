@@ -135,14 +135,15 @@ const markerFragment = /* glsl */`
 varying vec2 vUv;
 uniform float uTime;
 uniform float uStrength;
+uniform float uDue;
 void main() {
   vec2 p = (vUv - 0.5) * 2.0;
   float r = length(p);
   float a = atan(p.y, p.x);
   float ring = (1.0 - smoothstep(0.02, 0.05, abs(r - 0.8))) * smoothstep(0.18, 0.3, abs(fract(a / 6.2831853 * 4.0 + uTime * 0.35) - 0.5));
   float inner = (1.0 - smoothstep(0.01, 0.03, abs(r - 0.56 - 0.05 * sin(uTime * 9.0))));
-  float fill = (1.0 - smoothstep(0.1, 0.8, r)) * 0.14;
-  gl_FragColor = vec4(vec3(0.2, 1.0, 0.95) * 1.7, (ring + inner * 0.6 + fill) * uStrength);
+  float fill = (1.0 - smoothstep(0.1, 0.8, r)) * mix(0.14, 0.5, uDue);
+  gl_FragColor = vec4(mix(vec3(0.2, 1.0, 0.95), vec3(1.5, 0.95, 0.2), uDue) * 1.7, (ring + inner * 0.6 + fill) * uStrength);
 }
 `
 
@@ -200,7 +201,7 @@ export class Effects {
     }))
     this.marker = new T.Mesh(new T.PlaneGeometry(1.5, 1.5), new T.ShaderMaterial({
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: markerFragment, transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { uTime: atmosphere.uTime, uStrength: { value: 0 } },
+      fragmentShader: markerFragment, transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { uTime: atmosphere.uTime, uStrength: { value: 0 }, uDue: { value: 0 } },
     }))
     this.marker.rotation.x = -Math.PI / 2
     this.ripple = new T.Mesh(new T.PlaneGeometry(6.4, 6.4), new T.ShaderMaterial({

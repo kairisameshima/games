@@ -322,8 +322,10 @@ export class ChaseView {
     } else if (cue === 'perfect' || cue === 'good') {
       const perfect = cue === 'perfect'
       performer.strike(run, perfect)
-      this.beat.judge(perfect ? 2 : 1)
-      effects.burst(middle, travel, perfect ? GOLD : TEAL, perfect ? 22 : 8)
+      // A landing is answered on the ground, where its marker was, and not with a ring around her.
+      const landing = run.struck === 'land'
+      if (!landing) this.beat.judge(perfect ? 2 : 1)
+      effects.burst(landing ? feet : middle, travel, perfect ? GOLD : TEAL, perfect ? 22 : 8)
       if (perfect) camera.kick(0.5)
       performer.cheer(perfect ? 1 : 0.6)
     } else if (cue === 'miss') this.beat.judge(0.5)
@@ -378,7 +380,10 @@ export class ChaseView {
       const s = x / METER
       marker.visible = true
       marker.position.set(center(s) + run.targetLane * LANE_WIDTH, -deck.y / HEIGHT + 0.03, -s)
-      marker.material.uniforms.uStrength.value = Math.min(1, run.airborne * 5, Math.max(0, (deck.y - run.y) / 57))
+      // Now is the time to swipe down, so it does not fade like that of any other landing.
+      const due = run.landingDue
+      marker.material.uniforms.uDue.value = due ? 1 : 0
+      marker.material.uniforms.uStrength.value = due ? 1.5 : Math.min(1, run.airborne * 5, Math.max(0, (deck.y - run.y) / 57))
       return
     }
   }
