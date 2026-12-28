@@ -12,7 +12,7 @@ import { element } from './page.ts'
 import { Report } from './report.ts'
 import { VENUES, VENUE_NAMES, type Venue } from './route.ts'
 import { clamp } from './course.ts'
-import { comboStage, POINTS, Run, STEP, type Crash, type Cue } from './run.ts'
+import { comboStage, POINTS, Run, STEP, type Crash, type Cue, type Stage } from './run.ts'
 import { Scores } from './scores.ts'
 import { Sounds } from './sound.ts'
 import { Swipes, type Way } from './swipes.ts'
@@ -45,6 +45,8 @@ const HIT_RATE = 0.06
 const SHOW_FROM = 0.07
 const SHOW_UNTIL = 0.6
 const SHOW_RATE = 0.2
+/** What is done on the ground comes too soon after a jump for that. The run would stop and start. */
+const SHOWN_SLOWLY: ReadonlySet<Stage> = new Set(['air', 'rail', 'wall'])
 /** Milliseconds between frames. Phones with fast displays draw every other frame, which keeps them cool. */
 const SHORTEST_FRAME = handheld ? 10 : 0
 const SOONEST_RELOAD = 10_000
@@ -269,7 +271,7 @@ async function openPlaces(): Promise<void> {
 
 /** The extra trick: a tap on touch, X on a keyboard, or a right or middle click. */
 function trick(): void {
-  if (mode !== 'playing' || goesOn) return
+  if (mode !== 'playing' || goesOn || coach.busy) return
   const hits = run.streak
   run.tap()
   // Only a tap at the right moment shows that the player has understood it.
@@ -485,7 +487,7 @@ function release(event: PointerEvent): void {
   const tapped = swipes.release(event) && event.type === 'pointerup'
   if (!tapped || mode !== 'playing') return
   if (event.pointerType === 'mouse') move('up')
-  else if (run.moment !== null) trick()
+  else if (run.moment !== null && !coach.busy) trick()
   // A finger that taps where there is no trick to time expects something, so it learns what to do instead.
   else hud.trick('Swipe to move')
 }
@@ -503,7 +505,7 @@ function step(): void {
     sounds.play(cue, cue === 'combo' ? stage : cue === 'star' ? run.stars : run.streak)
     if (cue === 'land' && stage) sounds.chime(stage)
     if (cue === 'smash' || cue === 'slam') rate = HIT_RATE
-    if (cue === 'perfect') shown = 0
+    if (cue === 'perfect' && SHOWN_SLOWLY.has(run.struck)) shown = 0
     view.burst(run, cue, clock)
     career.record(cue, run)
     if (cue === 'star' || cue === 'shield') hud.collect(view.spot())
@@ -537,6 +539,7 @@ function render(dt: number): void {
   const { x, y } = run
   run.x += run.speed * accumulated
   if (!run.grounded && !run.riding) run.y += run.vy * accumulated
+  view.offersTricks = !coach.busy
   view.draw(run, clock, dt, mode === 'ready' || mode === 'wardrobe' || (mode === 'board' && boardFrom === 'ready'))
   run.x = x
   run.y = y

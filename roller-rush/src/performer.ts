@@ -3,13 +3,13 @@ import { GRINDS } from './clips.ts'
 import { Body } from './motion.ts'
 import {
   APEX, CARVE_RIGHT, CHANNELS, DUCK, IDLE, LAND, LAUNCH, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, strideTime, STYLES, TRICKS, trickShape, trickTurn, TWIRL, waver,
-  type Channel, type Pose, type Stage, type Style, type Trick,
+  type Channel, type Pose, type Style, type Trick,
 } from './moves.ts'
 import type { Outfit } from './outfits.ts'
 import { center, curvature, heading } from './path.ts'
 import type { Rig } from './rig.ts'
 import { clamp, HALF_TRACK, HEIGHT, LANE_WIDTH, METER, rampRise } from './course.ts'
-import type { Run } from './run.ts'
+import type { Run, Stage } from './run.ts'
 import type { Skater } from './skater.ts'
 import { Strands } from './strands.ts'
 import { Tumble, type Terrain } from './tumble.ts'
@@ -30,7 +30,7 @@ const FLAT = 80 * Math.PI / 180
 /** Seconds from touching down to skating on. */
 const LANDING_TIME = 0.46
 /** Seconds that she holds a pose for a well-timed tap, and how much of it she shows if the tap was only good. */
-const STYLE_TIME = 0.4
+const STYLE_TIMES: Readonly<Record<Stage, number>> = { air: 0.4, rail: 0.4, wall: 0.4, land: 0.5, slide: 0.42, ground: 0.6 }
 const HALF_STYLE = 0.6
 /** Share of that time in which a turn is over. A ride can end 0.3 seconds after a tap, and she has to land on her skates. */
 const TURNED = 0.74
@@ -108,7 +108,10 @@ export class Performer {
   private hand = 1
   private styled = 1
   private flair = 0
-  private readonly rounds: Record<Stage, number> = { air: 0, rail: 0, wall: 0 }
+  private stage: Stage = 'air'
+  /** The pose for a landing that was tapped in the air. It waits for the ground, so what she shows in the air is not cut off. */
+  private ahead: { style: Style; flair: number } | null = null
+  private readonly rounds: Record<Stage, number> = { air: 0, rail: 0, wall: 0, land: 0, slide: 0, ground: 0 }
   /** Side of the wall that she rode last. */
   private wall = 1
   private readonly position = new T.Vector3()
@@ -180,6 +183,7 @@ export class Performer {
     this.bounce = this.bounceRate = this.joy = 0
     this.landing = LANDING_TIME
     this.styled = 1
+    this.ahead = null
     this.phase = 0.12
     this.wasGrounded = true
     this.hasLast = false
@@ -194,11 +198,23 @@ export class Performer {
 
   /** Shows a trick that fits where she is. After a perfect tap it is complete, with a turn where it has one. */
   strike(run: Run, perfect: boolean): void {
-    const stage = run.riding ? 'wall' : run.grinding ? 'rail' : 'air'
-    this.style = STYLES[stage][this.rounds[stage]++ % STYLES[stage].length]
+    const stage = run.struck, flair = perfect ? 1 : HALF_STYLE
+    const style = STYLES[stage][this.rounds[stage]++ % STYLES[stage].length]
+    this.ahead = stage === 'land' && !run.grounded ? { style, flair } : null
+    if (!this.ahead) this.show(stage, style, flair)
     this.hand = run.riding?.side ?? (run.grinding ? this.grindSide : this.jump % 2 ? 1 : -1)
+  }
+
+  /** The style of the last tap, also while it still waits for the ground. */
+  get struck(): Style {
+    return this.ahead?.style ?? this.style
+  }
+
+  private show(stage: Stage, style: Style, flair: number): void {
+    this.stage = stage
+    this.style = style
+    this.flair = flair
     this.styled = 0
-    this.flair = perfect ? 1 : HALF_STYLE
   }
 
   /** Velocity along the course at a given speed, in world space. */
@@ -246,11 +262,16 @@ export class Performer {
     // Rising drive early in a run reads as acceleration.
     const drive = clamp((calm - 9.5) / 8 + 0.6 * (1 - smooth(0.4, 2.4, run.elapsed)))
     if (run.grounded && !run.grinding) this.phase += dt / strideTime(drive) * (1 - 0.75 * run.crouch - 0.35 * clamp(Math.abs(run.lean)))
-    if (!run.grounded && (this.wasGrounded || (run.spin > 0 && !this.wasSpinning))) this.jump++
+    if (!run.grounded && (this.wasGrounded || (run.spin > 0 && !this.wasSpinning))) {
+      this.jump++
+      this.ahead = null
+    }
     if (run.grounded && !this.wasGrounded) {
       this.landing = 0
       this.impact = run.impact
       this.bounceRate -= run.impact * 1.6
+      if (this.ahead) this.show('land', this.ahead.style, this.ahead.flair)
+      this.ahead = null
       // Land on the skate that is already under her.
       this.phase = Math.floor(this.phase) + (this.jump % 2 ? 0.14 : 0.64)
       if (run.grinding) {
@@ -266,8 +287,10 @@ export class Performer {
     this.wasSpinning = run.spin > 0
 
     if (run.riding) this.wall = run.riding.side
-    this.styled = Math.min(1, this.styled + dt / STYLE_TIME)
+    this.styled = Math.min(1, this.styled + dt / STYLE_TIMES[this.stage])
 
+    // What is done on the ground ends there. Only a turn goes on, or she would snap around.
+    if (!run.grounded && !this.style.turn && ['land', 'slide', 'ground'].includes(this.stage)) this.styled = 1
     const state = this.choose(run, ready)
     const pulledIn = Math.sin(Math.PI * this.twirl)
     const target = ready || rolling < 1 ? mix(mix(this.idle(time), TWIRL, pulledIn), this.ground(run, drive), rolling) : this.shape(run, state, drive, time)
@@ -282,7 +305,7 @@ export class Performer {
     this.body.wheelSpin += speed * dt / 0.031 * ((run.grounded && !run.grinding) || run.riding ? 1 : 0.6)
     this.look(run, s, ready, gaze, dt, time)
     // Knees that are bent all the way have nothing left to give on impact.
-    const give = 1 - (run.grinding ? smooth(0.3, 0.6, -this.shown.hipY) : run.crouch)
+    const give = 1 - Math.max(run.crouch, run.grinding || this.styled < 1 ? smooth(0.3, 0.6, -this.shown.hipY) : 0)
     this.body.solve(this.shown, this.lean, Math.min(0, this.bounce) * give + 0.4 * Math.max(0, this.bounce))
     this.place(run, s, dt)
     this.face(run, ready, dt, time)
@@ -305,13 +328,14 @@ export class Performer {
     if (state === 'air') return this.styling(this.air(run, time))
     if (state === 'grind') return this.styling(this.grind(run, time))
     if (state === 'ride') return this.styling(waver({ ...(run.riding!.side > 0 ? RIDE_RIGHT : RIDE_LEFT) }, time, 0.45))
-    const out = this.ground(run, drive)
+    // Under a sign there is no room for the pose of a landing.
+    const out = this.styling(this.ground(run, drive), this.stage === 'slide' ? 1 : 1 - run.crouch)
     return state === 'duck' ? waver(out, time, 0.2) : out
   }
 
   /** Adds the pose of a well-timed tap. It snaps in and melts away. */
-  private styling(base: Pose): Pose {
-    const share = smooth(0, 0.2, this.styled) * (1 - smooth(0.58, 1, this.styled)) * this.flair
+  private styling(base: Pose, room = 1): Pose {
+    const share = smooth(0, 0.2, this.styled) * (1 - smooth(0.58, 1, this.styled)) * this.flair * room
     if (share === 0) return base
     const { pose } = this.style
     return mix(base, this.hand > 0 ? pose : mirror(pose), share)

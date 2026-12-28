@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { BEAT, type Run } from './run.ts'
+import { BEAT, type Run, type Stage } from './run.ts'
 
 /** Metres of the ring that stays, and by how much the other one is larger for every second that is left. */
 const RADIUS = 0.8
@@ -14,6 +14,10 @@ const ANSWER = 0.45
 /** Metres of a very first run in which there is enough to learn already. */
 const QUIET = 60
 
+/** Colour of the ring while it closes, as light. A landing and what it opens look different from a trick in the air. */
+const TRICK = new T.Vector3(0.55, 1.5, 1.7), LANDING = new T.Vector3(2.2, 0.6, 1.5), LOW = new T.Vector3(0.7, 1.9, 0.6)
+const TINTS: Readonly<Record<Stage, T.Vector3>> = { air: TRICK, rail: TRICK, wall: TRICK, land: LANDING, slide: LOW, ground: LANDING }
+
 const vertexShader = 'varying vec2 vAt; void main() { vAt = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
 const fragmentShader = /* glsl */`
 varying vec2 vAt;
@@ -21,6 +25,7 @@ uniform float uLeft;
 uniform float uShow;
 uniform float uAnswer;
 uniform float uGrade;
+uniform vec3 uTint;
 float ring(float r, float at, float width) { return (1.0 - smoothstep(width, width + 0.018, abs(r - at))); }
 void main() {
   float r = length(vAt), a = atan(vAt.y, vAt.x);
@@ -30,7 +35,7 @@ void main() {
   float closing = ring(r, ${RADIUS.toFixed(2)} + max(uLeft, 0.0) * ${CLOSING.toFixed(2)}, 0.011 + 0.02 * clamp(uLeft, 0.0, 1.0)) * (1.0 - 0.9 * clamp(uLeft, 0.0, 0.5));
   // Turns to gold exactly while a tap would be perfect.
   float now = (1.0 - smoothstep(0.05, 0.1, abs(uLeft)));
-  vec3 color = mix(vec3(0.55, 1.5, 1.7), vec3(3.4, 2.1, 0.5), now) * (target * 0.55 + closing) * uShow;
+  vec3 color = mix(uTint, vec3(3.4, 2.1, 0.5), now) * (target * 0.55 + closing) * uShow;
   // The answer: short rays that fly off for a perfect tap, a ring for a good one, and one that closes in grey for a miss.
   float spread = 1.0 - (1.0 - uAnswer) * (1.0 - uAnswer), fade = (1.0 - uAnswer) * (1.0 - uAnswer) * step(0.001, uGrade);
   float wave = ring(r, ${RADIUS.toFixed(2)} + spread * (uGrade > 1.5 ? 0.9 : uGrade > 0.5 ? 0.4 : -0.3), 0.022 * (1.0 - uAnswer) + 0.003);
@@ -53,7 +58,7 @@ export class Beat {
   constructor() {
     this.mesh = new T.Mesh(new T.PlaneGeometry(REACH * 2, REACH * 2), new T.ShaderMaterial({
       vertexShader, fragmentShader, transparent: true, depthWrite: false, depthTest: false, blending: T.AdditiveBlending,
-      uniforms: { uLeft: { value: 0 }, uShow: { value: 0 }, uAnswer: { value: 1 }, uGrade: { value: 0 } },
+      uniforms: { uLeft: { value: 0 }, uShow: { value: 0 }, uAnswer: { value: 1 }, uGrade: { value: 0 }, uTint: { value: TINTS.air } },
     }))
     this.mesh.renderOrder = 1100
   }
@@ -70,12 +75,15 @@ export class Beat {
   }
 
   /** `closeness` is 1 with the camera right behind her, where everything about her is larger. */
-  update(run: Run, middle: T.Vector3, camera: T.Camera, closeness: number, dt: number): void {
+  update(run: Run, offered: boolean, middle: T.Vector3, camera: T.Camera, closeness: number, dt: number): void {
     const { mesh } = this, { uniforms } = mesh.material
-    const left = run.crash || run.distance < QUIET ? null : run.moment, ahead = run.grinding || run.riding ? BEAT / 2 : AHEAD
+    const opening = !offered || run.crash || run.distance < QUIET ? null : run.opening, left = opening?.left ?? null, ahead = run.grinding || run.riding ? BEAT / 2 : AHEAD
     this.show = T.MathUtils.damp(this.show, left !== null && left < ahead ? 1 : 0, left === null ? 30 : 18, dt)
     this.answer = Math.min(1, this.answer + dt / ANSWER)
-    if (left !== null) uniforms.uLeft.value = left
+    if (opening) {
+      uniforms.uLeft.value = opening.left
+      uniforms.uTint.value = TINTS[opening.stage]
+    }
     uniforms.uShow.value = this.show
     uniforms.uAnswer.value = this.answer
     uniforms.uGrade.value = this.answer < 1 ? this.grade : 0

@@ -52,6 +52,11 @@ export class Coach {
     return this.asked !== null && this.learned[this.asked.lesson] === 0
   }
 
+  /** Whether a new move is being taught that she needs. Extra tricks wait for that. */
+  get busy(): boolean {
+    return this.firstTime && this.asked?.way !== 'tap'
+  }
+
   /** The player lets a trick go that nobody has to do. It is not offered in slow motion again. */
   skip(): void {
     if (this.asked?.lesson === 'tap') this.learned.tap = 1

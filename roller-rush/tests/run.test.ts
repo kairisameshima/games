@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { GATE_HEIGHT, type Hazard, laneOf, METER, PACE_STRETCH, tunnelDeck } from '../src/course.ts'
 import { tunnelAfter } from '../src/route.ts'
-import { BEAT, COMBO_STAGES, comboStage, type Cue, Run, STEP } from '../src/run.ts'
+import { BEAT, COMBO_STAGES, comboStage, type Cue, Run, type Stage, STEP } from '../src/run.ts'
 import { findWay } from './pathfinder.ts'
 import { Player } from './player.ts'
 
@@ -287,6 +287,118 @@ test('a tap counts at the top of a jump and on the beat of a rail, once each', (
     rider.tap()
   }
   assert.equal(rider.streak, 3)
+})
+
+/** She rolls along one long deck with nothing on it. */
+function flat(): Run {
+  const run = new Run(3), [deck] = run.course.decks
+  run.course.decks = [{ ...deck, end: 1e6 }]
+  run.course.hazards = []
+  skateTo(run, 200)
+  return run
+}
+
+/** Taps `off` seconds before the next moment of a kind, or after it if that is negative. */
+function tapNear(run: Run, stage: Stage, off: number): void {
+  while (run.opening?.stage !== stage || run.opening.left > off) {
+    assert.equal(run.crash, null)
+    run.step()
+  }
+  run.tap()
+}
+
+test('a landing can be timed, a little early or late, and only a perfect one opens a trick on the ground', () => {
+  const landing = (off: number): Run => {
+    const run = flat()
+    run.jump()
+    run.step()
+    tapNear(run, 'land', off)
+    return run
+  }
+  for (const [off, answer] of [[0.2, 'miss'], [0.12, 'good'], [0.03, 'perfect'], [-0.03, 'perfect'], [-0.12, 'good']] as const) {
+    const run = landing(off)
+    assert.equal(run.events.at(-1) === 'land' ? run.events.at(-2) : run.events.at(-1), answer, `${off} s`)
+    let linked = false
+    for (let t = 0; t < 0.7; t += STEP) {
+      run.step()
+      linked ||= run.opening?.stage === 'ground'
+    }
+    assert.equal(linked, answer === 'perfect', `${off} s`)
+  }
+  const run = landing(0)
+  tapNear(run, 'ground', 0)
+  assert.deepEqual([run.streak, run.events.at(-1), run.opening], [2, 'perfect', null])
+})
+
+test('a second tap right after the top of a jump is not taken for a bad landing', () => {
+  const run = flat()
+  run.jump()
+  run.step()
+  tapNear(run, 'air', 0)
+  for (let t = 0; t < 0.1; t += STEP) run.step()
+  run.tap()
+  assert.equal(run.streak, 1)
+})
+
+test('a second tap right after a perfect landing is not taken for a bad trick', () => {
+  const run = flat()
+  run.jump()
+  run.step()
+  tapNear(run, 'land', 0.03)
+  for (let t = 0; t < 0.1; t += STEP) run.step()
+  run.tap()
+  assert.equal(run.streak, 1)
+})
+
+test('there is no landing to time above a rail, a pad or a ramp, or where she falls', () => {
+  for (const exit of ['rails', 'pads'] as const) {
+    const { run, edge } = reach(exit)
+    if (exit === 'rails') {
+      const player = new Player()
+      while (!run.grinding) {
+        player.act(run)
+        run.step()
+        if (run.x > edge) assert.notEqual(run.opening?.stage, 'land')
+      }
+    } else {
+      skateTo(run, edge - run.speed * 0.5)
+      run.jump()
+      skateTo(run, edge - run.speed * 0.26)
+      run.slide(true)
+      run.slide(false)
+      while (!run.events.includes('slam')) {
+        assert.equal(run.crash, null)
+        run.step()
+        assert.notEqual(run.opening?.stage, 'land')
+      }
+    }
+  }
+  const faller = new Run(7)
+  while (!faller.crash) {
+    faller.step()
+    if (faller.x > faller.course.decks[0].end + 20) assert.notEqual(faller.opening?.stage, 'land')
+  }
+})
+
+test('every slide has one trick, and a new slide the next one', () => {
+  const run = flat()
+  for (const streak of [1, 2]) {
+    run.slide(true)
+    run.slide(false)
+    run.step()
+    tapNear(run, 'slide', 0)
+    assert.equal(run.streak, streak)
+    while (run.sliding) {
+      assert.equal(run.opening, null)
+      run.step()
+    }
+  }
+  run.slide(true)
+  tapNear(run, 'slide', 0)
+  for (let t = 0; t < 2; t += STEP) {
+    run.step()
+    assert.equal(run.opening, null, 'a slide that is held has no second trick')
+  }
 })
 
 test('everything is worth more with a higher combo, and the distance counts as well', () => {

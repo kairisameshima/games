@@ -62,6 +62,8 @@ export class ChaseView {
   private readonly effects: Effects
   private readonly glow: Glow
   private readonly beat = new Beat()
+  /** Whether the ring may show when to tap for an extra trick. */
+  offersTricks = true
   private readonly palms = [new T.Vector3(), new T.Vector3()]
   private readonly track: Track
   private readonly gadgets: Gadgets
@@ -363,7 +365,7 @@ export class ChaseView {
   }
 
   get style(): Performer['style'] {
-    return this.performer.style
+    return this.performer.struck
   }
 
   private mark(run: Run): void {
@@ -415,7 +417,7 @@ export class ChaseView {
     this.glow.update(run, dt, performer.travel(run.speed / METER), atmosphere.uFeet.value, this.palms, performer.outfit.trail)
     this.track.update(run, time)
     this.gadgets.update(run, time, dt, leg => this.world.venueAt(leg))
-    this.beat.update(run, performer.middle, camera.lens, camera.closeness, dt)
+    this.beat.update(run, this.offersTricks, performer.middle, camera.lens, camera.closeness, dt)
     if (run.grinding || run.riding) effects.sparks(new T.Vector3(center(s) + run.lane * LANE_WIDTH, -run.y / HEIGHT + 0.02, -s), performer.travel(run.speed / METER), Math.round(dt * (run.riding ? 90 : 260)))
     const { tumble } = performer
     if (tumble) {
