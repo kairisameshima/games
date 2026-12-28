@@ -30,7 +30,7 @@ const FLAT = 80 * Math.PI / 180
 /** Seconds from touching down to skating on. */
 const LANDING_TIME = 0.46
 /** Seconds that she holds a pose for a well-timed tap, and how much of it she shows if the tap was only good. */
-const STYLE_TIMES: Readonly<Record<Stage, number>> = { air: 0.4, rail: 0.4, wall: 0.4, land: 0.5, slide: 0.42 }
+const STYLE_TIMES: Readonly<Record<Stage, number>> = { air: 0.4, rail: 0.4, wall: 0.4, slide: 0.42 }
 const HALF_STYLE = 0.6
 /** Share of that time in which a turn is over. A ride can end 0.3 seconds after a tap, and she has to land on her skates. */
 const TURNED = 0.74
@@ -109,9 +109,7 @@ export class Performer {
   private styled = 1
   private flair = 0
   private stage: Stage = 'air'
-  /** The pose for a landing that was timed in the air. It waits for the ground, so what she shows in the air is not cut off. */
-  private ahead: { style: Style; flair: number } | null = null
-  private readonly rounds: Record<Stage, number> = { air: 0, rail: 0, wall: 0, land: 0, slide: 0 }
+  private readonly rounds: Record<Stage, number> = { air: 0, rail: 0, wall: 0, slide: 0 }
   /** Side of the wall that she rode last. */
   private wall = 1
   private readonly position = new T.Vector3()
@@ -183,7 +181,6 @@ export class Performer {
     this.bounce = this.bounceRate = this.joy = 0
     this.landing = LANDING_TIME
     this.styled = 1
-    this.ahead = null
     this.phase = 0.12
     this.wasGrounded = true
     this.hasLast = false
@@ -198,23 +195,11 @@ export class Performer {
 
   /** Shows a trick that fits where she is. After a perfect tap it is complete, with a turn where it has one. */
   strike(run: Run, perfect: boolean): void {
-    const stage = run.struck, flair = perfect ? 1 : HALF_STYLE
-    const style = STYLES[stage][this.rounds[stage]++ % STYLES[stage].length]
-    this.ahead = stage === 'land' && !run.grounded ? { style, flair } : null
-    if (!this.ahead) this.show(stage, style, flair)
+    const stage = this.stage = run.struck
+    this.style = STYLES[stage][this.rounds[stage]++ % STYLES[stage].length]
     this.hand = run.riding?.side ?? (run.grinding ? this.grindSide : this.jump % 2 ? 1 : -1)
-  }
-
-  /** The style of the last extra trick, also while it still waits for the ground. */
-  get struck(): Style {
-    return this.ahead?.style ?? this.style
-  }
-
-  private show(stage: Stage, style: Style, flair: number): void {
-    this.stage = stage
-    this.style = style
-    this.flair = flair
     this.styled = 0
+    this.flair = perfect ? 1 : HALF_STYLE
   }
 
   /** Velocity along the course at a given speed, in world space. */
@@ -262,16 +247,11 @@ export class Performer {
     // Rising drive early in a run reads as acceleration.
     const drive = clamp((calm - 9.5) / 8 + 0.6 * (1 - smooth(0.4, 2.4, run.elapsed)))
     if (run.grounded && !run.grinding) this.phase += dt / strideTime(drive) * (1 - 0.75 * run.crouch - 0.35 * clamp(Math.abs(run.lean)))
-    if (!run.grounded && (this.wasGrounded || (run.spin > 0 && !this.wasSpinning))) {
-      this.jump++
-      this.ahead = null
-    }
+    if (!run.grounded && (this.wasGrounded || (run.spin > 0 && !this.wasSpinning))) this.jump++
     if (run.grounded && !this.wasGrounded) {
       this.landing = 0
       this.impact = run.impact
       this.bounceRate -= run.impact * 1.6
-      if (this.ahead) this.show('land', this.ahead.style, this.ahead.flair)
-      this.ahead = null
       // Land on the skate that is already under her.
       this.phase = Math.floor(this.phase) + (this.jump % 2 ? 0.14 : 0.64)
       if (run.grinding) {
@@ -289,8 +269,8 @@ export class Performer {
     if (run.riding) this.wall = run.riding.side
     this.styled = Math.min(1, this.styled + dt / STYLE_TIMES[this.stage])
 
-    // What is done on the ground ends there. Only a turn goes on, or she would snap around.
-    if (!run.grounded && !this.style.turn && (this.stage === 'land' || this.stage === 'slide')) this.styled = 1
+    // A trick in a slide ends with the ground. Only a turn goes on, or she would snap around.
+    if (!run.grounded && !this.style.turn && this.stage === 'slide') this.styled = 1
     const state = this.choose(run, ready)
     const pulledIn = Math.sin(Math.PI * this.twirl)
     const target = ready || rolling < 1 ? mix(mix(this.idle(time), TWIRL, pulledIn), this.ground(run, drive), rolling) : this.shape(run, state, drive, time)

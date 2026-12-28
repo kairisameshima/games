@@ -149,11 +149,11 @@ test('someone who knows every move gets far without losing a shield, and needs a
 })
 
 /** Plays a run up to the first deck that ends in a certain way, and on until just before its edge. */
-function reach(exit: string, before = 0.8): { run: Run; edge: number; next: number } {
+function reach(exit: string): { run: Run; edge: number; next: number } {
   const run = new Run(5), player = new Player()
   for (;;) {
-    const { decks } = run.course, i = decks.findIndex(deck => deck.exit === exit && deck.end > run.x + run.speed * (before - 0.05))
-    if (i >= 0 && decks[i].end - run.x < run.speed * before) return { run, edge: decks[i].end, next: decks[i + 1].start }
+    const { decks } = run.course, i = decks.findIndex(deck => deck.exit === exit && deck.end > run.x + run.speed * 0.75)
+    if (i >= 0 && decks[i].end - run.x < run.speed * 0.8) return { run, edge: decks[i].end, next: decks[i + 1].start }
     assert.equal(run.crash, null)
     player.act(run)
     run.step()
@@ -306,79 +306,6 @@ function tapNear(run: Run, stage: Stage, off: number): void {
   }
   run.tap()
 }
-
-/** Seconds that a jump on level ground lasts. */
-const FLIGHT = 2 * 835 / 1960
-
-/** Jumps, and swipes down `off` seconds before touching down, or after it if that is negative. */
-function swipeNear(run: Run, off: number): void {
-  const landing = run.elapsed + FLIGHT
-  run.jump()
-  while (run.elapsed < landing - off) run.step()
-  run.events.length = 0
-  run.slide(true)
-  run.slide(false)
-}
-
-test('a swipe down right at touchdown sticks the landing, and one at any other time costs nothing', () => {
-  for (const [off, answer] of [[0.4, undefined], [0.2, undefined], [0.12, 'good'], [0.03, 'perfect'], [-0.03, 'perfect'], [-0.12, 'good'], [-0.2, undefined]] as const) {
-    const run = flat()
-    run.streak = 4
-    swipeNear(run, off)
-    assert.deepEqual([run.events[0], run.streak], [answer, answer ? 5 : 4], `${off} s`)
-  }
-})
-
-test('only the first swipe down of a jump can stick the landing', () => {
-  const run = flat()
-  swipeNear(run, 0.3)
-  for (let t = 0; t < 0.4; t += STEP) {
-    run.slide(true)
-    run.slide(false)
-    run.step()
-  }
-  assert.equal(run.streak, 0)
-  swipeNear(run, 0.03)
-  assert.equal(run.streak, 1, 'the next jump has a landing of its own')
-})
-
-test('a slide that began with a landing in style asks for no other trick, but the next one does', () => {
-  const run = flat()
-  swipeNear(run, 0.03)
-  do {
-    run.step()
-    assert.equal(run.opening, null)
-  } while (run.sliding)
-  run.slide(true)
-  run.slide(false)
-  tapNear(run, 'slide', 0)
-  assert.equal(run.streak, 2)
-})
-
-test('no landing is due above a rail, a pad or a ramp, or where she falls', () => {
-  const rails = reach('rails')
-  const player = new Player()
-  while (!rails.run.grinding) {
-    player.act(rails.run)
-    rails.run.step()
-    if (rails.run.x > rails.edge) assert.equal(rails.run.landingDue, false)
-  }
-  // Early enough to come down on the pad and not behind it.
-  const pads = reach('pads', 1.2)
-  const pad = pads.run.course.pads.find(({ x, lane }) => x > pads.run.x && lane === pads.run.targetLane)!
-  skateTo(pads.run, pad.x - pads.run.speed * FLIGHT)
-  pads.run.jump()
-  while (!pads.run.events.includes('bounce')) {
-    assert.equal(pads.run.crash, null)
-    pads.run.step()
-    assert.equal(pads.run.landingDue, false)
-  }
-  const faller = new Run(7)
-  while (!faller.crash) {
-    faller.step()
-    if (faller.x > faller.course.decks[0].end + 20) assert.equal(faller.landingDue, false)
-  }
-})
 
 test('every slide has one trick, and a new slide the next one', () => {
   const run = flat()

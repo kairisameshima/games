@@ -292,7 +292,7 @@ const SUPERSTAR: Style = {
   }),
 }
 
-/** Each list comes round before anything in it repeats. Those for a landing and a slide stay low, because she may have to pass under a sign with them. Those for the wall have it to her right, and those for the rail look down it to her left. */
+/** Each list comes round before anything in it repeats. Those for a slide stay as low as the slide itself, because of the signs. Those for the wall have it to her right, and those for the rail look down it to her left. */
 export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
   air: [
     // Sitting back in the air with her chest up. The straight legs come up to the hands, which hold the ankles.
@@ -382,25 +382,6 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
       hipX: -0.03, hipY: -0.5, hipZ: 0.2, hipPitch: -14, spinePitch: -26, spineRoll: 6, headPitch: 14, headRoll: -10,
       L: { footX: 0.07, footY: 0, footZ: 0.02, footPitch: 0, knee: 20, swing: -52, out: 40, elbow: 10, fist: 6, wrist: -30 },
       R: { footX: 0.12, footY: 0.16, footZ: -0.72, footPitch: -12, footYaw: 6, knee: 0, swing: -40, out: 70, elbow: 8, fist: 6, wrist: -30 },
-    }) },
-  ],
-  land: [
-    // A deep lunge, one skate ahead of the other, arms straight out, as ski jumpers do it.
-    { name: 'telemark', pose: pose({
-      hipY: -0.46, hipZ: 0.04, hipPitch: 8, spinePitch: 6, headPitch: -8,
-      L: { footX: 0.07, footZ: -0.36, footYaw: 4, knee: 6, swing: 8, out: 88, elbow: 4, fist: 8, wrist: -10, shrug: 2 },
-      R: { footX: 0.08, footZ: 0.42, footPitch: 40, footYaw: 6, knee: 4, swing: 8, out: 88, elbow: 4, fist: 8, wrist: -10, shrug: 2 },
-    }) },
-    // One knee almost down, a fist on the ground, the other arm thrown back.
-    { name: 'superhero landing', pose: pose({
-      hipY: -0.6, hipZ: 0.04, hipPitch: 46, spinePitch: 40, spineYaw: 10, headPitch: -58,
-      L: { footX: 0.15, footZ: -0.2, footYaw: 12, knee: 26, swing: -52, out: 62, elbow: 10, fist: 10 },
-      R: { footX: 0.12, footZ: 0.51, footPitch: 80, footYaw: 6, knee: 20, swing: 85, out: 2, elbow: 17, twist: -52, fist: 90 },
-    }) },
-    // Both skates planted wide, fists down.
-    { name: 'stomp', pose: pose({
-      hipY: -0.36, hipZ: 0.06, hipPitch: 26, spinePitch: 14, headPitch: -26,
-      both: { footX: 0.34, footYaw: 24, knee: 34, swing: 6, out: 44, elbow: 34, fist: 95, shrug: 4 },
     }) },
   ],
   slide: [
