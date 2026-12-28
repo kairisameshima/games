@@ -1,6 +1,9 @@
 import { DurableObject } from 'cloudflare:workers'
 import { boardSize, validEntry, type Entry } from '../src/score'
 
+/** Changing the scoring rules starts a new board, so old and new totals never mix. */
+const season = 'season-2'
+
 interface Env {
   BOARD: DurableObjectNamespace<Leaderboard>
 }
@@ -45,7 +48,7 @@ export default {
       if (!validEntry(entry)) return new Response(null, { status: 400, headers })
       submission = { id: entry.id, initials: entry.initials, score: entry.score }
     } else if (request.method !== 'GET') return new Response(null, { status: 405, headers })
-    const board = env.BOARD.getByName('global')
+    const board = env.BOARD.getByName(season)
     return Response.json(await board.scores(submission), { headers })
   },
 } satisfies ExportedHandler<Env>

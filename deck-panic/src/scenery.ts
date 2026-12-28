@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { Furniture } from './office'
+import { Builder } from './render/builder'
+import { InkMaterial, sky, unshadowedLayer, veilDepth, veilLayer, veilUniforms } from './render/ink'
 
 interface LightPatch {
   x: number; y: number; z: number
@@ -30,9 +31,11 @@ function lightPatches(patches: LightPatch[], floor: boolean): THREE.Mesh {
   geometry.setAttribute('radius',new THREE.InstancedBufferAttribute(sizes,2))
   geometry.setAttribute('tint',new THREE.InstancedBufferAttribute(colors,4))
   const material = new THREE.ShaderMaterial({
-    transparent:true, depthWrite:false,
+    glslVersion:THREE.GLSL3,
+    transparent:true, depthTest:false, depthWrite:false,
     blending:floor ? THREE.NormalBlending : THREE.AdditiveBlending,
-    defines:{FLOOR:floor},
+    defines:floor ? {FLOOR:''} : {},
+    uniforms:veilUniforms,
     vertexShader:`
       attribute vec3 center;
       attribute vec2 radius;
@@ -52,33 +55,52 @@ function lightPatches(patches: LightPatch[], floor: boolean): THREE.Mesh {
         gl_Position = projectionMatrix * view;
       }`,
     fragmentShader:`
+      layout(location = 0) out vec4 outColor;
+      ${veilDepth}
       varying vec2 offset;
       varying vec4 lightColor;
       void main() {
         float fade = max(0., 1. - length(offset));
-        gl_FragColor = vec4(lightColor.rgb, lightColor.a * fade * fade);
-        #include <colorspace_fragment>
+        #ifdef FLOOR
+          float visible = behindScene(.004);
+        #else
+          float visible = behindScene(.35);
+        #endif
+        outColor = vec4(lightColor.rgb, lightColor.a * fade * fade * visible);
       }`,
   })
   const mesh = new THREE.Mesh(geometry,material)
   // Instances are positioned in the vertex shader, outside the unit quad bounds.
   mesh.frustumCulled = false
+  mesh.layers.set(veilLayer)
   return mesh
 }
 
-export class Scenery extends Furniture {
-  private scene: THREE.Scene
-  private signs = new Map<string,THREE.MeshBasicMaterial>()
+export interface Placement { x?: number; y?: number; z?: number; yaw?: number }
+
+/** Painted view beyond the set. It ignores light, fog and shadow. */
+export function backdrop(scene: THREE.Object3D,picture: THREE.Texture,width: number,height: number,{x = 0,y = 0,z = 0,yaw = 0}: Placement): THREE.Mesh {
+  const view = new THREE.Mesh(new THREE.PlaneGeometry(width,height),sky(picture))
+  view.position.set(x,y,z)
+  view.rotation.y = yaw
+  view.layers.set(unshadowedLayer)
+  scene.add(view)
+  return view
+}
+
+export class Scenery extends Builder {
+  private scene: THREE.Object3D
+  private signs = new Map<string,InkMaterial>()
   private halos: LightPatch[] = []
   private pools: LightPatch[] = []
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Object3D) {
     super()
     this.scene = scene
   }
 
-  sign(text: string,x: number,y: number,z: number,width: number,height: number,background: number,foreground: number): void {
-    const key = `${text}:${width/height}:${background}:${foreground}`
+  sign(text: string,x: number,y: number,z: number,width: number,height: number,background: number,foreground: number,yaw = 0,glow = .55): void {
+    const key = `${text}:${width/height}:${background}:${foreground}:${glow}`
     let material = this.signs.get(key)
     if (!material) {
       const canvas = document.createElement('canvas')
@@ -89,24 +111,22 @@ export class Scenery extends Furniture {
       ctx.fillRect(0,0,canvas.width,128)
       ctx.fillStyle = `#${foreground.toString(16).padStart(6,'0')}`
       ctx.textAlign = 'center'
-      ctx.font = '900 82px Arial, sans-serif'
-      ctx.fillText(text,canvas.width/2,93,canvas.width*.93)
+      ctx.font = '82px Anton, Arial, sans-serif'
+      ctx.fillText(text,canvas.width/2,96,canvas.width*.93)
       const map = new THREE.CanvasTexture(canvas)
       map.colorSpace = THREE.SRGBColorSpace
-      material = new THREE.MeshBasicMaterial({map})
+      map.anisotropy = 4
+      material = new InkMaterial({map,glow})
       this.signs.set(key,material)
     }
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(width,height),material)
-    sign.position.set(x,y,z)
-    this.scene.add(sign)
+    this.plane(material,x,y,z,width,height,yaw)
   }
 
-  panel(texture: THREE.Texture,x: number,y: number,z: number,width: number,height: number,yaw = 0): void {
+  panel(texture: THREE.Texture,x: number,y: number,z: number,width: number,height: number,yaw = 0,glow = .75): InkMaterial {
     texture.colorSpace = THREE.SRGBColorSpace
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width,height),new THREE.MeshBasicMaterial({map:texture}))
-    mesh.position.set(x,y,z)
-    mesh.rotation.y = yaw
-    this.scene.add(mesh)
+    const material = new InkMaterial({map:texture,glow})
+    this.plane(material,x,y,z,width,height,yaw).layers.set(unshadowedLayer)
+    return material
   }
 
   glow(x: number,y: number,z: number,width: number,height: number,color: number,opacity: number): void {
@@ -117,9 +137,17 @@ export class Scenery extends Furniture {
     this.pools.push({x,y,z,width,height:depth,tint:new THREE.Color(color),opacity})
   }
 
-  finish(): void {
-    super.finish(this.scene)
+  dress(): void {
+    if (!this.empty) this.finish(this.scene)
     if (this.pools.length) this.scene.add(lightPatches(this.pools,true))
     if (this.halos.length) this.scene.add(lightPatches(this.halos,false))
+  }
+
+  private plane(material: InkMaterial,x: number,y: number,z: number,width: number,height: number,yaw: number): THREE.Mesh {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width,height),material)
+    mesh.position.set(x,y,z)
+    mesh.rotation.y = yaw
+    this.scene.add(mesh)
+    return mesh
   }
 }

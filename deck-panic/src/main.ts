@@ -1,271 +1,285 @@
 import './style.css'
-import { Office, floors } from './office'
-import { Shift, documents, magazine, reputation, type Cue, type Target } from './shift'
 import { Sound } from './audio'
-import { Journey } from './journey'
-import { Story } from './story'
-import { animateReload } from './reload'
+import { Demo } from './demo'
+import { digits, element, Hud, write } from './hud'
 import { openBoard, resetRun } from './leaderboard'
-import slide from './slide.svg'
-import memo from './memo.svg'
-import deck from './deck.svg'
-import revenue from './revenue.svg'
-import valuation from './valuation.svg'
-import timeline from './timeline.svg'
+import { chapters, route, type Kind } from './route'
+import { grade, grades, Shift, type Enemy, type Review, type ShiftEvent } from './shift'
+import { stages } from './stages'
+import { Story } from './story'
+import { World } from './world'
 
-function element(id: string): HTMLElement {
-  return document.getElementById(id)!
+const bestKey = 'deck-panic-best'
+const reviewSeconds = 3.4
+const meetSeconds = {boss:2.1,other:1.9}
+const metKey = 'deck-panic-met'
+const chapterKey = 'deck-panic-chapter'
+const idleSeconds = 14
+const longestFrame = .05
+
+const introductions: Record<Exclude<Kind,'boss'>,readonly [name: string,advice: string]> = {
+  associate:['The Associate','Wants it by end of day. One slide will do.'],
+  consultant:['The Consultant','Never stands still. Bills by the hour.'],
+  vp:['The VP','Hides behind a binder. Only a pitch deck gets through.'],
+  md:['The MD','Throws three at a time. Hit the raised hand.'],
+  intern:['The Intern','Unpaid. Do not shoot.'],
 }
 
-function text(node: HTMLElement, value: string): void {
-  if (node.textContent !== value) node.textContent = value
-}
+const title = element('title')
+const game = element('game')
+const overlay = element('overlay')
+const banner = element('banner')
+const hint = element('hint')
+const hazard = element('hazard')
+const reviewCard = element('review')
+const touch = matchMedia('(pointer: coarse)')
 
 const sound = new Sound()
 const story = new Story()
-const journey = new Journey()
-const reactions = new Set<string>()
+const pointer = {x:innerWidth/2,y:innerHeight/2}
+const calls = new Set<string>()
+/** What the player has already shown they can do, so hints stop repeating it. */
+const learned = new Set<'fire' | 'duck' | 'reject' | 'reply'>()
+
+let best = Number(localStorage.getItem(bestKey))
+let world: World | undefined
+let hud: Hud | undefined
+let shift = new Shift(hear)
+let frameId = 0
+let lastFrame = 0
+let coverPointer: number | undefined
+let reviewLeft = 0
+/** Who still needs introducing, and how long the current introduction has left. */
+let stranger: Enemy | undefined
+let meetLeft = 0
+const met = new Set<string>(JSON.parse(localStorage.getItem(metKey) ?? '[]'))
 let nextCall = 0
 let pendingCall = ''
-const canvas = element('office') as HTMLCanvasElement
-const game = element('game')
-const title = element('title')
-const overlay = element('overlay')
-const reticle = element('aim')
-const hand = element('files')
-const file = element('file') as HTMLImageElement
-const effects = element('fx')
-const banner = element('banner')
-const hint = element('hint')
-const cover = element('cover')
-const score = element('score')
-const locationLabel = element('location')
-const streak = element('streak')
-const type = element('type')
-const ammo = element('ammo')
-const images = [slide,memo,deck]
-const sidebarImages = [images,[revenue,valuation,timeline]]
-const pointer = { x: innerWidth/2, y: innerHeight/2 }
-const touch = matchMedia('(pointer: coarse)')
-const bestKey = 'deck-panic-best'
-let best = Number(localStorage.getItem(bestKey))
-let office: Office
-let shift = new Shift(feedback)
-let lastFrame = 0
-let lastDocument = -1
-let firedDocument = ''
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-let coverPointer: number | undefined
+let demo: Demo | undefined
+let idleTimer = 0
+/** Furthest chapter reached, and the one the next shift starts from. */
+let reached = Math.max(1,Number(localStorage.getItem(chapterKey)))
+let chosen = 1
 
-const lives = Array.from({length:reputation}, () => element('life').appendChild(document.createElement('i')))
-const rounds = Array.from({length:magazine}, (_, index) => {
-  const row = element('rounds').appendChild(document.createElement('li'))
-  row.textContent = String(index+1)
-  const thumbnail = row.appendChild(new Image())
-  thumbnail.alt = ''
-  return row
-})
-let shownAmmo = -1
-const labels = shift.targets.map(() => {
-  const label = element('targets').appendChild(document.createElement('div'))
-  label.className = 'request'
-  const role = label.appendChild(document.createElement('b'))
-  const demand = label.appendChild(document.createElement('span'))
-  const bar = label.appendChild(document.createElement('i'))
-  return { label, role, demand, bar }
-})
-
-function points(value: number): string {
-  return value.toString().padStart(6,'0')
-}
-
-function stamp(x: number,y: number,message: string): void {
-  const pop = document.createElement('div')
-  pop.className = 'impact'
-  pop.textContent = message
-  pop.style.left = `${x}px`
-  pop.style.top = `${y}px`
-  effects.append(pop)
-  const animation = pop.animate([
-    {transform:'scale(.3)'}, {transform:'translateY(-12px) scale(1.16)',offset:.18},
-    {transform:'translateY(-29px)',opacity:1,offset:.72}, {transform:'translateY(-48px)',opacity:0},
-  ],550)
-  animation.onfinish = () => pop.remove()
-}
-
-function firePaper(): void {
-  const paper = new Image()
-  paper.className = 'projectile'
-  firedDocument = images[shift.document]
-  paper.src = firedDocument
-  paper.style.left = `${pointer.x}px`
-  paper.style.top = `${pointer.y}px`
-  effects.append(paper)
-  const dx = innerWidth*.59-pointer.x
-  const dy = innerHeight*.94-pointer.y
-  const animation = paper.animate([
-    { transform:`translate(${dx}px,${dy}px) rotate(-25deg) scale(1.6)` },
-    { transform:'rotate(35deg) scale(.66)',offset:.7 },
-    { transform:'rotate(45deg) scale(.25)',opacity:0 },
-  ],175)
-  animation.onfinish = () => paper.remove()
-}
-
-function deckImpact(x: number, y: number, size: number): void {
-  const burst = document.createElement('div')
-  burst.className = 'deck-burst'
-  burst.style.left = `${x}px`
-  burst.style.top = `${y}px`
-  burst.style.width = `${size}px`
-  burst.textContent = 'WHAM!'
-  effects.append(burst)
-  const flash = burst.animate(reducedMotion.matches ? [{opacity:1},{opacity:0}] : [
-    {transform:'scale(.2) rotate(-20deg)'},
-    {transform:'scale(1.12) rotate(4deg)',offset:.24},
-    {transform:'scale(.96)',opacity:1,offset:.7},
-    {transform:'scale(1.2)',opacity:0},
-  ], {duration:380,delay:80,fill:'both'})
-  flash.onfinish = () => burst.remove()
-  if (reducedMotion.matches) return
-
-  for (let i=0;i<8;i++) {
-    const page = new Image()
-    page.className = 'loose-slide'
-    page.src = i%3===0 ? deck : slide
-    page.style.left = burst.style.left
-    page.style.top = burst.style.top
-    effects.prepend(page)
-    const angle = Math.PI*(i+.5)/4
-    const distance = size*(.68+.14*(i%3))
-    const dx = Math.cos(angle)*distance
-    const dy = Math.sin(angle)*distance
-    const spin = i%2 ? 250 : -200
-    const flight = page.animate([
-      {transform:'scale(.25)'},
-      {transform:`translate(${dx*.74}px,${dy*.74-size*.18}px) rotate(${spin*.6}deg)`,offset:.48,opacity:1},
-      {transform:`translate(${dx}px,${dy+size*.24}px) rotate(${spin}deg) scale(.6)`,opacity:0},
-    ],{duration:540+i*19,delay:85,fill:'both'})
-    flight.onfinish = () => page.remove()
+function hear(event: ShiftEvent): void {
+  if (!world || !hud) return
+  if (event.type==='travel') world.enter(shift.beat)
+  world.hear(event,shift)
+  // One shot lands where it was aimed; set pieces and mass emails hit everyone where they stand.
+  const struck = 'enemy' in event && (shift.special || event.type==='out') ? world.locate(event.enemy) : undefined
+  const {x,y} = struck ?? pointer
+  const ui = hud
+  // Words and impact sounds land with the page, not with the click.
+  const wait = event.type==='shot' || !('zone' in event || event.type==='blocked' || event.type==='rejected') ? 0 : world.travelTime
+  if (wait) window.setTimeout(()=>{
+    ui.hear(event,x,y)
+    sound.hear(event,x)
+  },wait*1000)
+  else {
+    ui.hear(event,x,y)
+    sound.hear(event,x)
   }
-}
-
-function beginEncounter(): void {
-  const beat = shift.beat
-  if (beat && 'scene' in beat) {
-    if (beat.id==='checkin' || beat.id==='dining' || beat.id==='chase') {
-      sound.stopMusic()
-      void sound.startMusic(beat.id==='chase' ? 2 : 1)
-    }
+  switch (event.type) {
+    case 'travel': travel(); break
+    case 'enter':
+      if (event.enemy.kind==='boss') sound.score(shift.beat.id,true)
+      if (event.enemy.kind==='boss' || !met.has(event.enemy.kind)) stranger ??= event.enemy
+      break
+    case 'out': learned.add('fire'); break
+    case 'rejected': learned.add('reject'); break
+    case 'dodged': learned.add('duck'); react('dodge'); break
+    case 'special': learned.add('reply'); break
+    case 'miss': react('miss'); break
+    case 'loaded': react('reload'); break
+    case 'hurt': react('damage'); break
+    case 'review': showReview(event.review,event.bonus); break
+    case 'won': finish(true); break
+    case 'lost': finish(false); break
   }
-  beginFrames()
+  if (shift.combo>=8) react('accurate')
 }
 
 function travel(): void {
-  const beat = shift.beat
-  const name = beat?.name ?? floors[shift.stop]
-  const chapters = ['The Bullpen','The Roadshow','The Client Dinner','The Offsite','The Closing']
-  locationLabel.textContent = `${beat?.chapter ?? 1} / 5   ${name}`
-  const chapter = chapters[(beat?.chapter ?? 1)-1]
-  const subtitle = beat?.duration ? `${chapter} · Clear the bankers to advance` : `${chapter} · Project Atlas`
-  banner.innerHTML = `<small>${subtitle}</small>${name}`
-  banner.hidden = false
-  journey.enter(beat)
-  pendingCall = shift.stop===2 ? 'office' : beat?.id==='chase' ? 'chase' : beat && 'scene' in beat && beat.chapter>=3 ? beat.scene : ''
-  nextCall = shift.time+(beat?.id==='chase' ? 7 : 3)
-  if (beat && 'scene' in beat) {
-    shift.hiding = false
-    coverPointer = undefined
-    if (beat.id==='cabin') sound.stopMusic()
-    story.scene(beat.scene,beginEncounter)
+  const {beat} = shift
+  if (beat.chapter>reached) {
+    reached = beat.chapter
+    localStorage.setItem(chapterKey,String(reached))
   }
+  write(element('location'),`${beat.chapter} / 5   ${beat.name}`)
+  banner.innerHTML = `<small>${chapters[beat.chapter-1]} · Project Atlas</small>${beat.name}`
+  hazard.textContent = beat.hazard ? `▼ ${beat.hazard} · Duck! ▼` : ''
+  pendingCall = beat.id==='chase' ? 'chase' : beat.id==='bullpen' ? 'office' : beat.scene && beat.chapter>=3 ? beat.scene : ''
+  nextCall = shift.time+(beat.id==='chase' ? 7 : 4)
+  sound.score(beat.id)
+  if (beat.scene) cutscene(beat.scene,()=>undefined)
+}
+
+/** Plays in the current set; the rules wait until it is over. */
+function cutscene(scene: string,after: () => void): void {
+  release()
+  sound.duck(true)
+  story.scene(scene,()=>{
+    sound.duck(false)
+    world?.resume()
+    after()
+  })
+  beginFrames()
+}
+
+/** Freezes the fight to introduce someone new. Bosses always get one. */
+function meet(enemy: Enemy): void {
+  const {boss} = shift.beat
+  const [name,advice] = enemy.kind==='boss' ? [boss!.name,boss!.title] : introductions[enemy.kind]
+  stranger = undefined
+  met.add(enemy.kind)
+  localStorage.setItem(metKey,JSON.stringify([...met]))
+  meetLeft = enemy.kind==='boss' ? meetSeconds.boss : meetSeconds.other
+  world!.spotlight(enemy)
+  sound.sting(enemy.kind==='boss')
+  const card = element('meet')
+  card.innerHTML = `<h3>${name}</h3><p>${advice}</p>`
+  card.dataset.kind = enemy.kind
+  card.hidden = false
+}
+
+function dismiss(): void {
+  meetLeft = 0
+  world?.spotlight()
+  element('meet').hidden = true
 }
 
 function react(id: string): void {
-  if (shift.time<nextCall || pendingCall || reactions.has(id)) return
-  reactions.add(id)
+  if (shift.time<nextCall || pendingCall || calls.has(id)) return
+  calls.add(id)
   story.call(id)
-  nextCall = shift.time+12
+  nextCall = shift.time+14
 }
 
-function feedback(cue: Cue, target?: Target, bonus?: number): void {
-  if (cue==='travel' && (shift.stop===floors.length-1 || shift.beat?.id==='helipad')) sound.enterSuite()
-  if (cue==='won' || cue==='lost') sound.stopMusic()
-  if (cue==='miss') {
-    react('miss')
-    return
+function finish(won: boolean): void {
+  if (shift.score>best) {
+    best = shift.score
+    localStorage.setItem(bestKey,String(best))
   }
-  sound.play(cue)
-  if (cue==='shot') firePaper()
-  if (cue==='reload') react('reload')
-  if (cue==='sent' && shift.combo>=6) react('accurate')
-  if (cue==='damage') react('damage')
-  if (cue==='dodged') react('dodge')
-  if (cue==='slam') stamp(shift.propAim.x,shift.propAim.y,'DELAYED! +3s')
-  if (!target && cue==='dodged') stamp(innerWidth/2,innerHeight*.4,'DODGED!')
-  if (cue==='empty') stamp(pointer.x,pointer.y,'EMPTY!')
-  if (cue==='damage') element('damage').animate([{opacity:1},{opacity:0}],550)
-  if (target) {
-    const {x,y} = target.aim
-    if (cue==='hit' || cue==='sent') {
-      const deckHit = firedDocument===deck
-      if (deckHit) {
-        deckImpact(x,y,target.aim.height*.86)
-        sound.play('slam')
-      }
-      stamp(x,y+(deckHit ? target.aim.height*.32 : 0),`${cue==='sent' ? 'SENT! ' : ''}+${bonus}`)
+  story.reset()
+  sound.score(won ? 'ending' : undefined)
+  if (won) cutscene('ending',showScreen)
+  else showScreen()
+}
+
+function showReview(review: Review,bonus: number): void {
+  const level = grade(review)
+  const accuracy = review.shots ? Math.round(review.hits/review.shots*100) : 100
+  const minutes = Math.floor(review.seconds/60), seconds = Math.floor(review.seconds%60)
+  reviewCard.innerHTML = `<small>Performance review · ${chapters[shift.beat.chapter-1]}</small>
+    <h3>${grades[level]}</h3>
+    <dl><dt>Accuracy</dt><dd>${accuracy}%</dd><dt>Headlines</dt><dd>${review.headlines}</dd><dt>Rejected</dt><dd>${review.rejected}</dd>
+    <dt>Escalations</dt><dd>${review.hurt}</dd><dt>Best streak</dt><dd>${review.best}</dd><dt>Billable time</dt><dd>${minutes}:${String(seconds).padStart(2,'0')}</dd></dl>
+    <b>Bonus ${bonus ? `+${bonus}` : 'deferred'}</b>`
+  reviewCard.dataset.grade = String(level)
+  reviewCard.hidden = false
+  reviewLeft = reviewSeconds
+}
+
+/** Appears once there is somewhere further on to start from. */
+function chapterPicker(): void {
+  const picker = element('chapters')
+  picker.hidden = reached===1
+  picker.replaceChildren(...chapters.map((name,index)=>{
+    const button = document.createElement('button')
+    button.textContent = String(index+1)
+    button.title = name
+    button.setAttribute('aria-label',`Start from ${name}`)
+    button.setAttribute('aria-pressed',String(chosen===index+1))
+    button.disabled = index>=reached
+    button.onclick = () => {
+      chosen = index+1
+      chapterPicker()
     }
-    if (cue==='damage') stamp(x,y,'ESCALATED!')
-    if (cue==='dodged') stamp(x,innerHeight*.41,'DODGED!')
-  }
-  if (cue==='travel') travel()
-  if (cue==='won' || cue==='lost') {
-    if (shift.score>best) {
-      best = shift.score
-      localStorage.setItem(bestKey,String(best))
-    }
-    story.reset()
-    if (cue==='won') story.scene('ending',showScreen)
-    else showScreen()
-  }
+    return button
+  }))
+  element('chapter-name').textContent = reached===1 ? '' : chapters[chosen-1]
 }
 
 function showScreen(): void {
-  const mode = shift.mode
+  const {mode} = shift
   document.body.dataset.mode = mode
+  document.body.classList.remove('filming')
   title.hidden = mode!=='title'
   game.hidden = mode==='title'
   overlay.hidden = mode==='play' || mode==='title'
-  element('best').textContent = `Best ${points(best)}`
+  element('best').textContent = `Best ${digits(best)}`
+  chapterPicker()
   if (overlay.hidden) return
-  const paused = mode==='pause'
-  element('post-score').hidden = paused
+  const paused = mode==='pause', won = mode==='won'
+  const canResume = mode==='lost' && shift.vacation>0
+  // Only a full run from the first chapter counts for the board.
+  element('post-score').hidden = paused || canResume || chosen!==1
   element('post-score').textContent = shift.score ? 'Post score / Top 10' : 'Global top 10'
-  const won = mode==='won'
-  element('reason').textContent = paused ? 'Out of office' : 'Bull & Bear · Performance review'
-  overlay.querySelector('h2')!.textContent = paused ? 'Shift paused' : won ? 'Promoted!' : 'You’re fired!'
-  const result = won ? 'New title: Analyst II. Same salary.' : 'Too many escalations. Please return your badge.'
-  element('summary').textContent = paused ? 'Fire at bankers before their timers run out.\nHold cover to dodge and reload. Release to fire.' : `${result}\n${shift.sent} requests cleared  /  ${points(shift.score)} points`
-  element('again').textContent = paused ? 'Resume' : 'New shift'
+  element('over').hidden = !canResume
+  element('reason').textContent = paused ? 'Out of office' : canResume ? 'Too many escalations' : 'Bull & Bear · Human Resources'
+  overlay.querySelector('h2')!.textContent = paused ? 'Shift paused' : won ? 'Promoted!' : canResume ? 'Burned out!' : 'You’re fired!'
+  element('summary').textContent = paused ? 'Shoot bankers, or the page in their raised hand.\nShoot down whatever they throw, or hold cover to dodge and reload.'
+    : canResume ? `Use a vacation day to carry on from here.\n${shift.vacation} left. Costs a fifth of your score.`
+    : `${won ? 'New title: Analyst II. Same salary.' : 'Please return your badge and your stapler.'}\n${shift.cleared} bankers handled  /  ${digits(shift.score)} points`
+  element('again').textContent = paused ? 'Resume' : canResume ? 'Take a vacation day' : 'New shift'
+}
+
+function open(): { view: World; ui: Hud } {
+  world ??= new World(element('office') as HTMLCanvasElement,stages)
+  hud ??= new Hud()
+  return {view:world,ui:hud}
+}
+
+/** Left alone on the title screen, the game shows itself off. */
+function attract(): void {
+  if (shift.mode!=='title' || document.querySelector('dialog[open]') || document.hidden) return
+  const {view,ui} = open()
+  title.hidden = true
+  game.hidden = false
+  document.body.classList.add('demo')
+  view.resize()
+  ui.resize()
+  demo = new Demo(view,ui)
+  beginFrames()
+}
+
+function wake(): void {
+  window.clearTimeout(idleTimer)
+  if (demo) {
+    demo = undefined
+    stopFrames()
+    document.body.classList.remove('demo')
+    showScreen()
+  }
+  if (shift.mode==='title') idleTimer = window.setTimeout(attract,idleSeconds*1000)
 }
 
 function start(): void {
+  const {view,ui} = open()
+  ui.reset()
   story.reset()
-  reactions.clear()
-  coverPointer = undefined
-  void sound.startMusic()
-  office ??= new Office(canvas)
-  shift = new Shift(feedback)
+  calls.clear()
+  release()
+  reviewLeft = 0
+  reviewCard.hidden = true
+  stranger = undefined
+  dismiss()
   resetRun()
-  effects.replaceChildren()
-  shift.start()
+  sound.enable()
+  shift = new Shift(hear)
+  window.clearTimeout(idleTimer)
+  title.hidden = true
+  game.hidden = false
+  view.resize()
+  ui.resize()
+  shift.start(route.findIndex(({chapter})=>chapter===chosen))
   showScreen()
-  story.scene('intro',beginEncounter)
+  if (chosen===1) cutscene('intro',()=>undefined)
 }
 
 function pause(): void {
   if (shift.mode!=='play' && shift.mode!=='pause') return
-  shift.hiding = false
-  coverPointer = undefined
+  release()
   shift.mode = shift.mode==='play' ? 'pause' : 'play'
   sound.pause(shift.mode==='pause')
   story.pause(shift.mode==='pause')
@@ -273,151 +287,174 @@ function pause(): void {
   if (shift.mode==='play') beginFrames()
 }
 
-function projectRequest(target: Target): void {
-  const { label,role,demand,bar } = labels[target.slot]
-  const {slot,face,rise,flash,aim} = target
-  if (!shift.beat) office.pose(slot,face,rise,flash,shift.time,aim)
-  label.hidden = !target.hits || rise<.45 || shift.cover>.35
-  if (label.hidden) return
-  const fraction = target.remaining/target.deadline
-  const hits = target.hits>1 ? `  ×${target.hits}` : ''
-  text(role,target.stalled>0 ? `Delayed · ${Math.ceil(target.stalled)}s` : target.role+hits)
-  text(demand,target.text)
-  label.classList.toggle('urgent',fraction<.28)
-  label.style.transform = `translate3d(${aim.x}px,${Math.max(innerHeight*.205,aim.y-aim.height*.45)}px,0)`
-  bar.style.transform = `scaleX(${fraction})`
+function again(): void {
+  if (shift.mode==='pause') pause()
+  else if (shift.mode==='lost' && shift.vacation>0) {
+    shift.resume()
+    sound.score(shift.beat.id,shift.boss!==undefined)
+    showScreen()
+    beginFrames()
+  } else start()
 }
 
-function updateHud(): void {
-  text(score,points(shift.score))
-  text(streak,shift.combo>1 ? `${shift.combo} hits` : '')
-  for (let i=0;i<lives.length;i++) lives[i].classList.toggle('full',i<shift.life)
-  if (shownAmmo!==shift.ammo || shift.document!==lastDocument) {
-    shownAmmo = shift.ammo
-    text(ammo,`${shownAmmo}/${magazine}`)
-    const current = magazine-shownAmmo
-    for (const [index,row] of rounds.entries()) {
-      row.classList.toggle('spent',index<current)
-      row.classList.toggle('current',index===current)
-      if (index>=current) {
-        const preview = row.querySelector('img')!
-        const variants = sidebarImages[Math.floor(index/images.length)]
-        const src = variants[(shift.document+index-current)%images.length]
-        if (preview.getAttribute('src')!==src) preview.src = src
-      }
-    }
-    type.textContent = shownAmmo ? documents[shift.document] : 'Empty'
-  }
-  if (shift.document!==lastDocument) {
-    lastDocument = shift.document
-    file.src = images[lastDocument]
-  }
-  const coverControl = touch.matches ? 'Cover' : 'Space'
-  let instruction = ''
-  if (shift.moving) {
-    if (shift.travel===1) text(banner,shift.beat?.duration ? 'Made it!' : 'Inbox zero!')
-    banner.hidden = shift.travel>.83 && shift.travel<1
-    if (shift.stop===0) instruction = `${touch.matches ? 'Tap' : 'Click'} bankers to fire  /  Hold ${coverControl} to reload`
-  } else {
-    banner.hidden = true
-    if (shift.hiding) instruction = shift.ammo===magazine ? 'Deck ready · Release to fire' : `Building slide ${shift.ammo+1} of ${magazine}`
-    else if (!shift.ammo) instruction = `Empty! Hold ${coverControl} to reload`
-    else if (shift.stop===0 && shift.sent===0) instruction = 'Clear requests before they escalate!'
-  }
-  text(hint,instruction)
-  cover.style.transform = `translateY(${100-55*shift.cover}%)`
-  animateReload(shift)
-  const sway = (pointer.x/innerWidth-.5)*11
-  hand.style.transform = `translate(${sway}vw,${shift.kick*10+shift.cover*90+(shift.moving?65:0)}%) rotate(${sway+shift.kick*17}deg)`
-  hand.hidden = shift.ammo===0 || shift.cover>.12
-  reticle.hidden = shift.cover>.2 || shift.moving
-  reticle.style.transform = `translate(${pointer.x}px,${pointer.y}px) scale(${1+.26*shift.kick})`
+function release(): void {
+  shift.hiding = false
+  coverPointer = undefined
 }
 
-let frameId = 0
-function beginFrames(): void {
+function stopFrames(): void {
   cancelAnimationFrame(frameId)
+}
+
+function beginFrames(): void {
+  stopFrames()
   lastFrame = performance.now()
   frameId = requestAnimationFrame(frame)
 }
 
 function frame(now: number): void {
-  if (shift.mode!=='play') return
-  const dt = Math.min(.1,(now-lastFrame)/1000)
+  if (!world || !hud || (shift.mode!=='play' && !story.active && !demo)) return
+  // A frame's timestamp can predate the call that asked for it, so the first step could be negative.
+  const elapsed = Math.max(0,(now-lastFrame)/1000)
+  const dt = Math.min(longestFrame,elapsed)
+  world.renderer.adapt(elapsed)
   lastFrame = now
-  shift.update(dt)
-  if (story.active || shift.mode!=='play') return
+  if (demo) {
+    demo.frame(dt)
+    frameId = requestAnimationFrame(frame)
+    return
+  }
+  document.body.classList.toggle('filming',story.active)
+  if (story.active) {
+    world.film(story.panel!,shift.beat.chapter,dt)
+    hud.clear()
+    frameId = requestAnimationFrame(frame)
+    return
+  }
+  const step = world.tempo(dt)
+  if (reviewLeft>0) {
+    reviewLeft -= dt
+    if (reviewLeft<=0) reviewCard.hidden = true
+  } else if (meetLeft>0) {
+    meetLeft -= dt
+    if (meetLeft<=0) dismiss()
+  } else {
+    shift.update(step)
+    if (stranger && (!stranger.exposed || shift.mode!=='play')) stranger = shift.enemies.includes(stranger) && stranger.state==='enter' ? stranger : undefined
+    else if (stranger && stranger.state!=='enter') meet(stranger)
+  }
+  if (story.active) {
+    frameId = requestAnimationFrame(frame)
+    return
+  }
+  if (shift.mode!=='play') return
   if (pendingCall && shift.time>=nextCall) {
     story.call(pendingCall)
     pendingCall = ''
     nextCall = shift.time+16
   }
-  if (shift.beat) journey.draw(office,shift,shift.beat)
-  else office.move(shift.stop,shift.travel,shift.cover,shift.time,shift.kick)
-  for (const target of shift.targets) projectRequest(target)
-  if (!shift.beat) office.draw()
-  updateHud()
-  if (shift.mode==='play') frameId = requestAnimationFrame(frame)
+  world.draw(shift,meetLeft>0 ? step*.08 : step,pointer)
+  if (meetLeft>0) hud.clear()
+  else hud.draw(shift,world.markers,pointer,dt)
+  sound.follow(shift,world.dragging)
+  prompt()
+  frameId = requestAnimationFrame(frame)
 }
 
-function move(event: PointerEvent): void {
-  pointer.x = event.clientX
-  pointer.y = event.clientY
-}
-
-function release(event: PointerEvent): void {
-  if (event.pointerId===coverPointer) {
-    shift.hiding = false
-    coverPointer = undefined
-  }
+function prompt(): void {
+  banner.hidden = shift.intro===1 || shift.intro<.04
+  hazard.hidden = !shift.warning
+  const coverKey = touch.matches ? 'Cover' : 'Space'
+  let text = ''
+  if (shift.intro<1 || reviewLeft>0 || meetLeft>0) text = ''
+  else if (shift.cover>.3) text = shift.ammo===6 ? `Deck ready · Release ${coverKey} to fire` : ''
+  else if (!shift.ammo) text = `Empty! Hold ${coverKey} to reload`
+  else if (shift.flights.length && !learned.has('duck') && !learned.has('reject')) text = `Shoot it down, or hold ${coverKey} to duck`
+  else if (!learned.has('fire')) text = `${touch.matches ? 'Tap' : 'Click'} bankers to send them a slide`
+  else if (shift.synergy===1 && !learned.has('reply')) text = touch.matches ? 'Tap Reply all' : 'Press E to reply all'
+  write(hint,text)
 }
 
 element('start').onclick = start
 element('leaders').onclick = () => openBoard()
 element('post-score').onclick = () => openBoard(shift.score)
 element('pause').onclick = pause
-element('again').onclick = () => shift.mode==='pause' ? pause() : start()
-element('menu').onclick = () => {
-  story.reset()
-  journey.enter()
-  sound.stopMusic()
-  shift.mode = 'title'
+element('again').onclick = again
+element('over').onclick = () => {
+  shift.vacation = 0
   showScreen()
 }
+element('menu').onclick = () => {
+  story.reset()
+  sound.score()
+  stopFrames()
+  shift.mode = 'title'
+  showScreen()
+  wake()
+}
 element('audio').onclick = () => {
+  const button = element('audio')
   sound.toggle()
-  element('audio').classList.toggle('off',sound.muted)
-  element('audio').setAttribute('aria-label',sound.muted ? 'Enable sound' : 'Mute sound')
+  button.classList.toggle('off',sound.muted)
+  button.setAttribute('aria-label',sound.muted ? 'Enable sound' : 'Mute sound')
+}
+element('synergy').onpointerdown = event => {
+  event.stopPropagation()
+  shift.replyAll()
 }
 game.oncontextmenu = event => event.preventDefault()
-game.onpointermove = move
+game.onpointermove = event => {
+  if (event.pointerId===coverPointer) return
+  pointer.x = event.clientX
+  pointer.y = event.clientY
+}
 game.onpointerdown = event => {
   if (story.active || shift.mode!=='play' || element('pause').contains(event.target as Node)) return
+  if (reviewLeft>0) {
+    reviewLeft = Math.min(reviewLeft,.05)
+    return
+  }
+  if (meetLeft>0) {
+    dismiss()
+    return
+  }
   if (event.button===2 || event.target===element('duck')) {
     shift.hiding = true
     coverPointer = event.pointerId
-  } else if (event.button===0) {
-    move(event)
-    shift.shoot(pointer.x,pointer.y,shift.beat ? journey.pick : undefined)
+  } else if (event.button===0 && world) {
+    pointer.x = event.clientX
+    pointer.y = event.clientY
+    if (shift.canFire) shift.fire(shift.ammo ? world.pick(pointer.x,pointer.y,shift) : undefined)
   }
 }
-window.onpointerup = release
-window.onpointercancel = release
+function lift(event: PointerEvent): void {
+  if (event.pointerId===coverPointer) release()
+}
+window.onpointerup = lift
+window.onpointercancel = lift
 window.onkeydown = event => {
   if (story.active || event.repeat || document.querySelector('dialog[open]')) return
   if (event.code==='KeyP' || event.code==='Escape') pause()
-  if (event.code==='Space' && shift.mode==='play') {
+  else if (event.code==='KeyE' || event.code==='KeyF') shift.replyAll()
+  else if (event.code==='Space' && shift.mode==='play') {
     event.preventDefault()
-    shift.hiding = true
-  }
-  if (event.code==='Enter' && !(event.target instanceof HTMLButtonElement)) {
-    if (shift.mode==='pause') pause()
-    else if (shift.mode!=='play') start()
-  }
+    if (reviewLeft>0) reviewLeft = Math.min(reviewLeft,.05)
+    else if (meetLeft>0) dismiss()
+    else shift.hiding = true
+  } else if (event.code==='Enter' && !(event.target instanceof HTMLButtonElement) && shift.mode!=='play') again()
 }
-window.onkeyup = event => {
-  if (event.code==='Space') shift.hiding = false
-}
+window.onkeyup = event => { if (event.code==='Space') shift.hiding = false }
 window.onblur = () => { if (shift.mode==='play' && !story.active) pause() }
-window.onresize = () => office?.resize()
+window.onresize = () => {
+  world?.resize()
+  hud?.resize()
+}
+for (const type of ['pointerdown','pointermove','keydown'] as const) window.addEventListener(type,event=>{
+  const watching = demo!==undefined
+  wake()
+  // Waking the machine should not also press whatever was under the finger.
+  if (watching && type!=='pointermove') event.stopImmediatePropagation()
+},true)
 showScreen()
+wake()
+

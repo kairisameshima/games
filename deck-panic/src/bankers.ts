@@ -13,13 +13,13 @@ const hairstyles = {
     <path fill="none" stroke="#674466" d="M45 65q-4-14 16-13-2-18 20-14 3-20 24-10m12 7q10-15 20 2m21 9q21 1 16 19"/>`,
 }
 
-export const staff = [
+const staff = [
   {hair:'part', skin:'#ffbd83', shade:'#df7858', suit:'#344d89', tie:'#fb465e', light:'#6386d0', dark:'#1b285a'},
   {hair:'bob', skin:'#ffd0a1', shade:'#eb8566', suit:'#127c89', tie:'#ffc338', light:'#3ec9ba', dark:'#0d405a'},
   {hair:'curls', skin:'#bb6d4a', shade:'#833f39', suit:'#793e72', tie:'#54e5d0', light:'#c4729d', dark:'#42274f'},
 ] as const
 
-export function bankerHead(hair: keyof typeof hairstyles, shade: string, expression = ''): string {
+function bankerHead(hair: keyof typeof hairstyles, shade: string, expression = ''): string {
   return `<path d="M54 112q-29-10-18 17l22 17m109-36q31-13 16 20l-19 15"/>
   <path d="M51 65l55-26 69 27-9 79-40 36H95l-40-36z"/>
   <path stroke="none" fill="${shade}" d="M60 85l6 55 35 31 25 1-25-14 46 2 15-18 6-62-38-18z"/>
@@ -67,3 +67,15 @@ export const cast = {
     `<path fill="none" stroke="#8a414a" stroke-width="3" d="M72 131l20 4m35 0 19-4"/>
      <path fill="none" stroke-width="4" d="M92 153l12-3 22 2"/>`),
 }
+
+// The status picture. Each step down is one more escalation survived.
+const bags = '<path fill="none" stroke="#8a414a" stroke-width="4" d="M70 131l22 5m33 0 21-5"/>'
+const sweat = '<path fill="#54e5d0" stroke-width="3" d="M175 96q-17 21-2 23 14-2 2-23zM44 84q-14 17-2 19 12-2 2-19z"/>'
+const wear = [
+  '<path fill="none" stroke-width="5" d="M90 156q18 8 44-6"/>',
+  '<path fill="none" stroke-width="5" d="M90 155l14-2 26 1"/>',
+  `${bags}<path fill="none" stroke-width="5" d="M90 158l14-6 26 3"/>`,
+  `${bags}${sweat}<path fill="#fff" stroke-width="4" d="M86 151l25-6 26 6-5 14H90z"/><path stroke-width="3" d="M88 157h46m-34-9v16m12-18v18m12-17v16"/>`,
+  `${bags}${sweat}<path fill="#602039" stroke-width="4" d="M84 150l26-10 28 9 4 20-14 10H96l-14-12z"/><path stroke="white" stroke-width="5" d="M95 152l30-2"/><path fill="none" stroke="#ff5360" stroke-width="3" d="M70 108l12 4m-10 8 9-3m68-15-11 5m10 7-10-1"/>`,
+]
+export const analystWear = wear.map(expression=>banker('tousled','#faad79','#cb604e','#2a4386','#ffce36',expression))

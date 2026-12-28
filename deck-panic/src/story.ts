@@ -1,12 +1,12 @@
 import './story.css'
 import { cast } from './bankers'
 
-type Speaker = keyof typeof cast
+export type Speaker = keyof typeof cast
 
 interface Card { kind: 'card'; loc: string; time: string; awake: number }
 interface Beat { kind: 'beat'; text: string; zoom?: boolean; stamp?: boolean }
 interface Line { kind: 'line'; speaker: Speaker; text: string; mood?: string; zoom?: boolean }
-type Panel = Card | Beat | Line
+export type Panel = Card | Beat | Line
 
 const names: Record<Speaker, string> = { brad: 'Brad · Associate', victoria: 'Victoria · VP', richard: 'Richard · MD', oliver: 'Oliver · Intern', ceo: 'The CEO', you: 'You · Analyst' }
 
@@ -100,14 +100,15 @@ function panelHTML(panel: Panel): string {
   if (panel.kind === 'beat') {
     return `<div class="panel beat${panel.zoom ? ' zoom' : ''}${panel.stamp ? ' stamp' : ''}"><p class="cap">${panel.text}</p></div>`
   }
-  return `<div class="panel line speaker-${panel.speaker} mood-${panel.mood ?? 'flat'}${panel.zoom ? ' zoom' : ''}">
-    <img class="portrait" alt="" src="${cast[panel.speaker]}">
+  return `<div class="panel line speaker-${panel.speaker}${panel.zoom ? ' zoom' : ''}">
     <div class="bubble"><b class="name">${names[panel.speaker]}</b><p class="sub">${panel.text}</p></div>
   </div>`
 }
 
 export class Story {
   active = false
+  /** What the camera should be framing while a scene plays. */
+  panel?: Panel
   private paused = false
   private panels: Panel[] = []
   private index = 0
@@ -126,7 +127,7 @@ export class Story {
     const root = document.createElement('div')
     root.innerHTML = `
       <div class="story-modal" hidden>
-        <div class="scrim"></div>
+        <div class="bars"></div>
         <div class="stage"></div>
         <div class="dots"></div>
         <div class="controls">
@@ -224,7 +225,9 @@ export class Story {
 
   private renderPanel(): void {
     const panel = this.panels[this.index]
+    this.panel = panel
     this.stage.innerHTML = panelHTML(panel)
+    this.modalEl.dataset.panel = panel.kind
     this.updateDots()
     const node = this.stage.firstElementChild as HTMLElement
     requestAnimationFrame(() => node.classList.add('in'))

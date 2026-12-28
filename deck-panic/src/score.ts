@@ -5,8 +5,8 @@ export interface Entry {
 }
 
 export const boardSize = 10
-// The live leaderboard accepts the original office score range.
-const scoreLimit = 38050
+// Never below the best possible run, which tests/campaign.test.ts works out from the route.
+export const scoreLimit = 1000000
 
 export function validEntry(value: unknown): value is Entry {
   return typeof value === 'object' && value !== null &&
