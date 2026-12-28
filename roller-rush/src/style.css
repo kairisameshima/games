@@ -162,6 +162,8 @@ body[data-mode=failed] #loading .bar { display: none }
 #board.empty #empty { display: block }
 
 /* How to play. */
+#version { position: absolute; right: var(--right); bottom: var(--bottom); display: none; font-size: var(--fine); letter-spacing: .05em; text-shadow: 0 .1em .3em var(--ink), 0 0 .15em var(--ink); pointer-events: none }
+body[data-mode=ready] #version { display: block }
 #legend { position: absolute; left: var(--left); bottom: var(--bottom); visibility: hidden; opacity: 0; pointer-events: none; font-size: 1.1rem; letter-spacing: .03em; transition: opacity .2s, visibility 0s .2s }
 body:is([data-mode=ready], [data-mode=wardrobe], [data-mode=paused]) #legend { visibility: visible; opacity: 1; transition: opacity .2s }
 #legend ul { position: relative; isolation: isolate; display: none; align-items: center; gap: 1.5rem; padding: .62rem 1.4rem .7rem }
@@ -374,6 +376,8 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
   /* A strip that the title stands on. */
   #legend { left: 0; right: 0; bottom: 0 }
   body[data-mode=paused] #legend { left: 0; right: 0 }
+  /* On the strip, under the last of the moves. */
+  #version { bottom: calc(var(--bottom) - 1.35rem); color: var(--lilac); text-shadow: none }
   #legend ul { justify-content: space-around; gap: .4rem; padding: 1.3rem 1rem calc(var(--bottom) - .2rem) }
   #legend ul::before { inset: 0 -1rem -2rem; border-radius: 0; background: var(--ink); border-top: .3rem solid var(--coral); transform: skewY(-2.2deg) }
   #legend .touch li { flex-direction: column; justify-content: flex-end; gap: .35rem; height: 4rem }

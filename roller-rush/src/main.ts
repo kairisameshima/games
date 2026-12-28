@@ -1,3 +1,4 @@
+import { version } from '../package.json'
 import './style.css'
 import { Board } from './board.ts'
 import { Career } from './career.ts'
@@ -37,6 +38,13 @@ const LESSON_FADE = 0.7
 const PATIENCE = 1.6
 /** Speed of the world as she smashes through something or slams down. It is back to normal within a tenth of a second, just long enough to feel the hit. */
 const HIT_RATE = 0.06
+/**
+ * Slow motion that shows off a perfect trick, in seconds of the player's time since the tap.
+ * She strikes the pose at full speed, and the world slows down while she holds it.
+ */
+const SHOW_FROM = 0.07
+const SHOW_UNTIL = 0.6
+const SHOW_RATE = 0.2
 /** Milliseconds between frames. Phones with fast displays draw every other frame, which keeps them cool. */
 const SHORTEST_FRAME = handheld ? 10 : 0
 const SOONEST_RELOAD = 10_000
@@ -71,6 +79,8 @@ let accumulated = 0
 let rate = 1
 /** Seconds that a lesson has been waiting for an answer. */
 let waited = 0
+/** Seconds since the last perfect trick. */
+let shown = SHOW_UNTIL
 let stoppedAt = 0
 /** When the count before a paused run is over. */
 let goesOn = 0
@@ -279,6 +289,7 @@ function begin(title: boolean): void {
   hud.reset()
   report.stop()
   fresh = []
+  shown = SHOW_UNTIL
 }
 
 function launch(): void {
@@ -492,6 +503,7 @@ function step(): void {
     sounds.play(cue, cue === 'combo' ? stage : cue === 'star' ? run.stars : run.streak)
     if (cue === 'land' && stage) sounds.chime(stage)
     if (cue === 'smash' || cue === 'slam') rate = HIT_RATE
+    if (cue === 'perfect') shown = 0
     view.burst(run, cue, clock)
     career.record(cue, run)
     if (cue === 'star' || cue === 'shield') hud.collect(view.spot())
@@ -519,8 +531,20 @@ function step(): void {
   if (run.crash) finish(run.crash)
 }
 
+/** Draws her where she is between two steps. In slow motion a step lasts for several frames, and she would stutter. */
 function render(dt: number): void {
+  const { x, y } = run
+  run.x += run.speed * accumulated
+  if (!run.grounded && !run.riding) run.y += run.vy * accumulated
   view.draw(run, clock, dt, mode === 'ready' || mode === 'wardrobe' || (mode === 'board' && boardFrom === 'ready'))
+  run.x = x
+  run.y = y
+}
+
+/** The speed that the world is heading for. */
+function wantedRate(): number {
+  if (waited) return LESSON_RATE * Math.exp(-waited / LESSON_FADE)
+  return shown > SHOW_FROM && shown < SHOW_UNTIL ? SHOW_RATE : 1
 }
 
 /** Counts the beats before a paused run goes on. Returns whether it still waits. */
@@ -545,9 +569,10 @@ function tick(now: number): void {
   if (mode === 'loading' || mode === 'failed' || mode === 'paused' || waits(now)) return
   if (mode !== 'over') view.adapt(passed)
   waited = mode === 'playing' && coach.firstTime ? waited + passed : 0
+  shown += passed
   if (waited > PATIENCE) coach.skip()
   if (mode === 'over') rate = 0.3 + 0.7 * clamp((now - stoppedAt - SLOW_MOTION) / 260)
-  else rate += ((waited ? LESSON_RATE * Math.exp(-waited / LESSON_FADE) : 1) - rate) * (1 - Math.exp(-22 * passed))
+  else rate += (wantedRate() - rate) * (1 - Math.exp(-22 * passed))
   const dt = Math.min(0.075, passed) * rate
   clock += dt
   if (mode === 'playing') {
@@ -589,6 +614,7 @@ function claim(event: TouchEvent): void {
 }
 
 document.body.dataset.input = handheld ? 'touch' : 'keys'
+element('#version').textContent = `v${version}`
 lens.setAttribute('aria-checked', String(close))
 updateBest()
 updateSound()
