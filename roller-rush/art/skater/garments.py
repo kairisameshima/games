@@ -234,7 +234,7 @@ def brief_edges(co: np.ndarray) -> np.ndarray:
 
 def briefs(coat: str) -> list[bpy.types.Object]:
     """Plain briefs for under a skirt, with a cheeky back hem. The body's thighs have to be joined first."""
-    cloth = fitted('briefs', coat, (rig.BELLY, rig.THIGH), [], 0.0032, opening=brief_edges, hips=0.005, legs=0.002, slack=0.004, bending=9.0, frames=14)
+    cloth = fitted('briefs', coat, (rig.BELLY, rig.THIGH), [], 0.0060, opening=brief_edges, hips=0.008, legs=0.004, slack=0.004, bending=9.0, frames=14)
     hems = [tape('briefsHem', coat, loop, UP, 0.0055, 0.0020, 96) for loop in loops(cloth) if abs(loop[:, 0].mean()) > 0.03]
     return [cloth, *hems]
 
