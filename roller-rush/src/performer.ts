@@ -1,7 +1,8 @@
 import * as T from 'three'
+import { GRINDS } from './clips.ts'
 import { Body } from './motion.ts'
 import {
-  APEX, CARVE_RIGHT, CHANNELS, DUCK, GRIND, IDLE, LAND, LAUNCH, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, strideTime, STYLES, TRICKS, trickShape, TWIRL, waver,
+  APEX, CARVE_RIGHT, CHANNELS, DUCK, IDLE, LAND, LAUNCH, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, strideTime, STYLES, TRICKS, trickShape, TWIRL, waver,
   type Channel, type Pose, type Stage, type Style, type Trick,
 } from './moves.ts'
 import type { Outfit } from './outfits.ts'
@@ -55,7 +56,6 @@ LOOSE.headPitch = [4.4, 0.7]
 LOOSE.headRoll = [3.6, 0.6]
 
 const CARVE_LEFT = mirror(CARVE_RIGHT)
-const GRIND_LEFT = mirror(GRIND)
 const RIDE_LEFT = mirror(RIDE_RIGHT)
 
 function eased(t: number): number {
@@ -96,6 +96,9 @@ export class Performer {
   /** A trick already happened in this jump, so the way down stays simple. */
   private spent = false
   private grindSide = 1
+  /** Rails that she has landed on, and seconds since she landed on the last one. */
+  private grinds = 0
+  private railTime = 0
   private facing = Math.PI
   private lean = 0
   private courseYaw = 0
@@ -250,8 +253,13 @@ export class Performer {
       this.bounceRate -= run.impact * 1.6
       // Land on the skate that is already under her.
       this.phase = Math.floor(this.phase) + (this.jump % 2 ? 0.14 : 0.64)
-      if (run.grinding) this.grindSide = this.jump % 2 ? 1 : -1
+      if (run.grinding) {
+        this.grindSide = this.jump % 2 ? 1 : -1
+        this.grinds++
+        this.railTime = 0
+      }
     }
+    this.railTime += dt
     if (run.grounded) this.spent = false
     else if (run.spin > 0) this.spent = true
     this.wasGrounded = run.grounded
@@ -273,7 +281,9 @@ export class Performer {
     this.lean = T.MathUtils.damp(this.lean, wantedLean, 14, dt)
     this.body.wheelSpin += speed * dt / 0.031 * ((run.grounded && !run.grinding) || run.riding ? 1 : 0.6)
     this.look(run, s, ready, gaze, dt, time)
-    this.body.solve(this.shown, this.lean, Math.min(0, this.bounce) * (1 - run.crouch) + 0.4 * Math.max(0, this.bounce))
+    // Knees that are bent all the way have nothing left to give on impact.
+    const give = 1 - (run.grinding ? smooth(0.3, 0.6, -this.shown.hipY) : run.crouch)
+    this.body.solve(this.shown, this.lean, Math.min(0, this.bounce) * give + 0.4 * Math.max(0, this.bounce))
     this.place(run, s, dt)
     this.face(run, ready, dt, time)
     this.sway(calm, dt)
@@ -361,7 +371,8 @@ export class Performer {
   }
 
   private grind(run: Run, time: number): Pose {
-    const out = waver({ ...(this.grindSide > 0 ? GRIND : GRIND_LEFT) }, time, 1)
+    const shape = GRINDS[(this.grinds - 1) % GRINDS.length](this.railTime)
+    const out = waver(this.grindSide > 0 ? shape : mirror(shape), time, 1)
     out.hipY += Math.sin(time * 19) * 0.006 - 0.06 * run.impact
     return out
   }

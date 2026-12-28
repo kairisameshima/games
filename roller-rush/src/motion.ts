@@ -109,8 +109,8 @@ export class Body {
           anchor = z
         }
       }
-      // Pitch about the wheel that carries the weight, not about the ankle.
-      const drift = pitch === 0 ? 0 : anchor - v1.set(0, -ankleHeight, anchor).applyQuaternion(level).z
+      // Pitch about the wheel that carries the weight, not about the ankle. Only what the pitch moves counts, or a boot that points sideways would jump.
+      const drift = v1.set(0, 0, anchor).applyQuaternion(heading).z - v1.set(0, -ankleHeight, anchor).applyQuaternion(level).z
       target.set(sign * p[`footX${side}`], p[`footY${side}`] - lowest, p[`footZ${side}`] + 0.044 + drift * 0.75)
       // The wheels stay on their line, and the ankle leans in over them.
       target.sub(v1.set(ankleHeight * Math.sin(roll * DEGREES), 0, 0).applyQuaternion(heading))

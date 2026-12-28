@@ -1,36 +1,17 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { Bone, Object3D, Quaternion, Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
 import { Body } from '../src/motion.ts'
-import { stride } from '../src/moves.ts'
-import { Rig, SIDES, sideSign } from '../src/rig.ts'
+import { GRINDS } from '../src/clips.ts'
+import { pose, stride } from '../src/moves.ts'
+import { SIDES, sideSign } from '../src/rig.ts'
+import { skeleton } from './skeleton.ts'
 
 const WHEEL_RADIUS = 0.031
 const AXLE_HALF_WIDTH = 0.0475
 /** Her feet point outwards at rest, and the boots with them. */
 const TOE_OUT = Math.atan2(0.029, 0.108)
 const DEGREES = 180 / Math.PI
-
-type Node = { name: string; children?: number[]; translation?: number[]; rotation?: number[] }
-
-/** Her skeleton, from the nodes listed at the start of the model file. */
-function skeleton(): Rig {
-  const file = readFileSync(new URL('../src/assets/skater_classic_lite.glb', import.meta.url))
-  const model = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString()) as { nodes: Node[]; skins: { joints: number[] }[]; scenes: { nodes: number[] }[] }
-  const joints = new Set(model.skins[0].joints), bones = new Map<string, Bone>()
-  const build = (index: number): Object3D => {
-    const { name, children = [], translation = [0, 0, 0], rotation = [0, 0, 0, 1] } = model.nodes[index]
-    const node = joints.has(index) ? new Bone() : new Object3D()
-    node.name = name
-    node.position.fromArray(translation)
-    node.quaternion.fromArray(rotation)
-    if (node instanceof Bone) bones.set(name, node)
-    for (const child of children) node.add(build(child))
-    return node
-  }
-  return new Rig(build(model.scenes[0].nodes[0]), bones)
-}
 
 test('the boots lean with the shins through the whole stride, and the lowest wheel stays where it belongs', () => {
   const body = new Body(skeleton()), { rig } = body, axis = new Vector3(0, 1, 0)
@@ -52,6 +33,31 @@ test('the boots lean with the shins through the whole stride, and the lowest whe
           }))
           assert.ok(Math.abs(lowest - pose[`footY${side}`]) < 0.004, `the lowest wheel is ${((lowest - pose[`footY${side}`]) * 1000).toFixed(0)} mm off: ${when}`)
         }
+      }
+    }
+  }
+})
+
+test('a boot that points sideways stays where it is when it starts to tilt', () => {
+  const body = new Body(skeleton())
+  for (const footYaw of [0, 40, 115]) {
+    const [flat, tilted] = [0, 0.01].map(footPitch => {
+      body.solve(pose({ hipY: -0.3, both: { footX: 0.12, footYaw, footPitch } }), 0, 0)
+      return SIDES.map(side => body.ankles[side].clone())
+    })
+    for (const [i, side] of SIDES.entries()) assert.ok(flat[i].distanceTo(tilted[i]) < 0.001, `${side} jumps ${(flat[i].distanceTo(tilted[i]) * 1000).toFixed(0)} mm at ${footYaw} degrees`)
+  }
+})
+
+test('both skates stay on the middle of the rail in every grind', () => {
+  // The rail runs through the origin, 1.2 rad to her left.
+  const body = new Body(skeleton()), { rig } = body, across = new Vector3(Math.cos(1.2), 0, -Math.sin(1.2))
+  for (const [i, shape] of GRINDS.entries()) {
+    for (let time = 0; time < 5; time += 0.07) {
+      body.solve(shape(time), 0, 0)
+      for (const side of SIDES) {
+        const off = Math.abs(rig.position(`wheelF${side}`).clone().lerp(rig.position(`wheelB${side}`), 0.5).dot(across))
+        assert.ok(off < 0.02, `${side} is ${(off * 1000).toFixed(0)} mm off the rail in grind ${i} at ${time.toFixed(2)} s`)
       }
     }
   }
