@@ -41,11 +41,12 @@ const PATIENCE = 1.6
 const HIT_RATE = 0.06
 /**
  * Slow motion that shows off a perfect trick, in seconds of the player's time since the tap.
- * She strikes the pose at full speed, and the world glides into the slow part while she holds it.
+ * She strikes the pose at full speed, and the world glides into the slow part while she holds it, and back out of it.
  */
 const SHOW_FROM = 0.04
 const SHOW_SLOW = 0.3
-const SHOW_UNTIL = 0.68
+const SHOW_HELD = 0.7
+const SHOW_UNTIL = 1.25
 const SHOW_RATE = 0.2
 /** Milliseconds between frames. Phones with fast displays draw every other frame, which keeps them cool. */
 const SHORTEST_FRAME = handheld ? 10 : 0
@@ -586,7 +587,7 @@ function render(dt: number): void {
 /** The speed that the world is heading for. */
 function wantedRate(): number {
   if (waited) return LESSON_RATE * Math.exp(-waited / LESSON_FADE)
-  return shown < SHOW_UNTIL ? 1 - (1 - SHOW_RATE) * smooth(SHOW_FROM, SHOW_SLOW, shown) : 1
+  return shown < SHOW_UNTIL ? 1 - (1 - SHOW_RATE) * smooth(SHOW_FROM, SHOW_SLOW, shown) * (1 - smooth(SHOW_HELD, SHOW_UNTIL, shown)) : 1
 }
 
 /** Counts the beats before a paused run goes on. Returns whether it still waits. */

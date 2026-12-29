@@ -51,6 +51,10 @@ const LOOP_CATCH = 1.25
 const PERFECT = 0.07
 const GOOD = 0.15
 export const BEAT = 0.5
+/** On curved track they are further apart, because so much else moves there that every one has to be announced early. */
+const TURN_BEAT = 0.9
+/** Seconds before a trick on curved track or in a huge jump from which on a tap is meant for it. */
+const MEANT = 0.36
 /** Seconds into a slide at which its trick is due. The shortest slide lasts a little longer than that and a late tap together. */
 const SLIDE_BEAT = 0.34
 /** What a well-timed trick adds to the combo. */
@@ -309,9 +313,13 @@ export class Run {
       const trick = this.nextTrick
       return trick < 0 ? null : { stage: 'air', left: (this.flight.beats[trick] - this.x) / this.speed }
     }
-    if (this.grinding || this.riding || this.loop) {
+    if (this.loop) {
+      const left = this.heldFrom + this.nextTurnBeat * TURN_BEAT - this.elapsed
+      return left > (1 - this.around / loopLength(this.loop)) * this.turnTime(this.loop) ? null : { stage: 'loop', left }
+    }
+    if (this.grinding || this.riding) {
       const beat = this.nextBeat
-      return beat === this.tapped ? null : { stage: this.riding ? 'wall' : this.loop ? 'loop' : 'rail', left: this.heldFrom + beat * BEAT - this.elapsed }
+      return beat === this.tapped ? null : { stage: this.riding ? 'wall' : 'rail', left: this.heldFrom + beat * BEAT - this.elapsed }
     }
     if (this.rescue > 0) return null
     if (!this.grounded) {
@@ -333,15 +341,21 @@ export class Run {
     return Math.max(1, Math.round((this.elapsed - this.heldFrom) / BEAT))
   }
 
+  /** The next beat of curved track that had no tap yet. */
+  private get nextTurnBeat(): number {
+    return Math.max(1, this.tapped + 1, Math.ceil((this.elapsed - this.heldFrom - GOOD) / TURN_BEAT))
+  }
+
   /** An extra trick. It takes no skill to survive without it, and good timing to make it count. */
   tap(): void {
     const { opening } = this
     if (!opening || this.crash) return
     const { stage, left } = opening, off = Math.abs(left)
+    if ((this.loop || this.flight) && left > MEANT) return
     this.struck = stage
     if (stage === 'slide') this.slideTapped = true
     else if (this.flight) this.tapped = this.nextTrick
-    else this.tapped = stage === 'air' ? 0 : this.nextBeat
+    else this.tapped = stage === 'air' ? 0 : stage === 'loop' ? this.nextTurnBeat : this.nextBeat
     if (off > GOOD) {
       this.streak = 0
       this.events.push('miss')
@@ -443,9 +457,14 @@ export class Run {
     this.moveOverGround(this.y - 1)
   }
 
+  /** Seconds that curved track takes at the present speed. */
+  private turnTime(loop: Loop): number {
+    const { min, max } = TURN_TIME[loop.shape]
+    return clamp(loopLength(loop) * loopPace(loop) * METER / this.speed, min * loop.turns, max * loop.turns)
+  }
+
   private circle(loop: Loop): void {
-    const full = loopLength(loop), { min, max } = TURN_TIME[loop.shape]
-    const time = clamp(full * loopPace(loop) * METER / this.speed, min * loop.turns, max * loop.turns)
+    const full = loopLength(loop), time = this.turnTime(loop)
     this.around = Math.min(full, this.around + full * STEP / time)
     const { x, y, lane } = loopAt(loop, this.around), share = smooth(this.around / LOOP_CATCH)
     this.x = x

@@ -321,7 +321,7 @@ export class Performer {
 
   /** Adds the pose of a well-timed tap. It snaps in and melts away. */
   private styling(base: Pose): Pose {
-    const share = smooth(0, 0.2, this.styled) * (1 - smooth(0.58, 1, this.styled)) * this.flair
+    const share = smooth(0, 0.2, this.styled) * (1 - smooth(0.68, 1, this.styled)) * this.flair
     if (share === 0) return base
     const { pose } = this.style
     return mix(base, this.hand > 0 ? pose : mirror(pose), share)

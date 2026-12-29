@@ -63,7 +63,7 @@ const RAIL_SERIES = 3
 /** Seconds that she flies off a huge ramp, how high she gets above the straight line, and the shares of the way at which a trick is due. */
 const MEGA_TIME = 2.9
 const MEGA_PEAK = 560
-const MEGA_BEATS = [0.2, 0.4, 0.6, 0.8] as const
+const MEGA_BEATS = [0.28, 0.58, 0.88] as const
 /** Seconds that a loop should take, its least and largest radius in metres, and how far its two ends lie apart, in radii. */
 const LOOP_TIME = 2.9
 const LOOP_RADIUS = { min: 6.2, max: 9 }
