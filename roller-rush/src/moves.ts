@@ -484,9 +484,9 @@ export const FOOT_SPREAD = 0.22
 /** Height of the road below the deck, as far as her pushing foot goes down. */
 const DROP = 0.1
 /** Seconds from the moment her back foot leaves the deck until it stands there again. */
-const KICK_TIME = 0.66
+const KICK_TIME = 0.88
 /** Share of a round on the board that she has glided when the kick starts. */
-const KICK_START = 0.3
+const KICK_START = 0.25
 
 /** A smooth line through unevenly spaced keys, level before the first and after the last. It never swings past a key. */
 function through(keys: readonly Key[]): (time: number) => number {
@@ -500,39 +500,39 @@ function through(keys: readonly Key[]): (time: number) => number {
   }
 }
 
-/** Times of the keys of a kick: standing, over the edge, on the road, half way, leaving the road, heel up behind her, swinging back, over the deck, standing. */
-const KICK_KEYS = [0, 0.06, 0.11, 0.17, 0.23, 0.32, 0.42, 0.53, KICK_TIME] as const
-/** Measured from a recorded push, see public/Assets-LICENSE. Her front knee bends to a right angle, the pushing leg ends straight behind her, and the arm on its side comes forward. */
+/** Times of the keys of a kick: standing, over the edge, swinging past her front foot, on the road ahead of it, half way, leaving the road, heel up behind her, swinging back, over the deck, standing. */
+const KICK_KEYS = [0, 0.07, 0.15, 0.22, 0.31, 0.39, 0.50, 0.62, 0.75, KICK_TIME] as const
+/** Measured from a recorded push, see public/Assets-LICENSE, with a longer reach ahead. Her front knee bends to a right angle, the pushing leg ends straight behind her, and the arm on its side comes forward. */
 const KICK = Object.entries({
-  hipX: [-0.045, 0.0, 0.02, 0.02, 0.02, 0.01, -0.01, -0.035, -0.045],
-  hipY: [-0.20, -0.22, -0.27, -0.32, -0.34, -0.32, -0.28, -0.23, -0.20],
-  hipZ: [0, -0.06, -0.10, -0.06, -0.01, 0.0, 0.0, 0.0, 0],
-  hipPitch: [12, 20, 28, 34, 36, 32, 25, 17, 12],
-  hipYaw: [-58, -42, -30, -26, -30, -36, -42, -52, -58],
-  spinePitch: [9, 11, 14, 16, 16, 15, 13, 10, 9],
-  spineYaw: [17, 10, 4, 0, 0, 4, 8, 14, 17],
-  headPitch: [-6, -14, -24, -32, -34, -30, -22, -12, -6],
-  headYaw: [40, 32, 26, 26, 30, 32, 34, 38, 40],
-  footXL: [0.035, 0.015, 0, 0, 0, 0, 0.01, 0.028, 0.035],
-  footYawL: [-48, -20, -6, -6, -6, -8, -16, -38, -48],
-  kneeL: [34, 16, 6, 6, 6, 8, 14, 28, 34],
-  footXR: [-0.044, 0.13, 0.165, 0.16, 0.15, 0.12, 0.05, -0.03, -0.044],
-  footYR: [0, 0.06, -DROP, -DROP, -DROP, 0.14, 0.22, 0.10, 0],
-  footZR: [0.215, 0.12, -0.04, 0.36, 0.78, 0.86, 0.64, 0.35, 0.215],
-  footYawR: [82, 40, 8, 6, 4, 6, 22, 64, 82],
-  footPitchR: [0, 0, -4, 10, 38, 58, 40, 10, 0],
-  kneeR: [-26, 0, 4, 4, 4, 0, 0, -18, -26],
-  swingL: [14, 26, 24, 4, -22, -26, -12, 6, 14],
-  outL: [38, 32, 26, 26, 30, 32, 34, 37, 38],
-  elbowL: [26, 34, 40, 44, 44, 42, 36, 28, 26],
-  swingR: [-10, -24, -18, 22, 54, 62, 48, 14, -10],
-  outR: [40, 28, 20, 22, 26, 28, 30, 36, 40],
-  elbowR: [32, 40, 46, 72, 92, 94, 80, 50, 32],
+  hipX: [-0.045, -0.005, 0.015, 0.02, 0.02, 0.02, 0.01, -0.01, -0.035, -0.045],
+  hipY: [-0.20, -0.20, -0.22, -0.28, -0.33, -0.34, -0.32, -0.28, -0.23, -0.20],
+  hipZ: [0, -0.02, -0.04, -0.06, -0.06, 0.0, 0.0, 0.0, 0.0, 0],
+  hipPitch: [12, 12, 12, 18, 30, 36, 32, 25, 17, 12],
+  hipYaw: [-58, -42, -20, -8, -20, -30, -36, -42, -52, -58],
+  spinePitch: [9, 9, 10, 13, 16, 16, 15, 13, 10, 9],
+  spineYaw: [17, 8, -4, -12, -2, 2, 4, 8, 14, 17],
+  headPitch: [-6, -8, -12, -20, -30, -34, -30, -22, -12, -6],
+  headYaw: [40, 34, 24, 20, 22, 28, 32, 34, 38, 40],
+  footXL: [0.035, 0.018, 0.004, 0, 0, 0, 0, 0.01, 0.028, 0.035],
+  footYawL: [-48, -26, -10, -6, -6, -6, -8, -16, -38, -48],
+  kneeL: [34, 20, 10, 6, 6, 6, 8, 14, 28, 34],
+  footXR: [-0.044, 0.12, 0.165, 0.165, 0.16, 0.15, 0.12, 0.05, -0.03, -0.044],
+  footYR: [0, 0.07, 0.06, -DROP, -DROP, -DROP, 0.14, 0.22, 0.10, 0],
+  footZR: [0.215, 0.08, -0.40, -0.64, 0.10, 0.78, 0.86, 0.64, 0.35, 0.215],
+  footYawR: [82, 44, 12, 6, 6, 4, 6, 22, 64, 82],
+  footPitchR: [0, 4, -14, -16, 2, 36, 58, 40, 10, 0],
+  kneeR: [-26, -6, 4, 4, 4, 4, 0, 0, -18, -26],
+  swingL: [14, 26, 38, 36, 6, -22, -26, -12, 6, 14],
+  outL: [38, 33, 28, 26, 27, 30, 32, 34, 37, 38],
+  elbowL: [26, 34, 42, 46, 44, 44, 42, 36, 28, 26],
+  swingR: [-10, -24, -34, -32, 14, 54, 62, 48, 14, -10],
+  outR: [40, 30, 22, 20, 22, 26, 28, 30, 36, 40],
+  elbowR: [32, 38, 40, 44, 70, 92, 94, 80, 50, 32],
 } satisfies Partial<Record<Channel, readonly number[]>>).map(([channel, values]) => [channel as Channel, through(KICK_KEYS.map((time, i) => [time, values[i]] as const))] as const)
 
 /** Seconds from one push on the board to the next. The faster she goes, the less often she pushes. */
 export function boardPushTime(drive: number): number {
-  return 1.45 + 0.75 * drive
+  return 1.6 + 0.7 * drive
 }
 
 /** Seconds since her back foot left the deck. */
