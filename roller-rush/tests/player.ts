@@ -47,12 +47,12 @@ export class Player {
     }
     const deck = decks.find(({ end }) => end > run.x)!, left = (deck.end - run.x) / run.speed
     const board = deck.exit === 'board' ? boards.find(({ start, end }) => start < deck.end && end > deck.end) : undefined
-    const rail = deck.exit === 'rails' ? rails.find(({ start }) => start > deck.end) : undefined
+    const rail = deck.exit === 'rails' || deck.exit === 'loop' ? rails.find(({ start }) => start > deck.end) : undefined
     const goal = board?.side ?? rail?.lane
     if (goal !== undefined && left < LINE_UP && run.targetLane !== goal && !run.course.hazards.some(({ x }) => x > run.x && x < deck.end)) this.changeTo(run, goal)
     if (board) {
       if (run.x > board.start && run.targetLane === board.side) run.steer(board.side)
-    } else if (!['ramp', 'pads', 'mega', 'loop', 'helix', 'corkscrew'].includes(deck.exit) && deck.end !== this.crossed && left < EDGE) {
+    } else if (!['ramp', 'pads', 'mega', 'helix', 'corkscrew'].includes(deck.exit) && deck.end !== this.crossed && left < EDGE) {
       this.crossed = deck.end
       run.jump()
       if (deck.exit === 'wide') this.flipAt = run.elapsed + FLIP

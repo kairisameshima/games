@@ -305,8 +305,8 @@ export class Performer {
 
   private choose(run: Run, ready: boolean): State {
     if (ready) return 'idle'
-    if (run.riding || run.loop) return 'ride'
     if (run.grinding) return 'grind'
+    if (run.riding || run.loop) return 'ride'
     if (!run.grounded) return run.spin > 0.02 ? 'trick' : 'air'
     if (run.crouch > 0.3) return 'duck'
     return this.landing < 0.16 ? 'land' : 'stride'
@@ -460,7 +460,6 @@ export class Performer {
     this.courseYaw = heading(s)
     const yaw = this.courseYaw + this.facing - run.lean * 0.2 * (run.grounded ? 1 : 0.4)
     const spin = new T.Quaternion().setFromAxisAngle(Y, yaw)
-    if (run.grinding) spin.multiply(new T.Quaternion().setFromAxisAngle(Y, -this.grindSide * 1.2 * smooth(0, 0.9, run.balance)))
     const slope = Math.atan(Math.tan(run.angle) * METER / HEIGHT)
     if (slope !== 0) spin.multiply(new T.Quaternion().setFromAxisAngle(X, -slope))
     if (run.loop) {
@@ -470,6 +469,7 @@ export class Performer {
       this.position.copy(spot.position).addScaledVector(spot.right, (run.lane - lane) * LANE_WIDTH)
       this.position.y += (y - run.y) / HEIGHT
     }
+    if (run.grinding) spin.multiply(new T.Quaternion().setFromAxisAngle(Y, -this.grindSide * 1.2 * smooth(0, 0.9, run.balance)))
     if (run.tilt > 0) spin.multiply(new T.Quaternion().setFromAxisAngle(Z, this.wall * RIDE_ANGLE * smooth(0, 1, run.tilt)))
     const pivot = new T.Vector3(0, this.style.turn === 'plant' && this.styled < 1 ? HANDSTAND : CENTRE_OF_MASS, 0)
     this.root.quaternion.copy(spin)

@@ -107,7 +107,7 @@ export class Coach {
     for (const deck of run.course.decks) {
       const seconds = (deck.end - run.x) / run.speed
       if (deck.exit === 'board' && seconds > -0.35 && seconds < 1.9) return this.ride(run, deck.end)
-      if (deck.exit === 'ramp' || deck.exit === 'mega' || deck.exit === 'loop' || deck.exit === 'helix' || deck.exit === 'corkscrew' || deck.exit === 'pads' || deck.exit === 'board' || seconds < -0.55 || seconds > 1.08) continue
+      if (deck.exit === 'ramp' || deck.exit === 'mega' || deck.exit === 'helix' || deck.exit === 'corkscrew' || deck.exit === 'pads' || deck.exit === 'board' || seconds < -0.55 || seconds > 1.08) continue
       if (seconds < 0) {
         if (deck.exit === 'wide' && seconds < -this.ahead('flip', 0.06, 0.2) && run.spin === 0 && !run.grounded) return { lesson: 'flip', way: 'up', text: 'Jump again' }
         continue

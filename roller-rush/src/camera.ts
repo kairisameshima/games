@@ -269,7 +269,7 @@ export class ChaseCamera {
     if (last !== on) {
       // Before its beginning and behind its end the course goes on along its own line.
       const s = (last < 0 ? loop.start : loop.end) / METER + (last - on) * pace
-      this.rideEye.x = center(s)
+      this.rideEye.x += center(s) - center(-spot.position.z)
       this.rideEye.z = -s
     }
     if (calm && loop.shape === 'corkscrew') {

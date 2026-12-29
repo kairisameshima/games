@@ -16,8 +16,10 @@ const GUIDE_LENGTH = 7.2
 const PYLON_SPACING = 7.4
 const POST_SPACING = 3.4
 const RAIL_RADIUS = 0.072
+/** A loop grows thicker on its way up, or nobody would see it from afar. */
+const LOOP_THICK = 0.15
 /** Half the width of curved track, in metres, radians in which it narrows to that and widens again, and radians between two of its corners. */
-const TURN_HALF: Readonly<Record<Shape, number>> = { loop: 1.25, helix: 1.9, corkscrew: 1.7 }
+const TURN_HALF: Readonly<Record<Exclude<Shape, 'loop'>, number>> = { helix: 1.9, corkscrew: 1.7 }
 const LOOP_NARROWS = 0.75
 const LOOP_CORNER = 0.03
 const RAIL_SIDES = 20
@@ -31,7 +33,7 @@ const REFRESH = 20
 /** Number of the paint for the deck in a tunnel. The others come in three colours. */
 const TUNNEL_SCHEME = 3
 /** What the arrows before an edge ask for: a jump, a double jump, to just go on, or nothing, because a wall leads on. */
-const SIGNALS: Record<Exit, number> = { jump: 0, wide: 1, ramp: 2, rails: 2, pads: 2, board: 3, mega: 2, loop: 3, helix: 3, corkscrew: 3 }
+const SIGNALS: Record<Exit, number> = { jump: 0, wide: 1, ramp: 2, rails: 2, pads: 2, board: 3, mega: 2, loop: 2, helix: 3, corkscrew: 3 }
 /** Metres in front of a helix that stay free of piles, because it passes there on another level, the radius of its post, and how far that stands out on top. */
 const HELIX_ROOM = 11
 const POST = { radius: 0.32, over: 0.6 }
@@ -39,7 +41,7 @@ const POST = { radius: 0.32, over: 0.6 }
 const PILE_REACH = -SEA_LEVEL + 0.6
 /** Metres from the deck down to the beam on top of the piles. */
 const PILE_CAP = 0.32
-/** Marks the floor of a loop, in the same place as the signals. */
+/** Marks the floor of curved track, in the same place as the signals. */
 const LOOP_KIND = 5
 /** Metres from the middle of the track to its painted lines: between two lanes, and along the edge. */
 const LANE_LINE = 1.125
@@ -211,7 +213,7 @@ function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
       polish *= 1.0 - contact;
       occlusion = 1.0 - 0.3 * smoothstep(3.3, 3.6, abs(o));`,
     lighting: groundLighting,
-    // What a loop would mirror is nowhere in the picture.
+    // What curved track would mirror is nowhere in the picture.
     mirror: `polish * 0.85 * step(vInfo.z, ${(LOOP_KIND - 0.5).toFixed(1)}) * smoothstep(0.985, 0.998, abs(normalize(cross(dFdx(vWorld), dFdy(vWorld))).y))`,
   })
 }
@@ -282,8 +284,8 @@ function guideMaterial(): T.Material {
   })
 }
 
-/** The track of a loop: its floor inside, and its back and its sides outside. The floor takes the paint of the decks, squeezed to its width. */
-function loopSurfaces(loop: Loop, scheme: number): { floor: T.BufferGeometry; shell: T.BufferGeometry } {
+/** A helix or a corkscrew: its floor inside, and its back and its sides outside. The floor takes the paint of the decks, squeezed to its width. */
+function coilSurfaces(loop: Loop & { shape: Exclude<Shape, 'loop'> }, scheme: number): { floor: T.BufferGeometry; shell: T.BufferGeometry } {
   const full = loopLength(loop), pace = loopPace(loop), steps = Math.ceil(full / LOOP_CORNER), spot = newSpot(), origin = loop.start / METER
   const build = (across: readonly { o: number; down: number; normal: (up: T.Vector3, right: T.Vector3) => T.Vector3 }[], name: 'deckAt' | 'edgeAt'): T.BufferGeometry => {
     const positions: number[] = [], normals: number[] = [], marks: number[] = [], faces: number[] = [], infos: number[] = []
@@ -364,47 +366,59 @@ function brow(): T.BufferGeometry {
   return geometry
 }
 
-function railGeometry(rail: Rail): T.BufferGeometry {
-  const positions: number[] = [], normals: number[] = [], at: number[] = [], faces: number[] = []
-  const length = (rail.end - rail.start) / METER
-  const lane = rail.lane * LANE_WIDTH
-  const crown = -rail.y / HEIGHT
-  const rings: [x: number, y: number, z: number][] = []
-  const steps = Math.ceil(length * 1.6)
-  // Both ends turn down into the frame.
-  for (const drop of [0.5, 0.3, 0.12, 0.03]) rings.push([center(rail.start / METER) + lane, crown - drop, 0.06 - 0.12 * (0.5 - drop)])
-  for (let i = 0; i <= steps; i++) {
-    const s = rail.start / METER + length * i / steps
-    rings.push([center(s) + lane, crown, -length * i / steps])
-  }
-  for (const drop of [0.03, 0.12, 0.3, 0.5]) rings.push([center(rail.end / METER) + lane, crown - drop, -length - 0.12 * drop])
-  let travelled = 0
-  rings.forEach(([x, y, z], i) => {
-    const before = rings[Math.max(0, i - 1)], after = rings[Math.min(rings.length - 1, i + 1)]
-    const forward = new T.Vector3(after[0] - before[0], after[1] - before[1], after[2] - before[2]).normalize()
-    const side = new T.Vector3().crossVectors(forward, new T.Vector3(0, 1, 0)).normalize()
-    const up = new T.Vector3().crossVectors(side, forward)
-    if (i) travelled += Math.hypot(x - rings[i - 1][0], y - rings[i - 1][1], z - rings[i - 1][2])
+/** A corner line of a rail: a point on its crown, the directions to its right and up, and how thick it is there. */
+type Ring = { at: T.Vector3; right: T.Vector3; up: T.Vector3; radius: number }
+
+/** A tube below the crown that the rings follow. Its paint starts at `along` metres, or ends at 0 without that. */
+function tube(rings: readonly Ring[], along?: number): T.BufferGeometry {
+  const positions: number[] = [], normals: number[] = [], paint: number[] = [], faces: number[] = [], width = RAIL_SIDES + 1
+  const travelled = rings.map(() => 0)
+  for (let i = 1; i < rings.length; i++) travelled[i] = travelled[i - 1] + rings[i].at.distanceTo(rings[i - 1].at)
+  const from = along ?? -travelled[rings.length - 1], normal = new T.Vector3()
+  for (const [i, { at, right, up, radius }] of rings.entries()) {
     for (let j = 0; j <= RAIL_SIDES; j++) {
       const a = (j / RAIL_SIDES * 2 - 1) * Math.PI
-      const n = up.clone().multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a))
-      positions.push(x + n.x * RAIL_RADIUS, y - RAIL_RADIUS + n.y * RAIL_RADIUS, z + n.z * RAIL_RADIUS)
-      normals.push(n.x, n.y, n.z)
-      at.push(a, travelled)
+      normal.copy(up).multiplyScalar(Math.cos(a)).addScaledVector(right, Math.sin(a))
+      positions.push(...at.clone().addScaledVector(up, -radius).addScaledVector(normal, radius).toArray())
+      normals.push(...normal.toArray())
+      paint.push(a, from + travelled[i])
     }
-    if (!i) return
-    const width = RAIL_SIDES + 1
-    for (let j = 0; j < RAIL_SIDES; j++) {
+    if (i) for (let j = 0; j < RAIL_SIDES; j++) {
       const a = i * width + j
       faces.push(a - width, a - width + 1, a, a, a - width + 1, a + 1)
     }
-  })
+  }
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
   geometry.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
-  geometry.setAttribute('railAt', new T.Float32BufferAttribute(at, 2))
+  geometry.setAttribute('railAt', new T.Float32BufferAttribute(paint, 2))
   geometry.setIndex(faces)
   return geometry
+}
+
+function railGeometry({ start, end, y, lane, joins }: Rail): T.BufferGeometry {
+  const from = start / METER, length = (end - start) / METER, across = lane * LANE_WIDTH, crown = -y / HEIGHT, steps = Math.ceil(length * 1.6)
+  const line: T.Vector3[] = []
+  // Free ends turn down into the frame.
+  if (joins !== 'start') for (const drop of [0.5, 0.3, 0.12, 0.03]) line.push(new T.Vector3(center(from) + across, crown - drop, 0.06 - 0.12 * (0.5 - drop)))
+  for (let i = 0; i <= steps; i++) line.push(new T.Vector3(center(from + length * i / steps) + across, crown, -length * i / steps))
+  if (joins !== 'end') for (const drop of [0.03, 0.12, 0.3, 0.5]) line.push(new T.Vector3(center(end / METER) + across, crown - drop, -length - 0.12 * drop))
+  const rings = line.map((at, i) => {
+    const forward = new T.Vector3().subVectors(line[Math.min(line.length - 1, i + 1)], line[Math.max(0, i - 1)]).normalize()
+    const right = new T.Vector3().crossVectors(forward, new T.Vector3(0, 1, 0)).normalize()
+    return { at, right, up: new T.Vector3().crossVectors(right, forward), radius: RAIL_RADIUS }
+  })
+  return tube(rings, joins === 'end' ? undefined : 0)
+}
+
+/** The rail of a loop, from where the flat one before it ends to where the one behind it begins. */
+function loopRail(loop: Loop): T.BufferGeometry {
+  const full = loopLength(loop), steps = Math.ceil(full / LOOP_CORNER), origin = loop.start / METER
+  return tube(Array.from({ length: steps + 1 }, (_, i) => {
+    const angle = full * i / steps, { position, right, up } = spotAt(loop, angle, newSpot())
+    const radius = T.MathUtils.lerp(RAIL_RADIUS, LOOP_THICK, T.MathUtils.smoothstep(Math.min(angle, full - angle), 0, 1))
+    return { at: position.setZ(position.z + origin), right, up, radius }
+  }), 0)
 }
 
 type Part = Deck | Rail | Loop
@@ -455,7 +469,14 @@ export class Track {
   }
 
   private coil(loop: Loop, course: Run['course']): T.Group {
-    const before = course.decks.find(({ end }) => end === loop.start), { floor, shell } = loopSurfaces(loop, (before?.id ?? 0) % 3), group = new T.Group()
+    const group = new T.Group(), { shape } = loop
+    group.position.z = -loop.start / METER
+    if (shape === 'loop') {
+      const mesh = new T.Mesh(loopRail(loop), this.rail)
+      mesh.castShadow = mesh.receiveShadow = true
+      return group.add(mesh)
+    }
+    const before = course.decks.find(({ end }) => end === loop.start), { floor, shell } = coilSurfaces({ ...loop, shape }, (before?.id ?? 0) % 3)
     // Lines and arrows of light show from afar where the way goes.
     const lit = floor.clone(), infos = lit.getAttribute('deckInfo'), from = loop.start / METER
     for (let i = 0; i < infos.count; i++) infos.setXYZW(i, from, from + loopLength(loop) * loopPace(loop), 0, 0)
@@ -464,8 +485,7 @@ export class Track {
       mesh.castShadow = mesh.receiveShadow = true
       group.add(mesh)
     }
-    if (loop.shape === 'helix') group.add(this.post(loop))
-    group.position.z = -loop.start / METER
+    if (shape === 'helix') group.add(this.post(loop))
     return group
   }
 
@@ -539,9 +559,9 @@ export class Track {
     for (const stamp of Object.values(stamps)) stamp.clear()
     for (const deck of course.decks) {
       const heightAt = (x: number): number => -groundAt(deck, x) / HEIGHT
-      // A loop goes on from one deck and into the next without an edge.
+      // A helix or a corkscrew goes on from one deck and into the next without an edge.
       if (!course.loops.some(({ end }) => end === deck.start)) put('deck_lip', deck.start, 0, heightAt(deck.start))
-      if (deck.exit !== 'loop' && deck.exit !== 'helix' && deck.exit !== 'corkscrew') put('deck_lip', deck.end, 0, heightAt(deck.end), true)
+      if (deck.exit !== 'helix' && deck.exit !== 'corkscrew') put('deck_lip', deck.end, 0, heightAt(deck.end), true)
       const length = (deck.end - deck.start) / METER
       const count = Math.max(2, Math.round(Math.min(length, 150) / PYLON_SPACING))
       for (let i = 0; i < count; i++) {

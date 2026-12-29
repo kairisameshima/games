@@ -435,7 +435,7 @@ export class ChaseView {
     this.track.update(run, time)
     this.gadgets.update(run, time, dt, leg => this.world.venueAt(leg))
     this.beat.update(run, this.offersTricks, performer.middle, camera.lens, camera.closeness, dt)
-    if (run.grinding || run.riding) effects.sparks(new T.Vector3(center(s) + run.lane * LANE_WIDTH, -run.y / HEIGHT + 0.02, -s), performer.travel(run.speed / METER), Math.round(dt * (run.riding ? 90 : 260)))
+    if ((run.grinding && !run.loop) || run.riding) effects.sparks(new T.Vector3(center(s) + run.lane * LANE_WIDTH, -run.y / HEIGHT + 0.02, -s), performer.travel(run.speed / METER), Math.round(dt * (run.riding ? 90 : 260)))
     const { tumble } = performer
     if (tumble) {
       for (const { at, speed } of tumble.impacts) {
@@ -452,7 +452,7 @@ export class ChaseView {
       effects.wind(performer.middle, performer.travel(run.speed / METER), Math.floor(this.gusts))
       this.gusts %= 1
     }
-    if (run.loop) effects.sparks(atmosphere.uFeet.value[0].clone(), performer.travel(run.speed / METER * 0.3), Math.round(dt * 120))
+    if (run.loop) effects.sparks(atmosphere.uFeet.value[0].clone(), performer.travel(run.speed / METER * 0.3), Math.round(dt * (run.grinding ? 260 : 120)))
     if (run.grounded && !run.loop) effects.floor.value = -run.y / HEIGHT
     this.mark(run)
     this.guard(run, time, dt)

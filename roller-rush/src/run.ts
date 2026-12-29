@@ -27,6 +27,8 @@ const HOP_TIME = 2 * HOP_PUSH / GRAVITY
 /** Height to which the shield lifts her over a gap, and seconds it takes at the least. */
 const RESCUE_HEIGHT = 320
 const RESCUE_TIME = 1.14
+/** Lanes to each side of a rail from where she still gets onto it. */
+const RAIL_REACH = 0.29
 /** Reach of a pad along the track, and to each side in lanes. */
 const PAD_REACH = 40
 const PAD_WIDTH = 0.44
@@ -50,13 +52,15 @@ const LOOP_CATCH = 1.25
 /** Seconds by which a tap may miss its moment, and seconds between the beats of a grind or a ride. */
 const PERFECT = 0.07
 const GOOD = 0.15
-export const BEAT = 0.5
-/** On curved track they are further apart, because so much else moves there that every one has to be announced early. */
-const TURN_BEAT = 0.9
-/** Seconds before a trick on curved track or in a huge jump from which on a tap is meant for it. */
+export const BEAT = 0.9
+/** Seconds for which every trick is announced before its moment, wherever she is. No moment comes sooner than that after a push, a landing or the beginning of a slide. */
+export const NOTICE = 0.5
+/** Seconds from the beginning of a grind, a ride or curved track to its first beat. */
+const FIRST_BEAT = 0.6
+/** Seconds before a trick from which on a tap is meant for it. */
 const MEANT = 0.36
-/** Seconds into a slide at which its trick is due. The shortest slide lasts a little longer than that and a late tap together. */
-const SLIDE_BEAT = 0.34
+/** The shortest slide. It lasts until a late tap for its trick has passed. */
+const SLIDE_TIME = 0.75
 /** What a well-timed trick adds to the combo. */
 const PERFECT_COMBO = 5
 const GOOD_COMBO = 2
@@ -182,9 +186,11 @@ export class Run {
   /** The side of a swipe outward, and how long it stays good. */
   private reach: -1 | 1 = 1
   private reachTime = 0
-  /** When the grind or ride began, and the beat of it that was tapped last. In the air 0 is the top, once for every push. */
+  /** When the grind, ride or curved track began, and the last beat of it, or of a flight, that had its tap. */
   private heldFrom = 0
   private tapped = -1
+  /** When the trick of this jump is due. There is one for every push that lasts long enough. */
+  private airDue = -Infinity
   /** Where the last tap was made that had something to time. */
   struck: Stage = 'air'
   /** When the slide on the ground began, and whether it had its tap already. */
@@ -264,7 +270,7 @@ export class Run {
   /** The rail that a hop to that side would reach. */
   railBeside(direction: -1 | 1): Rail | undefined {
     const landing = this.x + this.speed * HOP_TIME
-    return this.course.rails.find(({ lane, start, end }) => lane === this.targetLane + direction && landing >= start - LIP && landing <= end)
+    return this.course.rails.find(({ lane, start, end, joins }) => joins !== 'start' && lane === this.targetLane + direction && landing >= start - LIP && landing <= end)
   }
 
   private deckAt(x: number): Deck | undefined {
@@ -295,7 +301,7 @@ export class Run {
   slide(held: boolean): void {
     this.slideHeld = held
     if (!held || this.riding || this.flight || this.loop) return
-    this.slideTime = 0.65
+    this.slideTime = SLIDE_TIME
     this.jumpBuffer = 0
     if (this.grounded) return
     this.vy = Math.max(this.vy, 700)
@@ -307,27 +313,23 @@ export class Run {
     return this.opening?.left ?? null
   }
 
-  /** The next chance for an extra trick: every beat on a rail or a wall, the top of a flight, and once in a slide. */
+  /** The next chance for an extra trick: every beat on a rail, a wall or curved track, around the top of a flight, and once in a slide. */
   get opening(): Opening | null {
     if (this.flight) {
       const trick = this.nextTrick
       return trick < 0 ? null : { stage: 'air', left: (this.flight.beats[trick] - this.x) / this.speed }
     }
-    if (this.loop) {
-      const left = this.heldFrom + this.nextTurnBeat * TURN_BEAT - this.elapsed
-      return left > (1 - this.around / loopLength(this.loop)) * this.turnTime(this.loop) ? null : { stage: 'loop', left }
+    if (this.loop || this.grinding || this.riding) {
+      const left = this.heldFrom + FIRST_BEAT + this.nextBeat * BEAT - this.elapsed
+      // Not where she would have left before a late tap.
+      return left + GOOD > this.holdsFor ? null : { stage: this.loop ? 'loop' : this.riding ? 'wall' : 'rail', left }
     }
-    if (this.grinding || this.riding) {
-      const beat = this.nextBeat
-      return beat === this.tapped ? null : { stage: this.riding ? 'wall' : 'rail', left: this.heldFrom + beat * BEAT - this.elapsed }
-    }
-    if (this.rescue > 0) return null
     if (!this.grounded) {
-      const left = -this.vy / this.pull
-      return this.tapped === 0 || left < -GOOD ? null : { stage: 'air', left }
+      const left = this.airDue - this.elapsed
+      return left < -GOOD ? null : { stage: 'air', left }
     }
     if (this.slidFrom === null || this.slideTapped) return null
-    const left = this.slidFrom + SLIDE_BEAT - this.elapsed
+    const left = this.slidFrom + NOTICE - this.elapsed
     const lasts = this.slideHeld || this.slideTime > left || this.x < this.gateEnd
     return left < -GOOD || !lasts ? null : { stage: 'slide', left }
   }
@@ -337,13 +339,19 @@ export class Run {
     return this.flight!.beats.findIndex((x, i) => i > this.tapped && (x - this.x) / this.speed >= -GOOD)
   }
 
+  /** The next beat of a grind, a ride or curved track that had no tap yet. */
   private get nextBeat(): number {
-    return Math.max(1, Math.round((this.elapsed - this.heldFrom) / BEAT))
+    return Math.max(this.tapped + 1, Math.ceil((this.elapsed - this.heldFrom - FIRST_BEAT - GOOD) / BEAT))
   }
 
-  /** The next beat of curved track that had no tap yet. */
-  private get nextTurnBeat(): number {
-    return Math.max(1, this.tapped + 1, Math.ceil((this.elapsed - this.heldFrom - GOOD) / TURN_BEAT))
+  /** Seconds until the rail, the wall or the curved track that she is on ends, or until she has to hop to the next rail. */
+  private get holdsFor(): number {
+    if (this.loop) return (1 - this.around / loopLength(this.loop)) * this.turnTime(this.loop)
+    if (this.riding) return (this.riding.end - this.x) / this.speed
+    const { rails } = this.course, under = rails.find(({ lane, start, end }) => lane === this.targetLane && this.x >= start - LIP && this.x <= end)
+    if (!under) return 0
+    const next = rails.find(({ start }) => start > under.start && start < under.end)
+    return next ? (next.start - this.x) / this.speed - HOP_TIME : (under.end - this.x) / this.speed
   }
 
   /** An extra trick. It takes no skill to survive without it, and good timing to make it count. */
@@ -351,11 +359,12 @@ export class Run {
     const { opening } = this
     if (!opening || this.crash) return
     const { stage, left } = opening, off = Math.abs(left)
-    if ((this.loop || this.flight) && left > MEANT) return
+    if (left > MEANT) return
     this.struck = stage
     if (stage === 'slide') this.slideTapped = true
     else if (this.flight) this.tapped = this.nextTrick
-    else this.tapped = stage === 'air' ? 0 : stage === 'loop' ? this.nextTurnBeat : this.nextBeat
+    else if (stage === 'air') this.airDue = -Infinity
+    else this.tapped = this.nextBeat
     if (off > GOOD) {
       this.streak = 0
       this.events.push('miss')
@@ -415,7 +424,7 @@ export class Run {
   /** A huge ramp and a loop take her along however she gets there, on her skates or in the air. */
   private board(): void {
     const here = ({ start, end }: Flight | Loop): boolean => this.x >= start && this.x < end
-    const flight = this.course.flights.find(here), loop = this.course.loops.find(here)
+    const flight = this.course.flights.find(here), loop = this.course.loops.find(loop => here(loop) && this.reaches(loop))
     if (!flight && !loop) return
     this.flight = flight ?? null
     this.loop = loop ?? null
@@ -424,14 +433,19 @@ export class Run {
     this.caught = { x: this.x, lift: this.y - line, lane: this.lane }
     this.flipped = false
     this.grounded = this.loop !== null
-    this.grinding = false
+    this.grinding = this.loop?.shape === 'loop'
     this.riding = null
     this.slideTime = this.jumpBuffer = this.reachTime = this.spin = this.angle = 0
     this.vy = 0
     this.heldFrom = this.elapsed
     this.tapped = -1
-    if (this.loop) this.shift(0)
+    if (this.loop) this.shift(loopAt(this.loop, loopLength(this.loop)).lane)
     this.mark(this.loop?.shape ?? 'mega')
+  }
+
+  /** A loop is a rail, so she has to be on it or above it where it begins. Other curved track is as wide as a deck there. */
+  private reaches({ shape, start, from, lane }: Loop): boolean {
+    return shape !== 'loop' || (this.x < start + this.speed * STEP * 2 && Math.abs(this.lane - lane) <= RAIL_REACH && this.y <= from + LIP)
   }
 
   /** The flip of a huge jump changes nothing about where it leads. */
@@ -453,7 +467,7 @@ export class Run {
     this.flight = null
     this.pull = GRAVITY
     this.jumps = 0
-    this.tapped = 0
+    this.airDue = -Infinity
     this.moveOverGround(this.y - 1)
   }
 
@@ -476,7 +490,10 @@ export class Run {
     this.loop = null
     this.around = 0
     this.slidFrom = null
-    this.shift(0)
+    // The rail behind a loop has beats of its own.
+    this.heldFrom = this.elapsed
+    this.tapped = -1
+    this.shift(this.targetLane)
   }
 
   /** Notes when a slide begins on the ground, for its trick. */
@@ -485,6 +502,8 @@ export class Run {
     else if (this.slidFrom === null) {
       this.slidFrom = this.elapsed
       this.slideTapped = false
+      // One that began in the air is as long on the ground as any other.
+      this.slideTime = SLIDE_TIME
     }
   }
 
@@ -515,7 +534,7 @@ export class Run {
     if (this.grinding) return false
     if (!this.grounded) return this.grace > 0
     const deck = this.deckAt(this.x)
-    return deck !== undefined && !['ramp', 'pads', 'mega', 'loop', 'helix', 'corkscrew'].includes(deck.exit) && deck.end - this.x < this.speed * LAST_MOMENT
+    return deck !== undefined && !['ramp', 'pads', 'mega', 'helix', 'corkscrew'].includes(deck.exit) && deck.end - this.x < this.speed * LAST_MOMENT
   }
 
   private takeoff(force: number): void {
@@ -524,7 +543,7 @@ export class Run {
     this.grounded = false
     this.grinding = false
     this.slammed = false
-    this.tapped = -1
+    this.airDue = 2 * force / GRAVITY < NOTICE + GOOD ? -Infinity : this.elapsed + Math.max(NOTICE, force / GRAVITY)
     this.jumps++
     this.grace = 0
     this.jumpBuffer = 0
@@ -567,7 +586,7 @@ export class Run {
     this.dismount()
     this.vy = -260
     this.pull = GRAVITY
-    this.tapped = 0
+    this.airDue = -Infinity
   }
 
   private dismount(): void {
@@ -597,7 +616,7 @@ export class Run {
       return
     }
     for (const bar of this.course.rails) {
-      if (Math.abs(this.lane - bar.lane) > 0.29 || this.x < bar.start - LIP || this.x > bar.end || oldY > bar.y + 8 || this.y < bar.y) continue
+      if (Math.abs(this.lane - bar.lane) > RAIL_REACH || this.x < bar.start - LIP || this.x > bar.end + (bar.joins === 'end' ? this.speed * STEP : 0) || oldY > bar.y + 8 || this.y < bar.y) continue
       this.land(bar.y, true, !wasGrinding)
       return
     }
@@ -707,6 +726,8 @@ export class Run {
       if (this.sunk) this.float()
       else this.takeoff(PUSH)
     }
+    // The shield did that, and not she.
+    this.airDue = -Infinity
     this.events.push('save')
   }
 
