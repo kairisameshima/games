@@ -13,7 +13,7 @@ export type Tally = (typeof TALLIES)[number]
 export type Goal = { tally: Tally; target: number; task: string }
 
 /** The outfits that are modelled from scratch. Every one of them has an alternate colourway. */
-export type BaseId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate' | 'flamenco' | 'bride' | 'goth' | 'strawberry' | 'diner' | 'ice' | 'jazz' | 'tennis' | 'player'
+export type BaseId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate' | 'flamenco' | 'bride' | 'goth' | 'strawberry' | 'diner' | 'ice' | 'jazz' | 'tennis' | 'player' | 'panda' | 'ballet' | 'boba'
 
 /** An alternate shares its original's id with `-alt` after it. */
 export type OutfitId = BaseId | `${BaseId}-alt`
@@ -100,6 +100,9 @@ const BASES: readonly Original[] = [
   { id: 'jazz', name: 'Speakeasy', goal: { tally: 'streak', target: 10, task: 'Time 10 tricks in a row' }, dye: [0x120c0a, 0x2a1a14, 0x5a3a24], wheels: 0xffd88a, glitters: true },
   { id: 'tennis', name: 'Match Point', goal: { tally: 'perfects', target: 60, task: 'Hit 60 perfect tricks' }, dye: [0x7a4a1c, 0xd8a040, 0xffe8a0], wheels: 0xdcff5a },
   { id: 'player', name: 'Player Two', goal: { tally: 'shields', target: 10, task: 'Use up 10 shields' }, dye: [0x0c0a0e, 0x1c181e, 0x3a323c], split: [0x9a0c24, 0xff2e4e, 0xff94a4], wheels: 0xff4a64, hearts: true },
+  { id: 'panda', name: 'Bamboo Break', goal: { tally: 'grinds', target: 15, task: 'Land 15 rail grinds' }, dye: [0x2a1a14, 0x6a3a22, 0xd8a468], wheels: 0xf0c48a },
+  { id: 'ballet', name: 'On Pointe', goal: { tally: 'perfects', target: 45, task: 'Hit 45 perfect tricks' }, dye: [0x3a2414, 0x8a5a30, 0xe8c080], wheels: 0xffc4de, sheer: true },
+  { id: 'boba', name: 'Extra Pearls', goal: { tally: 'stars', target: 90, task: 'Collect 90 stars' }, dye: [0x241a10, 0x5a3c20, 0xc89050], wheels: 0xe8c080 },
 ]
 
 /** In the order a new player is likely to unlock them. For the wardrobe grid and stepping. */

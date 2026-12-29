@@ -63,4 +63,7 @@ export const COLORWAYS: Record<BaseId, Colorway> = {
   jazz: { name: 'Absinthe Hour', goal: { tally: 'streak', target: 22, task: 'Time 22 tricks in a row' }, dye: [0x4a1408, 0xa83a18, 0xe87a40], wheels: 0x7affb0 },
   tennis: { name: 'Night Match', goal: { tally: 'perfects', target: 220, task: 'Hit 220 perfect tricks' }, dye: [0x140e0c, 0x2e201a, 0x6a4a34], wheels: 0xd8ff3a },
   player: { name: 'Glitch Mode', goal: { tally: 'shields', target: 35, task: 'Use up 35 shields' }, dye: [0x0a0c0e, 0x161a1e, 0x303a40], split: [0x0a6a4a, 0x2aff9a, 0xb8ffd8], wheels: 0x4affaa },
+  panda: { name: 'Trash Bandit', goal: { tally: 'grinds', target: 65, task: 'Land 65 rail grinds' }, dye: [0x1a1a1c, 0x5a5a60, 0xd8d8dc], wheels: 0xc8ccd4 },
+  ballet: { name: 'Black Swan', goal: { tally: 'perfects', target: 340, task: 'Hit 340 perfect tricks' }, dye: [0x0a080c, 0x1c1420, 0x3a2a30], wheels: 0x8a1824 },
+  boba: { name: 'Matcha Latte', goal: { tally: 'stars', target: 2_600, task: 'Collect 2,600 stars' }, dye: [0x1a2a14, 0x3a5a28, 0x8ac468], wheels: 0x9ad478 },
 }
