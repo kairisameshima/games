@@ -71,6 +71,7 @@ const shelf = element('#shelf')
 const lens = element('#lens')
 const tunes = element('#tunes')
 const audio = element('#audio')
+const full = element<HTMLButtonElement>('#full')
 const loading = element('#loading')
 const bestChip = element<HTMLButtonElement>('#best')
 const cover = element('#cover')
@@ -158,6 +159,24 @@ function updateBest(): void {
 function updateSound(): void {
   audio.querySelector('use')!.setAttribute('href', sounds.muted ? '#mute' : '#sound')
   audio.setAttribute('aria-label', sounds.muted ? 'Enable sound' : 'Mute sound')
+}
+
+async function switchFullScreen(): Promise<void> {
+  if (!document.fullscreenEnabled) return
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+  } catch (error) {
+    console.warn('The browser refused to change to or from full screen', error)
+  }
+}
+
+function onFullScreen(): void {
+  const on = document.fullscreenElement !== null
+  full.querySelector('use')!.setAttribute('href', on ? '#shrink' : '#expand')
+  full.setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen')
+  // Browsers keep the Escape key to themselves in full screen, but the player pressed it to pause.
+  if (!on && mode === 'playing') pause()
 }
 
 function switchMusic(): void {
@@ -461,7 +480,7 @@ function key(event: KeyboardEvent): void {
   const left = code === 'ArrowLeft' || code === 'KeyA'
   const right = code === 'ArrowRight' || code === 'KeyD'
   const down = code === 'ArrowDown' || code === 'KeyS'
-  if (!left && !right && !down && !['KeyP', 'Escape', 'Space', 'KeyW', 'ArrowUp', 'Enter', 'KeyR', 'KeyC', 'KeyX'].includes(code)) return
+  if (!left && !right && !down && !['KeyP', 'Escape', 'Space', 'KeyW', 'ArrowUp', 'Enter', 'KeyR', 'KeyC', 'KeyX', 'KeyF'].includes(code)) return
   event.preventDefault()
   if (event.repeat) return
   if (event.type === 'keyup') {
@@ -470,7 +489,8 @@ function key(event: KeyboardEvent): void {
   } else if (code === 'KeyP' || code === 'Escape') {
     if (mode === 'wardrobe' || mode === 'board') back()
     else pause()
-  } else if (code === 'KeyC') switchCamera()
+  } else if (code === 'KeyF') void switchFullScreen()
+  else if (code === 'KeyC') switchCamera()
   else if (code === 'KeyR' && mode === 'paused') restart()
   else if (mode === 'wardrobe' && (left || right)) wardrobe.step(left ? -1 : 1)
   else if (mode !== 'playing') {
@@ -663,6 +683,10 @@ bestChip.addEventListener('click', () => openBoard(mode === 'over' ? 'over' : 'r
 lens.addEventListener('click', switchCamera)
 tunes.setAttribute('aria-checked', String(musical))
 tunes.addEventListener('click', switchMusic)
+// Phones by Apple only give it to videos.
+full.hidden = !document.fullscreenEnabled
+full.addEventListener('click', switchFullScreen)
+document.addEventListener('fullscreenchange', onFullScreen)
 audio.addEventListener('click', () => {
   sounds.muted = !sounds.muted
   sounds.unlock()

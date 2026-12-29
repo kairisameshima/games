@@ -111,11 +111,11 @@ nav { position: absolute; top: var(--top); left: var(--left); right: var(--right
 nav > i { flex: 1 }
 nav > .chip { display: none }
 nav > button { pointer-events: auto }
-body[data-mode=ready] nav > :is(#best, #outfits, #audio), body[data-mode=wardrobe] nav > :is(#back, #audio), body[data-mode=playing] nav > #hold, body[data-mode=paused] nav > :is(#home, #audio), body[data-mode=over] nav > :is(#home, #outfits, #audio) { display: inline-flex }
+body[data-mode=ready] nav > :is(#best, #outfits, #audio, #full), body[data-mode=wardrobe] nav > :is(#back, #audio, #full), body[data-mode=playing] nav > #hold, body[data-mode=paused] nav > :is(#home, #audio, #full), body[data-mode=over] nav > :is(#home, #outfits, #audio, #full) { display: inline-flex }
 nav > .chip[hidden] { display: none !important }
-#audio, #hold { padding: 0; font-size: 1.25rem }
-#audio svg, #hold svg { color: var(--paper) }
-body[data-mode=board] nav > :is(#back, #audio), body[data-mode=over] nav > #best { display: inline-flex }
+#audio, #full, #hold { padding: 0; font-size: 1.25rem }
+#audio svg, #full svg, #hold svg { color: var(--paper) }
+body[data-mode=board] nav > :is(#back, #audio, #full), body[data-mode=over] nav > #best { display: inline-flex }
 /* The panel shows the numbers already. */
 body[data-mode=over] #best { padding: 0 }
 body[data-mode=over] #best span { display: none }
@@ -404,6 +404,8 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
   .venue { flex: 1; width: auto; height: 5.2rem }
   .venue span { font-size: max(.92rem, 11px) }
   body[data-mode=over] #outfits span { display: none }
+  /* A high score of seven digits leaves no room for how many she has. */
+  body[data-mode=ready] #outfits b { display: none }
   /* All three below the numbers, which take the upper quarter. */
   /* The longest name of a trick stays on one line. */
   #trick { top: 25%; font-size: min(2.35rem, 7.8vw) }
