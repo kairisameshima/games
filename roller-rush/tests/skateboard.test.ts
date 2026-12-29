@@ -36,8 +36,8 @@ test('both feet stand on the grip, over the trucks, whenever she rides', () => {
 test('in a push the front foot stays on the board, the back one reaches the road beside it, and the board goes straight on', () => {
   for (const drive of [0, 0.5, 1]) {
     let lowest = Infinity
-    for (let phase = 0; phase < 1; phase += 0.02) {
-      const { front, back, backSole, quaternion } = stand(boardPush(phase, drive), pushing(phase)), when = `at ${phase.toFixed(2)}, drive ${drive}`
+    for (let phase = 0; phase < 1; phase += 0.004) {
+      const { front, back, backSole, quaternion } = stand(boardPush(phase, drive), pushing(phase, drive)), when = `at ${phase.toFixed(2)}, drive ${drive}`
       assert.ok(Math.abs(front.y) < 0.01 && Math.abs(front.x) < DECK_WIDTH / 3, `the front foot leaves the board ${when}`)
       assert.ok(Math.abs(new Vector3(0, 0, 1).applyQuaternion(quaternion).x) < 0.12, `the board turns ${when}`)
       // Below the grip there is wood, so her foot has to be beside it.

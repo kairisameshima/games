@@ -115,11 +115,6 @@ export function strideTime(drive: number): number {
   return 1.5 - 0.54 * drive
 }
 
-/** Seconds from one push on the board to the next. The faster she goes, the less often she pushes. */
-export function boardPushTime(drive: number): number {
-  return 1.8 + 1.3 * drive
-}
-
 /** `phase` 0.55 is the peak of the right push. `drive` is effort, 0 for a lazy cruise and 1 for a sprint. */
 export function stride(phase: number, drive: number): Pose {
   const right = phase, left = phase + 0.5
@@ -479,7 +474,7 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
  * over its trucks, with their middles on its middle line. The front foot points half ahead.
  */
 export const BOARD_STANCE = pose({
-  hipX: -0.045, hipY: -0.13, hipPitch: 12, hipYaw: -58, spinePitch: 9, spineYaw: 17, headPitch: -6, headYaw: 40,
+  hipX: -0.045, hipY: -0.20, hipPitch: 12, hipYaw: -58, spinePitch: 9, spineYaw: 17, headPitch: -6, headYaw: 40,
   L: { footX: 0.035, footZ: -0.215, footYaw: -48, knee: 34, swing: 14, out: 38, elbow: 26, twist: 4, wrist: -8, fist: 14, shrug: 2 },
   R: { footX: -0.044, footZ: 0.215, footYaw: 82, knee: -26, swing: -10, out: 40, elbow: 32, wrist: -8, fist: 14, shrug: 2 },
 })
@@ -488,39 +483,74 @@ export const BOARD_STANCE = pose({
 export const FOOT_SPREAD = 0.22
 /** Height of the road below the deck, as far as her pushing foot goes down. */
 const DROP = 0.1
-/** Shares of a round in which her back foot leaves the deck, touches the road, leaves it again, and is back. */
-const PUSH = { off: 0.30, down: 0.42, up: 0.66, back: 0.92 }
+/** Seconds from the moment her back foot leaves the deck until it stands there again. */
+const KICK_TIME = 0.66
+/** Share of a round on the board that she has glided when the kick starts. */
+const KICK_START = 0.3
 
-/** How far her back foot is from its place on the deck, from 0 to 1. The board then follows her front foot alone. */
-export function pushing(phase: number): number {
-  const t = phase - Math.floor(phase)
-  return smooth(PUSH.off, PUSH.off + 0.06, t) * (1 - smooth(PUSH.back - 0.06, PUSH.back, t))
+/** A smooth line through unevenly spaced keys, level before the first and after the last. It never swings past a key. */
+function through(keys: readonly Key[]): (time: number) => number {
+  const rise = (i: number): number => (keys[i + 1][1] - keys[i][1]) / (keys[i + 1][0] - keys[i][0])
+  const slopes = keys.map((_, i) => i === 0 || i === keys.length - 1 || rise(i - 1) * rise(i) <= 0 ? 0 : 2 * rise(i - 1) * rise(i) / (rise(i - 1) + rise(i)))
+  return time => {
+    const next = keys.findIndex(([at]) => at > time)
+    if (next <= 0) return (next === 0 ? keys[0] : keys[keys.length - 1])[1]
+    const [[from, a], [to, b]] = [keys[next - 1], keys[next]], span = to - from, u = (time - from) / span
+    return a + (b - a) * u * u * (3 - 2 * u) + span * u * (1 - u) * (slopes[next - 1] * (1 - u) - slopes[next] * u)
+  }
 }
 
-/** Upright over the front foot, which points ahead, with the back foot about to swing down beside the board. */
-const PUSH_TALL = pose({
-  hipX: 0.02, hipY: -0.13, hipZ: -0.12, hipPitch: 20, hipYaw: -14, spinePitch: 13, spineYaw: 4, headPitch: -16, headYaw: 10,
-  L: { footX: 0.0, footZ: -0.215, footYaw: -6, knee: 6, swing: -26, out: 24, elbow: 40, wrist: -6, fist: 16 },
-  R: { footX: 0.15, footY: 0.02, footZ: -0.12, footYaw: 8, knee: 6, swing: 34, out: 20, elbow: 46, wrist: -6, fist: 16 },
-}, BOARD_STANCE)
+/** Times of the keys of a kick: standing, over the edge, on the road, half way, leaving the road, heel up behind her, swinging back, over the deck, standing. */
+const KICK_KEYS = [0, 0.06, 0.11, 0.17, 0.23, 0.32, 0.42, 0.53, KICK_TIME] as const
+/** Measured from a recorded push, see public/Assets-LICENSE. Her front knee bends to a right angle, the pushing leg ends straight behind her, and the arm on its side comes forward. */
+const KICK = Object.entries({
+  hipX: [-0.045, 0.0, 0.02, 0.02, 0.02, 0.01, -0.01, -0.035, -0.045],
+  hipY: [-0.20, -0.22, -0.27, -0.32, -0.34, -0.32, -0.28, -0.23, -0.20],
+  hipZ: [0, -0.06, -0.10, -0.06, -0.01, 0.0, 0.0, 0.0, 0],
+  hipPitch: [12, 20, 28, 34, 36, 32, 25, 17, 12],
+  hipYaw: [-58, -42, -30, -26, -30, -36, -42, -52, -58],
+  spinePitch: [9, 11, 14, 16, 16, 15, 13, 10, 9],
+  spineYaw: [17, 10, 4, 0, 0, 4, 8, 14, 17],
+  headPitch: [-6, -14, -24, -32, -34, -30, -22, -12, -6],
+  headYaw: [40, 32, 26, 26, 30, 32, 34, 38, 40],
+  footXL: [0.035, 0.015, 0, 0, 0, 0, 0.01, 0.028, 0.035],
+  footYawL: [-48, -20, -6, -6, -6, -8, -16, -38, -48],
+  kneeL: [34, 16, 6, 6, 6, 8, 14, 28, 34],
+  footXR: [-0.044, 0.13, 0.165, 0.16, 0.15, 0.12, 0.05, -0.03, -0.044],
+  footYR: [0, 0.06, -DROP, -DROP, -DROP, 0.14, 0.22, 0.10, 0],
+  footZR: [0.215, 0.12, -0.04, 0.36, 0.78, 0.86, 0.64, 0.35, 0.215],
+  footYawR: [82, 40, 8, 6, 4, 6, 22, 64, 82],
+  footPitchR: [0, 0, -4, 10, 38, 58, 40, 10, 0],
+  kneeR: [-26, 0, 4, 4, 4, 0, 0, -18, -26],
+  swingL: [14, 26, 24, 4, -22, -26, -12, 6, 14],
+  outL: [38, 32, 26, 26, 30, 32, 34, 37, 38],
+  elbowL: [26, 34, 40, 44, 44, 42, 36, 28, 26],
+  swingR: [-10, -24, -18, 22, 54, 62, 48, 14, -10],
+  outR: [40, 28, 20, 22, 26, 28, 30, 36, 40],
+  elbowR: [32, 40, 46, 72, 92, 94, 80, 50, 32],
+} satisfies Partial<Record<Channel, readonly number[]>>).map(([channel, values]) => [channel as Channel, through(KICK_KEYS.map((time, i) => [time, values[i]] as const))] as const)
 
-/** One round on the board: she glides, swings her back foot down beside it, sweeps it along the road, and brings it back onto the deck. `drive` is effort, 0 for a lazy cruise and 1 for a sprint. */
+/** Seconds from one push on the board to the next. The faster she goes, the less often she pushes. */
+export function boardPushTime(drive: number): number {
+  return 1.45 + 0.75 * drive
+}
+
+/** Seconds since her back foot left the deck. */
+function kicked(phase: number, drive: number): number {
+  return (phase - Math.floor(phase) - KICK_START) * boardPushTime(drive)
+}
+
+/** How far her back foot is from its place on the deck, from 0 to 1. The board then follows her front foot alone. */
+export function pushing(phase: number, drive: number): number {
+  const time = kicked(phase, drive)
+  return smooth(0, 0.05, time) * (1 - smooth(KICK_TIME - 0.05, KICK_TIME, time))
+}
+
+/** One round on the board: she glides, and kicks off with her back foot. `drive` is effort, 0 for a lazy cruise and 1 for a sprint. */
 export function boardPush(phase: number, drive: number): Pose {
-  const t = phase - Math.floor(phase), { off, down, up, back } = PUSH
-  const out = mix(BOARD_STANCE, PUSH_TALL, smooth(off - 0.10, down, t) * (1 - smooth(up + 0.06, back + 0.05, t)))
-  const sweep = clamp((t - down) / (up - down)), reach = 0.42 + 0.14 * drive
-  const away = smooth(off, down, t), home = smooth(up, back, t), stance = BOARD_STANCE
-  // Along the road in one even stroke, and in an arc back over the tail. Before and after it her foot stays where it stands on the deck.
-  const z = -0.16 + (0.16 + reach) * sweep
-  out.footZR = stance.footZR + (z - stance.footZR) * away * (1 - home)
-  out.footXR = stance.footXR + (0.155 - stance.footXR) * away * (1 - home)
-  if (t < down) out.footYR = 0.05 * Math.sin(Math.PI * away) - DROP * smooth(0.45, 1, away)
-  else out.footYR = 0.13 * Math.sin(Math.PI * home) - DROP * (1 - smooth(up, up + 0.10, t))
-  out.footYawR = stance.footYawR + (8 - stance.footYawR) * away * (1 - smooth(0.35, 1, home))
-  out.footPitchR = 30 * smooth(0.6, 1, sweep) * (1 - smooth(0, 0.6, home))
-  out.hipY -= 0.05 * Math.sin(Math.PI * sweep)
-  out.swingL += 44 * sweep * (1 - home)
-  out.swingR -= 62 * sweep * (1 - home)
+  const time = kicked(phase, drive), out = { ...BOARD_STANCE }
+  if (time <= 0 || time >= KICK_TIME) return out
+  for (const [channel, value] of KICK) out[channel] = value(time)
   return out
 }
 

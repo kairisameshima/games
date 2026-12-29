@@ -109,6 +109,7 @@ export class Performer {
   private readonly loose: Pose = { ...STAND }
   private readonly looseRate: Pose = { ...STAND }
   private phase = 0.12
+  private drive = 0
   private bounce = 0
   private bounceRate = 0
   private landing = LANDING_TIME
@@ -274,13 +275,13 @@ export class Performer {
 
   /** How far her back foot is off the board for a push. */
   private stepping(run: Run): number {
-    return this.state === 'stride' && run.crouch === 0 ? pushing(this.phase) * (1 - this.turning(run)) : 0
+    return this.state === 'stride' && run.crouch === 0 ? pushing(this.phase, this.drive) * (1 - this.turning(run)) : 0
   }
 
   /** Lays the board below her feet, or turns it there in a flip. */
   private placeBoard(run: Run, dt: number): void {
     const board = this.board!, { position, quaternion } = board.group
-    this.stepped = T.MathUtils.damp(this.stepped, this.stepping(run), 40, dt)
+    this.stepped = T.MathUtils.damp(this.stepped, this.stepping(run), 120, dt)
     plantedPose(standsOn(this.rig, 'L', FRONT), standsOn(this.rig, 'R', BACK), this.stepped, position, quaternion)
     steer(board, this.lean / 21, this.body.wheelSpin)
     this.flipped = Math.min(1, this.flipped + dt / this.flipping)
@@ -348,16 +349,18 @@ export class Performer {
     const rolling = smooth(0.35, 1, this.started)
 
     // Rising drive early in a run reads as acceleration.
-    const drive = clamp((calm - 9.5) / 8 + 0.6 * (1 - smooth(0.4, 2.4, run.elapsed)))
+    const drive = this.drive = clamp((calm - 9.5) / 8 + 0.6 * (1 - smooth(0.4, 2.4, run.elapsed)))
     const cycle = this.ride === 'board' ? boardPushTime(drive) : strideTime(drive)
-    if (run.grounded && !run.grinding) this.phase += dt / cycle * (1 - 0.75 * run.crouch - 0.35 * clamp(Math.abs(run.lean)))
+    // A kick on the board keeps its pace once it has begun. Slowed down it would look like wading.
+    const kicking = this.ride === 'board' && pushing(this.phase, drive) > 0
+    if (run.grounded && !run.grinding) this.phase += dt / cycle * (kicking ? 1 : 1 - 0.75 * run.crouch - 0.35 * clamp(Math.abs(run.lean)))
     if (!run.grounded && (this.wasGrounded || (run.spin > 0 && !this.wasSpinning))) this.jump++
     if (run.grounded && !this.wasGrounded) {
       this.landing = 0
       this.impact = run.impact
       this.bounceRate -= run.impact * 1.6
-      // Land on the skate that is already under her.
-      this.phase = Math.floor(this.phase) + (this.jump % 2 ? 0.14 : 0.64)
+      // Land on the skate that is already under her, or glide on the board before the next kick.
+      this.phase = Math.floor(this.phase) + (this.ride === 'board' ? 0 : this.jump % 2 ? 0.14 : 0.64)
       if (run.grinding) {
         this.grindSide = this.jump % 2 ? 1 : -1
         this.grinds++
@@ -438,7 +441,7 @@ export class Performer {
 
   private boardGround(run: Run, drive: number): Pose {
     // The faster she goes, the lower she stays between two pushes.
-    let out = mix(boardPush(this.phase, drive), BOARD_CROUCH, 0.75 * drive * (1 - pushing(this.phase)))
+    let out = mix(boardPush(this.phase, drive), BOARD_CROUCH, 0.75 * drive * (1 - pushing(this.phase, drive)))
     out = mix(out, run.lean > 0 ? BOARD_CARVE_RIGHT : BOARD_CARVE_LEFT, this.turning(run))
     if (this.landing < LANDING_TIME) out = mix(out, BOARD_LAND, smooth(-0.03, 0.07, this.landing) * (1 - smooth(0.13, LANDING_TIME, this.landing)) * clamp(0.35 + this.impact * 0.75))
     return mix(out, BOARD_SLIDE, smooth(0.05, 0.9, run.crouch))
