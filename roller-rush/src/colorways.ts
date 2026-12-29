@@ -66,4 +66,6 @@ export const COLORWAYS: Record<BaseId, Colorway> = {
   panda: { name: 'Trash Bandit', goal: { tally: 'grinds', target: 65, task: 'Land 65 rail grinds' }, dye: [0x1a1a1c, 0x5a5a60, 0xd8d8dc], wheels: 0xc8ccd4 },
   ballet: { name: 'Black Swan', goal: { tally: 'perfects', target: 340, task: 'Hit 340 perfect tricks' }, dye: [0x0a080c, 0x1c1420, 0x3a2a30], wheels: 0x8a1824 },
   boba: { name: 'Matcha Latte', goal: { tally: 'stars', target: 2_600, task: 'Collect 2,600 stars' }, dye: [0x1a2a14, 0x3a5a28, 0x8ac468], wheels: 0x9ad478 },
+  rocka: { name: 'Blue Suede', goal: { tally: 'flips', target: 200, task: 'Land 200 flips' }, dye: [0x5a2a10, 0xb8541c, 0xf09a4a], wheels: 0x7ab8ff, trail: [0x9ad8ff, 0x2a5aff] },
+  poodle: { name: 'Hound Dog', goal: { tally: 'bounces', target: 160, task: 'Bounce 160 times' }, dye: [0x140c0c, 0x2e1a1a, 0x6a3a34], wheels: 0xff6aa8 },
 }
