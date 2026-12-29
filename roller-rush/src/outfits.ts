@@ -13,7 +13,7 @@ export type Tally = (typeof TALLIES)[number]
 export type Goal = { tally: Tally; target: number; task: string }
 
 /** The outfits that are modelled from scratch. Every one of them has an alternate colourway. */
-export type BaseId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate' | 'flamenco' | 'bride' | 'goth' | 'strawberry' | 'diner' | 'ice' | 'jazz' | 'tennis' | 'player' | 'panda' | 'ballet' | 'boba' | 'rocka' | 'poodle'
+export type BaseId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate' | 'flamenco' | 'bride' | 'goth' | 'strawberry' | 'diner' | 'ice' | 'jazz' | 'tennis' | 'player' | 'panda' | 'ballet' | 'boba' | 'rocka' | 'poodle' | 'harajuku' | 'army' | 'fire'
 
 /** An alternate shares its original's id with `-alt` after it. */
 export type OutfitId = BaseId | `${BaseId}-alt`
@@ -105,6 +105,9 @@ const BASES: readonly Original[] = [
   { id: 'boba', name: 'Extra Pearls', goal: { tally: 'stars', target: 90, task: 'Collect 90 stars' }, dye: [0x241a10, 0x5a3c20, 0xc89050], wheels: 0xe8c080 },
   { id: 'rocka', name: 'Hot Rod', goal: { tally: 'flips', target: 35, task: 'Land 35 flips' }, dye: [0x0c080a, 0x1c1014, 0x6a1420], wheels: 0xff8a3a, trail: [0xffc24a, 0xff3a1a] },
   { id: 'poodle', name: 'Sock Hop', goal: { tally: 'bounces', target: 30, task: 'Bounce 30 times' }, dye: [0x7a4a1c, 0xe0a848, 0xffe4a0], wheels: 0xff9cc8, hearts: true },
+  { id: 'harajuku', name: 'Cat Street', goal: { tally: 'streak', target: 5, task: 'Time 5 tricks in a row' }, dye: [0xff7ab8, 0xffb8d8, 0x9ae8ff], split: [0x7ac8ff, 0xb0e4ff, 0xfff0a0], wheels: 0xffe06a, hearts: true, trail: [0xffa8d8, 0x8af0ff] },
+  { id: 'army', name: 'Boot Camp', goal: { tally: 'metres', target: 3000, task: 'Skate 3 km in all' }, dye: [0x1c120c, 0x3e2618, 0x7a4e2c], wheels: 0xffc06a },
+  { id: 'fire', name: 'Five Alarm', goal: { tally: 'smashes', target: 18, task: 'Smash 18 stacks' }, dye: [0x4a1408, 0xa83410, 0xff8a30], wheels: 0xff5a2a, trail: [0xffc040, 0xff3a10] },
 ]
 
 /** In the order a new player is likely to unlock them. For the wardrobe grid and stepping. */
