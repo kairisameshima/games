@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Outfit viewer</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body data-tool="look">
+  <nav id="outfits" aria-label="Outfits">
+    <div id="swatches" role="group" aria-label="Colourway"></div>
+  </nav>
+
+  <main>
+    <div id="stage">
+    <canvas aria-label="The skater. Drag to turn her, scroll to zoom, right-drag to move the view."></canvas>
+    <svg id="arrows" aria-hidden="true"></svg>
+    <div id="labels"></div>
+    <form id="editor" hidden>
+      <textarea rows="3" placeholder="What should change here?" aria-label="Note"></textarea>
+      <div><button type="button" id="cancel">Cancel</button><button type="submit" class="main">Save note</button></div>
+    </form>
+    <p id="loading" role="status">Loading</p>
+    <div id="news" role="status" hidden><span></span><button type="button">Show the new version</button></div>
+
+    <div id="tools">
+      <button type="button" id="arrow" aria-pressed="false">Add arrow <kbd>A</kbd></button>
+      <button type="button" id="note">Note without arrow <kbd>N</kbd></button>
+    </div>
+    <div id="angles" role="group" aria-label="Angle">
+      <button type="button" data-yaw="0">Front</button><button type="button" data-yaw="1.5708">Her left</button><button type="button" data-yaw="3.1416">Back</button><button type="button" data-yaw="-1.5708">Her right</button>
+      <label><input type="checkbox" id="scenery"> Pier</label>
+    </div>
+
+    </div>
+
+    <footer>
+      <div id="time">
+        <button type="button" id="play" aria-label="Pause"></button>
+        <input type="range" id="playhead" min="0" max="1" step="0.001" value="0" aria-label="Moment in the pose">
+        <label><input type="checkbox" id="slow"> Slow</label>
+      </div>
+      <div id="poses">
+        <button type="button" id="previous" aria-label="Previous pose">←</button>
+        <div id="moves"></div>
+        <button type="button" id="next" aria-label="Next pose">→</button>
+      </div>
+    </footer>
+  </main>
+
+  <aside>
+    <h1>Notes</h1>
+    <ol id="notes"></ol>
+    <p id="empty">No notes yet. Click <b>Add arrow</b>, press on the spot that needs a change, and drag to where the note should sit.</p>
+    <div id="send">
+      <textarea id="message" rows="2" placeholder="Anything else? (optional)" aria-label="Message for all notes"></textarea>
+      <button type="button" class="main" disabled>Send feedback</button>
+      <p role="status"></p>
+    </div>
+  </aside>
+  <script type="module" src="/main.ts"></script>
+</body>
+</html>

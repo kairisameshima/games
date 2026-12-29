@@ -1,0 +1,105 @@
+import { GRINDS } from '../src/clips.ts'
+import {
+  APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRIND, BOARD_LAND, BOARD_POP, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, boardFlipShape, boardPush, boardPushTime, boardTrickShape,
+  CARVE_RIGHT, DUCK, GRIND, LAND, LAUNCH, mix, pose, pushing, RIDE_RIGHT, smooth, STYLES, stride, strideTime, TRICK_NAMES, TRICKS, trickShape, waver, type BoardSpin, type Pose, type Style, type Trick,
+} from '../src/moves.ts'
+import type { Stage } from '../src/run.ts'
+
+/** What the game would report about the run while she does this. */
+type Situation = { speed?: number; lean?: number; tilt?: number; trick?: Trick; style?: Style; board?: Board }
+
+/** For poses on the skateboard: how the board turns below her, and how far her back foot is off it at a time within the round. */
+type Board = { spin?: BoardSpin; stepped?: (time: number) => number }
+
+export type Move = Situation & {
+  id: string
+  name: string
+  group: string
+  /** Length of one round. */
+  seconds: number
+  /** Shape at a time within the round. Null for the title pose, which the game animates itself. */
+  shape: ((time: number) => Pose) | null
+}
+
+const ROLLING = 12
+const HELD_SECONDS = 6
+const CRUISE_DRIVE = 0.2
+const TRICK_SECONDS = 1.6
+
+function held(id: string, name: string, group: string, pose: Pose, situation: Situation = {}, wobble = 0.35): Move {
+  return { id, name, group, seconds: HELD_SECONDS, shape: time => waver({ ...pose }, time, wobble), speed: ROLLING, ...situation }
+}
+
+const TAP_GROUPS: Record<Stage, string> = { air: 'Tap tricks', rail: 'Rail tricks', wall: 'Wall tricks', slide: 'Slide tricks', loop: 'Loop tricks' }
+
+/** The trick of a tap. She holds the pose, and for one with a turn the bar below runs through it. The floor stands in for the wall. */
+function tapped(stage: Stage, style: Style): Move {
+  const id = `${stage === 'air' ? '' : `${stage}-`}${style.name.replaceAll(' ', '-')}`, name = style.name[0].toUpperCase() + style.name.slice(1)
+  return { ...held(id, name, TAP_GROUPS[stage], style.pose, { style }), ...(style.turn || style.trick ? { seconds: TRICK_SECONDS } : {}) }
+}
+
+function flip(trick: Trick): Move {
+  return { id: trick, name: TRICK_NAMES[trick].replace('!', ''), group: 'Flips', seconds: TRICK_SECONDS, shape: time => trickShape(trick, time / TRICK_SECONDS), speed: ROLLING, trick }
+}
+
+/** Arms level and legs a little apart, so that nothing hides any part of the clothes. */
+const T_POSE = pose({ both: { footX: 0.11, footYaw: 6, out: 90, swing: 0, elbow: 0, wrist: 0, fist: 0 } })
+
+const PUSH_SECONDS = boardPushTime(CRUISE_DRIVE)
+const BOARD_GROUP = 'Skateboard'
+/** Shares of a jump in which she pops, is at the top, and lands. The board turns in between. */
+const JUMP = { top: 0.22, down: 0.72, landed: 0.86 }
+
+function onBoard(id: string, name: string, shape: Pose, situation: Situation = {}): Move {
+  return held(`board-${id}`, name, BOARD_GROUP, shape, { board: {}, ...situation }, 0.4)
+}
+
+/** A whole jump on the board, from the pop to the landing, with `top` as her shape in the middle of it. */
+function jumped(id: string, name: string, top: Pose, spin?: BoardSpin): Move {
+  const shape = (time: number): Pose => {
+    const t = time / TRICK_SECONDS, { top: up, down, landed } = JUMP
+    const highest = spin ? boardFlipShape(spin, turnedBoard(t)) : top
+    const air = mix(mix(BOARD_POP, highest, smooth(0.08, up, t)), BOARD_EXTEND, smooth(down - 0.14, down, t))
+    return mix(mix(BOARD_CROUCH, air, smooth(0, 0.08, t)), mix(BOARD_LAND, BOARD_CROUCH, smooth(landed, 1, t)), smooth(down, landed, t))
+  }
+  return { id: `board-${id}`, name, group: BOARD_GROUP, seconds: TRICK_SECONDS, shape, speed: ROLLING, board: { spin } }
+}
+
+const [KICKFLIP, SHOVE] = BOARD_STYLES.air
+
+/** The share of a jump in which the board turns. */
+export function turnedBoard(share: number): number {
+  return Math.min(1, Math.max(0, (share - 0.14) / (JUMP.down - 0.22)))
+}
+
+export const MOVES: readonly Move[] = [
+  { id: 't', name: 'T-pose', group: 'Standing', seconds: HELD_SECONDS, shape: () => ({ ...T_POSE }) },
+  { id: 'title', name: 'Title', group: 'Standing', seconds: 24, shape: null },
+  { id: 'cruise', name: 'Cruise', group: 'On the road', seconds: strideTime(CRUISE_DRIVE), shape: time => stride(time / strideTime(CRUISE_DRIVE), CRUISE_DRIVE), speed: 9 },
+  { id: 'sprint', name: 'Sprint', group: 'On the road', seconds: strideTime(1), shape: time => stride(time / strideTime(1), 1), speed: 17 },
+  held('turn', 'Hard turn', 'On the road', CARVE_RIGHT, { lean: 0.9 }),
+  held('slide', 'Slide', 'On the road', DUCK, {}, 0.2),
+  held('landing', 'Landing', 'On the road', LAND),
+  held('grind', 'Rail grind', 'On the road', GRIND, {}, 1),
+  { id: 'low-grind', name: 'Low grind', group: 'On the road', seconds: 4, shape: GRINDS[0], speed: ROLLING },
+  { id: 'raised-grind', name: 'Hand-high grind', group: 'On the road', seconds: 4, shape: GRINDS[1], speed: ROLLING },
+  held('wall', 'Wall ride', 'On the road', RIDE_RIGHT, { tilt: 1 }, 0.45),
+  held('launch', 'Take-off', 'Jumps', LAUNCH),
+  held('stag', 'Stag jump', 'Jumps', APEX[0]),
+  held('tuck', 'Tuck jump', 'Jumps', APEX[1]),
+  held('star', 'Star jump', 'Jumps', APEX[2]),
+  onBoard('stance', 'Stance', BOARD_STANCE),
+  { id: 'board-push', name: 'Push', group: BOARD_GROUP, seconds: PUSH_SECONDS, shape: time => boardPush(time / PUSH_SECONDS, CRUISE_DRIVE), speed: 9, board: { stepped: time => pushing(time / PUSH_SECONDS, CRUISE_DRIVE) } },
+  onBoard('crouch', 'Crouch', BOARD_CROUCH),
+  onBoard('left', 'Carve left', BOARD_CARVE_LEFT, { lean: -0.9 }),
+  onBoard('right', 'Carve right', BOARD_CARVE_RIGHT, { lean: 0.9 }),
+  jumped('ollie', 'Ollie', BOARD_TUCK),
+  jumped('kickflip', 'Kickflip', KICKFLIP.pose, KICKFLIP.boardSpin),
+  jumped('shove', 'Pop shove-it', SHOVE.pose, SHOVE.boardSpin),
+  onBoard('slide', 'Powerslide', BOARD_SLIDE),
+  onBoard('grind', '50-50', BOARD_GRIND),
+  onBoard('wall', 'Board wall ride', BOARD_RIDE_RIGHT, { tilt: 1 }),
+  { id: 'board-grab', name: 'Grab spin', group: BOARD_GROUP, seconds: TRICK_SECONDS, shape: time => boardTrickShape(time / TRICK_SECONDS), speed: ROLLING, trick: 'spin', board: {} },
+  ...TRICKS.map(flip),
+  ...(['air', 'rail', 'wall', 'slide'] as const).flatMap(stage => STYLES[stage].map(style => tapped(stage, style))),
+]

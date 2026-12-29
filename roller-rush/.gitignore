@@ -1,3 +1,6 @@
 node_modules/
 art/.work/
 __pycache__/
+outfit-viewer/.cache/
+outfit-viewer/feedback/
+outfit-viewer/draft.json
