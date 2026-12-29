@@ -724,8 +724,8 @@ bestChip.addEventListener('click', () => openBoard(mode === 'over' ? 'over' : 'r
 lens.addEventListener('click', switchCamera)
 tunes.setAttribute('aria-checked', String(musical))
 tunes.addEventListener('click', switchMusic)
-// Phones by Apple only give it to videos.
-full.hidden = !document.fullscreenEnabled
+// Phones by Apple only give it to videos, and an installed game has the whole screen anyway.
+full.hidden = !document.fullscreenEnabled || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches
 full.addEventListener('click', switchFullScreen)
 document.addEventListener('fullscreenchange', onFullScreen)
 audio.addEventListener('click', () => {
