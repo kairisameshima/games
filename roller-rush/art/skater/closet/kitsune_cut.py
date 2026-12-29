@@ -12,7 +12,7 @@ import gear
 import parts
 import rig
 from outfits import Clothes, discard, sewn_to, without_jacket_and_shorts
-from sew import join_thighs, settle_waist
+from sew import join_thighs, settle_waist, slim_under_skirt
 
 UP = np.array([0, 0, 1.0])
 # The sash hides where the top ends and the skirt begins.
@@ -337,5 +337,7 @@ def build() -> Clothes:
     cuffs = [tailor.tape('stockingBand', 'lining', loop, tailor.UP, 0.024, 0.0030) for loop in tailor.loops(socks) if loop[:, 2].mean() > 0.5]
     sewn_to(socks, cuffs)
     tail, tail_bones = fox_tail(np.array(rig.joints()['hips'][1]))
-    return Clothes([top, *edges, skirt, sash, *bow, briefs, *hems, *collar_with_bell(), parts.rigid(fox_mask(), 'head'), parts.rigid(mask_cord(), 'head'), tail],
-                   [sleeves, *bands, socks, *cuffs, parts.rigid(fox_ear(), 'head')], {**skirt_bones, **bow_bones, **tail_bones}, swinging=[skirt, tail, *bow])
+    clothes = Clothes([top, *edges, skirt, sash, *bow, briefs, *hems, *collar_with_bell(), parts.rigid(fox_mask(), 'head'), parts.rigid(mask_cord(), 'head'), tail],
+                      [sleeves, *bands, socks, *cuffs, parts.rigid(fox_ear(), 'head')], {**skirt_bones, **bow_bones, **tail_bones}, swinging=[skirt, tail, *bow])
+    slim_under_skirt(tailor.SKIRT_HEM)
+    return clothes

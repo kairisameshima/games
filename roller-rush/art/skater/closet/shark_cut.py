@@ -12,14 +12,17 @@ import outfits
 import parts
 import rig
 import trims
+from closet.uniform import remove_skin_under_shorts
 from outfits import Clothes
-from sew import borrow_weights, settle_waist
+from sew import borrow_weights, hold_waist, settle_waist
 
 UP = np.array([0, 0, 1.0])
 # Ribbed hem and cuff profile: (outward, along the axis), from the body out to the free edge.
 RIB = [(-0.003, -0.012), (0.002, -0.003), (0.0055, 0.004), (0.0065, 0.014), (0.006, 0.026), (0.0045, 0.036), (0.001, 0.0405), (-0.003, 0.036)]
 # Hem of the hoodie, a roomy drop below the natural waist.
 HEM = 0.935
+# The shorts reach far enough under the hoodie to stay there when she bends.
+SHORTS_TOP, SHORTS_HEM = 0.975, 0.630
 # Links of the tail, from the thick base at the hips to the crescent fin.
 LINKS = 3
 
@@ -91,7 +94,7 @@ def widen_hem(co: np.ndarray) -> np.ndarray:
 
 def boardshorts() -> bpy.types.Object:
     """Coral boardshorts to mid-thigh, roomy enough to skate in, with a hem that opens slightly."""
-    shorts = tailor.fitted('boardshorts', 'trousers', (rig.BELLY, rig.THIGH), [tailor.below(0.915), tailor.above(0.63)], 0.0155,
+    shorts = tailor.fitted('boardshorts', 'trousers', (rig.BELLY, rig.THIGH), [tailor.below(SHORTS_TOP), tailor.above(SHORTS_HEM)], 0.0155,
                             reshape=widen_hem, hips=0.024, legs=0.02, frames=22)
     return shorts
 
@@ -262,6 +265,7 @@ def shark_tail() -> tuple[bpy.types.Object, dict[str, tuple[str, Vector, Vector]
 def build() -> Clothes:
     outfits.without_jacket_and_shorts()
     body = bpy.data.objects['body']
+    hold_waist(SHORTS_TOP)
     top, extras = hoodie()
     shorts = boardshorts()
     sock, *rest = trims.legwear(body)
@@ -269,4 +273,6 @@ def build() -> Clothes:
     borrow_weights(sock, [body], 3)
     head, mouth = hood()
     tail, bones = shark_tail()
-    return Clothes([top, *extras, shorts, *shorts_hems(shorts), head, teeth_row(mouth), dorsal_fin(), back_fin(top), tail], [sock, *outfits.handwear(guards=False)], bones)
+    clothes = Clothes([top, *extras, shorts, *shorts_hems(shorts), head, teeth_row(mouth), dorsal_fin(), back_fin(top), tail], [sock, *outfits.handwear(guards=False)], bones)
+    remove_skin_under_shorts(SHORTS_TOP, SHORTS_HEM)
+    return clothes

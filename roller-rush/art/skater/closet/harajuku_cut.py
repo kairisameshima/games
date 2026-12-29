@@ -17,8 +17,9 @@ from closet.frills import tier
 from closet.goth_cut import strap
 from closet.kitsune_cut import helmet_normal
 from closet.magic_cut import star
-from closet.uniform import bind_edges, covered_briefs, fluff, leg_warmers, skirt_cone, slim_under_skirt, slim_under_sleeves, smooth_skirt, stockings
+from closet.uniform import bind_edges, covered_briefs, fluff, leg_warmers, skirt_cone, slim_under_sleeves, smooth_skirt, stockings
 from outfits import Clothes, handwear, sewn_to, without_jacket_and_shorts
+from sew import slim_under_skirt
 
 SKIRT_HEM, SKIRT_FLARE = 0.740, 0.50
 # Start, height, depth, waves, phase and room for each of the four tiers: every one sits a step further
@@ -153,5 +154,5 @@ def build() -> Clothes:
     clothes = Clothes([top, *edges, skirt, *tiers, *chain, *crown(), *covered_briefs('trousers'), *mismatched_legs(), *braces(top)],
                       [*handwear(guards=False)], bones, swinging=[skirt, *tiers])
     slim_under_sleeves(maid_cut.SLEEVE_SHARE)
-    slim_under_skirt()
+    slim_under_skirt(SKIRT_HEM)
     return clothes

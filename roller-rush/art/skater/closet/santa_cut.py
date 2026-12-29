@@ -12,7 +12,7 @@ import rig
 from closet import devil_cut
 from closet.uniform import covered_briefs, fluff, hat_cone, smooth_skirt, stockings
 from outfits import Clothes, handwear, sewn_to, without_jacket_and_shorts
-from sew import settle_waist
+from sew import settle_waist, slim_under_skirt
 
 SKIRT_HEM, SKIRT_FLARE = 0.766, 0.36
 # The hat falls over to her left.
@@ -52,5 +52,7 @@ def build() -> Clothes:
     band, pendant = tailor.choker()
     parts.label(band, 'ribbon')
     necklace = [parts.rigid(obj, 'neck') for obj in (band, pendant)]
-    return Clothes([top, *chest_fur, skirt, *skirt_fur, sash, buckle, *necklace, *covered_briefs('trousers'), *hat()], [legs, *leg_bands, gloves, *glove_fur, *handwear(guards=False)], bones,
-                   swinging=[skirt, *skirt_fur])
+    clothes = Clothes([top, *chest_fur, skirt, *skirt_fur, sash, buckle, *necklace, *covered_briefs('trousers'), *hat()], [legs, *leg_bands, gloves, *glove_fur, *handwear(guards=False)], bones,
+                      swinging=[skirt, *skirt_fur])
+    slim_under_skirt(SKIRT_HEM)
+    return clothes

@@ -14,7 +14,7 @@ import gear
 import parts
 import rig
 import trims
-from sew import blend, borrow_weights, join_thighs, settle_waist
+from sew import blend, borrow_weights, hold_waist, join_thighs, remove_skin, settle_waist, slim_under_skirt
 
 
 @dataclass
@@ -167,10 +167,13 @@ def stunt() -> Clothes:
 
 # Middle of the ribbed hem of the jacket.
 WAISTBAND = 0.975
+# Where the tartan shorts lie over her hips in every pose.
+UNDER_TARTAN = (0.680, 0.985)
 
 
 def punk() -> Clothes:
     """Leather vest, tartan shorts, torn tights and a mohawk."""
+    hold_waist(WAISTBAND)
     jacket, shorts = jacket_and_shorts()
     # Cut to fit instead of from the bomber jacket, whose armholes would gape.
     discard([jacket])
@@ -195,8 +198,10 @@ def punk() -> Clothes:
     sewn_to(vest, [studs], 0)
     settle_waist(studs)
     crest = [parts.rigid(o, 'head') for o in tailor.crest()]
-    return Clothes([vest, shorts, *details, *sewn_to(shorts, trims.shorts_trims(shorts), 1), *sewn_to(vest, holes), tights, *crest],
-                   [studs, *legwear(tights), *handwear()])
+    clothes = Clothes([vest, shorts, *details, *sewn_to(shorts, trims.shorts_trims(shorts), 1), *sewn_to(vest, holes), tights, *crest],
+                      [studs, *legwear(tights), *handwear()])
+    remove_skin(lambda co: np.minimum(co[:, 2] - UNDER_TARTAN[0], UNDER_TARTAN[1] - co[:, 2]))
+    return clothes
 
 
 def neon() -> Clothes:
@@ -246,8 +251,10 @@ def egirl() -> Clothes:
     for obj in (*band, *cup, *ears, *mic, hoop):
         parts.rigid(obj, 'head')
     necklace = [parts.rigid(obj, 'neck') for obj in tailor.choker()]
-    return Clothes([tee, *sewn_to(tee, seams), briefs, *sewn_to(briefs, hems), skirt, sash, buckle, chain, *band, *mic, *necklace, hoop],
-                   [sleeves, socks, *sewn_to(socks, cuffs), *handwear(guards=False), *cup, *ears], bones, swinging=[skirt, chain], sealed=(rig.UPPER_ARM,))
+    clothes = Clothes([tee, *sewn_to(tee, seams), briefs, *sewn_to(briefs, hems), skirt, sash, buckle, chain, *band, *mic, *necklace, hoop],
+                      [sleeves, socks, *sewn_to(socks, cuffs), *handwear(guards=False), *cup, *ears], bones, swinging=[skirt, chain], sealed=(rig.UPPER_ARM,))
+    slim_under_skirt(tailor.SKIRT_HEM)
+    return clothes
 
 
 BUILD = {'classic': classic, 'sea': sea, 'disco': disco, 'stunt': stunt, 'punk': punk, 'neon': neon, 'egirl': egirl}

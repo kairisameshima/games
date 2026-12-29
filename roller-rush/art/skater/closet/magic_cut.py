@@ -14,7 +14,7 @@ from closet import bunny_cut, devil_cut
 from closet.kitsune_cut import back_bow
 from closet.uniform import covered_briefs, smooth_skirt, stockings
 from outfits import Clothes, handwear, sewn_to, without_jacket_and_shorts
-from sew import settle_waist, stiffen
+from sew import settle_waist, slim_under_skirt, stiffen
 
 # The outer skirt, and the ruffled one that shows below it.
 OUTER_HEM, OUTER_FLARE = 0.772, 0.46
@@ -84,5 +84,7 @@ def build() -> Clothes:
     band, pendant = tailor.choker()
     parts.label(band, 'lining')
     necklace = [parts.rigid(obj, 'neck') for obj in (band, pendant)]
-    return Clothes([top, *edges, outer, inner, sash, *bow, *chest_bow(top), wand(top), tiara(), *necklace, *covered_briefs('trousers')],
-                   [*stockings('collar'), gloves, *bands, *handwear(guards=False)], {**bones, **bow_bones}, swinging=[outer, inner, *bow])
+    clothes = Clothes([top, *edges, outer, inner, sash, *bow, *chest_bow(top), wand(top), tiara(), *necklace, *covered_briefs('trousers')],
+                      [*stockings('collar'), gloves, *bands, *handwear(guards=False)], {**bones, **bow_bones}, swinging=[outer, inner, *bow])
+    slim_under_skirt(INNER_HEM)
+    return clothes

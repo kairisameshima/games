@@ -12,8 +12,9 @@ from closet import tide_cut
 from closet.bodice import bodice, close_waist, helmet_band
 from closet.bow import knot, leaf_outline, puffed
 from closet.frills import tier
-from closet.uniform import covered_briefs, skirt_cone, slim_under_skirt, smooth_skirt, stockings
+from closet.uniform import covered_briefs, skirt_cone, smooth_skirt, stockings
 from outfits import Clothes, handwear, without_jacket_and_shorts
+from sew import slim_under_skirt
 
 SKIRT_HEM, SKIRT_FLARE = 0.735, 0.50
 
@@ -39,5 +40,5 @@ def build() -> Clothes:
     necklace = [parts.rigid(obj, 'neck') for obj in (band, pendant)]
     clothes = Clothes([top, *edges, *tide_cut.straps(), skirt, *petticoat, belt, buckle, *necklace, *bandana(), *covered_briefs('trousers')],
                    [*stockings('collar'), *handwear(guards=False)], bones, swinging=[skirt, *petticoat])
-    slim_under_skirt()
+    slim_under_skirt(SKIRT_HEM)
     return clothes

@@ -11,7 +11,7 @@ import parts
 import rig
 from closet.uniform import covered_briefs, slim_under_sleeves, smooth_skirt, stockings
 from outfits import Clothes, handwear, sewn_to, without_jacket_and_shorts
-from sew import settle_waist
+from sew import settle_waist, slim_under_skirt
 
 SKIRT_HEM, SKIRT_FLARE = 0.745, 0.30
 SLEEVE_SHARE = 0.44
@@ -75,4 +75,5 @@ def build() -> Clothes:
     clothes = Clothes([top, *edges, skirt, sash, buckle, *buttons, *covered_briefs('tights'), *necklace, cap()],
                       [*stockings('collar'), *handwear(guards=False)], bones, swinging=[skirt])
     slim_under_sleeves(SLEEVE_SHARE)
+    slim_under_skirt(SKIRT_HEM)
     return clothes

@@ -14,6 +14,7 @@ from closet.bodice import bodice, close_waist
 from closet.frills import tier
 from closet.uniform import covered_briefs, skirt_cone, smooth_skirt, stockings
 from outfits import Clothes, handwear, without_jacket_and_shorts
+from sew import slim_under_skirt
 
 SKIRT_HEM, SKIRT_FLARE = 0.760, 0.46
 TRIM_START, TRIM_HEIGHT = 0.90, 0.12
@@ -88,6 +89,8 @@ def build() -> Clothes:
     parts.label(band, 'collar')
     necklace = [parts.rigid(obj, 'neck') for obj in (band, pendant)]
     swish, tail_bones = tail()
-    return Clothes([top, *edges, skirt, *trim, sash, *necklace, swish, *covered_briefs('trousers')],
-                   [*stockings('collar'), *handwear(guards=False), round_ear()],
-                   {**bones, **tail_bones}, swinging=[skirt, *trim, swish])
+    clothes = Clothes([top, *edges, skirt, *trim, sash, *necklace, swish, *covered_briefs('trousers')],
+                      [*stockings('collar'), *handwear(guards=False), round_ear()],
+                      {**bones, **tail_bones}, swinging=[skirt, *trim, swish])
+    slim_under_skirt(SKIRT_HEM)
+    return clothes

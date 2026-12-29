@@ -11,7 +11,7 @@ import rig
 from closet import devil_cut
 from closet.uniform import covered_briefs, hanging_panel, right_only, skirt_cone, smooth_skirt, stockings
 from outfits import Clothes, handwear, sewn_to, without_jacket_and_shorts
-from sew import settle_waist
+from sew import settle_waist, slim_under_skirt
 
 SKIRT_HEM, SKIRT_FLARE = 0.772, 0.42
 TRAIN_HEM, TRAIN_FLARE = 0.500, 0.24
@@ -47,5 +47,7 @@ def build() -> Clothes:
     choker, pendant = tailor.choker()
     parts.label(choker, 'ribbon')
     necklace = [parts.rigid(obj, 'neck') for obj in (choker, pendant)]
-    return Clothes([top, *edges, skirt, train, sash, buckle, *glove, *head, *necklace, *covered_briefs('trousers')],
-                   [*stockings('collar'), *handwear(guards=False), *(parts.rigid(obj, 'head') for obj in cup)], bones, swinging=[skirt, train])
+    clothes = Clothes([top, *edges, skirt, train, sash, buckle, *glove, *head, *necklace, *covered_briefs('trousers')],
+                      [*stockings('collar'), *handwear(guards=False), *(parts.rigid(obj, 'head') for obj in cup)], bones, swinging=[skirt, train])
+    slim_under_skirt(SKIRT_HEM)
+    return clothes

@@ -15,9 +15,6 @@ from sew import hold_waist, join_thighs, remove_skin
 
 STOCKING_TOP = 0.635
 SHORTS_MARGIN = 0.030
-# Where thighs come through the top of a skirt when she crouches, with the ends of the slope toward their full width.
-UNDER_SKIRT = (0.665, 0.735, 0.855, 0.915)
-THIGH_SLIMMED = 0.28
 
 
 def bind_edges(cloth: bpy.types.Object, hem: float = 0.020) -> list[bpy.types.Object]:
@@ -183,25 +180,6 @@ def slim_under_sleeves(share: float) -> None:
         hidden = rig.smoothstep(0.0, 0.025, along) * rig.smoothstep(hem - 0.006, hem - 0.026, along)
         middle = shoulder + np.outer(along, axis)
         co[arm] = (middle + (q - middle) * (1 - 0.16 * hidden)[:, None]) * flip
-    rig.place(body.data, co)
-
-
-def slim_under_skirt() -> None:
-    """Draws the thighs in where a skirt hides them, or they come through beside the belt when she crouches. Call it once the clothes are cut."""
-    body = bpy.data.objects['body']
-    co = rig.positions(body.data)
-    low, full, still, high = UNDER_SKIRT
-    hidden = rig.smoothstep(low, full, co[:, 2]) * rig.smoothstep(high, still, co[:, 2]) * (np.abs(co[:, 0]) < 0.2)
-    hip, knee = np.array(rig.joints()['thighL'][1]), np.array(rig.joints()['shinL'][1])
-    axis = (knee - hip) / np.linalg.norm(knee - hip)
-    for sign in (1, -1):
-        flip = np.array([sign, 1, 1])
-        leg = (hidden > 0) & (co[:, 0] * sign > 0)
-        q = co[leg] * flip
-        middle = hip + np.outer((q - hip) @ axis, axis)
-        # Only outward and forward, away from the other thigh.
-        outward = rig.smoothstep(-0.02, 0.03, q[:, 0] - middle[:, 0])
-        co[leg] = (middle + (q - middle) * (1 - THIGH_SLIMMED * hidden[leg] * np.maximum(outward, rig.smoothstep(0.0, -0.04, q[:, 1] - middle[:, 1])))[:, None]) * flip
     rig.place(body.data, co)
 
 

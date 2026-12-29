@@ -13,7 +13,7 @@ import rig
 from closet.kitsune_cut import back_bow
 from closet.uniform import covered_briefs, skirt_cone, slim_under_sleeves, stockings
 from outfits import Clothes, handwear, sewn_to, without_jacket_and_shorts
-from sew import settle_waist
+from sew import settle_waist, slim_under_skirt
 
 WAISTBAND = 0.050
 SLEEVE_SHARE = 0.50
@@ -145,4 +145,5 @@ def build() -> Clothes:
     clothes = Clothes([top, *edges, skirt, panel, sash, *bow, *covered_briefs('tights'), *necklace, *headpiece()],
                       [ruffle, *stockings('collar'), *handwear(guards=False)], {**bones, **bow_bones}, swinging=[skirt, panel, *bow])
     slim_under_sleeves(SLEEVE_SHARE)
+    slim_under_skirt(tailor.SKIRT_HEM)
     return clothes

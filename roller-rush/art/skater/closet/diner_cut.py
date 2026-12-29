@@ -15,6 +15,7 @@ from closet.kitsune_cut import back_bow
 from closet.maid_cut import apron
 from closet.uniform import covered_briefs, skirt_cone, slim_under_sleeves, smooth_skirt
 from outfits import Clothes, handwear, sewn_to, without_jacket_and_shorts
+from sew import slim_under_skirt
 
 SKIRT_HEM, SKIRT_FLARE = 0.742, 0.50
 CHERRIES = (((0.052, -0.106, 1.640), 0.0165), ((0.082, -0.084, 1.628), 0.0150))
@@ -46,4 +47,5 @@ def build() -> Clothes:
     clothes = Clothes([top, *edges, skirt, *petticoat, panel, sash, *bow, *buttons, tag, nurse_cut.cap(), *cherries(), *covered_briefs('trousers')],
                       [*ankle_sock(0.262, True), *handwear(guards=False)], {**bones, **bow_bones}, swinging=[skirt, *petticoat, panel, *bow])
     slim_under_sleeves(nurse_cut.SLEEVE_SHARE)
+    slim_under_skirt(SKIRT_HEM)
     return clothes

@@ -13,8 +13,9 @@ from closet.bodice import ankle_sock, close_waist, solid
 from closet.bow import knot, loop_outline, puffed
 from closet.frills import tier
 from closet.pinup_cut import neckerchief
-from closet.uniform import covered_briefs, skirt_cone, slim_under_skirt, slim_under_sleeves, smooth_skirt
+from closet.uniform import covered_briefs, skirt_cone, slim_under_sleeves, smooth_skirt
 from outfits import Clothes, handwear, sewn_to, without_jacket_and_shorts
+from sew import slim_under_skirt
 
 SKIRT_HEM, SKIRT_FLARE = 0.625, 0.44
 
@@ -47,5 +48,5 @@ def build() -> Clothes:
     clothes = Clothes([top, *edges, skirt, *petticoat, belt, buckle, *buttons, *neckerchief(), *helmet_bow(), *covered_briefs('trousers')],
                       [*ankle_sock(0.262, True), *handwear(guards=False)], bones, swinging=[skirt, *petticoat])
     slim_under_sleeves(nurse_cut.SLEEVE_SHARE)
-    slim_under_skirt()
+    slim_under_skirt(SKIRT_HEM)
     return clothes

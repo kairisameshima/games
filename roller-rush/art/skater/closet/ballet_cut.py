@@ -12,9 +12,12 @@ from closet.bodice import ankle_sock, bodice, close_waist, helmet_band
 from closet.frills import tier
 from closet.uniform import covered_briefs, feather, skirt_cone, smooth_skirt
 from outfits import Clothes, handwear, without_jacket_and_shorts
+from sew import slim_under_skirt
 
 # Slopes down about 15 cm to the hem and stays narrower than her reach, or it would hide the track from the camera behind her.
 TUTU_HEM, TUTU_FLARE = 0.840, 1.30
+# The tutu stands out too far to hide her thighs down to its hem, but it comes this low when she skates.
+THIGHS_SHADED = 0.770
 # Start, height, depth, waves, phase and room. Every tier sits a step further out than the one above, or they would look like one sheet.
 LAYERS = ((0.00, 0.30, 0.012, 24, 0.0, 0.000), (0.14, 0.32, 0.014, 22, 1.4, 0.012),
           (0.30, 0.34, 0.016, 20, 2.6, 0.026), (0.48, 0.38, 0.019, 18, 3.8, 0.042))
@@ -63,5 +66,7 @@ def build() -> Clothes:
     necklace = [parts.rigid(obj, 'neck') for obj in (band, pendant)]
     socks = ankle_sock(RIBBON_TOP, False)
     crown = helmet_band(0.14, 0.018, 'clasp')
-    return Clothes([top, *edges, base, *tiers, *outer, sash, *necklace, *feather_fan(), crown, *covered_briefs('trousers')],
-                   [*socks, *handwear(guards=False)], bones, swinging=[base, *tiers, *outer])
+    clothes = Clothes([top, *edges, base, *tiers, *outer, sash, *necklace, *feather_fan(), crown, *covered_briefs('trousers')],
+                      [*socks, *handwear(guards=False)], bones, swinging=[base, *tiers, *outer])
+    slim_under_skirt(THIGHS_SHADED)
+    return clothes
