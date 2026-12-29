@@ -80,6 +80,18 @@ def hold_waist(top: float) -> None:
     rig.assign(body, names, table)
 
 
+def split_skin(height: float) -> None:
+    """Divides the faces of the hips and the waist along a level line, so that skin can end exactly there."""
+    body = bpy.data.objects['body']
+    shape = bmesh.new()
+    shape.from_mesh(body.data)
+    faces = [face for face in shape.faces if abs(face.calc_center_median().x) < 0.2]
+    geometry = [*{vert for face in faces for vert in face.verts}, *{edge for face in faces for edge in face.edges}, *faces]
+    bmesh.ops.bisect_plane(shape, geom=geometry, plane_co=(0, 0, height), plane_no=(0, 0, 1), dist=1e-5)
+    shape.to_mesh(body.data)
+    shape.free()
+
+
 def remove_skin(hidden: Callable[[np.ndarray], np.ndarray]) -> None:
     """Takes away the skin of the hips where `hidden` is positive. Between the legs the usual search for covered skin finds the other thigh,
     and leaves skin that shows through. Call it once the clothes are cut."""

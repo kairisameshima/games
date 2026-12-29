@@ -13,7 +13,7 @@ import parts
 import rig
 import trims
 from outfits import Clothes, sewn_to, without_jacket_and_shorts
-from sew import blend, borrow_weights, hold_waist, join_thighs, remove_skin, settle_waist
+from sew import blend, borrow_weights, hold_waist, join_thighs, remove_skin, settle_waist, split_skin
 
 # The sarong sits low on her hips. Angles go around her from her left (0) over the back (90) to the front (270).
 SARONG_TOP, SARONG_HEM, KNOT = 0.944, 0.585, -28.0
@@ -37,7 +37,7 @@ def top_edges(co: np.ndarray) -> np.ndarray:
     return np.minimum(upper - z, z - 1.104)
 
 
-def above_legs(co: np.ndarray) -> np.ndarray:
+def brief_legs(co: np.ndarray) -> np.ndarray:
     side, behind = rig.smoothstep(0.018, 0.125, np.abs(co[:, 0])), rig.smoothstep(-0.02, 0.05, co[:, 1])
     # Her crotch is at 0.846 m. The front has to end below it, or no fabric joins the front to the back.
     low = 0.836 - 0.046 * behind
@@ -47,7 +47,7 @@ def above_legs(co: np.ndarray) -> np.ndarray:
 
 
 def brief_edges(co: np.ndarray) -> np.ndarray:
-    return np.minimum(BRIEF_TOP - co[:, 2], above_legs(co))
+    return np.minimum(BRIEF_TOP - co[:, 2], brief_legs(co))
 
 
 def bikini() -> tuple[list[bpy.types.Object], list[bpy.types.Object]]:
@@ -64,7 +64,9 @@ def bikini() -> tuple[list[bpy.types.Object], list[bpy.types.Object]]:
 
 
 def remove_skin_under_briefs() -> None:
-    remove_skin(lambda co: np.minimum(BRIEF_TOP - co[:, 2] - WAIST_MARGIN, above_legs(co) - LEG_MARGIN))
+    # Whole faces would reach over the edge of the cloth and leave gaps there.
+    split_skin(BRIEF_TOP - WAIST_MARGIN)
+    remove_skin(lambda co: np.minimum(BRIEF_TOP - co[:, 2] - WAIST_MARGIN, brief_legs(co) - LEG_MARGIN))
 
 
 def on_skin(tree: BVHTree, points: np.ndarray, away: float) -> tuple[np.ndarray, np.ndarray]:
