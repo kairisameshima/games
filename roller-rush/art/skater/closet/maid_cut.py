@@ -13,7 +13,7 @@ import rig
 from closet.kitsune_cut import back_bow
 from closet.uniform import covered_briefs, skirt_cone, slim_under_sleeves, stockings
 from outfits import Clothes, handwear, sewn_to, without_jacket_and_shorts
-from sew import settle_waist, slim_under_skirt
+from sew import borrow_weights, settle_waist, slim_under_skirt
 
 WAISTBAND = 0.050
 SLEEVE_SHARE = 0.50
@@ -82,9 +82,9 @@ def apron(cone: tailor.Cone) -> bpy.types.Object:
     return obj
 
 
-def shoulder_ruffle(top: bpy.types.Object) -> bpy.types.Object:
-    """The left strap of the apron: a gathered strip from the waistband over the shoulder and down the back."""
-    tree = parts.surface_tree(top)
+def shoulder_ruffle(*worn: bpy.types.Object) -> bpy.types.Object:
+    """The left strap of the apron: a gathered strip from the waistband over the shoulder and down the back, lying on what she wears there, or on her body."""
+    tree = parts.surface_tree(*worn)
     guide = parts.spline([(0.050, -0.16, 1.030), (0.060, -0.17, 1.120), (0.076, -0.13, 1.215), (0.086, -0.05, 1.300), (0.088, 0.01, 1.320), (0.080, 0.08, 1.270), (0.062, 0.12, 1.150), (0.046, 0.12, 1.030)], 84)
     seam, out = [], []
     for point in guide:
@@ -108,7 +108,8 @@ def shoulder_ruffle(top: bpy.types.Object) -> bpy.types.Object:
         row = seam + side * (width * v)[:, None] + out * (0.0035 + open_edge * (0.007 + 0.005 * np.cos(share * 118)))[:, None]
         rows.append(parts.clear(row, tree, 0.003))
     strip = parts.grid('shoulderRuffle', 'frill', np.array(rows), flip=True)
-    return sewn_to(top, [strip], 2)[0]
+    borrow_weights(strip, list(worn), 2)
+    return strip
 
 
 def headpiece() -> list[bpy.types.Object]:

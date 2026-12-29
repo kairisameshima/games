@@ -13,7 +13,7 @@ export type Tally = (typeof TALLIES)[number]
 export type Goal = { tally: Tally; target: number; task: string }
 
 /** The outfits that are modelled from scratch. Every one of them has an alternate colourway. */
-export type BaseId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate' | 'flamenco' | 'bride' | 'goth' | 'strawberry' | 'diner' | 'ice' | 'jazz' | 'tennis' | 'player' | 'panda' | 'ballet' | 'boba' | 'rocka' | 'poodle' | 'harajuku' | 'army' | 'fire' | 'aerobics'
+export type BaseId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate' | 'flamenco' | 'bride' | 'goth' | 'strawberry' | 'diner' | 'ice' | 'jazz' | 'tennis' | 'player' | 'panda' | 'ballet' | 'boba' | 'rocka' | 'poodle' | 'harajuku' | 'army' | 'fire' | 'aerobics' | 'sailor' | 'alice' | 'wonder' | 'dirndl'
 
 /** An alternate shares its original's id with `-alt` after it. */
 export type OutfitId = BaseId | `${BaseId}-alt`
@@ -109,6 +109,10 @@ const BASES: readonly Original[] = [
   { id: 'army', name: 'Boot Camp', goal: { tally: 'metres', target: 3000, task: 'Skate 3 km in all' }, dye: [0x1c120c, 0x3e2618, 0x7a4e2c], wheels: 0xffc06a },
   { id: 'fire', name: 'Five Alarm', goal: { tally: 'smashes', target: 18, task: 'Smash 18 stacks' }, dye: [0x4a1408, 0xa83410, 0xff8a30], wheels: 0xff5a2a, trail: [0xffc040, 0xff3a10] },
   { id: 'aerobics', name: 'Feel the Burn', goal: { tally: 'hops', target: 20, task: 'Hop to 20 rails' }, dye: [0x6a3a14, 0xd89a3c, 0xffe08a], wheels: 0xff5aa8, trail: [0xff5aa8, 0x3ae0ea] },
+  { id: 'sailor', name: 'Shore Leave', goal: { tally: 'rides', target: 12, task: 'Ride 12 walls' }, dye: [0x5a3414, 0xb87a34, 0xf4cc80], wheels: 0xffd24a, trail: [0xffffff, 0x3a6aff] },
+  { id: 'alice', name: 'Wonderland', goal: { tally: 'stars', target: 300, task: 'Collect 300 stars' }, dye: [0x8a5a20, 0xe8b850, 0xfff0b8], wheels: 0x8ad0ff, hearts: true },
+  { id: 'wonder', name: 'Down the Hole', goal: { tally: 'perfects', target: 80, task: 'Hit 80 perfect tricks' }, dye: [0x5a3818, 0xb8803c, 0xf0cc88], wheels: 0x3ad0ff, hearts: true },
+  { id: 'dirndl', name: 'Festival', goal: { tally: 'grinds', target: 28, task: 'Land 28 rail grinds' }, dye: [0x7a4c18, 0xd8a040, 0xffe49c], wheels: 0xffd24a },
 ]
 
 /** In the order a new player is likely to unlock them. For the wardrobe grid and stepping. */

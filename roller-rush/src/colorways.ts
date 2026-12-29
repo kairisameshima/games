@@ -72,4 +72,8 @@ export const COLORWAYS: Record<BaseId, Colorway> = {
   army: { name: 'Snow Patrol', goal: { tally: 'metres', target: 50_000, task: 'Skate 50 km in all' }, dye: [0x8a7448, 0xd8c088, 0xf8ecc8], wheels: 0xa8d8ff },
   fire: { name: 'Backdraft', goal: { tally: 'smashes', target: 100, task: 'Smash 100 stacks' }, dye: [0x120c0a, 0x2c1c14, 0x6a4428], wheels: 0xffe04a, trail: [0xfff080, 0xff8a20] },
   aerobics: { name: 'High Impact', goal: { tally: 'hops', target: 110, task: 'Hop to 110 rails' }, dye: [0x140a0c, 0x3a1410, 0x8a2e20], wheels: 0x3ae0ea, trail: [0x3a6aff, 0xff5aa8] },
+  sailor: { name: 'Dress Whites', goal: { tally: 'rides', target: 120, task: 'Ride 120 walls' }, dye: [0x1a0806, 0x5a1a10, 0xb84a24], wheels: 0xff4a4a, trail: [0xffffff, 0xff4a4a] },
+  alice: { name: 'Mad Tea', goal: { tally: 'stars', target: 2_200, task: 'Collect 2,200 stars' }, dye: [0x0c0810, 0x2a1830, 0x6a3a78], wheels: 0xc08aff },
+  wonder: { name: 'Queen of Hearts', goal: { tally: 'perfects', target: 420, task: 'Hit 420 perfect tricks' }, dye: [0x2a0606, 0x8a1414, 0xe83a2a], wheels: 0xff3a4a },
+  dirndl: { name: 'Alpine Rose', goal: { tally: 'grinds', target: 140, task: 'Land 140 rail grinds' }, dye: [0x1c0e06, 0x4a2810, 0x9a6030], wheels: 0xff8ab0 },
 }

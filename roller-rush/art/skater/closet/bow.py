@@ -16,6 +16,11 @@ def loop_outline(share: np.ndarray) -> np.ndarray:
     return (0.20 + 0.80 * np.sin(np.pi / 2 * np.clip(share / 0.70, 0, 1))) * np.sqrt(1 - np.clip((share - 0.70) / 0.30, 0, 1) ** 2)
 
 
+def ribbon_outline(share: np.ndarray) -> np.ndarray:
+    """Half the width of the loop of a stiff ribbon: pinched at the knot, then wider and wider up to its straight end."""
+    return (0.24 + 0.76 * share ** 0.75) * np.sqrt(1 - np.clip((share - 0.93) / 0.07, 0, 0.85) ** 2)
+
+
 def leaf_outline(share: np.ndarray) -> np.ndarray:
     """Half the width of the end of a scarf: narrow at the knot, wide in the middle and pointed."""
     return np.sin(np.pi * (0.10 + 0.90 * share ** 0.8))
