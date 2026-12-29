@@ -3,17 +3,17 @@ import importlib
 import sys
 from pathlib import Path
 
+# The outfits import each other as `outfits.<id>`. Without compiled files their folders hold only what belongs there.
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parent))
 from atlas import OUTFIT, OUTFIT_ID, OUTPUT, Atlas, check_colorway
-from designs import DESIGNS
-from recipes import paint_classic
 
 
 def main() -> None:
     wear, gear = Atlas('wear'), Atlas('gear')
-    first = {'classic': paint_classic, **DESIGNS}
-    paint = first[OUTFIT] if OUTFIT in first else importlib.import_module(f'closet.{OUTFIT}_paint').paint
-    paint(wear, gear)
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    importlib.import_module(f'outfits.{OUTFIT}.paint').paint(wear, gear)
     for atlas in (wear, gear):
         atlas.write()
     check_colorway()

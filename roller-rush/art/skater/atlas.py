@@ -1,4 +1,5 @@
 """Drawing tools for the painters, and the texture atlas they fill. Runs outside Blender."""
+import importlib
 import os
 import sys
 from pathlib import Path
@@ -18,7 +19,7 @@ OUTFIT_ID = f'{OUTFIT}-{COLORWAY}' if COLORWAY else OUTFIT
 DRAFT = os.environ.get('DRAFT_ASSETS')
 WORK = Path(__file__).parent.parent / '.work' / ('draft' if DRAFT else '') / OUTFIT
 MAPS = WORK / 'maps'
-OUTPUT = Path(DRAFT) / 'tex' if DRAFT else Path(__file__).parent.parent.parent / 'src' / 'assets' / 'tex'
+OUTPUT = (Path(DRAFT) if DRAFT else Path(__file__).parent.parent.parent / 'outfits') / OUTFIT / 'textures'
 SIZE = 512 if DRAFT else 2048
 # How hard the picture formats try: 6 and 4 give the smallest files, 0 and 10 the quickest ones.
 WEBP_EFFORT, AVIF_SPEED = (0, 10) if DRAFT else (6, 4)
@@ -28,11 +29,8 @@ ANKLE, FOOT_HEADING = np.array([0.069, -0.002, 0.0]), np.arctan2(0.029, 0.108)
 HELMET = np.array([0, -0.026, 1.538])
 EYE, NOSE, MOUTH = np.array([0.0416, -0.09, 1.511]), np.array([0, -0.1467, 1.4698]), np.array([0, -0.119, 1.4407])
 
-if COLORWAY:
-    from colorways import COLORWAYS
-    _swap = dict(COLORWAYS.get(OUTFIT, {}))
-else:
-    _swap = {}
+# A second colour is a list of paints to swap, by the number they have in the code. Skin, eyes and lips are never in it, and what is not in it stays as it is.
+_swap: dict[int, int] = importlib.import_module(f'outfits.{OUTFIT}.{COLORWAY}').SWAPS if COLORWAY else {}
 _swap_used: set[int] = set()
 
 

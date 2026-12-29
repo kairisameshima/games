@@ -95,7 +95,7 @@ def trim_finger(obj: bpy.types.Object, point: Vector, normal: Vector, radius: fl
     normal = normal.normalized()
     axis = [f for f in bm.faces if all((v.co - point - normal * (v.co - point).dot(normal)).length < radius for v in f.verts)
             and any((v.co - point).dot(normal) < 0.004 for v in f.verts)]
-    geometry = list({*axis, *(e for f in axis for e in f.edges), *(v for f in axis for v in f.verts)})
+    geometry = list(dict.fromkeys([*axis, *(e for f in axis for e in f.edges), *(v for f in axis for v in f.verts)]))
     bmesh.ops.bisect_plane(bm, geom=geometry, plane_co=point, plane_no=normal, clear_inner=True, dist=1e-5)
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
     bm.to_mesh(obj.data)

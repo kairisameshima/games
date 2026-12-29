@@ -6,7 +6,7 @@ type Node = { name: string; children?: number[]; translation?: number[]; rotatio
 
 /** Her skeleton, from the nodes listed at the start of the model file. */
 export function skeleton(): Rig {
-  const file = readFileSync(new URL('../src/assets/skater_classic_lite.glb', import.meta.url))
+  const file = readFileSync(new URL('../outfits/classic/skater_classic_lite.glb', import.meta.url))
   const model = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString()) as { nodes: Node[]; skins: { joints: number[] }[]; scenes: { nodes: number[] }[] }
   const joints = new Set(model.skins[0].joints), bones = new Map<string, Bone>()
   const build = (index: number): Object3D => {

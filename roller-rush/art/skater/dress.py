@@ -1,4 +1,5 @@
 """Stage 3: puts an outfit, the gear and the hair on the skater, binds everything and hides covered skin."""
+import importlib
 import sys
 from pathlib import Path
 
@@ -6,10 +7,12 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
+# The outfits import each other as `outfits.<id>`. Without compiled files their folders hold only what belongs there.
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parent))
 import gear
 import hair
-import outfits
 import parts
 import rig
 from sew import hang_hair, hide_skin
@@ -91,7 +94,7 @@ def main() -> None:
     collision = body.modifiers.new('collision', 'COLLISION')
     body.collision.thickness_outer = 0.003
     body.collision.cloth_friction = 12
-    clothes = outfits.build(rig.OUTFIT)
+    clothes = importlib.import_module(f'outfits.{rig.OUTFIT}.cut').build()
     body.modifiers.remove(collision)
 
     left = [*clothes.left, *clothes.boots]

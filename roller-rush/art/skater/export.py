@@ -1,5 +1,6 @@
 """Stage 6: expressions, vertex masks, draw-call grouping and the final GLB."""
 import sys
+import zlib
 from pathlib import Path
 
 import bmesh
@@ -18,7 +19,7 @@ from cloth_tools import neighbours
 from coats import GEAR, LACQUERED
 from unwrap import coat_of
 
-GLB = (Path(rig.DRAFT) if rig.DRAFT else Path(__file__).parent.parent.parent / 'src' / 'assets') / f'skater_{rig.OUTFIT}.glb'
+GLB = rig.OUTFITS / rig.OUTFIT / f'skater_{rig.OUTFIT}.glb'
 
 
 class Eye:
@@ -220,7 +221,7 @@ def main() -> None:
             elif key == 'hair':
                 co = rig.positions(member.data)
                 along = np.clip((co[:, 2].max() - co[:, 2]) / max(np.ptp(co[:, 2]), 1e-4), 0, 1)
-                tone = (abs(hash((member.name, 7))) % 997) / 997
+                tone = zlib.crc32(member.name.encode()) % 997 / 997
                 # Blue marks her left half, for a split dye. Every lock keeps one colour down to its tip.
                 half = co[:, 0] > 0 if member.name.startswith('scalp') else np.full(len(co), co[:, 0].mean() > 0)
                 paint_masks(member, np.stack([along, np.full(len(co), tone), half, np.ones(len(co))], axis=1))

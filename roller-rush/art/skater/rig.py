@@ -13,6 +13,8 @@ OUTFIT = os.environ.get('OUTFIT', 'classic')
 WORK = Path(__file__).parent.parent / '.work'
 # A draft has small textures and a place of its own, so that it never ends up among the finished files.
 DRAFT = os.environ.get('DRAFT_ASSETS')
+# One folder for each outfit, with its code, models, textures and menu pictures. A draft folder is laid out the same way.
+OUTFITS = Path(DRAFT) if DRAFT else Path(__file__).parent.parent.parent / 'outfits'
 ROOM = WORK / 'draft' / OUTFIT if DRAFT else WORK / OUTFIT
 # Human Base Meshes 1.4.1, unpacked. Source and licence are in public/Assets-LICENSE.
 BUNDLE = WORK / 'base' / 'human-base-meshes-bundle-v1.4.1' / 'human_base_meshes_bundle.blend'

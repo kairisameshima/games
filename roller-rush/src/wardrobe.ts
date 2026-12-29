@@ -6,10 +6,10 @@ import type { Ride } from './skateboard.ts'
 
 /** Milliseconds. */
 const ANNOUNCEMENT = 3200
-const PICTURES = import.meta.glob<string>('./assets/closet/*.webp', { eager: true, query: '?url', import: 'default' })
+const PICTURES = import.meta.glob<string>('../outfits/*/*.webp', { eager: true, query: '?url', import: 'default' })
 
-function picture(outfit: Outfit): string {
-  return PICTURES[`./assets/closet/${outfit.id}.webp`]
+export function picture(outfit: Outfit): string {
+  return PICTURES[`../outfits/${outfit.base ?? outfit.id}/${outfit.id}.webp`]
 }
 
 /** For example "212 / 500". */

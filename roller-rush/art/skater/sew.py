@@ -90,7 +90,7 @@ def split_skin(height: float) -> None:
     shape = bmesh.new()
     shape.from_mesh(body.data)
     faces = [face for face in shape.faces if abs(face.calc_center_median().x) < 0.2]
-    geometry = [*{vert for face in faces for vert in face.verts}, *{edge for face in faces for edge in face.edges}, *faces]
+    geometry = [*dict.fromkeys(vert for face in faces for vert in face.verts), *dict.fromkeys(edge for face in faces for edge in face.edges), *faces]
     bmesh.ops.bisect_plane(shape, geom=geometry, plane_co=(0, 0, height), plane_no=(0, 0, 1), dist=1e-5)
     shape.to_mesh(body.data)
     shape.free()

@@ -3,8 +3,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { handheld } from './device.ts'
 
-const TEXTURES = import.meta.glob<string>('./assets/tex/*', { eager: true, query: '?url', import: 'default' })
-const MODELS = import.meta.glob<string>('./assets/*.glb', { eager: true, query: '?url', import: 'default' })
+const TEXTURES = import.meta.glob<string>(['./assets/tex/*', '../outfits/*/textures/*'], { eager: true, query: '?url', import: 'default' })
+const MODELS = import.meta.glob<string>(['./assets/*.glb', '../outfits/*/*.glb'], { eager: true, query: '?url', import: 'default' })
 
 const ANISOTROPY = handheld ? 4 : 8
 

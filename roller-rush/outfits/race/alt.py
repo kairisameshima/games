@@ -1,0 +1,3 @@
+SWAPS: dict[int, int] = {
+    0xe01f36: 0x1f6fe0, 0x9c1024: 0x104a9c,
+}

@@ -1,19 +1,19 @@
-"""Half-size copies of the largest textures, for phones: lite.py [start of the file names]. Run after anything that writes a 2048 texture."""
+"""Half-size copies of the largest textures, for phones: lite.py [start of the file names] [folder]. Run after anything that writes a 2048 texture."""
 import sys
 from pathlib import Path
 
 from PIL import Image
 
-TEXTURES = Path(__file__).resolve().parent.parent / 'src' / 'assets' / 'tex'
+WORLD = Path(__file__).resolve().parent.parent / 'src' / 'assets' / 'tex'
 LARGEST = 1024
 # Relief maps store a direction in red and green, so they keep full colour resolution.
 SETTINGS = {'.webp': {'quality': 90, 'method': 6}, '.avif': {'quality': 80, 'subsampling': '4:4:4', 'speed': 4}}
 
 
-def main(start: str = '') -> None:
-    paths = sorted(TEXTURES.glob(f'{start}*'))
+def main(start: str = '', folder: str | Path = WORLD) -> None:
+    paths = sorted(Path(folder).glob(f'{start}*'))
     if not paths:
-        raise FileNotFoundError(f'No texture in {TEXTURES} starts with {start}')
+        raise FileNotFoundError(f'No texture in {folder} starts with {start}')
     for path in paths:
         if path.stem.endswith('_lite') or path.suffix not in SETTINGS:
             continue

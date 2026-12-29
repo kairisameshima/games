@@ -1,0 +1,56 @@
+import bpy
+import numpy as np
+
+import garments as tailor
+import parts
+import rig
+from dressing import Clothes, handwear, sewn_to, without_jacket_and_shorts
+from outfits.shared.arms import long_gloves
+from outfits.shared.headwear import wide_brim
+from outfits.shared.suits import sweetheart
+from outfits.shared.uniform import covered_briefs, hat_cone, smooth_skirt, stockings
+from sew import settle_waist, slim_under_skirt
+
+SKIRT_HEM, SKIRT_FLARE = 0.752, 0.38
+# The middle line of the hat, from inside the brim to its bent tip, and how wide it starts.
+HAT_LINE = [(0, -0.026, 1.578), (0, -0.024, 1.660), (0, -0.004, 1.745), (0.012, 0.044, 1.815), (0.040, 0.104, 1.838), (0.066, 0.146, 1.812)]
+HAT_WIDTH = 0.128
+
+
+def dress_top() -> tuple[bpy.types.Object, list[bpy.types.Object]]:
+    top = tailor.fitted('dressTop', 'suit', (rig.CHEST, rig.BELLY, rig.SHOULDER), [tailor.above(0.962)], 0.0054, opening=sweetheart, hips=0.010, slack=0.004, bending=11.0, frames=16)
+    return top, [tailor.tape('edge', 'collar', loop, np.array([0, -0.2, 0.98]), 0.010, 0.0034, 96) for loop in tailor.loops(top) if loop[:, 2].mean() > 1.05]
+
+
+def pointed_hat() -> list[bpy.types.Object]:
+    """A tall cone over the helmet that bends back near the top, with a wide brim and a buckled band."""
+    cone, rows = hat_cone(HAT_LINE, HAT_WIDTH)
+    brim = wide_brim()
+    parts.label(brim, 'coat')
+    band = [row + (row - row.mean(0)) * out for row, out in ((rows[1], -0.02), (rows[1], 0.045), (rows[3], 0.045), (rows[3], -0.02))]
+    ribbon = parts.grid('hatBand', 'ribbon', np.array(band), wrap=True)
+    front = min(band[1] * 0.5 + band[2] * 0.5, key=lambda point: point[1])
+    buckle = tailor.aim(tailor.boss('hatBuckle', 0.017, 0.015, 0.005, 0.5), front, np.array([0, -0.93, 0.36]))
+    return [parts.rigid(obj, 'head') for obj in (cone, brim, ribbon, buckle)]
+
+
+def build() -> Clothes:
+    without_jacket_and_shorts()
+    top, edges = dress_top()
+    skirt, bones = smooth_skirt(top, SKIRT_HEM, SKIRT_FLARE)
+    sash = tailor.belt(top, width=0.050, ease=0.0035)
+    buckle = tailor.aim(tailor.boss('buckle', 0.025, 0.023, 0.007, 0.5), *tailor.front_of(sash, 0.0, tailor.WAIST))
+    for obj in (sash, buckle):
+        sewn_to(top, [obj], 3)
+        settle_waist(obj)
+    settle_waist(top)
+    sewn_to(top, edges)
+    gloves, bands = long_gloves()
+    sewn_to(gloves, bands)
+    band, pendant = tailor.choker()
+    parts.label(band, 'ribbon')
+    necklace = [parts.rigid(obj, 'neck') for obj in (band, pendant)]
+    clothes = Clothes([top, *edges, skirt, sash, buckle, *covered_briefs('trousers'), *necklace, *pointed_hat()],
+                      [*stockings('collar'), gloves, *bands, *handwear(guards=False)], bones, swinging=[skirt])
+    slim_under_skirt(SKIRT_HEM)
+    return clothes

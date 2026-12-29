@@ -93,17 +93,18 @@ def border_loops(obj: bpy.types.Object) -> list[np.ndarray]:
     """Ordered open edges, one array of vertex indices per hole."""
     bm = bmesh.new()
     bm.from_mesh(obj.data)
-    remaining = {e for e in bm.edges if e.is_boundary}
+    # In the order of the mesh. A set would start each border somewhere else in every build.
+    remaining = dict.fromkeys(e for e in bm.edges if e.is_boundary)
     loops = []
     while remaining:
-        edge = remaining.pop()
+        edge, _ = remaining.popitem()
         start, current = edge.verts
         chain = [start.index, current.index]
         while current is not start:
             edge = next((e for e in current.link_edges if e in remaining), None)
             if edge is None:
                 break
-            remaining.discard(edge)
+            remaining.pop(edge, None)
             current = edge.other_vert(current)
             chain.append(current.index)
         loops.append(np.array(chain[:-1]))
