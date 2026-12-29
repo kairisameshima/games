@@ -12,8 +12,8 @@ export type Tally = (typeof TALLIES)[number]
 
 export type Goal = { tally: Tally; target: number; task: string }
 
-/** The 42 outfits that are modelled from scratch. Every one of them has an alternate colourway. */
-export type BaseId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate'
+/** The outfits that are modelled from scratch. Every one of them has an alternate colourway. */
+export type BaseId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate' | 'flamenco' | 'bride'
 
 /** An alternate shares its original's id with `-alt` after it. */
 export type OutfitId = BaseId | `${BaseId}-alt`
@@ -35,6 +35,8 @@ export type Outfit = {
   wheels: number
   /** Metallic parts flash like sequins and mirror tiles. */
   glitters?: true
+  /** Part of it is as thin as tulle. */
+  sheer?: true
   /** Stars, shields and celebrations throw pixel hearts. */
   hearts?: true
   /** Light that the wheels leave behind, right behind them and at the far end. */
@@ -45,7 +47,7 @@ export type Outfit = {
 
 type Original = Outfit & { id: BaseId }
 
-/** The 42 modelled outfits, without their alternates, with their id narrowed so an alternate can index `COLORWAYS` by it. */
+/** The modelled outfits, without their alternates, with their id narrowed so an alternate can index `COLORWAYS` by it. */
 const BASES: readonly Original[] = [
   { id: 'classic', name: 'Golden Hour', goal: null, dye: [0x401d52, 0x733491, 0xbf5db2], wheels: 0x8af9ff },
   { id: 'sea', name: 'Sea Legs', goal: { tally: 'falls', target: 5, task: 'Fall in the sea 5 times' }, dye: [0x0d3b44, 0x148088, 0x5fe0cb], wheels: 0x7de8ff },
@@ -89,6 +91,8 @@ const BASES: readonly Original[] = [
   { id: 'cow', name: 'Holy Cow', goal: { tally: 'bounces', target: 800, task: 'Bounce 800 times' }, dye: [0x1a1414, 0x4a3a34, 0xf4ece4], wheels: 0xffb0c8 },
   { id: 'valkyrie', name: 'Valhalla', goal: { tally: 'grinds', target: 300, task: 'Land 300 rail grinds' }, dye: [0xa07a38, 0xe0c070, 0xfff2c8], eyes: 0x4a9aff, wheels: 0x9ad0ff, trail: [0x9ad0ff, 0xffe08a] },
   { id: 'pirate', name: 'Black Flag', goal: { tally: 'rides', target: 500, task: 'Ride 500 walls' }, dye: [0x1c0c08, 0x5a2214, 0xa8482a], wheels: 0xffc04a },
+  { id: 'flamenco', name: 'Heel Turn', goal: { tally: 'streak', target: 25, task: 'Time 25 tricks in a row' }, dye: [0x0c080c, 0x1e1218, 0x4a1a22], wheels: 0xff5a3a },
+  { id: 'bride', name: 'Cold Feet', goal: { tally: 'best', target: 3000, task: 'Skate 3,000 m in one run' }, dye: [0x4a2a18, 0x8a5430, 0xd8a468], wheels: 0xffd8e0, sheer: true, hearts: true },
 ]
 
 /** In the order a new player is likely to unlock them. For the wardrobe grid and stepping. */
@@ -99,7 +103,7 @@ function alternate(original: Original): Outfit {
   const colorway = COLORWAYS[original.id]
   return {
     id: `${original.id}-alt`, name: colorway.name, goal: colorway.goal, dye: colorway.dye, split: colorway.split, eyes: colorway.eyes,
-    wheels: colorway.wheels, glitters: original.glitters, hearts: original.hearts, trail: colorway.trail, base: original.id,
+    wheels: colorway.wheels, glitters: original.glitters, sheer: original.sheer, hearts: original.hearts, trail: colorway.trail, base: original.id,
   }
 }
 

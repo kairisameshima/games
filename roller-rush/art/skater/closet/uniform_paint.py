@@ -50,3 +50,11 @@ def fur(atlas: Atlas, color: np.ndarray, at: tuple, p: np.ndarray) -> None:
     """Fills fur in the given colours with fine strands."""
     strands = fractal(p * [1, 1, 0.5], 420, 2)
     atlas.fill(at, color * (0.80 + 0.32 * strands)[:, None], 0.0010 * strands, 0.92, extra=1.0)
+
+
+def petals(wear: Atlas, foot: np.ndarray, tip: np.ndarray) -> None:
+    """Roses: every petal is dark at its foot, and has a pale rim where it curls over."""
+    at, p, _, c = wear.select('ribbon')
+    along = c[:, 1] / c[:, 1].max()
+    color = blend(flat(foot, p, 0.10, 90), tip, step(0.25, 0.85, along))
+    wear.fill(at, blend(color, np.clip(tip * 1.25 + 0.06, 0, 1), 0.7 * step(0.84, 0.97, along)), 0.0, 0.48, extra=0.6)

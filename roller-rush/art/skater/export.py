@@ -164,7 +164,7 @@ def paint_masks(obj: bpy.types.Object, value: np.ndarray) -> None:
 
 
 def loose_cloth(obj: bpy.types.Object, coat: str) -> np.ndarray:
-    """Red: how freely the cloth ripples in the wind. Green: phase offset so panels do not move in step."""
+    """Red: how freely the cloth ripples in the wind. Green: phase offset so panels do not move in step. Blue: sheer cloth."""
     co = rig.positions(obj.data)
     x, y, z = co.T
     out = np.zeros((len(co), 4))
@@ -182,6 +182,10 @@ def loose_cloth(obj: bpy.types.Object, coat: str) -> np.ndarray:
         obj.data.attributes['loose'].data.foreach_get('value', loose)
         out[:, 0] = loose
     out[:, 1] = (np.sin(z * 31 + x * 17) * 0.5 + 0.5)
+    if 'sheer' in obj.data.attributes:
+        sheer = np.empty(len(co), dtype=np.float32)
+        obj.data.attributes['sheer'].data.foreach_get('value', sheer)
+        out[:, 2] = sheer
     return out
 
 
@@ -266,7 +270,7 @@ def main() -> None:
             member.modifiers.clear()
             member.data.materials.clear()
             member.data.materials.append(bpy.data.materials.get(name) or bpy.data.materials.new(name))
-            for attribute in [a.name for a in member.data.attributes if a.name in ('coat', 'part', 'region', 'jaw', 'loose', 'source', '.sculpt_face_set', '.sculpt_mask', 'crease_edge')]:
+            for attribute in [a.name for a in member.data.attributes if a.name in ('coat', 'part', 'region', 'jaw', 'loose', 'sheer', 'source', '.sculpt_face_set', '.sculpt_mask', 'crease_edge')]:
                 member.data.attributes.remove(member.data.attributes[attribute])
         joined = parts.join(name, members)
         joined.data.polygons.foreach_set('material_index', np.zeros(len(joined.data.polygons), dtype=np.int32))

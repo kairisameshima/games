@@ -19,6 +19,8 @@ type Feel = {
 const HAIR: Feel = { drag: 1.35, jolt: 1, glide: 0.986, swing: Math.PI, bend: Math.PI }
 /** Heavier and slower than hair. Falls are faster here than in life, and would throw it over her head. */
 const CAPE: Feel = { drag: 0.5, jolt: 0.6, glide: 0.95, swing: 0.75, bend: 0.4 }
+/** Thinner than a cape, and thrown further. */
+const VEIL: Feel = { drag: 0.8, jolt: 0.7, glide: 0.97, swing: 1.05, bend: 0.5 }
 /** Light and springy. */
 const SKIRT: Feel = { drag: 0.4, jolt: 0.55, glide: 0.955, swing: 0.76, bend: 0.8 }
 /**
@@ -141,6 +143,7 @@ export class Strands {
   private readonly rig: Rig
   private readonly hair: Strand[]
   private readonly cape: Sheet
+  private readonly veil: Sheet
   private readonly skirt: Sheet
   private readonly loose: readonly Strand[]
   private readonly all: readonly Strand[]
@@ -181,10 +184,14 @@ export class Strands {
       strand(['lockR', 'lockTipR'], new T.Vector3(0.004, -0.07, 0.004), 0.1, 3.3),
     ]
     // Close phases let neighbouring chains swing as one cloth with a wave running across it.
-    const cape = ['L', 'M', 'R'].filter(lane => rig.has(`cape${lane}1`)).map((lane, i) => (
-      strand([1, 2, 3, 4, 5].map(link => `cape${lane}${link}`), new T.Vector3(0, -0.125, 0.012), 0.012, 0.4 + i * 0.45, 'chest', CAPE)
-    ))
-    this.cape = { chains: cape, ties: cape.slice(1).map((chain, i) => tie(cape[i], chain)), bunch: 0.88, stretch: 1.03 }
+    const hanging = (kind: 'cape' | 'veil', base: Strand['base'], feel: Feel): Sheet => {
+      const chains = ['L', 'M', 'R'].filter(lane => rig.has(`${kind}${lane}1`)).map((lane, i) => (
+        strand([1, 2, 3, 4, 5].map(link => `${kind}${lane}${link}`), new T.Vector3(0, -0.125, 0.012), 0.012, 0.4 + i * 0.45, base, feel)
+      ))
+      return { chains, ties: chains.slice(1).map((chain, i) => tie(chains[i], chain)), bunch: 0.88, stretch: 1.03 }
+    }
+    this.cape = hanging('cape', 'chest', CAPE)
+    this.veil = hanging('veil', 'head', VEIL)
     const skirt = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter(chain => rig.has(`skirt${chain}_1`)).map(chain => {
       const joints = [1, 2, 3, 4].map(link => `skirt${chain}_${link}`)
       return strand(joints, null, 0.055, chain * 0.8, 'hips', SKIRT, rig.rest(joints[3]).clone().sub(rig.rest('hips')).setY(0).normalize())
@@ -199,7 +206,7 @@ export class Strands {
       for (let link = 2; rig.has(name.replace(/1$/, String(link))); link++) joints.push(name.replace(/1$/, String(link)))
       return [strand(joints, null, hold, i * 0.7, base.toLowerCase() as Strand['base'], feel, null, girth)]
     })
-    this.all = [...this.hair, ...cape, ...skirt, ...this.loose]
+    this.all = [...this.hair, ...this.cape.chains, ...this.veil.chains, ...skirt, ...this.loose]
   }
 
   reset(): void {
@@ -216,7 +223,7 @@ export class Strands {
       for (const strand of this.all) this.settle(strand)
     }
     this.accumulated = Math.min(this.accumulated + dt, 0.05)
-    const { hair, cape, skirt, loose, body, legs } = this
+    const { hair, cape, veil, skirt, loose, body, legs } = this
     this.place(body, facing)
     if (skirt.chains.length) this.place(legs, facing)
     while (this.accumulated >= SUBSTEP) {
@@ -225,6 +232,7 @@ export class Strands {
       for (const strand of hair) this.advance(strand, wind, push, body)
       for (const strand of loose) this.advance(strand, wind, push, body)
       this.wave(cape, wind, push, body)
+      this.wave(veil, wind, push, body)
       this.wave(skirt, wind, push, legs)
       this.clear(skirt, legs)
     }

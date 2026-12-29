@@ -54,4 +54,6 @@ export const COLORWAYS: Record<BaseId, Colorway> = {
   cow: { name: 'Strawberry Milk', goal: { tally: 'bounces', target: 1_200, task: 'Bounce 1,200 times' }, dye: [0x1A1008, 0x4A2C14, 0x8A5A2E], wheels: 0xFFB0C8 },
   valkyrie: { name: 'Ragnarok', goal: { tally: 'grinds', target: 500, task: 'Land 500 rail grinds' }, dye: [0x3A3228, 0x9A8A6A, 0xE8D8A0], eyes: 0xFF6A2A, wheels: 0xE6BC58, trail: [0xFF6A2A, 0x1D1B1B] },
   pirate: { name: 'Ghost Ship', goal: { tally: 'rides', target: 750, task: 'Ride 750 walls' }, dye: [0x1C2420, 0x4A5A50, 0x8FAE9E], wheels: 0xBBD6C8 },
+  flamenco: { name: 'Emerald Night', goal: { tally: 'streak', target: 35, task: 'Time 35 tricks in a row' }, dye: [0x1a0c08, 0x4a2014, 0x9a4a28], wheels: 0x3ae0a0 },
+  bride: { name: 'Till Death', goal: { tally: 'best', target: 5_000, task: 'Skate 5,000 m in one run' }, dye: [0x0a080c, 0x1c1420, 0x6a0c20], eyes: 0xb01830, wheels: 0xff3a4a },
 }

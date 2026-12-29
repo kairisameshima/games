@@ -199,7 +199,7 @@ export class Skater {
     scene.updateMatrixWorld(true)
     const centre = eye.getWorldPosition(new T.Vector3())
     return new Skater(outfit, scene, {
-      cloth: clothMaterial(wear), head: skinMaterial(wear, true), limbs: skinMaterial(wear, false), gear: gearMaterial(gear), shell: shellMaterial(gear),
+      cloth: clothMaterial(wear, outfit.sheer === true), head: skinMaterial(wear, true), limbs: skinMaterial(wear, false), gear: gearMaterial(gear), shell: shellMaterial(gear),
       hair: hairMaterial(outfit.dye, outfit.split ?? outfit.dye), eyes: eyeMaterial(centre, (ball.max.y - ball.min.y) / 2, outfit.eyes),
     }, [wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks])
   }
@@ -214,18 +214,24 @@ function sharedWeave(): Promise<T.Texture> {
 
 type Textures = Record<string, T.IUniform>
 
-function clothMaterial(uniforms: Textures): T.Material {
+/** Leaves out every other pixel of sheer cloth, so that what lies behind it shows without any sorting. */
+const thin = 'if (vSheer > 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 0.5) discard;'
+
+function clothMaterial(uniforms: Textures, sheer: boolean): T.Material {
   const material = new T.MeshStandardMaterial({ side: T.DoubleSide })
   return weather(material, {
-    key: 'skater-cloth', uniforms: { ...uniforms, ...heroFill },
+    key: sheer ? 'skater-cloth-sheer' : 'skater-cloth', uniforms: { ...uniforms, ...heroFill },
     vertexPars: `${atlasVertex}
-      attribute vec4 color;`,
+      attribute vec4 color;
+      ${sheer ? 'varying float vSheer;' : ''}`,
     // Loose panels ripple in the airflow. The mask is painted per vertex.
     displace: `${atlasPlace}
+      ${sheer ? 'vSheer = color.b;' : ''}
       float ripple = sin(uTime * 31.0 + position.y * 38.0 + color.g * 6.0) * 0.55 + sin(uTime * 47.0 - position.y * 61.0 + position.x * 40.0) * 0.45;
       transformed += objectNormal * color.r * uWind * (0.0022 + 0.0038 * ripple);`,
-    fragmentPars: `${atlas} ${glitter} ${fillPars} uniform sampler2D uWeave;`,
+    fragmentPars: `${atlas} ${glitter} ${fillPars} uniform sampler2D uWeave; ${sheer ? 'varying float vSheer;' : ''}`,
     surface: /* glsl */`
+      ${sheer ? thin : ''}
       vec3 tint = texture2D(uColor, vAtlas).rgb;
       vec3 packed = texture2D(uRelief, vAtlas).rgb;
       vec4 masks = texture2D(uMasks, vAtlas);
