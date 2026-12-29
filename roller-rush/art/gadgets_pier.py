@@ -377,8 +377,10 @@ def build_pier_crawl():
     # Strips of light under the awning. Without them it is a black lid over her at night.
     for s in (-1, 1):
         b.tube('neon', srgb(0xC2603A), [(s * 1.15, -half, 1.88), (s * 1.15, half, 1.88)], 0.03, steps=6, caps=False)
-    bulb_row(b, (-3.47, -half + 0.015, 0.0), (0.0, -half + 0.015, 2.0), 0.3, tint=GOLD2)
-    bulb_row(b, (0.0, -half + 0.015, 2.0), (3.47, -half + 0.015, 0.0), 0.3, tint=GOLD2)
+    # Along the arch. A straight string would hang across the outer lanes.
+    arch = rib_path()
+    for (xa, _, za), (xb, _, zb) in zip(arch, arch[1:]):
+        bulb_row(b, (xa, -half + 0.015, za), (xb, -half + 0.015, zb), 0.3, tint=GOLD2)
     for y0, y1 in ((-0.5, 0.0), (0.0, 0.5)):
         for s in (-1, 1):
             net_patch(b, s * 2.85, y0, y1, 1.80, 0.22)
@@ -398,7 +400,8 @@ def build_pier_crawl_front():
     for s in (-1, 1):
         b.lathe('sand', BARNACLE, [(0.0, 0.0), (0.04, 0.02), (0.027, 0.045), (0.0, 0.055)],
                 center=(s * 3.47, 0.0, 0.06), steps=6)
-    panel_w, panel_bot, panel_top = 6.1, 0.3, 1.55
+    # It hangs as high as the signs that she slides under, or it would look like a hurdle.
+    panel_w, panel_bot, panel_top = 6.1, 1.47, 2.02
     panel_cz = (panel_bot + panel_top) / 2
     panel_h = panel_top - panel_bot
     panel_y = -depth / 2 - 0.04
@@ -407,7 +410,7 @@ def build_pier_crawl_front():
     gap = panel_w / (n_chev + 0.4)
     for i in range(n_chev):
         cx = -panel_w / 2 + gap * (i + 0.7)
-        chevron(b, (cx, panel_y - 0.025, panel_bot + 0.18), gap * 0.92, 0.09, panel_h - 0.36, tint=WHITE_NEON)
+        chevron(b, (cx, panel_y - 0.025, panel_bot + 0.1), gap * 0.92, 0.09, panel_h - 0.2, tint=WHITE_NEON)
     striped_board(b, panel_w + 0.1, 0.1, 0.03, (0.0, panel_y - 0.02, panel_top + 0.05), 0.24, [YELLOW, BLACKISH])
     striped_board(b, panel_w + 0.1, 0.1, 0.03, (0.0, panel_y - 0.02, panel_bot - 0.05), 0.24, [YELLOW, BLACKISH])
     bulb_row(b, (-panel_w / 2 - 0.05, panel_y - 0.03, panel_top + 0.05), (panel_w / 2 + 0.05, panel_y - 0.03, panel_top + 0.05), 0.62, scale=1.3)

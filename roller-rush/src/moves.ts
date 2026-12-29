@@ -313,8 +313,8 @@ export const TRICK_NAMES: Readonly<Record<Trick, string>> = {
 
 /** How the whole body turns in a trick: around itself, over the hands with a stop upside down, or sideways like a wheel. */
 export type Turn = 'spin' | 'plant' | 'wheel'
-/** What she shows for a well-timed tap. One with a trick turns like that trick of a double jump, only faster. */
-export type Style = { name: string; pose: Pose; turn?: Turn; trick?: Trick }
+/** What she shows for a well-timed tap. One with a trick turns like that trick of a double jump, only faster. `hop` is how many metres she leaves curved track for it. */
+export type Style = { name: string; pose: Pose; turn?: Turn; trick?: Trick; hop?: number }
 
 const TWIRLING: Style = {
   // Arms over her head, one foot at the knee.
@@ -450,19 +450,20 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
     }) },
   ],
   loop: [
-    // Both arms to the middle of the loop, which is the ground when she is at the top.
-    { name: 'sky reach', pose: pose({
-      hipY: -0.05, hipPitch: 2, spinePitch: -10, headPitch: -20,
-      L: { footX: 0.2, footZ: -0.14, footYaw: 8, knee: 10, swing: 168, out: 22, elbow: 8, fist: 4, shrug: 14 },
-      R: { footX: 0.2, footZ: 0.1, footYaw: 8, knee: 10, swing: 168, out: 22, elbow: 8, fist: 4, shrug: 14 },
+    { name: 'backflip', trick: 'back', hop: 1.15, pose: TUCK },
+    // Over onto both hands, which carry her along the track, legs apart in the air.
+    { name: 'handstand', turn: 'plant', pose: pose({
+      hipY: 0.03, hipPitch: -8, spinePitch: -12, headPitch: -30,
+      L: { footX: 0.46, footY: 0.2, footZ: -0.3, footPitch: 50, footYaw: 20, knee: 14, swing: 174, out: 12, elbow: 4, wrist: -60, shrug: 14 },
+      R: { footX: 0.4, footY: 0.2, footZ: 0.42, footPitch: 60, footYaw: 20, knee: 14, swing: 174, out: 12, elbow: 4, wrist: -60, shrug: 14 },
     }) },
-    { ...SUPERSTAR, name: 'star spin', pose: pose({ R: { footX: 0.02, footY: 0, footZ: 0, footPitch: 0 } }, SUPERSTAR.pose) },
-    // Low over one skate, the other leg out to the side.
-    { name: 'side lunge', pose: pose({
-      hipX: -0.1, hipY: -0.46, hipZ: 0.06, hipPitch: 24, spinePitch: 14, spineRoll: -10, headPitch: -26,
-      L: { footX: 0.03, footZ: 0, footYaw: 8, knee: 30, swing: 30, out: 96, elbow: 10, fist: 6, wrist: -12 },
-      R: { footX: 0.78, footY: 0.02, footZ: -0.04, footYaw: 20, footRoll: 0, knee: 20, swing: 10, out: 128, elbow: 8, fist: 6, shrug: 10 },
-    }) },
+    { name: 'cork 720', trick: 'cork', hop: 1.1, pose: mix(TUCK, GRAB, 0.55) },
+    { name: 'superman', trick: 'superman', hop: 0.95, pose: FLYING },
+    { name: 'side flip', trick: 'side', hop: 1.1, pose: STRADDLE },
+    { name: 'flat spin', trick: 'flat', hop: 1.1, pose: SPREAD },
+    { name: 'webster', trick: 'webster', hop: 1, pose: SPLIT },
+    { name: '720 spin', trick: 'spire', hop: 0.7, pose: SPIRE },
+    { name: 'misty flip', trick: 'misty', hop: 1.15, pose: mix(TUCK, GRAB, 0.35) },
   ],
 }
 

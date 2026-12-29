@@ -2,6 +2,7 @@ import * as T from 'three'
 import { newSpot, spotAt } from './coils.ts'
 import { calm } from './device.ts'
 import { Filmer } from './filmer.ts'
+import { Hills } from './hills.ts'
 import { center, curvature } from './path.ts'
 import type { Performer } from './performer.ts'
 import { clamp, HEIGHT, LANE_WIDTH, loopLength, loopPace, METER, type Loop } from './course.ts'
@@ -25,7 +26,10 @@ const LOOP_RIDE = { behind: [4.2, 2.9], above: [2.2, 1.45], fov: 68 } as const
 /** Metres in which it goes over to that, and back. */
 const LOOP_BLEND = 4
 /** Metres ahead at which it looks on a slope, and the share of the slope behind her by which it stands higher or lower. */
-const SLOPE_AHEAD = 5
+const SLOPE_AHEAD = 3
+/** How fast it makes up for hills, and the most metres that it lags behind there. */
+const HILL_PACE = 2.3
+const HILL_LAG = 1.3
 const SLOPE_BEHIND = 0.55
 /** For players who want less motion it watches from the side instead, upright: radii and metres toward the sea, radii behind the middle, and radii up. */
 const LOOP_VIEW = { aside: 2, further: 3.5, behind: 0.8, height: 1 }
@@ -86,6 +90,7 @@ export class ChaseCamera {
   private rideShare = 0
   private readonly look = new T.Vector3()
   private readonly filmer = new Filmer(calm)
+  private readonly hills = new Hills(HILL_PACE, HILL_LAG)
   /** The low camera right behind her, instead of the wide view from above. */
   private close = false
   /** On its way from 0, the wide view, to 1, the close one. */
@@ -123,6 +128,7 @@ export class ChaseCamera {
     this.band = null
     this.closing = this.close ? 1 : 0
     this.filmer.reset()
+    this.hills.reset()
   }
 
   shake(amount: number): void {
@@ -145,7 +151,7 @@ export class ChaseCamera {
     if (!ready) this.blend = Math.min(1, this.blend + dt / TITLE_BLEND)
     this.reveal = 1 - eased(this.blend)
     const portrait = clamp((1.25 - lens.aspect) / 0.75)
-    const height = -run.y / HEIGHT
+    const height = -run.y / HEIGHT + this.hills.follow(run, dt)
     // Down a drop it comes along before she lands.
     if (run.grounded) this.floor = damp(this.floor, height, 14, dt)
     else if (height < this.floor) this.floor = damp(this.floor, height, 7, dt)
@@ -154,7 +160,7 @@ export class ChaseCamera {
     // A jump shows as a jump, but a flight off a huge ramp would take her out of the picture.
     const along = run.flight ? FLIGHT_ALONG : JUMP_ALONG
     this.lift = damp(this.lift, Math.max(-0.75, this.floor * (1 - along) + height * along), run.flight ? 12 : 8, dt)
-    this.grade = damp(this.grade, run.grounded && !run.loop ? -Math.tan(run.angle) * METER / HEIGHT : 0, 4, dt)
+    this.grade = damp(this.grade, run.grounded && !run.loop ? -Math.tan(run.angle) * METER / HEIGHT : 0, 1.6, dt)
     this.lane = damp(this.lane, run.lane * LANE_WIDTH, 8.5, dt)
     this.dipRate += (-120 * this.dip - 15 * this.dipRate) * dt
     this.dip += this.dipRate * dt

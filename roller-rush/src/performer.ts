@@ -31,10 +31,12 @@ const FLAT = 80 * Math.PI / 180
 /** Seconds from touching down to skating on. */
 const LANDING_TIME = 0.46
 /** Seconds that she holds a pose for a well-timed tap, and how much of it she shows if the tap was only good. */
-const STYLE_TIMES: Readonly<Record<Stage, number>> = { air: 0.4, rail: 0.4, wall: 0.4, slide: 0.42, loop: 0.4 }
+const STYLE_TIMES: Readonly<Record<Stage, number>> = { air: 0.4, rail: 0.4, wall: 0.4, slide: 0.42, loop: 0.66 }
 const HALF_STYLE = 0.6
 /** Share of that time in which a turn is over. A ride can end 0.3 seconds after a tap, and she has to land on her skates. */
 const TURNED = 0.74
+/** Share of that time after which she is back on curved track from a hop. */
+const HOPPED = 0.82
 /** Angle by which she leans off a wall that she rides. Almost flat, so that it looks as if she fell the other way. */
 const RIDE_ANGLE = 64 * Math.PI / 180
 
@@ -200,7 +202,8 @@ export class Performer {
   strike(run: Run, perfect: boolean): void {
     const stage = this.stage = run.struck
     // Two flips at once would be a mess, and one that is not over at the landing would put her on her head.
-    const roomy = run.spin === 0 && this.remaining(run) > STYLE_TIMES[stage] * TURNED
+    // Curved track is long enough for any of them.
+    const roomy = run.loop !== null || run.spin === 0 && this.remaining(run) > STYLE_TIMES[stage] * TURNED
     do this.style = STYLES[stage][this.rounds[stage]++ % STYLES[stage].length]
     while (this.style.trick && !roomy)
     this.hand = run.riding?.side ?? (run.grinding ? this.grindSide : this.jump % 2 ? 1 : -1)
@@ -476,6 +479,11 @@ export class Performer {
       if (run.spin > 0) turnBy.premultiply(this.flip(this.trick, 1 - run.spin, this.jump % 2 ? 1 : -1))
       this.root.position.add(pivot.clone().applyQuaternion(spin)).sub(pivot.clone().applyQuaternion(spin.clone().multiply(turnBy)))
       this.root.quaternion.multiply(turnBy)
+    }
+    if (this.styled < 1 && this.style.hop) {
+      // Up from the track, which can be any direction.
+      const t = clamp(this.styled / HOPPED)
+      this.root.position.addScaledVector(new T.Vector3(0, 1, 0).applyQuaternion(spin), this.style.hop * this.flair * 4 * t * (1 - t))
     }
     this.root.updateMatrixWorld(true)
     this.middle.set(0, CENTRE_OF_MASS - run.crouch * 0.35, 0).applyMatrix4(this.root.matrixWorld)

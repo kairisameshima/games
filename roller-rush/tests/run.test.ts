@@ -28,8 +28,8 @@ function loseShield(run: Run): void {
   run.course.hazards = []
   run.shield = true
   // Below the deck behind her as well as the one ahead, whichever is lower.
-  const { decks } = run.course, behind = decks.findLast(({ start }) => start <= run.x)!, ahead = decks.find(({ start }) => start > run.x)!
-  run.y = 147 + Math.max(groundAt(behind, Math.min(run.x, behind.end)), run.x > behind.end ? ahead.y : -Infinity)
+  const { decks } = run.course, behind = decks.findLast(({ start }) => start <= run.x), ahead = decks.find(({ start }) => start > run.x)!
+  run.y = 147 + Math.max(behind ? groundAt(behind, Math.min(run.x, behind.end)) : -Infinity, !behind || run.x > behind.end ? ahead.y : -Infinity)
   run.step()
   assert.equal(run.events.at(-1), 'save')
 }
@@ -221,10 +221,12 @@ test('pads throw her over their gap without a jump, and higher if she slams onto
   assert.ok(height(true) > height(false) + 100)
 })
 
-test('no jump crosses the gap beside a wall, but a ride along it does, from the deck and from the air', () => {
+test('no jump crosses the gap beside a wall at the calm pace, but a ride along it does, from the deck and from the air', () => {
   const jumper = reach('board')
   jumper.run.shield = false
   jumper.run.course.stars = []
+  jumper.run.course.cleanFrom = jumper.run.x
+  jumper.run.boost = 1
   skateTo(jumper.run, jumper.edge)
   jumper.run.jump()
   for (let t = 0; t < 0.43; t += STEP) jumper.run.step()

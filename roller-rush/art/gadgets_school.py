@@ -549,12 +549,13 @@ def build_crawl_front():
     lintel_h = 0.5
     b.box('timber', TIMBER, (0.0, 0.0, H - lintel_h / 2), (half_w + post_w / 2, depth / 2, lintel_h / 2), bevel=0.012)
     hazard_stripe(b, (0.0, -depth / 2 - 0.003, H - lintel_h - 0.03), width - 0.3, 0.08, 0.015)
-    sign_w, sign_h = 2.6, 1.2
-    panel(b, SIGNS, WHITE, (-sign_w / 2, -depth / 2 - 0.01, H - lintel_h - sign_h - 0.08), (1, 0, 0), (0, 0, 1),
+    # Its lower edge leaves room to slide below, so it covers the lintel.
+    sign_w, sign_h, sign_z = 2.6, 1.2, 1.32
+    panel(b, SIGNS, WHITE, (-sign_w / 2, -depth / 2 - 0.03, sign_z), (1, 0, 0), (0, 0, 1),
           sign_w, sign_h, uv_name='crawl_sign')
     for s in (-1, 1):
-        b.tube('steel', STEEL_D, [(s * sign_w / 2, -depth / 2 - 0.01, H - lintel_h - 0.08),
-                                   (s * sign_w / 2, -depth / 2 - 0.01, H - lintel_h - sign_h - 0.08)], 0.01, steps=5)
+        b.tube('steel', STEEL_D, [(s * sign_w / 2, -depth / 2 - 0.03, sign_z + sign_h),
+                                   (s * sign_w / 2, -depth / 2 - 0.03, sign_z)], 0.01, steps=5)
     obj = b.finish()
     return obj, (width, depth, H)
 

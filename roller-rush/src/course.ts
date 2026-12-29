@@ -74,8 +74,10 @@ const LOOP_LANE = 0.6
 const HELIX = { radius: 8, height: 350, span: 2.2, twice: 24 }
 /** A corkscrew: its radius in metres, the seconds that a turn should take, and the speed in metres per second from which on it has two. */
 const CORKSCREW = { radius: 3.4, time: 2.3, twice: 17 }
-/** How high above the ground the track may climb in each place. The aquarium has a roof. */
-const CEILING: Readonly<Record<Venue, number>> = { pier: 950, school: 450, aquarium: 180 }
+/** How high above the ground the track may climb in each place. In the glass tunnel of the aquarium it stays flat. */
+const CEILING: Readonly<Record<Venue, number>> = { pier: 950, school: 450, aquarium: 0 }
+/** What needs more height than the glass tunnel has. */
+const TOWERING: ReadonlySet<Exit> = new Set(['mega', 'loop', 'helix', 'corkscrew'])
 /** Seconds that a climb takes and how steep it is on average, the least seconds of a dive and what it takes for every unit of height, and the seconds and steepness of a bump. */
 const CLIMB = { time: 1.6, grade: 0.52 }
 const DIVE = { time: 1.1, stretch: 1.6 }
@@ -95,9 +97,12 @@ const TUNNEL_APPROACH = 10
 /** Seconds of the calm pace that another deck takes at the least, with the gap before it. */
 const DECK_ROOM = 3.4
 /** The first deck on which each thing turns up, one at a time so that it can be learned. */
-const FIRST = { wall: 3, ramp: 3, loop: 4, hill: 5, helix: 5, corkscrew: 6, stack: 6, mega: 7, wide: 8, board: 9, hop: 10, pads: 11, mover: 10, crawl: 11 }
+const FIRST = { wall: 3, ramp: 3, loop: 4, hill: 5, helix: 5, corkscrew: 6, stack: 6, wide: 7, board: 8, mega: 9, hop: 10, pads: 11, mover: 10, crawl: 11 }
 /** From here on anything can come. */
 const FREE = 12
+
+/** What comes instead where nothing may rise. */
+const FLAT_EXITS: readonly Exit[] = ['rails', 'board', 'wide', 'pads']
 
 /** The deck that ends in each kind of gap for the first time. */
 const INTRODUCED: Readonly<Partial<Record<number, Exit>>> = {
@@ -322,7 +327,7 @@ export class Course {
 
   /** Height at which the next deck starts. On high ground a gap may end far below. */
   private level({ end, exit }: Deck, id: number, { calm }: Tempo): number {
-    if (id < 3) return 0
+    if (id < 3 || this.ceiling(end) === 0) return 0
     if (exit === 'helix') return this.y - this.winding!.rise
     const near = tunnelDeck(legAt(end / METER)).start - end < calm * DECK_ROOM
     const step = (Math.floor(this.random() * 3) - 1) * 55, drop = this.random() < DROPS ? 200 + this.random() * 350 : 0
@@ -350,15 +355,22 @@ export class Course {
     return null
   }
 
+  /** Whether there is a place for it here at all. */
+  private suits(exit: Exit): boolean {
+    const venue = this.venueAt(this.decks.at(-1)!.end)
+    return exit === 'helix' ? venue === 'pier' : venue !== 'aquarium' || !TOWERING.has(exit)
+  }
+
   private choose(id: number, before: Exit): Exit {
     const due = INTRODUCED[id]
-    if (due) return due
+    if (due && this.suits(due)) return due
+    if (due) this.late.push(due)
     if (id < FIRST.loop) return 'jump'
-    const winds = this.venueAt(this.decks.at(-1)!.end) === 'pier'
-    const late = id > FIRST.pads ? this.late.findIndex(exit => exit !== before && (winds || exit !== 'helix')) : -1
+    const late = id > FIRST.pads ? this.late.findIndex(exit => exit !== before && this.suits(exit)) : -1
     if (late >= 0) return this.late.splice(late, 1)[0]
     const roll = this.random()
-    const exit: Exit = roll < 0.15 ? 'wide' : roll < 0.29 ? 'ramp' : roll < 0.47 ? 'rails' : id < FREE ? 'jump' : roll < 0.58 ? 'pads' : roll < 0.69 ? 'board' : roll < 0.75 ? 'mega' : roll < 0.81 ? 'loop' : roll < 0.89 ? 'corkscrew' : roll < 0.97 ? winds ? 'helix' : 'loop' : 'jump'
+    const wanted: Exit = roll < 0.15 ? 'wide' : roll < 0.29 ? 'ramp' : roll < 0.47 ? 'rails' : id < FREE ? 'jump' : roll < 0.58 ? 'pads' : roll < 0.69 ? 'board' : roll < 0.75 ? 'mega' : roll < 0.81 ? 'loop' : roll < 0.89 ? 'corkscrew' : roll < 0.97 ? 'helix' : 'jump'
+    const exit = this.suits(wanted) ? wanted : this.suits('loop') ? 'loop' : FLAT_EXITS[Math.floor(this.random() * FLAT_EXITS.length)]
     // Two of a kind in a row would be a rhythm of their own.
     return exit === before ? 'jump' : exit
   }

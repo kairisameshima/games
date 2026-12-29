@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { center } from './path.ts'
 import { clamp, HEIGHT, LANE_WIDTH, METER, groundAt, openingAt } from './course.ts'
+import { Hills } from './hills.ts'
 import type { Run } from './run.ts'
 
 const { damp, lerp, smoothstep, DEG2RAD } = T.MathUtils
@@ -99,6 +100,7 @@ function deckAt(run: Run, x: number): number | null {
 export class Filmer {
   private readonly shot: Shot = { eye: new T.Vector3(), look: new T.Vector3(), fov: 60, roll: 0 }
   private readonly crane = new Spring(8.5, 0.62)
+  private readonly hills = new Hills(6, 0.3)
   /** Around her: from shoulder to shoulder, and further to the side for a show. */
   private readonly orbit = new Spring(5.5, 0.8)
   private readonly swing = new Spring(7, 0.85)
@@ -121,6 +123,7 @@ export class Filmer {
   /** Starts over from where it belongs, without swinging there. */
   reset(): void {
     this.fresh = true
+    this.hills.reset()
   }
 
   /** `portrait` is 1 on upright phones and 0 on wide screens, `speed` runs from 0 to 1 and beyond at a raised pace, and `surge` is a burst of speed. */
@@ -151,7 +154,7 @@ export class Filmer {
     const distance = setup('distance') + further + 0.35 * this.air - SLIDE.closer * run.crouch
     // She falls faster than the camera, which leaves it above her with the landing in view.
     const lead = (run.vy < 0 ? LEAD.up : LEAD.down) * run.vy / HEIGHT
-    const level = Math.max(heightOf(run), DEEPEST) - lead + setup('eye') - SLIDE.lower * run.crouch - 0.3 * this.grind
+    const level = Math.max(heightOf(run), DEEPEST) - lead + this.hills.follow(run, dt) + setup('eye') - SLIDE.lower * run.crouch - 0.3 * this.grind
     if (this.fresh) {
       crane.jump(level)
       orbit.jump(shoulder)
@@ -179,7 +182,7 @@ export class Filmer {
     const yaw = between(this.pan, her - width(asideLimit), her + width(asideLimit))
     const depth = Math.hypot(across, along) * Math.cos(her - yaw)
     const head = Math.atan2(height + TALL - DUCK * run.crouch - LAID * run.tilt - eye.y, depth), skates = Math.atan2(height - eye.y, depth)
-    const tilt = between(Math.atan2(height * 0.6 + 0.5 - eye.y, along + AHEAD), head - tall(FRAMED), skates + tall(FRAMED))
+    const tilt = between(Math.atan2((height + this.hills.offset) * 0.6 + 0.5 - eye.y, along + AHEAD), head - tall(FRAMED), skates + tall(FRAMED))
     this.tilt = this.fresh ? tilt : damp(this.tilt, tilt, 11, dt)
     const pitch = between(this.tilt, head - tall(FRAMED_LIMIT), skates + tall(FRAMED_LIMIT))
     look.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(AHEAD).add(eye)

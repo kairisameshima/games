@@ -1004,7 +1004,7 @@ def build_crawl_front():
     for sx in (-1, 1):
         b.lathe('sand', BARNACLE, [(0.0, 0.0), (0.045, 0.02), (0.03, 0.045), (0.0, 0.055)],
                 center=(sx * CRAWL_RISER_X, 0.0, 0.06), steps=8)
-    panel_w, panel_bot, panel_top = W - 0.5, LOW - 0.35, TOP - 0.1
+    panel_w, panel_bot, panel_top = W - 0.5, LOW + 0.05, TOP - 0.1
     panel_cz = (panel_bot + panel_top) / 2
     panel_h = panel_top - panel_bot
     panel_y = -depth / 2 - 0.04
@@ -1013,7 +1013,7 @@ def build_crawl_front():
     gap = panel_w / (n_chev + 0.4)
     for i in range(n_chev):
         cx = -panel_w / 2 + gap * (i + 0.7)
-        chevron(b, (cx, panel_y - 0.025, panel_bot + 0.18), gap * 0.92, 0.09, panel_h - 0.36, tint=WHITE_NEON)
+        chevron(b, (cx, panel_y - 0.025, panel_bot + 0.1), gap * 0.92, 0.09, panel_h - 0.2, tint=WHITE_NEON)
     striped_board(b, panel_w + 0.1, 0.1, 0.03, (0.0, panel_y - 0.02, panel_top + 0.05), 0.24, [YELLOW, BLACKISH])
     striped_board(b, panel_w + 0.1, 0.1, 0.03, (0.0, panel_y - 0.02, panel_bot - 0.05), 0.24, [YELLOW, BLACKISH])
     bulb_row(b, (-panel_w / 2 - 0.05, panel_y - 0.03, panel_top + 0.05), (panel_w / 2 + 0.05, panel_y - 0.03, panel_top + 0.05), 0.62, size=0.03)
