@@ -13,7 +13,7 @@ export type Tally = (typeof TALLIES)[number]
 export type Goal = { tally: Tally; target: number; task: string }
 
 /** The outfits that are modelled from scratch. Every one of them has an alternate colourway. */
-export type BaseId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate' | 'flamenco' | 'bride' | 'goth' | 'strawberry' | 'diner' | 'ice' | 'jazz' | 'tennis' | 'player' | 'panda' | 'ballet' | 'boba' | 'rocka' | 'poodle' | 'harajuku' | 'army' | 'fire'
+export type BaseId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate' | 'flamenco' | 'bride' | 'goth' | 'strawberry' | 'diner' | 'ice' | 'jazz' | 'tennis' | 'player' | 'panda' | 'ballet' | 'boba' | 'rocka' | 'poodle' | 'harajuku' | 'army' | 'fire' | 'aerobics'
 
 /** An alternate shares its original's id with `-alt` after it. */
 export type OutfitId = BaseId | `${BaseId}-alt`
@@ -108,6 +108,7 @@ const BASES: readonly Original[] = [
   { id: 'harajuku', name: 'Cat Street', goal: { tally: 'streak', target: 5, task: 'Time 5 tricks in a row' }, dye: [0xff7ab8, 0xffb8d8, 0x9ae8ff], split: [0x7ac8ff, 0xb0e4ff, 0xfff0a0], wheels: 0xffe06a, hearts: true, trail: [0xffa8d8, 0x8af0ff] },
   { id: 'army', name: 'Boot Camp', goal: { tally: 'metres', target: 3000, task: 'Skate 3 km in all' }, dye: [0x1c120c, 0x3e2618, 0x7a4e2c], wheels: 0xffc06a },
   { id: 'fire', name: 'Five Alarm', goal: { tally: 'smashes', target: 18, task: 'Smash 18 stacks' }, dye: [0x4a1408, 0xa83410, 0xff8a30], wheels: 0xff5a2a, trail: [0xffc040, 0xff3a10] },
+  { id: 'aerobics', name: 'Feel the Burn', goal: { tally: 'hops', target: 20, task: 'Hop to 20 rails' }, dye: [0x6a3a14, 0xd89a3c, 0xffe08a], wheels: 0xff5aa8, trail: [0xff5aa8, 0x3ae0ea] },
 ]
 
 /** In the order a new player is likely to unlock them. For the wardrobe grid and stepping. */

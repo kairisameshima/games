@@ -71,4 +71,5 @@ export const COLORWAYS: Record<BaseId, Colorway> = {
   harajuku: { name: 'Neon Alley', goal: { tally: 'streak', target: 16, task: 'Time 16 tricks in a row' }, dye: [0x0c0a12, 0x1a1624, 0x6affd0], split: [0x3a0a4a, 0xb02ad0, 0xff6af0], wheels: 0x6affd0, trail: [0x6affd0, 0xff4ad8] },
   army: { name: 'Snow Patrol', goal: { tally: 'metres', target: 50_000, task: 'Skate 50 km in all' }, dye: [0x8a7448, 0xd8c088, 0xf8ecc8], wheels: 0xa8d8ff },
   fire: { name: 'Backdraft', goal: { tally: 'smashes', target: 100, task: 'Smash 100 stacks' }, dye: [0x120c0a, 0x2c1c14, 0x6a4428], wheels: 0xffe04a, trail: [0xfff080, 0xff8a20] },
+  aerobics: { name: 'High Impact', goal: { tally: 'hops', target: 110, task: 'Hop to 110 rails' }, dye: [0x140a0c, 0x3a1410, 0x8a2e20], wheels: 0x3ae0ea, trail: [0x3a6aff, 0xff5aa8] },
 }

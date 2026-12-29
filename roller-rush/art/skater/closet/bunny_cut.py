@@ -81,11 +81,11 @@ def sweetheart(x: np.ndarray, y: np.ndarray) -> np.ndarray:
     return front * (1 - toward_back) + back * toward_back
 
 
-def leg_line(x: np.ndarray, y: np.ndarray) -> np.ndarray:
-    """Hem of the leg opening: a steep line from the gusset to the hip bone in front, and a full seat behind."""
+def leg_line(x: np.ndarray, y: np.ndarray, hip: float = HIP_Z) -> np.ndarray:
+    """Hem of the leg opening: a steep line from the gusset up to `hip` at her side, and a full seat behind."""
     outward = np.clip((np.abs(x) - GUSSET_X) / (HIP_X - GUSSET_X), 0, 1)
-    front = GUSSET_FRONT_Z + (HIP_Z - GUSSET_FRONT_Z) * np.sin(outward * np.pi / 2)
-    back = GUSSET_BACK_Z + (HIP_Z - GUSSET_BACK_Z) * rig.smoothstep(0.0, 1.0, outward)
+    front = GUSSET_FRONT_Z + (hip - GUSSET_FRONT_Z) * np.sin(outward * np.pi / 2)
+    back = GUSSET_BACK_Z + (hip - GUSSET_BACK_Z) * rig.smoothstep(0.0, 1.0, outward)
     toward_back = rig.smoothstep(-0.03, 0.03, y)
     return front * (1 - toward_back) + back * toward_back
 

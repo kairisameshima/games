@@ -31,10 +31,10 @@ def bind_edges(cloth: bpy.types.Object, hem: float = 0.020) -> list[bpy.types.Ob
     return sewn_to(cloth, edges)
 
 
-def high_cut_suit(neckline: tailor.Reshape, regions: tuple[int, ...] = (rig.CHEST, rig.BELLY, rig.SHOULDER, rig.THIGH)) -> tuple[bpy.types.Object, list[bpy.types.Object]]:
-    """A bodysuit with a high leg. `neckline` is positive below its upper edge."""
+def high_cut_suit(neckline: tailor.Reshape, regions: tuple[int, ...] = (rig.CHEST, rig.BELLY, rig.SHOULDER, rig.THIGH), hip: float = bunny_cut.HIP_Z) -> tuple[bpy.types.Object, list[bpy.types.Object]]:
+    """A bodysuit whose legs are cut up to `hip`. `neckline` is positive below its upper edge."""
     join_thighs(bpy.data.objects['body'])
-    suit = tailor.fitted('bodysuit', 'suit', regions, [], 0.0048, opening=lambda co: np.minimum(neckline(co), co[:, 2] - bunny_cut.leg_line(co[:, 0], co[:, 1])),
+    suit = tailor.fitted('bodysuit', 'suit', regions, [], 0.0048, opening=lambda co: np.minimum(neckline(co), co[:, 2] - bunny_cut.leg_line(co[:, 0], co[:, 1], hip)),
                          hips=0.009, legs=0.010, slack=0.008, bending=9.0, frames=14)
     edges = []
     for loop in tailor.loops(suit):
