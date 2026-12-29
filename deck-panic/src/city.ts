@@ -1,17 +1,19 @@
 import * as THREE from 'three'
 import type { Builder } from './render/builder'
-import { fillShape, painted, sunRays } from './render/paint'
+import { fillShape, painted, plainZenith, sunRays } from './render/paint'
 
 const lit = 0xffd38a
+const zenith = '#3548b8'
 
 /** Morning over the City of London on the day of the closing. */
 export function dawn(): THREE.CanvasTexture {
   return painted(2048,900,ctx=>{
     const air = ctx.createLinearGradient(0,0,0,640)
-    for (const [stop,color] of [[0,'#3548b8'],[.34,'#7a6fe0'],[.6,'#ff8fa6'],[.82,'#ffc07a'],[1,'#ffe9a8']] as const) air.addColorStop(stop,color)
+    for (const [stop,color] of [[0,zenith],[.34,'#7a6fe0'],[.6,'#ff8fa6'],[.82,'#ffc07a'],[1,'#ffe9a8']] as const) air.addColorStop(stop,color)
     ctx.fillStyle = air
     ctx.fillRect(0,0,2048,900)
     sunRays(ctx,1024,560,2400,28,'#ffe2944d')
+    plainZenith(ctx,zenith,250)
     ctx.fillStyle = '#fff6d0'
     ctx.beginPath()
     ctx.arc(1024,560,128,0,7)

@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import type { Builder } from './render/builder'
-import { unshadowedLayer, veilLayer, VeilMaterial } from './render/ink'
-import { fillShape, painted, sunRays } from './render/paint'
+import { unshadowedLayer, veil, veilLayer, VeilMaterial } from './render/ink'
+import { fillShape, painted, plainZenith, sunRays } from './render/paint'
+import { assembled } from './pieces'
 import { backdrop, Scenery } from './scenery'
 import { calm, type View } from './stage'
 
@@ -40,6 +41,7 @@ function alpineSky({air,sun,disc,rays,cloud,ranges}: AlpineMood): THREE.CanvasTe
     ctx.fillStyle = gradient
     ctx.fillRect(0,0,2048,900)
     sunRays(ctx,sun[0],sun[1],2400,26,rays)
+    plainZenith(ctx,air[0][1],190)
     ctx.fillStyle = disc
     ctx.beginPath()
     ctx.arc(sun[0],sun[1],78,0,7)
@@ -63,7 +65,7 @@ function alpineSky({air,sun,disc,rays,cloud,ranges}: AlpineMood): THREE.CanvasTe
 export class Horizon {
   private readonly group = new THREE.Group()
 
-  constructor(scene: THREE.Scene,mood: AlpineMood,drop: number) {
+  constructor(scene: THREE.Object3D,mood: AlpineMood,drop: number) {
     backdrop(this.group,alpineSky(mood),460,202,{y:68-drop,z:-170})
     scene.add(this.group)
   }
@@ -95,6 +97,22 @@ export function peak(b: Builder,x: number,y: number,z: number,width: number,heig
     }
   })
   b.merged(()=>{ for (let i=0;i<line.length;i++) b.polygon([line[i],line[(i+1)%line.length],apex],snow) })
+}
+
+export function skis(b: Builder,color: number,apart = .17,length = 1.7): void {
+  for (const side of [-1,1]) {
+    b.box(side*apart,.03,0,.13,.04,length,color)
+    b.at(side*apart,.1,length/2+.1,{pitch:-.62},()=>b.box(0,0,0,.12,.04,.3,color))
+    b.box(side*apart,.06,-.05,.1,.05,.34,navy)
+    b.box(side*apart,.052,length*.3,.08,.01,.3,0xfff3dc)
+  }
+}
+
+/** The player's own pair, hung from the camera. They stay on from the chairlift to the snowmobile. */
+export function ownSkis(): THREE.Group {
+  const group = assembled(b=>b.at(0,-1.51,-2.2,{yaw:Math.PI},()=>skis(b,0x8a6fe0,.25,1.85)))
+  group.userData.ghost = true
+  return group
 }
 
 export function pine(b: Builder,height: number,green = 0x2f8f6a): void {
@@ -131,7 +149,7 @@ export class Snowfall {
   private readonly mesh: THREE.InstancedMesh
   private readonly seeds: Float32Array
 
-  constructor(scene: THREE.Scene,count: number,speed: number) {
+  constructor(scene: THREE.Object3D,count: number,speed: number) {
     const size = .034
     this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(size,size,size+speed*.012),new VeilMaterial({color:0xffffff,opacity:.85}),count)
     this.seeds = Float32Array.from({length:count*3},(_,i)=>{
@@ -158,6 +176,52 @@ export class Snowfall {
       mesh.setMatrixAt(i,flake.matrix)
     }
     mesh.instanceMatrix.needsUpdate = true
+  }
+}
+
+function puffPicture(seed: number): THREE.CanvasTexture {
+  return painted(512,288,ctx=>{
+    // The shaded underside first, so that the lit tops sit on it.
+    for (const [color,drop] of [['#b9c8f6',22],['#dfe8ff',10],['#ffffff',0]] as const) {
+      ctx.fillStyle = color
+      ctx.beginPath()
+      for (let k=0;k<7;k++) {
+        const x = 76+k*60, radius = 44+(k*37+seed*23)%34, y = 168+drop-(k*53+seed*31)%40-(3-Math.abs(k-3))*10
+        ctx.moveTo(x+radius,y)
+        ctx.arc(x,y,radius,0,7)
+      }
+      ctx.rect(76,150+drop,360,56)
+      ctx.fill()
+    }
+  })
+}
+
+/** Drawn clouds hanging in a stretch of air, for flying through. */
+export class CloudBank {
+  private readonly puffs: readonly THREE.Mesh<THREE.BufferGeometry,VeilMaterial>[]
+
+  constructor(scene: THREE.Object3D) {
+    const pictures = [0,1,2].map(puffPicture)
+    this.puffs = Array.from({length:18},(_,i)=>{
+      const puff = veil(new THREE.PlaneGeometry(1,1),{map:pictures[i%3],opacity:0,softness:1.4})
+      const size = 6+(i*37%50)*.1
+      puff.scale.set(i%2 ? size : -size,size*.5625,1)
+      puff.visible = false
+      puff.userData.ghost = true
+      return puff
+    })
+    scene.add(...this.puffs)
+  }
+
+  /** `advanced` is how far the camera has come through them, and `shown` how clearly they stand out, 0 to 1. */
+  animate(view: View,advanced: number,shown: number,slope: number): void {
+    for (const [i,puff] of this.puffs.entries()) {
+      const ahead = 7+i*1.7-advanced
+      puff.visible = shown>0 && ahead>.6
+      if (!puff.visible) continue
+      puff.position.set(view.x+(i*61%100)*.16-8,view.y+(i*43%100)*.055-2.9+ahead*slope,view.z-ahead)
+      puff.material.strength.value = .94*shown*THREE.MathUtils.smoothstep(ahead,.6,3.4)
+    }
   }
 }
 
@@ -206,7 +270,7 @@ export function snowfield(b: Builder,terrain: Terrain,columns: readonly number[]
 export class Summits {
   private readonly group = new THREE.Group()
 
-  constructor(scene: THREE.Scene,places: readonly (readonly [x: number,y: number,z: number,width: number,height: number])[]) {
+  constructor(scene: THREE.Object3D,places: readonly (readonly [x: number,y: number,z: number,width: number,height: number])[]) {
     const b = new Scenery(this.group)
     for (const [i,[x,y,z,width,height]] of places.entries()) peak(b,x,y,z,width,height,i*1.3+.4)
     b.finish(this.group).layers.set(unshadowedLayer)

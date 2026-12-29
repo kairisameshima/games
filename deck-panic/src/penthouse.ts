@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { looks } from './cast/looks'
 import { statue, type Stance } from './cast/statue'
 import { cloud, crest, dawn, tower } from './city'
+import { SwingDoors } from './doors'
 import { column, fragile, plantPot } from './furniture'
 import { lowSigns } from './low-sign'
 import { assembled, chandelier, Dropper } from './pieces'
@@ -11,7 +12,7 @@ import { fillShape, painted, sunRays } from './render/paint'
 import type { Lighting } from './render/renderer'
 import type { Beat } from './route'
 import { backdrop, Scenery } from './scenery'
-import { ahead, follow, placePosts, spread, type Knot, type PlacedPost, type SetPiece, type Stage, type View } from './stage'
+import { ahead, endOf, follow, placePosts, spread, stride, type Knot, type PlacedPost, type SetPiece, type Stage, type View } from './stage'
 
 const eye = 1.62
 const fov = 58
@@ -19,6 +20,13 @@ const half = 8
 const front = 7
 const back = -31.5
 const top = 6.2
+/** Way in from the lift, through the left wall. */
+const entrance = {z:4,width:2.8,height:2.4}
+/** Way out to the roof, and the rail second at which the player goes through it without approval. */
+const exit = {width:3,height:3.3}
+const doorsAt = 22
+/** From here on the right wall is solid, because the helipad stands on the roof next to it. */
+const glassEnds = -24.5
 
 const navy = 0x232f6e
 const cream = 0xfff0dc
@@ -32,13 +40,16 @@ const bronze = 0xd98a4a
 
 const firstLight: Lighting = {
   sun:[.78,.38,.42],sunColor:0xffd2a0,sunStrength:1.18,skyShade:0x9690e6,groundShade:0x9c66b4,rim:0xffb27a,
-  shafts:.14,ceiling:5.4,bloom:.4,saturation:1.15,shadowReach:13,
+  shafts:.14,bloom:.4,saturation:1.15,shadowReach:13,
   lamps:[[-5.4,3,-18,5.4],[0,4,-11,5],[0,2.8,-29,5]],
 }
 
+/** The last fight's desk stands in the middle, so the way out leads between it and the right-hand column. */
+const detour = (.6+3.54*spread())/2
 const path: readonly Knot[] = [
-  {at:0,x:-2.4,z:4.6,yaw:-.2},{at:2,x:-1.8,z:0,yaw:-.7,pitch:.02},{at:4.8,x:-2.6,z:-4.6,yaw:-.16},{at:7.6,x:-.3,z:-8.2,yaw:.2},
-  {at:10,x:2.2,z:-10.8,yaw:.7,pitch:.03},{at:13.2,x:3.1,z:-15.4,yaw:.2},{at:15.6,x:1.7,z:-18,yaw:.03},{at:18.4,x:0,z:-20,yaw:0,pitch:.02},{at:22,x:0,z:-23.8,yaw:0},
+  {at:0,x:-half-.3,z:entrance.z,yaw:-Math.PI/2,stride},{at:1.4,x:-4.5,z:3.5,yaw:-1.35},{at:3,x:-1.8,z:0,yaw:-.7,pitch:.02},{at:5.8,x:-2.6,z:-4.6,yaw:-.16},{at:8.6,x:-.3,z:-8.2,yaw:.2},
+  {at:11,x:2.2,z:-10.8,yaw:.7,pitch:.03},{at:14.2,x:3.1,z:-15.4,yaw:.2},{at:16.6,x:1.7,z:-18,yaw:.03},{at:19.4,x:0,z:-20,yaw:0,pitch:.02},
+  {at:20.9,x:detour,z:-23.8,yaw:-.14},{at:21.8,x:detour*.8,z:-26.6,yaw:.24},{at:23.6,x:0,z:back-.1,yaw:0,stride},
 ]
 
 /** The deal so far, updated live and wrong. */
@@ -184,7 +195,53 @@ const napping: Stance = {expression:'out',feet:{spread:.14,forward:.5,height:0},
 const signing: Stance = {expression:'worried',pose:{chestPitch:.42,headPitch:.3,leftX:.18,leftY:-.3,leftZ:.42,rightX:-.1,rightY:-.24,rightZ:.44,rightPoint:1,rightTwist:1}}
 const panicking: Stance = {expression:'shocked',pose:{leftX:.22,leftY:.28,leftZ:.06,rightX:-.22,rightY:.28,rightZ:.06,leftElbow:1,rightElbow:1,chestPitch:.1}}
 
-function shell(s: Scenery,scene: THREE.Scene): void {
+/** Panelling on the left, with the lift doors let into it. */
+function leftWall(s: Scenery): void {
+  const middle = (front+back)/2, length = front-back
+  const {z: at,width,height} = entrance
+  const near = at+width/2, far = at-width/2
+  s.merged(()=>{
+    s.box(-half-.1,top/2,(front+near)/2,.2,top,front-near,walnut)
+    s.box(-half-.1,top/2,(far+back)/2,.2,top,far-back,walnut)
+    s.box(-half-.1,(top+height)/2,at,.2,top-height,width,walnut)
+  })
+  for (const z of [near+.1,far-.1]) s.box(-half+.04,height/2+.05,z,.2,height+.1,.2,gold)
+  s.box(-half+.04,height+.1,at,.2,.2,width+.4,gold)
+  s.box(-half-.1,.01,at,.5,.03,width,gold)
+  for (let z=front-1.6;z>back;z-=3.2) {
+    if (Math.abs(z-at)>width/2+.3) s.box(-half+.06,2.6,z,.12,4.2,.24,0x8a3f34)
+    if (Math.abs(z-1.6-at)>width/2+1.2) s.box(-half+.03,1.1,z-1.6,.06,1.4,2.5,0xc9734a)
+  }
+  s.box(-half+.05,2,(far-.2+back)/2,.16,.1,far-.2-back,gold)
+  s.box(-half+.05,top-.5,middle,.2,.16,length,gold)
+}
+
+/** The city, seen through the glass on the right. */
+function skyline(outside: THREE.Object3D): void {
+  const picture = dawn()
+  backdrop(outside,picture,420,184,{x:150,y:18,z:-26,yaw:-Math.PI/2})
+  backdrop(outside,picture,420,184,{x:180,y:18,z:-210})
+  const b = new Scenery(outside)
+  for (let i=0;i<20;i++) {
+    const seed = (i*61+17)%100
+    tower(b,36+((i*37)%100)*.6,-64,14-i*4.6,9+(seed%4)*2,44+seed*.3+((i*37)%100)*.22,seed,[0x8d6fc8,0xa878c4,0x7560b8,0xc286b8][i%4])
+  }
+  for (let i=0;i<9;i++) b.at(24+(i%3)*9,-9+(i*5)%7,8-i*6.4,{yaw:-Math.PI/2},()=>cloud(b,0,0,0,1.3+(i%3)*.5))
+  b.finish(outside).layers.set(unshadowedLayer)
+}
+
+/** Drawn apart from the walls because it casts no shadow. The sun has to get in, and on the roof outside nothing holds it back. */
+function roof(scene: THREE.Scene): void {
+  const b = new Scenery(scene)
+  const middle = (front+back)/2, length = front-back
+  b.box(0,top+.1,middle,half*2+.4,.2,length,0x8f78d8)
+  for (let z=front-1.2;z>back;z-=2.4) b.box(0,top-.16,z,half*2,.32,.26,0x6b56b8)
+  for (const x of [-3.4,3.4]) b.box(x,top-.34,middle,.2,.12,length,gold)
+  b.box(half,top-.3,(front+glassEnds)/2,.4,.7,front-glassEnds,navy)
+  b.finish(scene).layers.set(unshadowedLayer)
+}
+
+function shell(s: Scenery): void {
   const middle = (front+back)/2, length = front-back
   s.mat(0,0,middle,half*2+.4,length,0xffdcc6)
   for (let row=0;row<length/2.2;row++) for (let i=0;i<7;i++) {
@@ -193,22 +250,30 @@ function shell(s: Scenery,scene: THREE.Scene): void {
   }
   for (const x of [-half+.5,half-.5]) s.mat(x,.004,middle,.2,length,gold)
   // Glass on the right, from the floor to the money.
-  s.box(half,.14,middle,.4,.28,length,navy)
-  s.box(half,top-.3,middle,.4,.7,length,navy)
-  s.box(half,3.5,middle,.12,.12,length,gold)
-  for (let z=front;z>=back;z-=2.4) s.box(half,top/2,z,z%4.8 ? .1 : .24,top,z%4.8 ? .1 : .3,gold)
-  // Panelling on the left.
-  s.box(-half-.1,top/2,middle,.2,top,length,walnut)
-  for (let z=front-1.6;z>back;z-=3.2) {
-    s.box(-half+.06,2.6,z,.12,4.2,.24,0x8a3f34)
-    s.box(-half+.03,1.1,z-1.6,.06,1.4,2.5,0xc9734a)
-  }
-  s.box(-half+.05,2,middle,.16,.1,length,gold)
-  s.box(-half+.05,top-.5,middle,.2,.16,length,gold)
-  s.box(0,top+.1,middle,half*2+.4,.2,length,0x8f78d8)
-  for (let z=front-1.2;z>back;z-=2.4) s.box(0,top-.16,z,half*2,.32,.26,0x6b56b8)
-  for (const x of [-3.4,3.4]) s.box(x,top-.34,middle,.2,.12,length,gold)
+  const glass = (front+glassEnds)/2, glazed = front-glassEnds
+  s.box(half,.14,glass,.4,.28,glazed,navy)
+  s.box(half,3.5,glass,.12,.12,glazed,gold)
+  for (let z=front;z>=glassEnds;z-=2.4) s.box(half,top/2,z,z%4.8 ? .1 : .24,top,z%4.8 ? .1 : .3,gold)
+  s.box(half+.1,top/2,(glassEnds+back)/2,.2,top,glassEnds-back,walnut)
+  s.box(half-.05,2,(glassEnds+back)/2,.16,.1,glassEnds-back,gold)
+  for (const z of [glassEnds,glassEnds-3.4,back+.2]) s.box(half-.06,top/2,z,.14,top,.3,0x8a3f34)
+  s.box(half-.08,3.4,-28,.1,.8,3.2,navy)
+  s.sign('EMERGENCY EXIT: RESIGN',half-.14,3.4,-28,3,.6,0x1d7a55,0xffffff,-Math.PI/2,.9)
+  leftWall(s)
   s.box(0,top/2,front+.1,half*2+.6,top,.2,walnut)
+  // First thing on the right for anyone coming in from the lift.
+  s.at(0,0,front,{yaw:Math.PI},()=>{
+    for (let i=0;i<5;i++) {
+      const x = (i-2)*3.2
+      s.box(x+1.6,2.6,.06,.24,4.2,.12,0x8a3f34)
+      s.box(x,1.1,.03,2.5,1.4,.06,0xc9734a)
+    }
+    s.box(0,2,.05,half*2,.1,.16,gold)
+    s.box(0,top-.5,.05,half*2,.16,.2,gold)
+    s.at(2.4,4.1,.08,{},()=>crest(s,1.05,navy,gold,.08))
+    s.box(-2.6,4.05,.06,5,1,.1,navy)
+  })
+  s.sign('EST. 1869 · REST: TBC',2.6,4.05,front-.13,4.7,.76,navy,gold,Math.PI,.75)
   const seat = founder()
   s.panel(seat,-half+.16,3.3,-3.2,1.9,2.5,Math.PI/2,.3)
   s.box(-half+.08,3.3,-3.2,.12,2.8,2.2,gold)
@@ -216,40 +281,33 @@ function shell(s: Scenery,scene: THREE.Scene): void {
   s.box(-half+.1,3.1,-17.6,.2,4,9.2,navy)
   s.panel(deals,-half+.22,3.1,-17.6,8.8,3.66,Math.PI/2,.88)
   s.box(-half+.2,1,-17.6,.4,.1,9.4,gold)
-
-  const picture = dawn()
-  backdrop(scene,picture,420,184,{x:150,y:18,z:-26,yaw:-Math.PI/2})
-  backdrop(scene,picture,420,184,{x:180,y:18,z:-210})
-  const b = new Scenery(scene)
-  for (let i=0;i<20;i++) {
-    const seed = (i*61+17)%100
-    tower(b,36+((i*37)%100)*.6,-64,14-i*4.6,9+(seed%4)*2,44+seed*.3+((i*37)%100)*.22,seed,[0x8d6fc8,0xa878c4,0x7560b8,0xc286b8][i%4])
-  }
-  for (let i=0;i<9;i++) b.at(24+(i%3)*9,-9+(i*5)%7,8-i*6.4,{yaw:-Math.PI/2},()=>cloud(b,0,0,0,1.3+(i%3)*.5))
-  b.finish(scene).layers.set(unshadowedLayer)
 }
 
 /** Doors to the helipad, held shut by process. */
-function farEnd(s: Scenery): void {
+function farEnd(s: Scenery,scene: THREE.Scene): SwingDoors {
   const z = back
-  s.box(0,top/2,z-.1,half*2+.6,top,.2,violet)
+  const {width,height} = exit
+  s.merged(()=>{
+    for (const side of [-1,1]) s.box(side*(half+.3+width/2)/2,top/2,z-.1,half+.3-width/2,top,.2,violet)
+    s.box(0,(top+height)/2,z-.1,width,top-height,.2,violet)
+  })
+  s.box(0,.01,z-.1,width,.03,.4,gold)
   for (const side of [-1,1]) {
-    s.at(side*1.05,0,z+.12,{},()=>{
-      s.box(0,1.7,0,2,3.4,.14,walnut)
-      s.box(0,2.5,.08,1.5,1.2,.05,0xc9734a)
-      s.box(0,.9,.08,1.5,1.2,.05,0xc9734a)
-      s.box(-side*.84,1.6,.14,.08,.9,.1,gold)
-    })
-    s.box(side*2.3,1.9,z+.2,.36,3.8,.4,gold)
+    s.box(side*(width/2+.2),1.9,z+.2,.36,3.8,.4,gold)
     s.box(side*5,2.6,z+.1,2.8,3.6,.1,0x9f7fe0)
     s.box(side*5,2.6,z+.12,2.4,3.2,.1,0x6b56b8)
   }
-  s.box(0,3.86,z+.2,5,.36,.5,gold)
+  s.box(0,3.86,z+.2,4.4,.36,.5,gold)
   s.at(0,4.85,z+.12,{},()=>{
     s.prism(Array.from({length:13},(_,i)=>[Math.cos(i/12*Math.PI)*1.9,-.8+Math.sin(i/12*Math.PI)*1.9] as const),0,.1,0xffc27a,.9)
     for (let i=0;i<7;i++) s.at(0,-.8,.12,{roll:(i-3)*.45},()=>s.box(0,.98,0,.07,1.9,.05,gold))
   })
   s.sign('BOARD APPROVAL REQUIRED',0,3.42,z+.46,3.8,.4,red,cream,0,.7)
+  return new SwingDoors(scene,{x:0,z:z+.02,width},(b,side)=>{
+    b.box(0,height/2,0,width/2-.01,height-.02,.12,walnut)
+    for (const y of [height*.27,height*.73]) for (const face of [-1,1]) b.box(0,y,face*.07,1.1,1.2,.04,0xc9734a)
+    for (const face of [-1,1]) b.box(-side*.62,1.6,face*.11,.08,.9,.1,gold)
+  })
 }
 
 function projector(): THREE.Group {
@@ -274,8 +332,12 @@ export function penthouse(scene: THREE.Scene,beat: Beat): Stage {
     return out
   })
   const s = new Scenery(scene)
-  shell(s,scene)
-  farEnd(s)
+  const outside = new THREE.Group()
+  scene.add(outside)
+  skyline(outside)
+  shell(s)
+  roof(scene)
+  const doors = farEnd(s,scene)
   let serial = 0
   for (const [stop,group] of posts.entries()) for (const [index,post] of group.entries()) {
     const facing = {x:Math.sin(post.yaw),z:Math.cos(post.yaw)}
@@ -323,10 +385,16 @@ export function penthouse(scene: THREE.Scene,beat: Beat): Stage {
   const arms = lowSigns(scene,beat,track,()=>top-1,.6,projector)
   scene.background = new THREE.Color(0x3548b8)
   scene.fog = new THREE.Fog(0xf0a8b8,30,150)
+  const way = endOf(path)
   return {
-    lighting:firstLight,view:track,floor:()=>0,
+    lighting:firstLight,view:track,floor:()=>0,outside,
+    // The boardroom shades the foot of the stairs, so it stands until the player is on them.
+    passage:{way:()=>way,seen:doorsAt-.05-beat.duration,light:[-1.3,1.2],gone:2.8},cues:[[doorsAt,'burst']],
     place(encounter,post,_seconds,spot): void { Object.assign(spot,posts[encounter][post]) },
-    animate(rail): void { for (const arm of arms) arm.animate(rail) },
+    animate(rail): void {
+      for (const arm of arms) arm.animate(rail)
+      doors.animate(rail-doorsAt)
+    },
     piece:encounter=>pieces.get(encounter),
   }
 }

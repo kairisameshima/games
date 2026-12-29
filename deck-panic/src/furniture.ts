@@ -87,14 +87,6 @@ export function shelves(b: Builder,width: number,height: number,wood: number,see
   }
 }
 
-export function door(b: Builder,width: number,height: number,color: number,trim: number): void {
-  b.box(0,height/2,0,width,height,.07,color)
-  for (const side of [-1,1]) b.box(side*(width/2+.06),height/2,.02,.12,height+.1,.14,trim)
-  b.box(0,height+.08,.02,width+.3,.16,.14,trim)
-  for (const y of [height*.28,height*.7]) b.box(0,y,.04,width*.66,height*.3,.02,trim)
-  b.cylinder(width*.38,height*.46,.08,.035,.035,.08,gold,8)
-}
-
 export function copier(b: Builder): void {
   b.box(0,.5,0,1.15,1,.72,0xe9edf6)
   b.box(0,1.04,0,1.2,.1,.76,0xb9c4da)

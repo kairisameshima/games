@@ -29,15 +29,6 @@ const scenes: Record<string, Panel[]> = {
     { kind: 'beat', text: '347 unread comments.', zoom: true, stamp: true },
     { kind: 'beat', text: 'Flight 2207 to London. Final boarding. Four minutes.', zoom: true },
   ],
-  gate: [
-    { kind: 'beat', text: 'GATE A2 → GATE F87.', zoom: true, stamp: true },
-    { kind: 'beat', text: 'Nine terminals. Three minutes. One tray of spilled hummus.' },
-  ],
-  cabin: [
-    { kind: 'card', loc: 'BUSINESS CLASS', time: 'SATURDAY · 7:40 AM · OVER THE ATLANTIC', awake: 25 },
-    { kind: 'beat', text: 'Silence. Then the seat in front reclines.' },
-    { kind: 'line', speaker: 'richard', text: 'Have you got a minute?', mood: 'smug', zoom: true },
-  ],
   dinner: [
     { kind: 'line', speaker: 'richard', text: 'The flight’s seven hours.' },
     { kind: 'line', speaker: 'you', text: 'Finally.' },

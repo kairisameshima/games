@@ -1,4 +1,5 @@
 import type { Shift, ShiftEvent } from './shift'
+import type { Cue } from './stage'
 
 /** How loud every track should come out, whatever level it was mastered at. */
 const musicLoudness = -20.8
@@ -215,6 +216,27 @@ export class Sound {
     this.thump(62,.2,.6,.2)
   }
 
+  cue(cue: Cue): void {
+    if (!this.context || this.muted) return
+    this.pan = 0
+    switch (cue) {
+      case 'burst':
+        this.thump(104,.32,1)
+        this.hiss({from:1500,to:220,seconds:.24,level:.6,width:.5})
+        // Both leaves knock against their stops.
+        this.thump(170,.1,.5,.3)
+        this.thump(150,.1,.4,.36)
+        break
+      case 'slide': this.hiss({from:620,to:2100,seconds:.8,level:.34,width:1.2}); break
+      case 'engine':
+        this.tone({from:52,to:124,seconds:1.6,level:.24,type:'sawtooth'})
+        this.tone({from:78,to:187,seconds:1.6,level:.12,type:'square'})
+        this.hiss({from:240,to:1100,seconds:1.5,level:.18})
+        break
+      case 'bell': this.chime([1047,1319],.16,.26); break
+    }
+  }
+
   hear(event: ShiftEvent,x: number): void {
     if (!this.context || this.muted) return
     this.pan = Math.max(-.8,Math.min(.8,(x/innerWidth*2-1)*.8))
@@ -278,7 +300,7 @@ export class Sound {
         break
       case 'enter': if (event.enemy.kind!=='boss') this.tone({from:260,to:520,seconds:.09,level:.09,type:'triangle'}); break
       case 'clear': this.chime([523,659,784,1047],.045,.22); this.thump(130,.16,.5); break
-      case 'travel': this.hiss({from:300,to:2600,seconds:.6,level:.4,width:.8}); break
+      case 'travel': if (!event.onward) this.hiss({from:300,to:2600,seconds:.6,level:.4,width:.8}); break
       case 'review':
         for (let i=0;i<8;i++) this.tick(1500+i*37,i*.07)
         this.thump(100,.3,.7,.72)

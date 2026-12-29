@@ -9,13 +9,18 @@ import { painted } from './render/paint'
 import type { Lighting } from './render/renderer'
 import type { Beat } from './route'
 import { backdrop, Scenery } from './scenery'
-import { calm, follow, placePosts, type Knot, type PlacedPost, type Stage, type View } from './stage'
+import { brow, calm, follow, placePosts, stride, type Knot, type PlacedPost, type Stage, type View } from './stage'
 
 const eye = 1.62
 const fov = 60
 const deckRadius = 15
 const edge = 13.4
 const pad = -9.4
+/** Stairs from the boardroom floor. They come up through the rim of the deck, facing the pad. */
+const stairs = {top:6.1,bottom:11.9,rise:3.4,half:1.65}
+const steps = 17
+/** The small landing at their foot, entered from the right. */
+const foyer = {near:14.8,right:3.5}
 
 const navy = 0x232f6e
 const cream = 0xfff0dc
@@ -33,7 +38,20 @@ const daybreak: Lighting = {
   shafts:.1,bloom:.42,saturation:1.17,shadowReach:14,
 }
 
-const path: readonly Knot[] = [{at:0,x:-1.2,z:3,yaw:-.26,pitch:.06},{at:2.4,x:0,z:0,yaw:0,pitch:.045},{at:8,x:.2,z:-1.4,yaw:0,pitch:.045}]
+const path: readonly Knot[] = [
+  {at:0,x:foyer.right,z:(foyer.near+stairs.bottom)/2,yaw:Math.PI/2,stride},{at:1.2,x:.6,z:12.9,yaw:.95,pitch:.14},{at:2.1,x:0,z:11,yaw:.08,pitch:.24},
+  {at:4.2,x:0,z:5.4,yaw:0,pitch:.1},{at:6.6,x:0,z:0,yaw:0,pitch:.045},{at:12.2,x:.2,z:-1.4,yaw:0,pitch:.045},
+]
+
+/** Height of the way up: the boardroom's floor, then the stairs, then the deck. */
+function climb(z: number): number {
+  return -stairs.rise*THREE.MathUtils.clamp((z-stairs.top)/(stairs.bottom-stairs.top),0,1)
+}
+
+/** The same for the player's eye, eased on to the first stair and off the last. */
+function climbed(z: number): number {
+  return stairs.rise/(stairs.bottom-stairs.top)*(brow(stairs.top-z,.9)-brow(stairs.bottom-z,.9))
+}
 
 /** Marquee letters over the pad. The ampersand has needed a bulb since March. */
 function marquee(s: Scenery): void {
@@ -60,6 +78,35 @@ function marquee(s: Scenery): void {
   s.at(0,y+2.7,z,{},()=>crest(s,1.15,navy,gold,.1))
 }
 
+/** Open to the sky, so that morning comes down the steps to meet the player. */
+function stairwell(s: Scenery): void {
+  const {top,bottom,rise,half} = stairs
+  const {near,right} = foyer
+  const run = (bottom-top)/steps, height = rise/steps, floor = -rise, parapet = 1
+  s.box((right-half-.2)/2,floor-.05,(near+bottom)/2,right+half+.2,.1,near-bottom,0xd9c2e6)
+  s.mat((right-half)/2+.1,floor+.01,(near+bottom)/2+.05,right+half-.6,1.7,crimson)
+  for (let i=0;i<steps;i++) {
+    const z = bottom-run*(i+.5), y = floor+height*(i+1)
+    s.box(0,(y+floor-.6)/2,z,half*2,y-floor+.6,run,i%2 ? 0xcdb6e2 : 0xbfa8da)
+    s.box(0,y+.008,z+.01,2.3,.02,run-.02,crimson)
+    for (const x of [-1.2,1.2]) s.box(x,y+.012,z+.01,.1,.02,run-.02,gold)
+  }
+  // Walls round the foyer and up both sides of the steps, each with a gilt coping.
+  const middle = (parapet+floor)/2, tall = parapet-floor, end = top-1.6
+  for (const [x,z,width,depth] of [
+    [-half-.1,(near+end)/2,.2,near-end],[half+.1,(bottom+end)/2,.2,bottom-end],
+    [(right+half)/2+.1,bottom-.1,right-half,.2],[(right-half)/2,near+.1,right+half+.4,.2],
+  ] as const) {
+    s.box(x,middle,z,width,tall,depth,lilac)
+    s.box(x,parapet+.05,z,width+.14,.1,depth+.14,gold)
+  }
+  const slope = Math.atan2(rise,bottom-top), along = Math.hypot(rise,bottom-top)
+  for (const side of [-1,1]) s.at(side*(half-.08),floor+rise/2+.92,(top+bottom)/2,{pitch:slope},()=>s.box(0,0,0,.08,.08,along,gold))
+  s.box(-half+.03,floor+1.95,(near+bottom)/2,.06,.86,2.5,navy)
+  s.sign('ROOF ↗ NO JUMPING TO CONCLUSIONS',-half+.07,floor+1.95,(near+bottom)/2,2.4,.7,navy,gold,Math.PI/2,.8)
+  for (const z of [bottom+.4,near-.4]) s.box(-half+.06,floor+2.9,z,.1,.34,.14,0xffe7a8,1)
+}
+
 function roofDeck(s: Scenery): void {
   s.cylinder(0,-.5,pad,deckRadius,deckRadius+.5,1,lilac,40)
   s.cylinder(0,-3,pad,deckRadius+.5,deckRadius-1,4,navy,40)
@@ -71,7 +118,12 @@ function roofDeck(s: Scenery): void {
   // Red carpet up to the pad, because someone important insisted.
   s.mat(0,.05,.6,3.1,9.4,crimson)
   for (const x of [-1.6,1.6]) s.mat(x,.054,.6,.12,9.4,gold)
-  for (let i=0;i<40;i++) {
+  // Short rails either side of the stairs, which come up where the full ones would stand.
+  for (const side of [-1,1]) s.at(side*2.52,0,3.78,{yaw:side*.19},()=>{
+    s.box(0,.5,0,1.36,.06,.08,gold)
+    s.box(0,.95,0,1.36,.08,.1,gold)
+  })
+  for (let i=2;i<39;i++) {
     const angle = i/40*Math.PI*2
     s.at(Math.sin(angle)*edge,0,pad+Math.cos(angle)*edge,{yaw:angle},()=>{
       s.box(0,.5,0,2.14,.06,.08,gold)
@@ -167,6 +219,7 @@ const penReady: Stance = {expression:'smug',feet:{spread:.13,forward:.4,height:0
 
 function track(rail: number,seconds: number,out: View): void {
   follow(path,rail,eye,fov,out)
+  out.y += climbed(out.z)
   if (calm.matches) return
   out.x += Math.sin(seconds*1.7)*.012
   out.y += Math.sin(seconds*2.9)*.008
@@ -177,6 +230,7 @@ export function helipad(scene: THREE.Scene,beat: Beat): Stage {
   const posts = placePosts(beat,track,()=>0)
   const s = new Scenery(scene)
   roofDeck(s)
+  stairwell(s)
   marquee(s)
   waterTower(s)
   signingTable(s)
@@ -231,7 +285,8 @@ export function helipad(scene: THREE.Scene,beat: Beat): Stage {
   scene.background = new THREE.Color(0x3548b8)
   scene.fog = new THREE.Fog(0xf0a0b4,46,240)
   return {
-    lighting:daybreak,view:track,floor:(x,z)=>Math.hypot(x,z-pad)<deckRadius ? 0 : -60,wind:new THREE.Vector3(-3.4,.5,1.6),
+    lighting:daybreak,view:track,wind:new THREE.Vector3(-3.4,.5,1.6),
+    floor:(x,z)=>z>stairs.top && Math.abs(x)<foyer.right+.2 ? climb(z) : Math.hypot(x,z-pad)<deckRadius ? 0 : -60,
     place(encounter,post,_seconds,spot): void { Object.assign(spot,posts[encounter][post]) },
     animate(_rail,seconds): void {
       const spin = calm.matches ? 0 : seconds

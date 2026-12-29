@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { airfield, airliner, apron } from './airfield'
+import { airliner, apron, surroundings, terminal, tubeRadius, tubeRing, tubeWall } from './airfield'
 import { looks } from './cast/looks'
 import { statue, type Stance } from './cast/statue'
 import { fragile, plantPot } from './furniture'
@@ -10,7 +10,7 @@ import { painted } from './render/paint'
 import type { Lighting } from './render/renderer'
 import type { Beat } from './route'
 import { backdrop, Scenery } from './scenery'
-import { ahead, calm, follow, placePosts, spread, type Knot, type PlacedPost, type SetPiece, type Stage, type View } from './stage'
+import { ahead, calm, endOf, follow, placePosts, spread, stride, type Knot, type PlacedPost, type SetPiece, type Stage, type View } from './stage'
 
 const eye = 1.62
 const fov = 58
@@ -18,6 +18,7 @@ const half = 8.6
 const front = 8
 const back = -51
 const crown = 7.3
+const tubeEnd = back-9.3
 
 const navy = 0x1c2a5c
 const cream = 0xfff3e0
@@ -37,7 +38,8 @@ const early: Lighting = {
 
 const path: readonly Knot[] = [
   {at:0,x:2.8,z:5.4,yaw:.36},{at:2.2,x:1,z:0,yaw:.7},{at:4.8,x:.8,z:-5,yaw:.06},{at:7.2,x:-.4,z:-9.4,yaw:-.62},{at:9.8,x:2.1,z:-13.8,yaw:.02},
-  {at:13,x:.8,z:-19,yaw:.5},{at:15.6,x:2.9,z:-24,yaw:.06},{at:18.2,x:-.4,z:-28.6,yaw:-.45},{at:20.6,x:1.2,z:-33,yaw:-.02},{at:24,x:0,z:-37.6,yaw:0,pitch:.035},{at:27,x:0,z:-42.6,yaw:0},
+  {at:13,x:.8,z:-19,yaw:.5},{at:15.6,x:2.9,z:-24,yaw:.06},{at:18.2,x:-.4,z:-28.6,yaw:-.45},{at:20.6,x:1.2,z:-33,yaw:-.02},{at:24,x:0,z:-37.6,yaw:0,pitch:.035},
+  {at:29,x:0,z:-50.4,yaw:0},{at:32.2,x:0,z:tubeEnd,yaw:0,stride},
 ]
 
 /** Lining of the vault from the springing line to the skylight. */
@@ -65,10 +67,8 @@ function vault(s: Scenery): void {
 }
 
 /** Morning over the taxiway, seen through full-height glass on the right. */
-function outside(scene: THREE.Scene,s: Scenery): void {
-  const picture = airfield()
-  backdrop(scene,picture,300,64,{x:92,y:17,z:-34,yaw:-Math.PI/2})
-  backdrop(scene,picture,300,64,{x:130,y:17,z:-180})
+function taxiway(scene: THREE.Object3D): void {
+  surroundings(scene,terminal.checkin,[1])
   const above = backdrop(scene,painted(8,64,ctx=>{
     const air = ctx.createLinearGradient(0,0,0,64)
     air.addColorStop(0,'#8fbcf5')
@@ -91,7 +91,9 @@ function outside(scene: THREE.Scene,s: Scenery): void {
     for (const [dx,dz] of [[-1,-.8],[1,-.8],[-1,.8],[1,.8]]) b.at(x+dx,apron+.35,z+dz,{pitch:Math.PI/2},()=>b.cylinder(0,0,0,.35,.35,.3,navy,10))
   }
   b.finish(scene).layers.set(unshadowedLayer)
+}
 
+function glazing(s: Scenery): void {
   const middle = (front+back)/2, length = front-back
   s.box(half,.24,middle,.5,.48,length,cream)
   s.box(half-.1,.52,middle,.72,.09,length,chili)
@@ -111,8 +113,8 @@ function carpetEdge(samples: readonly { x: number; z: number }[],i: number,side:
 function carpet(s: Scenery,width: number,color: number,y: number): void {
   const point: View = {x:0,y:0,z:0,yaw:0,pitch:0,roll:0,fov}
   const samples = Array.from({length:64},(_,i)=>{
-    follow(path,i/63*30,eye,fov,point)
-    return {x:point.x,z:point.z-Math.max(0,i-57)*1.6}
+    follow(path,i/63*path[path.length-1].at,eye,fov,point)
+    return {x:point.x,z:point.z}
   })
   s.merged(()=>{
     for (let i=1;i<samples.length;i++) s.polygon([carpetEdge(samples,i-1,-1,width/2,y),carpetEdge(samples,i-1,1,width/2,y),carpetEdge(samples,i,1,width/2,y),carpetEdge(samples,i,-1,width/2,y)],color)
@@ -321,39 +323,22 @@ function travellers(scene: THREE.Scene): void {
   }
 }
 
-function mouthRing(radius: number): (readonly [number,number])[] {
-  return Array.from({length:17},(_,i)=>{
-    const angle = -.38+i/16*(Math.PI+.76)
-    return [Math.cos(angle)*radius,1.7+Math.sin(angle)*radius*.94]
-  })
-}
-
 /** Red-carpeted tube to the gates, straight out of 1962. */
 function tubeMouth(s: Scenery): void {
   const z = back
-  const outer: (readonly [number,number])[] = [[half+.4,0],[half+.4,crown+.6],[-half-.4,crown+.6],[-half-.4,0]]
-  // Wall around the opening, in two halves so each outline stays simple.
-  const mouth = mouthRing(2.5)
-  const cut = mouth.length>>1
-  s.merged(()=>{
-    s.prism([[mouth[0][0],0],outer[0],outer[1],[0,crown+.6],...mouth.slice(0,cut+1).reverse()],z-.3,.3,cream)
-    s.prism([outer[3],[mouth[16][0],0],...mouth.slice(cut).reverse(),[0,crown+.6],outer[2]],z-.3,.3,cream)
-  })
-  for (let i=1;i<mouth.length;i++) {
-    const wide = mouthRing(2.86)
-    s.prism([mouth[i-1],wide[i-1],wide[i],mouth[i]],z,.12,i%2 ? chili : gold)
-  }
-  for (let k=0;k<9;k++) {
+  const mouth = tubeRing(tubeRadius), wide = tubeRing(2.86)
+  tubeWall(s,half+.4,crown+.6,z,cream)
+  for (let i=1;i<mouth.length;i++) s.prism([mouth[i-1],wide[i-1],wide[i],mouth[i]],z,.12,i%2 ? chili : gold)
+  const lining = [[mouth[0][0],0],...mouth,[mouth[mouth.length-1][0],0]]
+  for (let k=0;k<6;k++) {
     const depth = z-.3-k*1.5
-    const lining = mouthRing(2.5)
     for (let i=1;i<lining.length;i++) {
       const [ax,ay] = lining[i-1], [bx,by] = lining[i]
       s.polygon([[ax,ay,depth-1.5],[ax,ay,depth],[bx,by,depth],[bx,by,depth-1.5]],k%2 ? 0xfff6ec : 0xf0e4f6)
     }
     s.box(0,3.9,depth-.75,.5,.08,1,0xfff3d0,1)
   }
-  s.mat(0,.012,z-6.6,4.6,13.4,chili)
-  s.polygon([[-2.6,0,z-13.8],[2.6,0,z-13.8],[2.6,4.2,z-13.8],[-2.6,4.2,z-13.8]],0xffd890,.86)
+  s.mat(0,.012,(z+tubeEnd)/2,4.7,z-tubeEnd,chili)
   s.sign('GATES F1–F87 · 40 MIN WALK',0,5.2,z+.1,7,.74,navy,gold,0,.8)
   s.box(0,5.2,z+.03,7.4,1,.1,navy)
   for (const side of [-1,1]) {
@@ -400,7 +385,10 @@ export function checkin(scene: THREE.Scene,beat: Beat): Stage {
   carpet(s,3.9,gold,.006)
   carpet(s,3.6,chili,.01)
   vault(s)
-  outside(scene,s)
+  const outside = new THREE.Group()
+  scene.add(outside)
+  taxiway(outside)
+  glazing(s)
   counterRow(s,scene)
   clocks(s)
   tubeMouth(s)
@@ -461,8 +449,11 @@ export function checkin(scene: THREE.Scene,beat: Beat): Stage {
   const signs = lowSigns(scene,beat,track,()=>crown-1.2)
   scene.background = new THREE.Color(0x5b8fe8)
   scene.fog = new THREE.Fog(0xf4d8c8,30,110)
+  const way = endOf(path)
   return {
-    lighting:early,view:track,floor:()=>0,
+    lighting:early,view:track,floor:()=>0,outside,
+    // The walkway shows at the end of the tube from anywhere in the hall.
+    passage:{way:()=>way,light:[-2.4,.4]},
     place(encounter,post,_seconds,spot): void { Object.assign(spot,posts[encounter][post]) },
     animate(rail,seconds): void {
       belt.animate(seconds)

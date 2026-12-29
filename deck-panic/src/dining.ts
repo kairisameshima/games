@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { looks } from './cast/looks'
 import { statue, type Stance } from './cast/statue'
+import { Curtains } from './doors'
 import { column, fragile, plantPot } from './furniture'
 import { assembled, chandelier, drinksCart, Roller } from './pieces'
 import { unshadowedLayer } from './render/ink'
@@ -8,7 +9,7 @@ import { painted, sunRays } from './render/paint'
 import type { Lighting } from './render/renderer'
 import type { Beat } from './route'
 import { backdrop, Scenery } from './scenery'
-import { ahead, follow, placePosts, spread, type Knot, type SetPiece, type Stage, type View } from './stage'
+import { ahead, endOf, follow, placePosts, spread, stride, type Knot, type SetPiece, type Stage, type View } from './stage'
 import { banquette, bottle, candle, diningChair, flambes, flippedTable, laidTable } from './tableware'
 
 const eye = 1.62
@@ -19,6 +20,10 @@ const front = 6
 const back = -32
 const top = 5.4
 const bay = 3.8
+/** Way into the tasting room, in the right wall just past the bar. */
+const doorway = {z:-23.4,width:2.6,height:3.2}
+/** Rail second at which somebody sweeps its curtains aside. */
+const unveiled = 18.35
 
 const navy = 0x1c2a5c
 const cream = 0xfff0d6
@@ -37,7 +42,8 @@ const sunset: Lighting = {
 
 const path: readonly Knot[] = [
   {at:0,x:2.6,z:3.6,yaw:.2},{at:2,x:1.2,z:0,yaw:.62,pitch:.01},{at:3.5,x:2.5,z:-2.5,yaw:.4},{at:5.2,x:2.2,z:-5.6,yaw:.12},{at:7.6,x:.1,z:-8.5,yaw:-.1},
-  {at:10,x:-1.7,z:-10.6,yaw:-.84},{at:13.5,x:-2,z:-15.6,yaw:-.3},{at:17,x:0,z:-19.4,yaw:0,pitch:.02},{at:20,x:0,z:-22.4,yaw:0},
+  {at:10,x:-1.7,z:-10.6,yaw:-.84},{at:13.5,x:-2,z:-15.6,yaw:-.3},{at:17,x:0,z:-19.4,yaw:0,pitch:.02},{at:17.85,x:1.6,z:-20.9,yaw:-.74},
+  {at:19.05,x:4.4,z:-22.7,yaw:-1.34},{at:20.05,x:right+.2,z:doorway.z+.1,yaw:-Math.PI/2,stride},
 ]
 
 function london(): THREE.CanvasTexture {
@@ -255,15 +261,41 @@ function shellOfTheRoom(s: Scenery): void {
   s.mat(-.1,.005,middle,3.3,length,crimson)
   for (const x of [-1.6,1.4]) s.mat(x,.008,middle,.12,length,gold)
   for (let z=front-bay/2;z>back;z-=bay) s.at(left,0,z,{yaw:Math.PI/2},()=>archedWindow(s))
-  s.box(right+.1,top/2,middle,.2,top,length,emerald)
-  s.box(right-.03,.5,middle,.1,1,length,cream)
-  s.box(right-.05,1.03,middle,.14,.08,length,gold)
+  const near = doorway.z+doorway.width/2, far = doorway.z-doorway.width/2
+  s.merged(()=>{
+    s.box(right+.1,top/2,(front+near)/2,.2,top,front-near,emerald)
+    s.box(right+.1,top/2,(far+back)/2,.2,top,far-back,emerald)
+    s.box(right+.1,(top+doorway.height)/2,doorway.z,.2,top-doorway.height,doorway.width,emerald)
+  })
+  for (const [from,to] of [[front,near],[far,back]]) {
+    s.box(right-.03,.5,(from+to)/2,.1,1,from-to,cream)
+    s.box(right-.05,1.03,(from+to)/2,.14,.08,from-to,gold)
+  }
   s.box(right-.05,top-.3,middle,.16,.24,length,gold)
   s.box(0,top/2,back-.1,right-left+.6,top,.2,wine)
   s.box(0,top/2,front+.1,right-left+.6,top,.2,wine)
   s.box(0,top+.1,middle,right-left+.6,.2,length,0xb06cc0)
   for (let z=front;z>back;z-=bay) s.box(.2,top-.14,z,right-left,.28,.3,gold)
   for (const x of [-2.4,2.8]) s.box(x,top-.11,middle,.24,.22,length,gold)
+}
+
+function tastingRoomDoor(s: Scenery,scene: THREE.Scene): Curtains {
+  const {z,width,height} = doorway
+  s.at(right-.02,0,z,{yaw:-Math.PI/2},()=>{
+    for (const side of [-1,1]) {
+      s.box(side*(width/2+.12),height/2,.02,.24,height,.3,gold)
+      s.box(side*(width/2+.12),height+.02,.04,.34,.2,.4,cream)
+    }
+    s.box(0,height+.22,.04,width+.8,.36,.4,crimson)
+    s.box(0,height+.03,.06,width+.8,.07,.42,gold)
+    for (let i=0;i<13;i++) s.cylinder(-1.44+i*.24,height-.02,.2,.09,.07,.16,i%2 ? red : crimson,7)
+    s.box(0,height+.92,.02,4,.66,.12,navy)
+  })
+  s.sign('THE TASTING ROOM →',right-.1,height+.92,z,3.8,.5,navy,gold,-Math.PI/2,.8)
+  return new Curtains(scene,{x:right+.06,z,yaw:-Math.PI/2,width},b=>{
+    for (let fold=0;fold<7;fold++) b.cylinder(-.558+fold*.186,height/2,fold%2*.05,.13,.11,height,fold%2 ? red : crimson,8)
+    b.box(0,.09,.04,1.3,.07,.3,gold)
+  })
 }
 
 function houseRules(side: number): THREE.CanvasTexture {
@@ -337,7 +369,8 @@ export function dining(scene: THREE.Scene,beat: Beat): Stage {
   shellOfTheRoom(s)
   bar(s,scene)
   bandstand(s,scene)
-  for (const [i,z] of [-1,-5.6,-24.4].entries()) {
+  const curtains = tastingRoomDoor(s,scene)
+  for (const [i,z] of [-1,-5.6,-26.6].entries()) {
     s.box(right-.06,2.7,z,.1,1.86,1.5,gold)
     s.panel(portrait(portraits[i]),right-.12,2.7,z,1.34,1.7,-Math.PI/2,.35)
   }
@@ -358,7 +391,7 @@ export function dining(scene: THREE.Scene,beat: Beat): Stage {
       s.panel(houseRules(side),x,1.86,z+.455,.62,.92,0,.35)
     }
   }
-  for (const [i,[x,z]] of ([[-4.9,1.2],[-4.8,-7.8],[-4.9,-11.8],[-4.7,-16.2],[-4.4,-21.4],[4.6,1.8],[4.9,-2.6],[4.7,-6.6],[4.5,-22.6],[3.9,-26.2]] as const).entries()) {
+  for (const [i,[x,z]] of ([[-4.9,1.2],[-4.8,-7.8],[-4.9,-11.8],[-4.7,-16.2],[-4.4,-21.4],[4.6,1.8],[4.9,-2.6],[4.7,-6.6],[3.9,-26.2]] as const).entries()) {
     s.at(x,0,z,{},()=>{
       laidTable(s,.78,i%2 ? cream : 0xff8f8a,i%2 ? emerald : gold,i)
       for (const turn of [i*.7,i*.7+2.6]) s.at(Math.sin(turn)*1.15,0,Math.cos(turn)*1.15,{yaw:turn+Math.PI},()=>diningChair(s,i%2 ? crimson : emerald))
@@ -381,10 +414,15 @@ export function dining(scene: THREE.Scene,beat: Beat): Stage {
   const fires = flambes(scene,beat,track)
   scene.background = new THREE.Color(0x4a4fc0)
   scene.fog = new THREE.Fog(0xe08fae,24,90)
+  const way = endOf(path)
   return {
     lighting:sunset,view:track,floor:()=>0,
+    passage:{way:()=>way,seen:unveiled-.05-beat.duration,light:[-1.2,1.2]},cues:[[unveiled,'slide']],
     place(encounter,post,_seconds,spot): void { Object.assign(spot,posts[encounter][post]) },
-    animate(rail,seconds): void { for (const fire of fires) fire.animate(rail,seconds) },
+    animate(rail,seconds): void {
+      curtains.animate((rail-unveiled)/.9)
+      for (const fire of fires) fire.animate(rail,seconds)
+    },
     piece:encounter=>pieces.get(encounter),
   }
 }

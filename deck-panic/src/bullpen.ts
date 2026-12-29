@@ -2,14 +2,15 @@ import * as THREE from 'three'
 import { looks, type Look } from './cast/looks'
 import { ducking } from './cast/moves'
 import { statue, type Stance } from './cast/statue'
-import { column, copier, cubicle, desk, door, fragile, officeChair, plantPot, roundTable, shelves } from './furniture'
+import { SwingDoors } from './doors'
+import { column, copier, cubicle, desk, fragile, officeChair, plantPot, roundTable, shelves } from './furniture'
 import { Dropper, mailCart, projectorScreen, Roller } from './pieces'
 import { unshadowedLayer, veil } from './render/ink'
 import { fillShape, painted, sunRays } from './render/paint'
 import type { Lighting } from './render/renderer'
 import type { Beat } from './route'
 import { backdrop, Scenery } from './scenery'
-import { ahead, follow, placePosts, spread, type Knot, type SetPiece, type Stage, type View } from './stage'
+import { ahead, endOf, follow, placePosts, spread, stride, type Knot, type SetPiece, type Stage, type View } from './stage'
 
 const eye = 1.6
 const fov = 48
@@ -18,6 +19,10 @@ const right = 8
 const top = 3.7
 const hallEnd = -64
 const corridorEnd = -84
+const doorWidth = 2.6
+const doorHeight = 2.7
+/** Rail second at which the managing director's doors fly open. */
+const doorsAt = 31.2
 
 const navy = 0x1c2a5c
 const cream = 0xfff3dc
@@ -33,9 +38,9 @@ const path: readonly Knot[] = [
   {at:0,x:.3,z:3.8,yaw:.08},{at:1.6,x:0,z:0,yaw:.6},{at:3.7,x:1.15,z:-5.6,yaw:.1},
   {at:6.4,x:-.3,z:-14,yaw:-.62},{at:8.9,x:-1.1,z:-20.4,yaw:-.02},{at:11.6,x:.4,z:-28,yaw:.62},
   {at:14.2,x:2.4,z:-34.4,yaw:.06},{at:17,x:1.8,z:-42,yaw:.42},{at:18.7,x:3.7,z:-46.6,yaw:.12},{at:20.2,x:2.1,z:-50.6,yaw:-.24},
-  {at:22.4,x:-.8,z:-57,yaw:-1.35},{at:24.6,x:-.3,z:-62,yaw:-.1},{at:27.4,x:0,z:-69,yaw:0},{at:30,x:0,z:-76,yaw:0},
+  {at:22.4,x:-.8,z:-57,yaw:-1.35},{at:24.6,x:-.3,z:-62,yaw:-.1},{at:27.4,x:0,z:-69,yaw:0},{at:32.8,x:0,z:corridorEnd+.1,yaw:0,stride},
 ]
-const office: readonly Knot[] = [{at:0,x:0,z:4.2,yaw:0},{at:2.4,x:0,z:0,yaw:0,pitch:-.02},{at:6,x:0,z:-1.4,yaw:0}]
+const office: readonly Knot[] = [{at:0,x:0,z:5.5,yaw:0,stride},{at:2.8,x:0,z:0,yaw:0,pitch:-.02},{at:6.4,x:0,z:-1.4,yaw:0}]
 
 const dusk: Lighting = {
   sun:[-.8,.4,.44],sunColor:0xffe2b8,sunStrength:1.16,skyShade:0x9a8fd8,groundShade:0x7a5fa6,rim:0xffb56b,
@@ -83,7 +88,7 @@ function sunset(): THREE.CanvasTexture {
 }
 
 /** Nearer towers in real geometry, so the view shifts as the camera runs past. */
-function towers(scene: THREE.Scene,length: number): void {
+function towers(scene: THREE.Object3D,length: number): void {
   const b = new Scenery(scene)
   for (let i=0;i<15;i++) {
     const seed = (i*61+17)%100
@@ -98,7 +103,7 @@ function towers(scene: THREE.Scene,length: number): void {
   b.finish(scene).layers.set(unshadowedLayer)
 }
 
-function skyline(scene: THREE.Scene,length: number): void {
+function skyline(scene: THREE.Object3D,length: number): void {
   const picture = sunset()
   backdrop(scene,picture,length+90,56,{x:left-58,y:9,z:-length/2+8,yaw:Math.PI/2})
   backdrop(scene,picture,length+90,56,{x:left-58+length/2,y:9,z:-length-60})
@@ -291,7 +296,9 @@ function hall(scene: THREE.Scene,beat: Beat): Stage {
     return out
   })
   const s = new Scenery(scene)
-  skyline(scene,96)
+  const outside = new THREE.Group()
+  scene.add(outside)
+  skyline(outside,96)
   s.merged(()=>{
     s.mat(0,0,(8+hallEnd)/2,right-left,8-hallEnd,carpet)
     for (let z=6;z>hallEnd;z-=4) for (let x=left+1;x<right;x+=4) s.mat(x+(z%8 ? 1 : 0),.003,z-1,2,2,carpetDark)
@@ -367,7 +374,7 @@ function hall(scene: THREE.Scene,beat: Beat): Stage {
   s.sign('NO EXIT BEFORE MIDNIGHT',-2.2,3.02,-34.6,4,.44,red,0xffffff)
   s.box(-2.2,3.02,-34.66,4.2,.64,.08,navy)
   dealRoom(s,scene)
-  corridor(s,scene,posts[5],stops[5],beat)
+  const doors = corridor(s,scene,posts[5],stops[5],beat)
   s.dress()
 
   const pieces = new Map<number,SetPiece>([
@@ -377,11 +384,16 @@ function hall(scene: THREE.Scene,beat: Beat): Stage {
   for (const piece of pieces.values()) scene.add(piece.object)
   scene.background = new THREE.Color(0xffb98a)
   scene.fog = new THREE.Fog(0xb886bd,22,86)
+  const way = endOf(path)
   return {
     lighting:{...dusk,lamps:[0,1,2,3,4,5,6,7,8,9,10,11].flatMap((i): [number,number,number,number][]=>[[3.6,3,1-i*6,5.4],[-2.6,3,-2-i*6,3.6]]).concat([[0,2.7,-67,4.6],[0,2.7,-73,4.6],[0,2.7,-79,4.6],[5.4,2.8,-57,5]])},
-    view:track,floor:()=>0,
+    view:track,floor:()=>0,outside,
+    passage:{way:()=>way,seen:doorsAt-.05-beat.duration,light:[-1.4,.8]},cues:[[doorsAt,'burst']],
     place(encounter,post,_seconds,spot): void { Object.assign(spot,posts[encounter][post]) },
-    animate(_rail,seconds): void { for (const tapeMaterial of tapes) tapeMaterial.window.value.x = seconds*.06 },
+    animate(rail,seconds): void {
+      for (const tapeMaterial of tapes) tapeMaterial.window.value.x = seconds*.06
+      doors.animate(rail-doorsAt)
+    },
     piece:encounter=>pieces.get(encounter),
   }
 }
@@ -421,7 +433,7 @@ function dealRoom(s: Scenery,scene: THREE.Scene): void {
 }
 
 /** Panelled walk to the corner office, past everyone who used to run the place. */
-function corridor(s: Scenery,scene: THREE.Scene,posts: readonly { x: number; z: number; stance: string; right: number }[],stop: View,beat: Beat): void {
+function corridor(s: Scenery,scene: THREE.Scene,posts: readonly { x: number; z: number; stance: string; right: number }[],stop: View,beat: Beat): SwingDoors {
   const half = 3, from = hallEnd, to = corridorEnd
   const length = from-to, middle = (from+to)/2
   s.box(0,-.05,middle,half*2,.1,length,0x5a2a3c)
@@ -453,11 +465,22 @@ function corridor(s: Scenery,scene: THREE.Scene,posts: readonly { x: number; z: 
     s.at(x,0,z,{},()=>column(s,1.1,.62,top,0x7a3f24,gold))
     fragile(scene,'trophy',x-side*.62,0,z+.2,0,2)
   }
-  s.at(0,0,to+.4,{},()=>{
-    s.box(0,top/2,-.2,half*2,top,.1,wood)
-    for (const side of [-1,1]) s.at(side*.68,0,0,{},()=>door(s,1.25,2.7,0x6b341f,gold))
+  s.at(0,0,to+.2,{},()=>{
+    const jamb = (half*2-doorWidth)/2
+    for (const side of [-1,1]) {
+      s.box(side*(doorWidth+jamb)/2,top/2,0,jamb,top,.12,wood)
+      s.box(side*(doorWidth/2+.07),doorHeight/2+.03,.06,.14,doorHeight+.06,.2,gold)
+    }
+    s.box(0,(top+doorHeight)/2,0,doorWidth,top-doorHeight,.12,wood)
+    s.box(0,doorHeight+.1,.06,doorWidth+.42,.16,.2,gold)
+    s.box(0,.012,0,doorWidth,.03,.36,gold)
   })
   s.sign('MANAGING DIRECTOR',0,3.12,to+.42,3,.4,gold,navy)
+  return new SwingDoors(scene,{x:0,z:to+.22,width:doorWidth},(b,side)=>{
+    b.box(0,doorHeight/2,0,doorWidth/2-.01,doorHeight-.02,.07,0x6b341f)
+    for (const y of [.28,.7]) for (const face of [-1,1]) b.box(0,doorHeight*y,face*.04,.84,doorHeight*.3,.02,gold)
+    for (const face of [-1,1]) b.cylinder(-side*.5,1.24,face*.08,.035,.035,.1,gold,8)
+  })
 }
 
 function portrait(s: Scenery,x: number,z: number,side: number): void {
@@ -475,8 +498,13 @@ function cornerOffice(scene: THREE.Scene,beat: Beat): Stage {
   const posts = placePosts(beat,officeTrack,()=>0)
   const s = new Scenery(scene)
   const half = 5.6, back = -9.4
-  skyline(scene,60)
-  backdrop(scene,sunset(),130,50,{x:8,y:8,z:back-52})
+  const outside = new THREE.Group()
+  scene.add(outside)
+  skyline(outside,60)
+  backdrop(outside,sunset(),130,50,{x:8,y:8,z:back-52})
+  // Front wall, which the player only ever sees from the corridor side.
+  for (const side of [-1,1]) s.box(side*(half+doorWidth/2)/2,top/2,5.55,half-doorWidth/2,top,.1,wood)
+  s.box(0,(top+doorHeight)/2,5.55,doorWidth,top-doorHeight,.1,wood)
   s.box(0,-.05,-2,half*2,.1,15,0x6b341f)
   s.merged(()=>{
     s.mat(0,.004,-4.4,7.4,6.4,0x27407c)
@@ -543,7 +571,7 @@ function cornerOffice(scene: THREE.Scene,beat: Beat): Stage {
   scene.fog = new THREE.Fog(0xc58fb8,20,90)
   return {
     lighting:{...dusk,sun:[-.72,.42,-.12],shafts:.14,lamps:[[0,3.2,-4.4,6],[3,3,-2,4.5],[-3,3,-2,4],[0,3,1,4.4]]},
-    view:officeTrack,floor:()=>0,
+    view:officeTrack,floor:()=>0,outside,
     place(encounter,post,_seconds,spot): void { Object.assign(spot,posts[encounter][post]) },
   }
 }

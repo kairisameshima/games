@@ -10,7 +10,8 @@ import { InkRenderer, restingEffects } from './render/renderer'
 import type { Beat } from './route'
 import type { Enemy, Flight, Shift, ShiftEvent, Struck } from './shift'
 import type { Panel } from './story'
-import { ahead, calm, spread, type SetPiece, type Spot, type Stage, type StageBuilder, type View } from './stage'
+import { ahead, calm, spread, type Cue, type SetPiece, type Spot, type StageBuilder, type View } from './stage'
+import { Take } from './take'
 
 interface Throw { root: THREE.Group; item: THREE.Mesh<THREE.BufferGeometry,InkMaterial>; streak: THREE.Mesh<THREE.BufferGeometry,VeilMaterial>; from: THREE.Vector3; at: THREE.Vector3; curve: number; spin: number }
 interface Shot { mesh: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; age: number; seconds: number; land(): void }
@@ -37,6 +38,12 @@ const spot: Spot = {x:0,y:0,z:0,yaw:0}
 const origin: Spot = {x:0,y:0,z:0,yaw:0}
 const still = new THREE.Vector3()
 
+/** Rays strike what is hidden as well, and the parts of a hidden group still call themselves visible. */
+function solid(object: THREE.Object3D | null): boolean {
+  for (let node = object; node; node = node.parent) if (!node.visible || node.userData.ghost) return false
+  return true
+}
+
 /** Shake that never visibly repeats. */
 function wobble(t: number,rate: number,offset: number): number {
   return Math.sin(t*rate+offset)*Math.sin(t*rate*.63+offset*2)
@@ -45,13 +52,17 @@ function wobble(t: number,rate: number,offset: number): number {
 export class World {
   readonly effects = restingEffects()
   readonly markers: Marker[] = []
+  /** What the set made heard during the last frame. */
+  cues: readonly Cue[] = []
+  private heardUntil = 0
   readonly renderer: InkRenderer
   /** Seconds the last shot takes to land, so sound and text can wait for it. */
   travelTime = 0
   private readonly stages: Record<string,StageBuilder>
-  private scene = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera(58,1,.05,250)
-  private stage?: Stage
+  private take?: Take
+  /** The cutscene panel on screen. */
+  private filmed?: Panel
   private readonly bankers = new Map<Enemy,Banker>()
   private readonly throws = new Map<Flight,Throw>()
   private readonly debris = new Debris()
@@ -94,25 +105,35 @@ export class World {
 
   resize(): void { this.renderer.resize() }
 
-  enter(beat: Beat): void {
+  /** Cuts to an area, or lets the camera carry on into it from the one before. */
+  enter(beat: Beat,onward = false): void {
+    this.player.equip(beat.id)
+    if (onward) {
+      this.take!.cross(this.clock)
+      this.heardUntil = 0
+      return
+    }
     this.leave()
-    this.scene = new THREE.Scene()
+    // Whatever a cut has skipped stays silent.
+    this.heardUntil = Infinity
     this.camera = new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.05,320)
     this.camera.rotation.order = 'YXZ'
-    this.stage = this.stages[beat.id](this.scene,beat)
-    this.scene.add(this.debris.root,this.camera,...this.pages)
+    this.take = new Take(this.stages,beat,set=>this.renderer.warm(set))
+    this.take.scene.add(this.debris.root,this.camera,...this.pages)
     this.camera.add(this.player.root)
-    this.player.equip(beat.id)
     for (const page of this.pages) page.visible = false
     this.debris.clear()
     this.clock = 0
-    this.stage.view(0,0,this.view)
+    this.take.view(0,0,this.view)
     this.wasAt.set(this.view.x,this.view.y,this.view.z)
   }
 
+  /** Builds another area of the chapter. For moments when a dropped frame goes unnoticed. */
+  load(): void { this.take?.load() }
+
   private leave(): void {
     this.cinema.clear()
-    this.scene.remove(this.debris.root,...this.pages)
+    this.filmed = undefined
     this.camera.remove(this.player.root)
     for (const banker of this.bankers.values()) banker.dispose()
     this.bankers.clear()
@@ -120,7 +141,8 @@ export class World {
     this.shots = []
     this.splats = []
     this.piece = this.pickup = undefined
-    this.scene.traverse(release)
+    this.take?.scene.remove(this.debris.root,...this.pages)
+    this.take?.dispose()
   }
 
   /** Slows and stops time around big moments. Returns the time the rules should advance. */
@@ -243,8 +265,7 @@ export class World {
   /** Distance to the first solid piece of scenery along the current ray. */
   private wall(): number {
     this.struckObject = undefined
-    const [hit] = this.ray.intersectObjects(this.scene.children.filter(child=>!child.userData.ghost && child!==this.camera && child!==this.debris.root),true)
-      .filter(({object})=>object.visible && !object.userData.ghost)
+    const hit = this.ray.intersectObjects(this.take!.solids(),true).find(({object})=>solid(object))
     if (!hit) return Infinity
     this.struckAt.copy(hit.point)
     this.struckNormal.copy(hit.face?.normal ?? facing).transformDirection(hit.object.matrixWorld)
@@ -254,12 +275,14 @@ export class World {
   }
 
   draw(shift: Shift,dt: number,pointer: { x: number; y: number }): void {
-    const {stage,camera,view,effects} = this
-    if (!stage) return
+    const {take,camera,view,effects} = this
+    if (!take) return
     this.clock += dt
     this.settleEffects(shift,dt)
-    stage.view(shift.rail,this.clock,view)
-    stage.animate?.(shift.rail,this.clock,dt)
+    take.view(shift.rail,this.clock,view)
+    take.animate(shift.rail,this.clock,dt,view)
+    this.cues = take.cues.filter(([at])=>at>this.heardUntil && at<=shift.rail).map(([,cue])=>cue)
+    this.heardUntil = shift.rail
     this.frame(shift,dt,pointer)
     this.velocity.set(view.x,view.y,view.z).sub(this.wasAt).divideScalar(Math.max(dt,.001))
     this.wasAt.set(view.x,view.y,view.z)
@@ -272,28 +295,32 @@ export class World {
       this.pickup.rotation.y += dt*2.4
       this.pickup.position.y += Math.sin(this.clock*3)*dt*.08
     }
-    this.debris.animate(dt,camera,stage.floor,stage.wind)
+    this.debris.animate(dt,camera,(x,z)=>take.floor(x,z),take.wind)
     this.mark(shift)
-    this.renderer.render(this.scene,camera,stage.lighting,effects,this.clock)
+    this.renderer.render(take.scene,camera,take.lighting,effects,this.clock)
   }
 
-  /** Plays a cutscene panel in the current set. */
-  film(panel: Panel,chapter: number,dt: number): void {
-    const {stage,camera,view} = this
-    if (!stage) return
+  /** Plays a cutscene panel in the current set, from wherever the shift stands in it. */
+  film(panel: Panel,{beat,rail}: Shift,dt: number): void {
+    const {take,camera,view} = this
+    if (!take) return
+    // Cutscenes cut between speakers anyway, which is the best place to hide a slow frame.
+    if (this.filmed && panel!==this.filmed) take.load()
+    this.filmed = panel
     this.clock += dt
-    stage.view(0,this.clock,view)
-    stage.animate?.(0,this.clock,dt)
+    take.view(rail,this.clock,view)
+    take.animate(rail,this.clock,dt,view)
     camera.aspect = innerWidth/innerHeight
     this.player.root.visible = false
-    this.cinema.frame(panel,view,this.scene,camera,this.effects,chapter,dt)
-    this.debris.animate(dt,camera,stage.floor,stage.wind)
-    this.renderer.render(this.scene,camera,stage.lighting,this.effects,this.clock)
+    this.cinema.frame(panel,view,take.scene,camera,this.effects,beat.chapter,dt)
+    this.debris.animate(dt,camera,(x,z)=>take.floor(x,z),take.wind)
+    this.renderer.render(take.scene,camera,take.lighting,this.effects,this.clock)
   }
 
   /** Clears the cutscene cast and hands the camera back to the player. */
   resume(): void {
     this.cinema.clear()
+    this.filmed = undefined
     this.player.root.visible = true
     Object.assign(this.effects,restingEffects())
   }
@@ -304,7 +331,7 @@ export class World {
     const danger = shift.life===1 && shift.mode==='play' ? .3+(calm.matches ? 0 : .1*Math.sin(this.clock*6)) : 0
     effects.hurt = Math.max(danger,effects.hurt-dt*1.7)
     effects.split = Math.max(0,effects.split-dt*22)
-    const rest = calm.matches ? 0 : this.stage?.rush ?? 0
+    const rest = calm.matches ? 0 : this.take!.rush
     effects.streaks = Math.max(shift.special || this.subject ? effects.streaks*.75 : rest,effects.streaks-dt*3)
     effects.impact = Math.max(0,effects.impact-dt*9)
     effects.crouch = shift.cover
@@ -350,33 +377,32 @@ export class World {
 
   private dress(shift: Shift): void {
     const place = shift.place!
-    this.piece = place.prop ? this.stage!.piece?.(shift.encounter) : undefined
-    if (this.piece && !this.piece.object.parent) this.scene.add(this.piece.object)
+    this.piece = place.prop ? this.take!.piece(shift.encounter) : undefined
     if (!place.pickup) return
     this.pickup = prop(place.pickup)
     this.pickup.scale.setScalar(1.5)
     this.pickup.userData.ghost = true
     const side = place.posts[0][0]<0 ? 1 : -1
     const {x,z} = ahead(this.view,side*1.15*spread(),3.6)
-    this.pickup.position.set(x,this.stage!.floor(x,z)+1.3,z)
+    this.pickup.position.set(x,this.take!.floor(x,z)+1.3,z)
     if (place.posts.some(post=>post[2]==='ride')) {
       this.pickup.position.set(side*.95*spread(),.28,-3.6)
       this.camera.add(this.pickup)
-    } else this.scene.add(this.pickup)
+    } else this.take!.scene.add(this.pickup)
   }
 
   private introduce(enemy: Enemy,shift: Shift): void {
     const {beat} = shift
     const items = ammunition[beat.chapter-1]
     const thrown: PropName = enemy.kind==='vp' || enemy.kind==='boss' ? 'redline' : items[enemy.serial%items.length]
-    const banker = new Banker(enemy,casting(enemy.kind,beat.chapter,beat.id,enemy.serial),thrown,shift.place!.posts[enemy.post][0],this.stage!.ride)
+    const banker = new Banker(enemy,casting(enemy.kind,beat.chapter,beat.id,enemy.serial),thrown,shift.place!.posts[enemy.post][0],this.take!.ride)
     banker.root.traverse(node=>{ node.userData.ghost = true })
     this.bankers.set(enemy,banker)
-    this.scene.add(banker.root)
+    this.take!.scene.add(banker.root)
   }
 
   private moveBankers(shift: Shift,dt: number): void {
-    const stage = this.stage!
+    const take = this.take!
     for (const [enemy,banker] of this.bankers) {
       if (!shift.enemies.includes(enemy)) {
         banker.root.removeFromParent()
@@ -384,8 +410,8 @@ export class World {
         this.bankers.delete(enemy)
         continue
       }
-      stage.place(shift.encounter,enemy.post,this.clock,spot)
-      if (enemy.state==='dash') stage.place(shift.encounter,enemy.from,this.clock,origin)
+      take.place(shift.encounter,enemy.post,this.clock,spot)
+      if (enemy.state==='dash') take.place(shift.encounter,enemy.from,this.clock,origin)
       banker.animate(dt,spot,origin,this.camera.position)
     }
   }
@@ -399,7 +425,7 @@ export class World {
     const root = new THREE.Group()
     root.add(item,streak)
     root.userData.ghost = true
-    this.scene.add(root)
+    this.take!.scene.add(root)
     const from = banker.hand(new THREE.Vector3())
     const lane = (flight.enemy.throwsLeft-1)*(flight.enemy.kind==='md' || flight.enemy.kind==='boss' ? .5 : 0)
     this.throws.set(flight,{root,item,streak,from,at:from.clone(),curve:lane+(flight.serial%2 ? .22 : -.22),spin:flight.serial%2 ? 9 : -9})
@@ -416,7 +442,7 @@ export class World {
       const t = flight.progress*(.7+.3*flight.progress)
       other.set(thrown.curve*.25,-.06,-.42).applyMatrix4(this.camera.matrixWorld)
       // The start travels with the camera on moving stages, or throws would lag behind.
-      if (this.stage!.ride) thrown.from.addScaledVector(this.velocity,dt)
+      if (this.take!.ride) thrown.from.addScaledVector(this.velocity,dt)
       point.lerpVectors(thrown.from,other,t)
       direction.set(thrown.curve*Math.sin(Math.PI*t),Math.sin(Math.PI*t)*(flight.heavy ? .55 : .3),0).applyQuaternion(this.camera.quaternion)
       point.add(direction)
@@ -508,7 +534,7 @@ export class World {
     this.travelTime = seconds
     const mesh = prop((['slide','memo','deck'] as const)[document])
     mesh.userData.ghost = true
-    this.scene.add(mesh)
+    this.take!.scene.add(mesh)
     const surface = struck ? undefined : this.struckObject
     const outward = this.struckNormal.clone()
     const away = this.ray.ray.direction.clone()
@@ -584,7 +610,7 @@ export class World {
         return
       }
       const {x,z} = banker.root.position
-      banker.fall(zone,document,away,this.stage!.floor(x,z),still.copy(this.velocity).multiplyScalar(this.stage!.ride ? .35 : 0))
+      banker.fall(zone,document,away,this.take!.floor(x,z),still.copy(this.velocity).multiplyScalar(this.take!.ride ? .35 : 0))
       banker.chest(point)
       this.debris.paper(point,direction.copy(away).multiplyScalar(2.4).setY(2.8),zone==='head' ? 14 : 9,4)
       const boss = enemy.kind==='boss'
@@ -675,12 +701,4 @@ export class World {
       if (where) markers.push({kind:'pickup',label:shift.pickup==='espresso' ? 'Rapid fire' : shift.life<5 ? '+1 reputation' : 'Coffee',...where})
     }
   }
-}
-
-function release(node: THREE.Object3D): void {
-  if (!(node instanceof THREE.Mesh || node instanceof THREE.Points || node instanceof THREE.Line)) return
-  if (node instanceof THREE.InstancedMesh) node.dispose()
-  if (node.userData.shared || node instanceof THREE.SkinnedMesh) return
-  node.geometry.dispose()
-  for (const material of Array.isArray(node.material) ? node.material : [node.material]) material.dispose()
 }

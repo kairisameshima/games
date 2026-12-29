@@ -1,15 +1,17 @@
 import * as THREE from 'three'
-import { chalet, groundAt, Horizon, pine, snowColor, Snowfall, snowfield, Summits, type AlpineMood, type Terrain } from './alpine'
+import { chalet, CloudBank, groundAt, Horizon, ownSkis, pine, skis, snowColor, Snowfall, snowfield, Summits, type AlpineMood, type Terrain } from './alpine'
 import { looks } from './cast/looks'
 import { statue, type Stance } from './cast/statue'
+import { Drive } from './drive'
 import { officeChair } from './furniture'
 import { hazardBoard, Oncoming } from './low-sign'
 import { assembled, Sweeper } from './pieces'
-import type { Builder } from './render/builder'
 import type { Lighting } from './render/renderer'
+import { arrival, booing, cable, chairLines, cheering, filming, RentalShed, shedLength, snowmobileBody, SummitStation } from './resort'
 import type { Beat } from './route'
 import { Scenery } from './scenery'
-import { ahead, calm, spread, Treadmill, type Ride, type Stage, type View } from './stage'
+import { fullPace, secondsToLeave } from './shift'
+import { ahead, brow, calm, follow, spread, Treadmill, type Knot, type Ride, type Spot, type Stage, type View } from './stage'
 
 const navy = 0x1c2a5c
 const cream = 0xfff3dc
@@ -22,9 +24,6 @@ const steel = 0xb4bdea
 const wood = 0x9a5a38
 const blue = 0x3d72d8
 
-const cheering: Stance = {expression:'grin',pose:{leftX:.34,leftY:.42,leftZ:.1,rightX:-.34,rightY:.36,rightZ:.14,leftGrip:0,rightGrip:0,chestPitch:-.08}}
-const filming: Stance = {expression:'focus',pose:{leftX:.1,leftY:.08,leftZ:.4,rightX:-.1,rightY:.08,rightZ:.4,leftElbow:.6,rightElbow:.6}}
-const booing: Stance = {expression:'shout',pose:{leftX:.14,leftY:.1,leftZ:.22,rightX:-.14,rightY:.1,rightZ:.22,leftElbow:.9,rightElbow:.9,chestPitch:.14}}
 const tumbling: Stance = {expression:'shocked',feet:{spread:.4,forward:.2,height:.2},pose:{hipY:-.3,chestPitch:-.3,chestRoll:.3,leftX:.5,leftY:.4,leftZ:0,rightX:-.5,rightY:.2,rightZ:.1,leftGrip:0,rightGrip:0}}
 
 /** Repeating bumps that vanish on the piste itself. */
@@ -33,25 +32,24 @@ function drift(x: number,z: number,length: number): number {
   return Math.sin(turn*2+x*.7)*.6+Math.sin(turn*3-x*1.3)*.4
 }
 
-function skis(b: Builder,color: number,apart = .17,length = 1.7): void {
-  for (const side of [-1,1]) {
-    b.box(side*apart,.03,0,.13,.04,length,color)
-    b.at(side*apart,.1,length/2+.1,{pitch:-.62},()=>b.box(0,0,0,.12,.04,.3,color))
-    b.box(side*apart,.06,-.05,.1,.05,.34,navy)
-    b.box(side*apart,.052,length*.3,.08,.01,.3,cream)
-  }
-}
+/** Where the last fight of an area is won. */
+function lastFight({encounters}: Beat): number { return encounters[encounters.length-1].at }
 
 // ------------------------------------------------------------------ lift ----
 
 const liftSpeed = 3.4
 const liftLength = 40
 const seatedEye = 1.42
-const cableHeight = 3.1
-const lines = 2.1
+/** Metres into each strip at which its pylon stands, and how far ahead of the camera none may be when the slope is swapped for the summit. */
+const pylonAt = 22
+const clearAhead = 11
+/** Metres per second at which the cloud comes to meet the chair. */
+const cloudDrift = 4
+/** Rail seconds before the end at which the cloud is thickest, and everything outside it changes. */
+const whiteout = 2.6
 
 const liftTerrain: Terrain = {
-  length:liftLength,slope:-.17,
+  length:liftLength,slope:-cable.rise,
   shape(x: number,z: number): number {
     const side = Math.abs(x)
     const bank = side<6 ? 0 : (side-6)*.42+(side-6)**2*.012
@@ -85,8 +83,8 @@ function liftChair(): THREE.Group {
     b.box(0,.5,-.4,1.4,.08,.08,navy)
     b.box(0,1.84,-.42,.1,2.7,.1,steel)
     b.at(0,1.2,-.42,{},()=>{ for (const side of [-1,1]) b.at(side*.34,-.3,0,{roll:side*.9},()=>b.box(0,0,0,.07,.9,.07,steel)) })
-    b.box(0,cableHeight,-.42,.34,.22,.56,navy)
-    for (const z of [-.6,-.24]) b.at(0,cableHeight+.05,z,{roll:Math.PI/2},()=>b.cylinder(0,0,0,.12,.12,.16,gold,10))
+    b.box(0,cable.height,-.42,.34,.22,.56,navy)
+    for (const z of [-.6,-.24]) b.at(0,cable.height+.05,z,{roll:Math.PI/2},()=>b.cylinder(0,0,0,.12,.12,.16,gold,10))
     b.box(0,.06,.53,.5,.2,.02,gold)
   })
 }
@@ -97,7 +95,7 @@ const riding: Ride = {
 }
 
 function pylon(s: Scenery,z: number): void {
-  const y = -z*.17
+  const y = -z*cable.rise
   for (const side of [-1,1]) {
     s.at(side*4.8,y-1.6,z,{},()=>{
       s.cylinder(0,0,0,.34,.22,12.4,teal,12)
@@ -107,9 +105,9 @@ function pylon(s: Scenery,z: number): void {
   }
   s.box(0,y+4.2,z,10.2,.34,.4,teal)
   s.box(0,y+4.5,z,10.4,.24,.5,snowColor)
-  for (const x of [-lines,0,lines]) {
+  for (const x of chairLines.slice(0,3)) {
     s.box(x*spread(),y+3.7,z,.5,.8,.12,navy)
-    for (const dz of [-.5,-.17,.17,.5]) s.at(x*spread(),y+cableHeight-.04,z+dz,{roll:Math.PI/2},()=>s.cylinder(0,0,0,.14,.14,.12,gold,10))
+    for (const dz of [-.5,-.17,.17,.5]) s.at(x*spread(),y+cable.height-.04,z+dz,{roll:Math.PI/2},()=>s.cylinder(0,0,0,.14,.14,.12,gold,10))
   }
 }
 
@@ -139,7 +137,7 @@ function liftSlope(s: Scenery,strip: THREE.Object3D): void {
     s.cylinder(0,2.44,0,.26,.26,.4,navy,12)
     s.prism([[-.07,1.5],[.07,1.5],[.1,1],[0,.86],[-.1,1]],.42,.04,red)
   },-.4)
-  pylon(s,-22)
+  pylon(s,-pylonAt)
 }
 
 function fondueCabin(): THREE.Group {
@@ -153,7 +151,7 @@ function fondueCabin(): THREE.Group {
     for (const side of [-1,1]) b.box(side*1.17,1.4,0,.04,.8,1.4,0xffe2a0,.7)
     b.box(0,2.3,0,2.1,.2,2,snowColor)
     b.box(0,2.74,0,.12,.9,.12,steel)
-    b.box(0,cableHeight+.06,0,.4,.24,.7,navy)
+    b.box(0,cable.height+.06,0,.4,.24,.7,navy)
     // The pot is the point.
     b.cylinder(0,.3,1.2,.34,.4,.4,gold,14)
     b.cylinder(0,.5,1.2,.37,.37,.06,0xffe27a,14,.4)
@@ -167,46 +165,62 @@ function fondueCabin(): THREE.Group {
   return group
 }
 
-/** The player's own seat: a bar across the lap and skis over a long drop. */
+/** The bar across the player's lap, pivoting on the chair's arms. */
 function lapBar(): THREE.Group {
-  const group = assembled(b=>{
-    b.at(0,-.66,-1.06,{pitch:Math.PI/2},()=>{ for (const side of [-1,1]) b.box(side*.86,.3,0,.07,.7,.07,navy) })
-    b.at(0,-.66,-1.1,{roll:Math.PI/2},()=>b.cylinder(0,0,0,.045,.045,1.74,gold,10))
-    b.at(0,-1.5,-2.2,{yaw:Math.PI,pitch:.08},()=>skis(b,red,.24,1.8))
+  const bar = assembled(b=>{
+    b.at(0,-.36,-1.21,{pitch:Math.PI/2},()=>{ for (const side of [-1,1]) b.box(side*.86,.3,0,.07,.7,.07,navy) })
+    b.at(0,-.36,-1.25,{roll:Math.PI/2},()=>b.cylinder(0,0,0,.045,.045,1.74,gold,10))
   })
-  group.userData.ghost = true
-  return group
+  bar.position.set(0,-.3,.15)
+  const seat = new THREE.Group()
+  seat.add(bar)
+  seat.userData.ghost = true
+  bar.traverse(node=>{ node.userData.ghost = true })
+  return seat
 }
 
 function cables(): THREE.Group {
   return assembled(b=>{
-    for (const x of [-lines,0,lines,4.4]) b.at(x*spread(),cableHeight-40*liftTerrain.slope,-40,{pitch:Math.atan(-liftTerrain.slope)+Math.PI/2},()=>b.cylinder(0,0,0,.05,.05,130,navy,6))
+    for (const x of chairLines) b.at(x*spread(),cable.height+40*cable.rise,-40,{pitch:Math.atan(cable.rise)+Math.PI/2},()=>b.cylinder(0,0,0,.05,.05,130,navy,6))
   })
 }
 
 /** Height of the chairs' footrests, which climbs with the cable. */
 function cableLine(_x: number,z: number): number { return z*liftTerrain.slope }
 
+const clearSky = {near:34,far:140,color:new THREE.Color(0xd5e4ff),background:new THREE.Color(0x2f6fe0)}
+const insideCloud = {near:1.4,far:9,color:new THREE.Color(0xeef3ff)}
+
 export function lift(scene: THREE.Scene,beat: Beat): Stage {
   const current: View = {x:0,y:seatedEye,z:0,yaw:0,pitch:0,roll:0,fov:58}
   const {slope} = liftTerrain
-  const slopes = new Treadmill(scene,liftLength,4,liftSlope,liftLength*slope)
-  const horizon = new Horizon(scene,bluebird,10)
-  const summits = new Summits(scene,[[-46,-26,-88,30,46],[38,-28,-104,34,58],[-4,-34,-130,40,54],[74,-24,-92,26,36],[-82,-22,-104,28,42]])
-  const flurry = new Snowfall(scene,90,liftSpeed)
+  const last = lastFight(beat), swap = beat.duration-whiteout
+  const outside = new THREE.Group()
+  scene.add(outside)
+  const slopes = new Treadmill(outside,liftLength,4,liftSlope,liftLength*slope)
+  const horizon = new Horizon(outside,bluebird,10)
+  const summits = new Summits(outside,[[-46,-26,-88,30,46],[38,-28,-104,34,58],[-4,-34,-130,40,54],[74,-24,-92,26,36],[-82,-22,-104,28,42]])
+  const flurry = new Snowfall(outside,90,liftSpeed)
   const wires = cables()
-  const seat = lapBar()
-  scene.add(wires,seat)
+  outside.add(wires)
+  const seat = lapBar(), own = ownSkis()
+  scene.add(seat,own)
+  const bank = new CloudBank(scene)
   const cabin = new Sweeper(fondueCabin(),current,cableLine,{side:4.4,forward:7,centre:1.3,radius:1.25,spin:1.2,hop:-.5})
   const beams = new Oncoming(scene,beat,liftSpeed*1.6,slope,hazardBoard)
-  scene.background = new THREE.Color(0x2f6fe0)
-  scene.fog = new THREE.Fog(0xd5e4ff,34,140)
+  const drive = new Drive(liftSpeed)
+  const lighting: Lighting = {...brightMorning}
+  const background = scene.background = clearSky.background.clone()
+  const fog = scene.fog = new THREE.Fog(clearSky.color,clearSky.near,clearSky.far)
+  let way: Spot | undefined
+  let advanced = 0
   return {
-    lighting:brightMorning,ride:riding,wind:new THREE.Vector3(-1.4,0,2.4),
+    lighting,ride:riding,wind:new THREE.Vector3(-1.4,0,2.4),outside,
+    passage:{way:()=>way,seen:-whiteout,light:[-whiteout,-whiteout+.7],haze:[-whiteout+.3,-.1],gone:0},
     floor:(x,z)=>groundAt(liftTerrain,x,z),
     view(_rail,seconds,out): void {
       const sway = calm.matches ? 0 : 1
-      const z = -seconds*liftSpeed
+      const z = -drive.distance
       Object.assign(out,{x:0,y:cableLine(0,z)+seatedEye+Math.sin(seconds*1.1)*.03*sway,z,yaw:Math.sin(seconds*.33)*.03*sway,pitch:.1+Math.sin(seconds*.8)*.008*sway,roll:Math.sin(seconds*.9)*.016*sway,fov:58})
       Object.assign(current,out)
     },
@@ -218,15 +232,37 @@ export function lift(scene: THREE.Scene,beat: Beat): Stage {
       spot.y = cableLine(0,spot.z)+bob
       spot.yaw = Math.atan2(current.x-spot.x,current.z-spot.z)*.5
     },
-    animate(rail,seconds): void {
-      const travelled = seconds*liftSpeed
+    animate(rail,seconds,dt,eye): void {
+      if (!way && rail>last) {
+        const blind = secondsToLeave(swap-last), whole = secondsToLeave(beat.duration-last)
+        const there = drive.distance+liftSpeed*blind
+        const gap = ((pylonAt-there)%liftLength+liftLength)%liftLength
+        // Slightly faster or slower, whichever keeps the next pylon out of sight at the swap.
+        const shift = gap>=clearAhead ? 0 : gap<clearAhead/2 ? gap+1.2 : gap-clearAhead
+        drive.aim(liftSpeed*blind+shift,blind,liftSpeed)
+        const end = there+shift+liftSpeed*(whole-blind)
+        way = {x:0,y:cableLine(0,-end)-.05,z:-end,yaw:0}
+      }
+      drive.advance(dt)
+      if (way) advanced += (drive.speed+cloudDrift)*dt
+      bank.animate(eye,advanced,THREE.MathUtils.smoothstep(rail,last,last+.9)*(1-THREE.MathUtils.smoothstep(rail,swap+.7,swap+1.9)),-slope)
+      const cloud = THREE.MathUtils.smoothstep(rail,last+.2,swap-.1)
+      lighting.mist = cloud
+      fog.near = THREE.MathUtils.lerp(clearSky.near,insideCloud.near,cloud)
+      fog.far = THREE.MathUtils.lerp(clearSky.far,insideCloud.far,cloud)
+      fog.color.lerpColors(clearSky.color,insideCloud.color,cloud)
+      background.lerpColors(clearSky.background,insideCloud.color,cloud)
+      const travelled = drive.distance
       slopes.animate(travelled)
       horizon.follow(current,-slope)
       summits.follow(current,travelled,-slope)
       flurry.animate(current,travelled,seconds,-slope)
       wires.position.set(0,cableLine(0,current.z),current.z)
-      seat.position.set(current.x,current.y,current.z)
-      seat.rotation.set(0,current.yaw,current.roll)
+      for (const mine of [seat,own]) {
+        mine.position.set(eye.x,eye.y,eye.z)
+        mine.rotation.set(0,eye.yaw,eye.roll)
+      }
+      seat.children[0].rotation.x = THREE.MathUtils.smootherstep(rail,beat.duration-1.9,beat.duration-.7)*2.3
       beams.animate(rail,current)
     },
     piece:encounter=>encounter===1 ? cabin : undefined,
@@ -238,6 +274,14 @@ export function lift(scene: THREE.Scene,beat: Beat): Stage {
 const pisteSpeed = 13
 const pisteLength = 36
 const skiEye = 1.6
+/** Metres from the eye to the tips of the skis. */
+const tipsAhead = 3.4
+/** Speed at which the skis run out onto the floor of the rental shed. */
+const brakingSpeed = 6.5
+/** Far enough down the run for the shed to appear as part of the haze. */
+const pisteHaze = 110
+/** Metres into a strip where the shed's mouth clears the inflatable arch. */
+const shedSpots = [0,2,19.6,24,30,36]
 
 const pisteTerrain: Terrain = {
   length:pisteLength,slope:.2,
@@ -282,7 +326,18 @@ const sledding: Ride = {
   pose:{chestPitch:.1,leftX:.34,leftY:-.3,leftZ:.26,rightX:-.34,rightY:-.3,rightZ:.26,leftGrip:.8,rightGrip:.8},
 }
 
-function pisteFloor(x: number,z: number): number { return groundAt(pisteTerrain,x,z) }
+const pisteColumns = [-34,-24,-17,-12,-8.4,-6,-4.7,-1.6,1.6,4.7,6,8.4,12,17,24,34] as const
+
+function crossSection(x: number): number { return pisteTerrain.shape(x,0) }
+
+/** The run falls away from z 0. Before that comes the level platform of the summit station. */
+function pisteFloor(x: number,z: number): number { return z>0 ? crossSection(x) : groundAt(pisteTerrain,x,z) }
+
+/** What the knees still give after the ground, rising or falling at `speed` metres per second, turned level at the start of an area. */
+function knees(speed: number,rail: number): number {
+  const since = rail/fullPace
+  return speed*since*Math.exp(-since/.22)
+}
 
 function flag(s: Scenery,x: number,z: number,color: number): void {
   s.at(x,pisteFloor(x,z),z,{},()=>{
@@ -294,7 +349,7 @@ function flag(s: Scenery,x: number,z: number,color: number): void {
 
 function pisteStrip(s: Scenery,strip: THREE.Object3D): void {
   // Corduroy left by the groomer.
-  snowfield(s,pisteTerrain,[-34,-24,-17,-12,-8.4,-6,-4.7,-1.6,1.6,4.7,6,8.4,12,17,24,34],9,Array.from({length:12},(_,i)=>[-4.3+i*.74,.3] as const),0xcfd8fc)
+  snowfield(s,pisteTerrain,pisteColumns,9,Array.from({length:12},(_,i)=>[-4.3+i*.74,.3] as const),0xcfd8fc)
   for (let i=0;i<30;i++) {
     const side = i%2 ? 1 : -1, x = side*(8.4+((i*37)%100)*.18), z = -((i*61)%100)/100*pisteLength
     s.at(x,pisteFloor(x,z),z,{},()=>pine(s,3.8+(i*29%100)*.04,i%3 ? 0x2f8f6a : 0x3f9f7c))
@@ -358,15 +413,20 @@ function giantSnowball(): THREE.Group {
   return group
 }
 
-function ownSkis(): THREE.Group {
-  const group = assembled(b=>b.at(0,-1.52,-2.15,{yaw:Math.PI,pitch:-.05},()=>skis(b,violet,.26,1.9)))
-  group.userData.ghost = true
-  return group
+/** Nearest place at least `reach` metres below the crest where the shed can stand. */
+function shedBeyond(reach: number): number {
+  const start = Math.floor(reach/pisteLength)*pisteLength
+  return start+(shedSpots.find(spot=>start+spot>=reach) ?? pisteLength)
 }
 
 export function piste(scene: THREE.Scene,beat: Beat): Stage {
-  const current: View = {x:0,y:skiEye,z:0,yaw:0,pitch:0,roll:0,fov:62}
+  const current: View = {x:0,y:skiEye,z:arrival,yaw:0,pitch:0,roll:0,fov:62}
   const {slope} = pisteTerrain
+  const last = lastFight(beat)
+  const drive = new Drive(liftSpeed)
+  const station = new SummitStation(scene,crossSection,pisteColumns)
+  let away = false
+  let way: Spot | undefined
   const run = new Treadmill(scene,pisteLength,5,pisteStrip,pisteLength*slope)
   const horizon = new Horizon(scene,golden,26)
   const summits = new Summits(scene,[[-58,-34,-110,32,52],[52,-36,-120,36,60],[4,-44,-150,46,52],[90,-30,-110,28,44]])
@@ -379,12 +439,19 @@ export function piste(scene: THREE.Scene,beat: Beat): Stage {
   scene.background = new THREE.Color(0x3f63d8)
   scene.fog = new THREE.Fog(0xf2d6e2,34,150)
   return {
-    lighting:afternoon,ride:sledding,rush:.26,floor:pisteFloor,wind:new THREE.Vector3(0,.6,7),
-    view(_rail,seconds,out): void {
-      const sway = calm.matches ? 0 : 1
+    lighting:afternoon,ride:sledding,floor:pisteFloor,wind:new THREE.Vector3(0,.6,7),
+    passage:{way:()=>way,light:[-.2,1.4],gone:0},
+    get rush(): number { return .26*drive.speed/pisteSpeed },
+    view(rail,seconds,out): void {
+      const sway = calm.matches ? 0 : THREE.MathUtils.smoothstep(rail,3,5.4)*(1-THREE.MathUtils.smoothstep(rail,last+.4,beat.duration-2.2))
       const carve = Math.sin(seconds*.72)*1.15*sway, turning = Math.cos(seconds*.72)*1.15*.72*sway
-      const z = -seconds*pisteSpeed
-      Object.assign(out,{x:carve,y:z*slope+skiEye+Math.abs(Math.sin(seconds*5.1))*.03*sway,z,yaw:-turning*.12,pitch:-.17,roll:-turning*.13,fov:62})
+      const z = arrival-drive.distance
+      const upright = THREE.MathUtils.smoothstep(rail,0,1.4), downhill = THREE.MathUtils.smoothstep(-z,-7,6)
+      const pace = drive.speed/pisteSpeed
+      Object.assign(out,{
+        x:carve,y:slope*brow(z,4)+THREE.MathUtils.lerp(seatedEye+.05,skiEye,upright)+knees(liftSpeed*cable.rise,rail)+Math.abs(Math.sin(seconds*5.1))*.03*sway,z,
+        yaw:-turning*.12,pitch:-.17*downhill,roll:-turning*.13,fov:THREE.MathUtils.lerp(58,62,upright)+(calm.matches ? 0 : Math.max(0,pace-1)*7),
+      })
       Object.assign(current,out)
     },
     place(encounter,post,seconds,spot): void {
@@ -396,15 +463,31 @@ export function piste(scene: THREE.Scene,beat: Beat): Stage {
       spot.y = pisteFloor(x,z)
       spot.yaw = Math.atan2(current.x-x,current.z-z)*.6+(calm.matches ? 0 : Math.cos(seconds*1.5+post*2.1)*.16)
     },
-    animate(rail,seconds): void {
-      const travelled = seconds*pisteSpeed
-      run.animate(travelled)
-      horizon.follow(current,-slope)
-      summits.follow(current,travelled,-slope)
-      flurry.animate(current,travelled,seconds,-slope)
+    animate(rail,seconds,dt,eye): void {
+      if (rail>0 && !away) {
+        away = true
+        if (rail>4) drive.cruise(pisteSpeed,pisteLength*3)
+        else drive.reach(pisteSpeed,3.9)
+      }
+      if (!way && rail>last) {
+        const below = drive.distance-arrival
+        const end = shedBeyond(below+pisteHaze)
+        way = {x:0,y:pisteFloor(0,-end),z:-end,yaw:0}
+        drive.aim(end-below,secondsToLeave(beat.duration-last),brakingSpeed)
+      }
+      if (away) drive.advance(dt)
+      const travelled = drive.distance
+      station.animate(seconds*liftSpeed)
+      run.animate(Math.max(0,travelled-arrival))
+      horizon.follow(eye,-slope)
+      summits.follow(eye,travelled,-slope)
+      flurry.animate(eye,travelled,seconds,-slope)
       ball.children[0].rotation.x = -travelled/1.15
-      own.position.set(current.x,current.y,current.z)
-      own.rotation.set(current.pitch*.6,current.yaw,current.roll,'YXZ')
+      own.visible = away
+      own.position.set(eye.x,eye.y,eye.z)
+      // The tips reach the level floor of the shed first, and must not dip into it.
+      const sloping = way ? THREE.MathUtils.clamp((eye.z-way.z)/tipsAhead,0,1) : 1
+      own.rotation.set(eye.pitch*.6*THREE.MathUtils.smoothstep(rail,0,2)*sloping,eye.yaw,eye.roll,'YXZ')
       beams.animate(rail,current)
     },
     piece:encounter=>encounter===1 ? snowball : undefined,
@@ -415,6 +498,14 @@ export function piste(scene: THREE.Scene,beat: Beat): Stage {
 
 const pursuitSpeed = 16
 const pursuitLength = 40
+/** The skis come to rest here inside the shed, and the snowmobile stands with its rider's eyes there. */
+const restAt = 8.6
+const saddle = {z:6.6,eye:1.7}
+const secondsToGlide = 1.45
+/** Rail seconds: skis at rest, doors start to part, in the saddle and off. */
+const parked = 1.7
+const doorsPart = 2.3
+const astride = 3
 
 const forest: Terrain = {
   length:pursuitLength,slope:.05,
@@ -438,24 +529,8 @@ const dusk: Lighting = {
 /** Driver faces forward, passenger faces the player, and nobody has read the waiver. */
 function snowmobile(): THREE.Group {
   const group = assembled(b=>{
-    b.merged(()=>{
-      b.prism([[-.46,.34],[.46,.34],[.5,.6],[.34,.82],[-.34,.82],[-.5,.6]],-1.5,1.5,red)
-      b.at(0,.56,-1.62,{pitch:.5},()=>b.box(0,0,0,.72,.34,.7,red))
-    })
-    b.box(0,.8,.02,.62,.16,.72,navy)
-    b.box(0,.8,-.8,.6,.16,.7,navy)
-    b.at(0,1.1,-1.3,{pitch:-.5},()=>b.box(0,0,0,.66,.5,.03,0xbfe9ff,.3))
-    b.box(0,.5,.5,1,.1,.34,cream)
-    b.box(0,.34,.68,1.1,.2,.06,navy)
-    for (const side of [-1,1]) {
-      b.box(side*.36,.5,.71,.2,.12,.03,0xff4a3a,1)
-      b.at(side*.5,.12,-1.5,{pitch:0},()=>{ b.box(0,0,0,.16,.06,1.2,gold); b.at(0,.1,-.68,{pitch:.6},()=>b.box(0,0,0,.15,.05,.34,gold)) })
-      b.box(side*.42,.3,-1.4,.06,.4,.06,steel)
-      b.at(side*.46,.02,.5,{yaw:side>0 ? -.8 : Math.PI+.8,scale:.95},()=>b.prism(spray,-.03,.06,0xffe6f0,.4))
-    }
-    b.box(0,.2,-.2,.5,.3,1.7,navy)
-    for (let i=0;i<7;i++) b.box(0,.05,-1+i*.26,.52,.06,.08,0x5a66b0)
-    b.box(0,.62,-1.96,.4,.1,.04,0xfff0b8,1)
+    snowmobileBody(b,red)
+    for (const side of [-1,1]) b.at(side*.46,.02,.5,{yaw:side>0 ? -.8 : Math.PI+.8,scale:.95},()=>b.prism(spray,-.03,.06,0xffe6f0,.4))
   })
   const driver = statue(looks.traveller,{expression:'focus',feet:{spread:.2,forward:.26,height:.36},pose:{hipY:-.12,chestPitch:.3,leftX:.26,leftY:-.24,leftZ:.42,rightX:-.26,rightY:-.24,rightZ:.42}})
   driver.position.set(0,.02,-.72)
@@ -469,7 +544,8 @@ const passenger: Ride = {
   pose:{chestPitch:.08,leftX:.32,leftY:-.34,leftZ:.2,rightX:-.32,rightY:-.34,rightZ:.2,leftGrip:.8,rightGrip:.8},
 }
 
-function forestFloor(x: number,z: number): number { return groundAt(forest,x,z) }
+/** The trail runs from the shed's doors at z 0. Its floor is level. */
+function forestFloor(x: number,z: number): number { return z>0 ? 0 : groundAt(forest,x,z) }
 
 function torch(s: Scenery,x: number,z: number): void {
   const y = forestFloor(x,z)
@@ -542,9 +618,18 @@ function champagneSled(): THREE.Group {
   })
 }
 
-/** Cowl and handlebars at the bottom of the frame. */
+/** Cowl and handlebars at the bottom of the frame, and the rest of it for whoever walks up from behind. */
 function ownSnowmobile(): THREE.Group {
   const group = assembled(b=>{
+    b.box(0,-1.02,-.55,.6,.2,1.5,navy)
+    b.box(0,-1.32,-.5,.66,.42,1.7,violet)
+    b.box(0,-1.5,-.4,.5,.36,1.9,navy)
+    b.box(0,-1.1,.42,.84,.1,.3,gold)
+    for (const side of [-1,1]) {
+      b.box(side*.26,-1.24,.37,.18,.12,.03,0xff4a3a,1)
+      b.box(side*.62,-1.62,-2.2,.18,.07,1.3,gold)
+      b.at(side*.62,-1.52,-2.92,{pitch:.6},()=>b.box(0,0,0,.17,.06,.36,gold))
+    }
     b.prism([[-.62,-1.5],[.62,-1.5],[.5,-1.02],[.28,-.86],[-.28,-.86],[-.5,-1.02]],-2.3,.9,violet)
     b.box(0,-.88,-1.86,.3,.03,.8,gold)
     b.at(0,-.76,-1.36,{roll:Math.PI/2},()=>b.cylinder(0,0,0,.035,.035,1.24,navy,8))
@@ -555,28 +640,48 @@ function ownSnowmobile(): THREE.Group {
   return group
 }
 
+/** How fast the skis are still going down when they reach the floor of the shed. */
+const offThePiste = -brakingSpeed*pisteTerrain.slope
+
+const mounting: readonly Knot[] = [
+  {at:parked,x:0,z:restAt,pitch:-.12},{at:parked+.75,x:.12,z:restAt-1.1,y:.34,pitch:-.2},{at:astride,x:0,z:saddle.z,y:saddle.eye-skiEye,pitch:-.07},
+]
+
 export function pursuit(scene: THREE.Scene,beat: Beat): Stage {
-  const current: View = {x:0,y:1.7,z:0,yaw:0,pitch:0,roll:0,fov:64}
+  const current: View = {x:0,y:skiEye,z:shedLength,yaw:0,pitch:0,roll:0,fov:64}
   const {slope} = forest
-  const trail = new Treadmill(scene,pursuitLength,4,forestStrip,pursuitLength*slope)
-  const horizon = new Horizon(scene,nightfall,14)
-  const summits = new Summits(scene,[[-60,-20,-120,34,48],[56,-22,-126,36,56],[100,-18,-110,26,40]])
-  const flurry = new Snowfall(scene,140,pursuitSpeed)
-  const own = ownSnowmobile()
-  scene.add(own)
+  // Everything behind the barn doors, which nobody may see over the roof of the shed.
+  const outdoors = new THREE.Group()
+  scene.add(outdoors)
+  const trail = new Treadmill(outdoors,pursuitLength,4,forestStrip,pursuitLength*slope)
+  const horizon = new Horizon(outdoors,nightfall,14)
+  const summits = new Summits(outdoors,[[-60,-20,-120,34,48],[56,-22,-126,36,56],[100,-18,-110,26,40]])
+  const flurry = new Snowfall(outdoors,140,pursuitSpeed)
+  const shed = new RentalShed(scene)
+  const own = ownSnowmobile(), shoes = ownSkis()
+  own.position.set(0,saddle.eye,saddle.z)
+  scene.add(own,shoes)
+  const drive = new Drive(brakingSpeed)
+  const glide = shedLength-restAt
+  let inside = false, riding = false
   const sled = new Sweeper(champagneSled(),current,forestFloor,{side:3.3,forward:6.6,centre:.9,radius:1.2})
   const beams = new Oncoming(scene,beat,pursuitSpeed,slope,hazardBoard)
   scene.background = new THREE.Color(0x3a2f9a)
   scene.fog = new THREE.Fog(0xd878a8,30,130)
   return {
-    lighting:dusk,ride:passenger,rush:.32,floor:forestFloor,wind:new THREE.Vector3(0,.4,8),
-    view(_rail,seconds,out): void {
-      const sway = calm.matches ? 0 : 1
-      const weave = Math.sin(seconds*.62)*1*sway, turning = Math.cos(seconds*.62)*.62*sway
-      const z = -seconds*pursuitSpeed
-      const rattle = (Math.sin(seconds*27)*.008+Math.sin(seconds*43)*.005)*sway
-      const hop = Math.max(0,Math.sin(seconds*1.9))*.05*sway
-      Object.assign(out,{x:weave,y:z*slope+1.7+rattle+hop,z,yaw:-turning*.15,pitch:-.07+rattle*.3,roll:-turning*.12,fov:64})
+    lighting:dusk,ride:passenger,floor:forestFloor,wind:new THREE.Vector3(0,.4,8),cues:[[doorsPart,'slide'],[astride,'engine']],
+    get rush(): number { return riding ? .32*drive.speed/pursuitSpeed : 0 },
+    view(rail,seconds,out): void {
+      if (rail<parked) Object.assign(out,{x:0,y:skiEye+knees(offThePiste,rail),z:shedLength-drive.distance,yaw:0,pitch:-.12*THREE.MathUtils.smoothstep(rail,0,parked),roll:0,fov:64})
+      else if (rail<astride) follow(mounting,rail,skiEye,64,out)
+      else {
+        const sway = calm.matches ? 0 : THREE.MathUtils.smoothstep(rail,astride+1.8,astride+3.6)
+        const weave = Math.sin(seconds*.62)*1*sway, turning = Math.cos(seconds*.62)*.62*sway
+        const z = saddle.z+glide-drive.distance
+        const rattle = calm.matches ? 0 : (Math.sin(seconds*27)*.008+Math.sin(seconds*43)*.005)*THREE.MathUtils.smoothstep(rail,astride,astride+.5)
+        const hop = Math.max(0,Math.sin(seconds*1.9))*.05*sway
+        Object.assign(out,{x:weave,y:slope*brow(z,1)+saddle.eye+rattle+hop,z,yaw:-turning*.15,pitch:-.07+rattle*.3,roll:-turning*.12,fov:64})
+      }
       Object.assign(current,out)
     },
     place(encounter,post,seconds,spot): void {
@@ -588,14 +693,33 @@ export function pursuit(scene: THREE.Scene,beat: Beat): Stage {
       spot.y = forestFloor(x,z)+(calm.matches ? 0 : Math.max(0,Math.sin(seconds*3.1+post*1.7))*.07)
       spot.yaw = Math.atan2(current.x-x,current.z-z)*.6
     },
-    animate(rail,seconds): void {
-      const travelled = seconds*pursuitSpeed
+    animate(rail,seconds,dt,eye): void {
+      if (rail>0 && !inside) {
+        inside = true
+        drive.aim(glide,secondsToGlide,0)
+      }
+      if (!riding && rail>=astride) {
+        riding = true
+        if (rail>astride+1) drive.cruise(pursuitSpeed,pursuitLength*2)
+        else drive.reach(pursuitSpeed,3.3)
+      }
+      if (inside) drive.advance(dt)
+      shed.animate((rail-doorsPart)/1.1)
+      outdoors.visible = rail>=doorsPart-.05
+      const travelled = Math.max(0,-current.z)
       trail.animate(travelled)
-      horizon.follow(current,-slope)
-      summits.follow(current,travelled,-slope)
-      flurry.animate(current,travelled,seconds,-slope)
-      own.position.set(current.x,current.y,current.z)
-      own.rotation.set(current.pitch*.5,current.yaw,current.roll*1.6,'YXZ')
+      horizon.follow(eye,-slope)
+      summits.follow(eye,travelled,-slope)
+      flurry.animate(eye,travelled,seconds,-slope)
+      shoes.visible = inside
+      if (rail<parked) {
+        shoes.position.set(eye.x,eye.y-knees(offThePiste,rail),eye.z)
+        shoes.rotation.set(0,eye.yaw,eye.roll,'YXZ')
+      }
+      if (riding) {
+        own.position.set(eye.x,eye.y,eye.z)
+        own.rotation.set(eye.pitch*.5*THREE.MathUtils.smoothstep(rail,astride,astride+1),eye.yaw,eye.roll*1.6,'YXZ')
+      }
       beams.animate(rail,current)
     },
     piece:encounter=>encounter===1 ? sled : undefined,

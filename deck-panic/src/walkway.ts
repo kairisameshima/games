@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { airfield, airliner, apron } from './airfield'
+import { airliner, apron, surroundings, terminal, tubeWall } from './airfield'
 import { looks } from './cast/looks'
 import { statue, type Stance } from './cast/statue'
 import { fragile, plantPot } from './furniture'
@@ -9,8 +9,8 @@ import { InkMaterial, shadowOnlyLayer, unshadowedLayer, veil } from './render/in
 import { painted, sunRays } from './render/paint'
 import type { Lighting } from './render/renderer'
 import type { Beat } from './route'
-import { backdrop, Scenery } from './scenery'
-import { ahead, calm, follow, placePosts, spread, type Knot, type SetPiece, type Stage, type View } from './stage'
+import { Scenery } from './scenery'
+import { ahead, calm, endOf, follow, placePosts, spread, stride, type Knot, type SetPiece, type Stage, type View } from './stage'
 
 const eye = 1.62
 const fov = 58
@@ -18,8 +18,12 @@ const radius = 4
 const centre = 1.35
 const lobbyRadius = 9.4
 const lobbyZ = -22.5
+/** Length of one joint of the tunnel. */
+const joint = 2.6
+const mouth = lobbyZ+Math.sqrt(lobbyRadius**2-radius**2)
+const exit = lobbyZ-Math.sqrt(lobbyRadius**2-radius**2)
 const near = 7
-const far = -47
+const far = -46
 
 const navy = 0x1c2a5c
 const cream = 0xfbf1ec
@@ -37,8 +41,8 @@ const tunnelLight: Lighting = {
 }
 
 const path: readonly Knot[] = [
-  {at:0,x:0,z:4,yaw:0},{at:2,x:0,z:0,yaw:0},{at:6,x:0,z:-7,yaw:0},{at:7.6,x:0,z:-10,yaw:0},{at:10,x:-.6,z:-14.4,yaw:-.16,pitch:.05},
-  {at:12.4,x:.9,z:-18.6,yaw:-.06},{at:14.6,x:2.9,z:-23.6,yaw:.1},{at:16.8,x:0,z:-29.6,yaw:0},{at:19,x:0,z:-34.4,yaw:0},{at:22,x:0,z:-40,yaw:0},
+  {at:0,x:0,z:near+.3,yaw:0,stride},{at:3,x:0,z:0,yaw:0},{at:7,x:0,z:-7,yaw:0},{at:8.6,x:0,z:-10,yaw:0},{at:11,x:-.6,z:-14.4,yaw:-.16,pitch:.05},
+  {at:13.4,x:.9,z:-18.6,yaw:-.06},{at:15.6,x:2.9,z:-23.6,yaw:.1},{at:17.8,x:0,z:-29.6,yaw:0},{at:20,x:0,z:-34.4,yaw:0},{at:24.2,x:0,z:far,yaw:0,stride},
 ]
 
 const spectrum = [0x46d8e8,0x5a9cf5,0x8a78f0,0xc46ae0,0xf5609c,0xff8a5c,0xffc338]
@@ -231,10 +235,8 @@ function lobby(scene: THREE.Scene,s: Scenery): THREE.Object3D {
   return globe
 }
 
-function outside(scene: THREE.Scene): void {
-  const picture = airfield()
-  for (const side of [-1,1]) backdrop(scene,picture,260,58,{x:side*80,y:15,z:-24,yaw:-side*Math.PI/2})
-  backdrop(scene,picture,260,58,{y:15,z:-150})
+function stands(scene: THREE.Object3D): void {
+  surroundings(scene,terminal.walkway,[-1,1])
   const b = new Scenery(scene)
   b.mat(0,apron,-22,170,120,0xb9b8e6)
   for (const x of [-16,16,-44,44]) b.mat(x,apron+.02,-22,.6,120,gold)
@@ -268,23 +270,6 @@ const gliding: Stance = {expression:'out',pose:{chestPitch:.1,headPitch:.4,headR
 const jogging: Stance = {expression:'shocked',feet:{spread:.12,forward:.3,height:0},pose:{chestPitch:.2,leftX:.3,leftY:-.1,leftZ:.4,rightX:-.3,rightY:-.2,rightZ:-.1,leftGrip:1,rightGrip:1}}
 const flattened: Stance = {expression:'shocked',pose:{chestPitch:-.1,leftX:.56,leftY:.1,leftZ:-.06,rightX:-.56,rightY:.16,rightZ:-.06,leftGrip:0,rightGrip:0}}
 
-/** Wall of three moving stairs that leads into the next chapter of the terminal. */
-function stairs(s: Scenery): void {
-  const z = far+3
-  for (const x of [-2.1,0,2.1]) {
-    for (let step=0;step<16;step++) s.box(x,.1+step*.24,z-step*.42,1.5,.24,.44,step%2 ? 0x8f9ad2 : 0xb9c4ea)
-    for (const side of [-1,1]) {
-      s.at(x+side*.86,2.3,z-3.3,{pitch:Math.atan2(.24,.42)},()=>{
-        s.box(0,0,0,.14,.9,8.2,x ? teal : chili)
-        s.box(0,.52,0,.18,.12,8.3,navy)
-      })
-    }
-  }
-  s.polygon([[-5,0,z-7.2],[5,0,z-7.2],[5,7,z-7.2],[-5,7,z-7.2]],0xffd890,.8)
-  s.sign('DEPARTURES ↑',0,3.5,z+.5,3.6,.6,navy,gold,0,.9)
-  s.box(0,3.5,z+.43,3.8,.78,.1,navy)
-}
-
 function track(rail: number,_seconds: number,out: View): void { follow(path,rail,eye,fov,out) }
 
 export function walkway(scene: THREE.Scene,beat: Beat): Stage {
@@ -296,23 +281,23 @@ export function walkway(scene: THREE.Scene,beat: Beat): Stage {
   })
   const s = new Scenery(scene)
   const wall = new Scenery(scene)
-  const step = 2.6
-  const mouth = lobbyZ+Math.sqrt(lobbyRadius**2-radius**2)
-  const exit = lobbyZ-Math.sqrt(lobbyRadius**2-radius**2)
-  const windows = [...tube(s,wall,near,mouth-.4,step),...tube(s,wall,exit+.6,far,step)]
+  const windows = [...tube(s,wall,near,mouth-.4,joint),...tube(s,wall,far+6*joint,far,joint)]
   wall.finish(scene).layers.set(unshadowedLayer)
-  stencil(scene,windows,near+4,mouth)
-  stencil(scene,windows,exit,far-6)
-  for (const [from,to] of [[near+2,mouth],[exit,far]]) {
+  stencil(scene,windows,near,mouth)
+  stencil(scene,windows,exit,far)
+  tubeWall(s,radius+.3,radius+centre+.4,near+.3,cream)
+  for (const [from,to] of [[near+.3,mouth],[exit,far]]) {
     s.mat(0,0,(from+to)/2,7.6,from-to,0xf0cdbd)
     s.mat(0,.012,(from+to)/2,2.1,from-to,chili)
     for (const x of [-1.05,1.05]) s.mat(x,.016,(from+to)/2,.1,from-to,gold)
   }
-  const belts = [new Walkways(scene,s,near,mouth-.2),new Walkways(scene,s,exit+.2,far+4.6)]
+  const belts = [new Walkways(scene,s,near-1.2,mouth-.2),new Walkways(scene,s,exit+.2,far+1.6)]
   const globe = lobby(scene,s)
-  outside(scene)
-  stairs(s)
-  s.box(0,2,near+.6,9,7,.2,cream)
+  const outside = new THREE.Group()
+  scene.add(outside)
+  stands(outside)
+  s.sign('DEPARTURES ↑',0,4.3,far+2.2,3.6,.6,navy,gold,0,.9)
+  s.box(0,4.3,far+2.13,3.8,.78,.1,navy)
 
   for (const [stop,group] of posts.entries()) for (const [index,post] of group.entries()) {
     if (post.stance==='open' || post.stance==='desk') continue
@@ -334,7 +319,7 @@ export function walkway(scene: THREE.Scene,beat: Beat): Stage {
     }
     s.box(0,.2,0,2.9,.2,.12,navy)
   })
-  for (const x of [-3.4,3.4]) s.at(x,0,far+4.4,{scale:1.2},()=>plantPot(s))
+  for (const x of [-3.4,3.4]) s.at(x,0,far+1,{scale:1.2},()=>plantPot(s))
   for (const [look,stance,x,z,yaw,y] of [
     [looks.traveller,gliding,2.1,-9.4,0,.06],[looks.oliver,jogging,-2.1,-11.4,Math.PI,.06],[looks.director,flattened,-5.9,-22.6,Math.PI/2,0],
     [looks.traveller,flattened,5.9,-21.6,-Math.PI/2,0],[looks.waiter,jogging,-3.4,-25.6,2.4,0],[looks.consultant,gliding,-2.1,-42,0,.06],
@@ -350,8 +335,11 @@ export function walkway(scene: THREE.Scene,beat: Beat): Stage {
   const signs = lowSigns(scene,beat,track,()=>4.6)
   scene.background = new THREE.Color(0x5b8fe8)
   scene.fog = new THREE.Fog(0xf4d8d8,26,100)
+  const way = endOf(path)
   return {
-    lighting:tunnelLight,view:track,floor:()=>0,
+    lighting:tunnelLight,view:track,floor:()=>0,outside,
+    // Nothing hides the escalators: they show down the length of both tunnels.
+    passage:{way:()=>way,light:[-1.8,1.2]},
     place(encounter,post,_seconds,spot): void { Object.assign(spot,posts[encounter][post]) },
     animate(rail,seconds): void {
       for (const belt of belts) belt.animate(seconds)

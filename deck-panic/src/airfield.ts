@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Builder } from './render/builder'
 import { painted, sunRays } from './render/paint'
+import { backdrop } from './scenery'
 
 /** Ground level outside, one floor below the concourse. */
 export const apron = -3.6
@@ -44,6 +45,41 @@ export function airfield(): THREE.CanvasTexture {
     ctx.fill()
     ctx.fillStyle = '#ffe08a'
     ctx.fillRect(1254,214,106,20)
+  })
+}
+
+/** How far down the terminal each of its sets begins, so that they all look out on one and the same morning. */
+export const terminal = {checkin:67.6,walkway:0,escalator:-53.2}
+
+/** Cross-section of the concourse that leaves the terminal at the top of the escalators. */
+export const concourseHalf = 5.4
+export const concourseTop = 4.5
+
+/** The painted airfield around the terminal, as seen from a set that begins `along` it and has windows on the given `sides`. */
+export function surroundings(parent: THREE.Object3D,along: number,sides: readonly number[]): void {
+  const picture = airfield()
+  for (const side of sides) backdrop(parent,picture,260,58,{x:side*80,y:15,z:-24-along,yaw:-side*Math.PI/2})
+  backdrop(parent,picture,260,58,{y:15,z:-150-along})
+}
+
+export const tubeRadius = 2.5
+
+/** Cross-section of the red-carpeted tubes between halls, walked from the right foot over the top to the left. */
+export function tubeRing(radius: number): (readonly [x: number,y: number])[] {
+  return Array.from({length:17},(_,i)=>{
+    const angle = -.38+i/16*(Math.PI+.76)
+    return [Math.cos(angle)*radius,1.7+Math.sin(angle)*radius*.94]
+  })
+}
+
+/** Wall with one of those tubes running through it, in two halves so that each outline stays simple. */
+export function tubeWall(b: Builder,half: number,height: number,z: number,color: number): void {
+  const outer: (readonly [number,number])[] = [[half,0],[half,height],[-half,height],[-half,0]]
+  const mouth = tubeRing(tubeRadius)
+  const cut = mouth.length>>1
+  b.merged(()=>{
+    b.prism([[mouth[0][0],0],outer[0],outer[1],[0,height],...mouth.slice(0,cut+1).reverse()],z-.3,.3,color)
+    b.prism([outer[3],[mouth[16][0],0],...mouth.slice(cut).reverse(),[0,height],outer[2]],z-.3,.3,color)
   })
 }
 

@@ -1,7 +1,9 @@
 import * as THREE from 'three'
-import { airfield, airliner, apron } from './airfield'
+import { airfield, airliner, apron, concourseHalf as half, concourseTop as top } from './airfield'
 import { looks } from './cast/looks'
 import { statue, type Stance } from './cast/statue'
+import { SwingDoors } from './doors'
+import { Drive } from './drive'
 import { counter, plantPot } from './furniture'
 import { hazardBoard, Oncoming } from './low-sign'
 import { assembled, Sweeper } from './pieces'
@@ -10,14 +12,26 @@ import { painted, sunRays } from './render/paint'
 import type { Lighting } from './render/renderer'
 import type { Beat } from './route'
 import { backdrop, Scenery } from './scenery'
-import { ahead, calm, spread, Treadmill, type Ride, type Stage, type View } from './stage'
+import { secondsToLeave } from './shift'
+import { ahead, calm, follow, spread, stride, Treadmill, type Knot, type Ride, type Spot, type Stage, type View } from './stage'
 
 const eye = 1.66
 const fov = 60
 const speed = 11
 const strip = 28
-const half = 5.4
-const top = 4.5
+/** Where the parked cart waits, and the rail second at which the player sits in it. */
+const seat = 3.6
+const seated = 1.9
+/** The cart pulls up this far short of the last gate, and the player has this long to get off and through it. */
+const shortStop = 3.9
+const alighting = 1.6
+/** Rail seconds after the cart stops at which the gate's doors fly open. */
+const pushed = .12
+const gate = {x:-1.5,width:2.2,height:2.4}
+/** Far enough down the concourse for its end to be lost in the haze when it is put there. */
+const haze = 92
+/** Metres into a strip where the final wall does not cut through a shop. */
+const cuts = [0,16]
 
 const navy = 0x1c2a5c
 const cream = 0xfff0d6
@@ -29,9 +43,11 @@ const coral = 0xff8a5c
 const blue = 0x4f7fd6
 
 const morning: Lighting = {
-  sun:[-.76,.44,.3],sunColor:0xffd9a2,sunStrength:1.2,skyShade:0x98a0ea,groundShade:0x8f78c0,rim:0xffc78a,
-  shafts:.14,ceiling:3.6,bloom:.36,saturation:1.18,shadowReach:13,
+  sun:[-.6,.46,.46],sunColor:0xffd9a2,sunStrength:1.2,skyShade:0x98a0ea,groundShade:0x8f78c0,rim:0xffc78a,
+  shafts:.14,ceiling:6.6,bloom:.36,saturation:1.18,shadowReach:13,
 }
+
+const boarding: readonly Knot[] = [{at:0,x:-1.6,z:0,stride},{at:seated-.5,x:-.3,z:-seat+.9,y:.2,pitch:-.06},{at:seated,x:0,z:-seat,pitch:-.035}]
 
 /** Everything beyond the glass. It moves with the strip, so parallax sells the speed. */
 function outdoors(strip3d: THREE.Object3D): void {
@@ -55,6 +71,17 @@ function outdoors(strip3d: THREE.Object3D): void {
   for (let k=0;k<3;k++) {
     b.box(-20.4-k*2.6,apron+.6,-21.4,2.2,.3,1.4,0x8d97b8)
     b.box(-20.4-k*2.6,apron+1.1,-21.4,1.8,.8,1.2,[red,blue,gold][k])
+  }
+  b.finish(strip3d).layers.set(unshadowedLayer)
+}
+
+/** The roof casts no shadow, or the morning would never reach the floor. */
+function roof(strip3d: THREE.Object3D): void {
+  const b = new Scenery(strip3d)
+  b.box(0,top+.08,-strip/2,half*2+.4,.16,strip,0xa3b2f4)
+  for (let z=-1.75;z>-strip;z-=3.5) {
+    b.box(0,top-.13,z,half*2,.26,.22,0x6d82d8)
+    for (const x of [-3.4,3.4]) b.box(x,top-.06,z-1.75,.34,.06,2.5,0xfff6dc,1)
   }
   b.finish(strip3d).layers.set(unshadowedLayer)
 }
@@ -171,11 +198,7 @@ function concourse(s: Scenery,strip3d: THREE.Object3D): void {
   glazing(s)
   s.box(half+.1,top/2,middle,.2,top,strip,0xffb98a)
   s.box(half-.04,.16,middle,.1,.32,strip,navy)
-  s.box(0,top+.08,middle,half*2+.4,.16,strip,0xa3b2f4)
-  for (let z=-1.75;z>-strip;z-=3.5) {
-    s.box(0,top-.13,z,half*2,.26,.22,0x6d82d8)
-    for (const x of [-3.4,3.4]) s.box(x,top-.06,z-1.75,.34,.06,2.5,0xfff6dc,1)
-  }
+  roof(strip3d)
   shop(s,-3.6,red,'DUTY-FREE BONUS')
   shop(s,-19.4,teal,'THIRD ESPRESSO')
   bench(s,4.55,-10.5,5,coral)
@@ -240,6 +263,115 @@ class GateSigns {
       last.position.z = -(passed+1)*strip+9
     }
   }
+}
+
+/** Airport property. The seat is over its own origin and the bonnet points down -Z. */
+function tug(): THREE.Group {
+  return assembled(b=>{
+    b.box(0,.33,.1,1.24,.16,2.5,navy)
+    b.merged(()=>{
+      b.box(0,.62,-1.3,1.16,.46,1.02,gold)
+      b.box(0,.86,-1.18,1.04,.1,.78,gold)
+    })
+    b.box(0,.92,-.72,1.16,.14,.2,navy)
+    for (let i=0;i<8;i++) b.box(-.5+i*.143,.86,-1.7,.072,.02,.16,i%2 ? navy : cream)
+    for (const side of [-1,1]) {
+      b.box(side*.62,.62,-.02,.06,.42,1.1,gold)
+      b.at(side*.4,.7,-1.82,{pitch:Math.PI/2},()=>b.cylinder(0,0,0,.09,.09,.04,0xfff0b0,10,1))
+      for (const z of [-1.2,.9]) b.at(side*.6,.24,z,{roll:Math.PI/2},()=>b.cylinder(0,0,0,.24,.24,.16,navy,14))
+    }
+    b.cylinder(-.42,.96,-1.42,.05,.05,.1,navy,10)
+    b.cylinder(-.42,1.06,-1.42,.075,.06,.13,0xffa62b,10,1)
+    b.box(0,.66,.12,.96,.14,.5,red)
+    b.at(0,.98,.4,{pitch:.14},()=>b.box(0,0,0,.96,.5,.1,red))
+    b.at(0,1.02,-.5,{pitch:.7},()=>{
+      const rim = 16, radius = .19
+      b.merged(()=>{
+        for (let i=0;i<rim;i++) {
+          const angle = i/rim*Math.PI*2
+          b.at(Math.sin(angle)*radius,0,Math.cos(angle)*radius,{yaw:angle},()=>b.box(0,0,0,radius*Math.PI*2/rim+.012,.034,.034,navy))
+        }
+        for (let i=0;i<3;i++) b.at(0,-.01,0,{yaw:i*Math.PI*2/3},()=>b.box(0,0,radius/2,.036,.02,radius,navy))
+      })
+      b.cylinder(0,.005,0,.055,.055,.035,gold,10)
+    })
+  })
+}
+
+const urgent: Stance = {expression:'shout',pose:{chestPitch:.1,leftX:.24,leftY:.2,leftZ:.2,leftElbow:.7,leftGrip:0,rightX:-.5,rightY:.14,rightZ:.26,rightPoint:1}}
+
+/** Wall with the one gate the client ever flies from, where the concourse finally runs out. */
+class LastGate {
+  private readonly root = new THREE.Group()
+  private readonly doors: SwingDoors
+
+  constructor(scene: THREE.Scene) {
+    const s = new Scenery(this.root)
+    const {x,width,height} = gate
+    const left = x-width/2, right = x+width/2
+    s.merged(()=>{
+      s.box((left-half)/2,top/2,-.1,left+half,top,.2,0xffe2ba)
+      s.box((right+half)/2,top/2,-.1,half-right,top,.2,0xffe2ba)
+      s.box(x,(top+height)/2,-.1,width,top-height,.2,0xffe2ba)
+    })
+    s.box((left-half)/2,.16,.02,left+half,.32,.1,navy)
+    s.box((right+half)/2,.16,.02,half-right,.32,.1,navy)
+    for (const side of [-1,1]) s.box(x+side*(width/2+.08),height/2,.04,.16,height,.24,gold)
+    s.box(x,height+.08,.04,width+.48,.18,.24,gold)
+    s.box(x,.012,0,width,.03,.5,gold)
+    s.box(x,3.36,.08,3.5,1.2,.16,navy)
+    s.sign('GATE F87',x,3.36,.17,3.3,1.02,navy,gold,0,.9)
+    s.box(2.6,2.5,.06,3.9,2,.12,navy)
+    s.panel(painted(768,384,ctx=>{
+      ctx.fillStyle = '#10183c'
+      ctx.fillRect(0,0,768,384)
+      ctx.fillStyle = '#f5384f'
+      ctx.fillRect(0,0,768,112)
+      ctx.fillStyle = '#ffffff'
+      ctx.font = '88px Anton, sans-serif'
+      ctx.fillText('FINAL CALL',28,92)
+      ctx.fillStyle = '#ffc338'
+      ctx.font = '68px Anton, sans-serif'
+      ctx.fillText('LONDON  07:40',28,206)
+      ctx.fillStyle = '#fff6e0'
+      ctx.font = '50px Anton, sans-serif'
+      ctx.fillText('Waiting for: everyone but you',28,284,700)
+      ctx.fillText('Seat 41K has no table',28,350,700)
+    }),2.6,2.5,.13,3.7,1.84,0,.9)
+    s.at(2.5,0,1.5,{},()=>counter(s,1.9,navy,cream,gold,1.08))
+    s.at(1.95,0,1.5,{},()=>{
+      s.box(0,1.3,-.1,.5,.36,.05,navy)
+      s.box(0,1.3,-.07,.42,.28,.01,0x9fd8ff,.8)
+    })
+    // Solid wall for the last few metres, because the plane at this gate is not the one outside the window.
+    s.box(-half+.2,top/2,4,.24,top,8,0xffe2ba)
+    s.box(-half+.33,2.3,4,.08,1.9,5.6,navy)
+    s.panel(poster(['LAST CALL','WAS YESTERDAY','#2f9aa0']),-half+.38,2.3,4,5.3,1.74,Math.PI/2,.62)
+    for (const z of [.7,7.4]) s.at(-4.4,0,z,{},()=>plantPot(s))
+    s.dress()
+    const agent = statue(looks.waiter,urgent)
+    agent.position.set(2.7,0,.66)
+    agent.rotation.y = -.5
+    this.root.add(agent)
+    this.doors = new SwingDoors(this.root,{x,z:-.04,width},(b,side)=>{
+      b.box(0,height/2,0,width/2-.01,height-.02,.07,navy)
+      b.at(0,1.62,0,{pitch:Math.PI/2},()=>{
+        b.cylinder(0,0,0,.27,.27,.1,gold,18)
+        b.cylinder(0,0,0,.21,.21,.12,0xfff0c8,18,.9)
+      })
+      b.box(0,.3,0,width/2-.14,.34,.1,gold)
+      for (const face of [-1,1]) b.box(-side*.36,1.06,face*.08,.05,.5,.05,gold)
+    })
+    this.root.visible = false
+    scene.add(this.root)
+  }
+
+  build(z: number): void {
+    this.root.position.z = z
+    this.root.visible = true
+  }
+
+  animate(pushed: number): void { this.doors.animate(pushed) }
 }
 
 const chauffeur: Stance = {expression:'worried',feet:{spread:.13,forward:.42,height:.4},pose:{hipY:-.32,chestPitch:.1,leftX:.18,leftY:-.26,leftZ:.42,rightX:-.18,rightY:-.26,rightZ:.42}}
@@ -313,8 +445,29 @@ function luggageTrain(): THREE.Group {
   })
 }
 
+/** Nearest place at least `reach` metres down the concourse where it can end. */
+function endBeyond(reach: number): number {
+  const start = Math.floor(reach/strip)*strip
+  return start+([...cuts,strip].find(cut=>start+cut>=reach) ?? strip)
+}
+
 export function chase(scene: THREE.Scene,beat: Beat): Stage {
+  const lastFight = beat.encounters[beat.encounters.length-1].at
+  const halt = beat.duration-alighting
+  const leaving: readonly Knot[] = [
+    {at:halt,x:0,z:0,pitch:-.035},{at:halt+.6,x:-.5,z:-1.1,y:.16,yaw:.16},{at:beat.duration,x:gate.x,z:-shortStop,yaw:0,stride},
+  ]
   const current: View = {x:0,y:eye,z:0,yaw:0,pitch:0,roll:0,fov}
+  const drive = new Drive()
+  const cab = tug()
+  cab.position.z = -seat
+  cab.userData.ghost = true
+  scene.add(cab)
+  const gateway = new LastGate(scene)
+  let aboard = false
+  let way: Spot | undefined
+  /** Nose up under power, down on the brakes. */
+  let lean = 0
   const concourses = new Treadmill(scene,strip,5,concourse)
   const signs = new GateSigns(scene)
   const horizon = backdrop(scene,airfield(),420,70,{yaw:Math.PI/2-.12})
@@ -323,13 +476,28 @@ export function chase(scene: THREE.Scene,beat: Beat): Stage {
   scene.background = new THREE.Color(0xffdcb0)
   scene.fog = new THREE.Fog(0xffdcb0,26,104)
   return {
-    lighting:morning,ride:riding,rush:.2,floor:()=>0,
-    view(_rail,seconds,out): void {
-      const sway = calm.matches ? 0 : 1
-      const weave = Math.sin(seconds*.52)*.8*sway
-      const drift = Math.cos(seconds*.52)*.8*.52*sway
-      const rattle = (Math.sin(seconds*23)*.007+Math.sin(seconds*41)*.004)*sway
-      Object.assign(out,{x:weave,y:eye+rattle,z:-seconds*speed,yaw:-drift*.17,pitch:-.035+rattle*.3,roll:-drift*.1,fov})
+    lighting:morning,ride:riding,floor:()=>0,
+    get rush(): number { return .2*drive.speed/speed },
+    passage:{way:()=>way,seen:-alighting+.1,light:[.2,1.6],gone:0},cues:[[seated,'engine'],[halt+pushed,'burst']],
+    view(rail,seconds,out): void {
+      const pace = drive.speed/speed
+      if (rail<seated) follow(boarding,rail,eye,fov,out)
+      else if (rail>halt) {
+        follow(leaving,rail,eye,fov,out)
+        out.z -= seat+drive.distance
+      } else {
+        // The cart only wanders while it has the road to itself.
+        const sway = calm.matches ? 0 : THREE.MathUtils.smoothstep(rail,seated,seated+2.4)*(1-THREE.MathUtils.smoothstep(rail,lastFight+.4,halt-1.4))
+        const weave = Math.sin(seconds*.52)*.8*sway
+        const drift = Math.cos(seconds*.52)*.8*.52*sway
+        Object.assign(out,{x:weave,y:eye,z:-seat-drive.distance,yaw:-drift*.17,pitch:-.035,roll:-drift*.1,fov})
+      }
+      if (!calm.matches) {
+        const rattle = (Math.sin(seconds*23)*.007+Math.sin(seconds*41)*.004)*Math.min(1.4,pace)
+        out.y += rattle
+        out.pitch += rattle*.3+lean
+        out.fov += Math.max(0,pace-1)*7
+      }
       Object.assign(current,out)
     },
     place(encounter,post,seconds,spot): void {
@@ -341,11 +509,33 @@ export function chase(scene: THREE.Scene,beat: Beat): Stage {
       spot.z = z
       spot.yaw = Math.atan2(current.x-x,current.z-z)*.55
     },
-    animate(rail,seconds): void {
-      concourses.animate(seconds*speed)
-      signs.animate(seconds*speed)
+    animate(rail,_seconds,dt): void {
+      if (!aboard && rail>=seated) {
+        aboard = true
+        if (rail>seated+1) drive.cruise(speed)
+        else drive.reach(speed,2.3)
+      }
+      if (!way && rail>lastFight) {
+        const end = endBeyond(seat+drive.distance+haze)
+        way = {x:gate.x,y:0,z:-end,yaw:0}
+        gateway.build(-end)
+        drive.aim(end-shortStop-seat-drive.distance,secondsToLeave(halt-lastFight),0)
+      }
+      const before = drive.speed
+      drive.advance(dt)
+      if (dt) lean = THREE.MathUtils.damp(lean,(drive.speed-before)/dt*.0032,5,dt)
+      if (aboard) {
+        if (rail<=halt) {
+          cab.position.set(current.x,0,-seat-drive.distance)
+          cab.rotation.set(0,current.yaw,current.roll)
+        } else cab.position.set(0,0,-seat-drive.distance)
+      }
+      const distance = -current.z
+      concourses.animate(distance)
+      signs.animate(distance)
       horizon.position.set(-96,18,current.z-40)
       obstacles.animate(rail,current)
+      gateway.animate(rail-halt-pushed)
     },
     piece:encounter=>encounter===1 ? train : undefined,
   }

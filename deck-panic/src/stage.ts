@@ -28,19 +28,44 @@ export interface Ride {
   readonly feet: readonly [x: number,y: number,z: number]
 }
 
+/** How one area leads into the next. Times are rail seconds from the crossing, so negative ones come before it. */
+export interface Passage {
+  /** Where the next area's path begins, at floor height. Rides know it only once they are coming to an end. */
+  way(): Spot | undefined
+  /** When the next area comes into sight. Without it, the next area always is. */
+  readonly seen?: number
+  /** While the light turns from this area's into the next one's. */
+  readonly light: readonly [from: number,to: number]
+  /** While fog and cloud do the same, if not together with the light. */
+  readonly haze?: readonly [from: number,to: number]
+  /** When this area is taken away behind the camera. */
+  readonly gone?: number
+}
+
+/** Doors, engines and the like, which belong to a set rather than to the rules. */
+export type Cue = 'burst' | 'slide' | 'engine' | 'bell'
+
+/** Everything here is in the set's own space. The take works out where in the chapter that is. */
 export interface Stage {
   readonly lighting: Lighting
   view(rail: number,seconds: number,view: View): void
   /** Called every frame, because moving stages carry their posts with them. */
   place(encounter: number,post: number,seconds: number,spot: Spot): void
-  animate?(rail: number,seconds: number,dt: number): void
+  /** `eye` is the camera, which is still next door while the set is only in sight. */
+  animate?(rail: number,seconds: number,dt: number,eye: Readonly<View>): void
   floor(x: number,z: number): number
   piece?(encounter: number): SetPiece | undefined
   readonly ride?: Ride
-  /** World velocity of loose paper, for stages that move through air. */
+  /** Velocity of loose paper, for stages that move through air. */
   readonly wind?: THREE.Vector3
   /** Speed lines at the edge of the frame, 0 to 1. */
   readonly rush?: number
+  /** Sky and skyline, which must not show through the windows of the area next door. */
+  readonly outside?: THREE.Object3D
+  /** The way on, unless the chapter ends here. */
+  readonly passage?: Passage
+  /** Rail seconds at which something in the set makes itself heard. */
+  readonly cues?: readonly (readonly [at: number,cue: Cue])[]
 }
 
 export type StageBuilder = (scene: THREE.Scene,beat: Beat) => Stage
@@ -52,7 +77,29 @@ export function spread(): number {
   return innerWidth/innerHeight<.85 ? .62 : 1
 }
 
-export interface Knot { at: number; x: number; z: number; yaw?: number; y?: number; pitch?: number; roll?: number }
+export interface Knot {
+  at: number; x: number; z: number; yaw?: number; y?: number; pitch?: number; roll?: number
+  /** Metres per rail second straight ahead, for a first or last knot that the camera runs through on its way between areas. */
+  stride?: number
+}
+
+/** `Math.min(0,z)` for a camera, which would feel the brow of a slope as a jolt: the corner is rounded for `reach` metres either side. */
+export function brow(z: number,reach: number): number {
+  return z>=reach ? 0 : z<=-reach ? z : -((reach-z)**2)/(reach*4)
+}
+
+/** Walking speed at which one area's path hands over to the next one's. */
+export const stride = 3
+
+/** Where a fixed path leaves its set. */
+export function endOf(path: readonly Knot[],y = 0): Spot {
+  const {x,z,yaw = 0} = path[path.length-1]
+  return {x,y,z,yaw}
+}
+
+function heading({stride: speed = 0,yaw = 0}: Knot,field: typeof knotFields[number]): number {
+  return field==='x' ? -Math.sin(yaw)*speed : field==='z' ? -Math.cos(yaw)*speed : 0
+}
 
 const knotFields = ['x','z','yaw','y','pitch','roll'] as const
 
@@ -68,8 +115,8 @@ export function follow(knots: readonly Knot[],at: number,eye: number,fov: number
   const value = {x:0,z:0,yaw:0,y:0,pitch:0,roll:0}
   for (const field of knotFields) {
     const from = a[field] ?? 0, to = b[field] ?? 0
-    const enter = i ? (to-(before[field] ?? 0))/(b.at-before.at) : 0
-    const leave = after===b ? 0 : ((after[field] ?? 0)-from)/(after.at-a.at)
+    const enter = i ? (to-(before[field] ?? 0))/(b.at-before.at) : heading(a,field)
+    const leave = after===b ? heading(b,field) : ((after[field] ?? 0)-from)/(after.at-a.at)
     value[field] = from+(to-from)*h1+enter*span*h2+leave*span*h3
   }
   view.x = value.x
@@ -108,13 +155,13 @@ export function placePosts(beat: Beat,view: (rail: number,seconds: number,out: V
  * once and its copies leapfrog ahead of the camera, which travels toward -Z.
  */
 export class Treadmill {
-  private readonly strips: THREE.Object3D[]
+  readonly strips: readonly THREE.Object3D[]
   private readonly length: number
   private readonly fall: number
   private readonly behind: number
 
-  /** `fall` is how far the strip descends over its length; `behind` keeps strips at the camera's back. */
-  constructor(scene: THREE.Scene,length: number,copies: number,draw: (s: Scenery,strip: THREE.Object3D) => void,fall = 0,behind = 1) {
+  /** `fall` is how far the strip descends over its length; `behind` keeps strips at the camera's back, but never before the start. */
+  constructor(scene: THREE.Object3D,length: number,copies: number,draw: (s: Scenery,strip: THREE.Object3D) => void,fall = 0,behind = 1) {
     this.length = length
     this.fall = fall
     this.behind = behind
@@ -128,7 +175,7 @@ export class Treadmill {
   }
 
   animate(distance: number): void {
-    const first = Math.floor(distance/this.length)-this.behind
+    const first = Math.max(0,Math.floor(distance/this.length)-this.behind)
     for (const [i,strip] of this.strips.entries()) strip.position.set(0,-(first+i)*this.fall,-(first+i)*this.length)
   }
 }

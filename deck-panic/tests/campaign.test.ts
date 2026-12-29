@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { arrivals, route } from '../src/route.ts'
+import { arrivals, route, type Beat } from '../src/route.ts'
 import { scoreLimit, validEntry } from '../src/score.ts'
-import { highestScore, magazine, paidRejections, reputation, Shift, vacationDays, type ShiftEvent, type Zone } from '../src/shift.ts'
+import { highestScore, magazine, paidRejections, reputation, secondsToLeave, Shift, vacationDays, type ShiftEvent, type Zone } from '../src/shift.ts'
 
 const step = 1/60
 
@@ -38,19 +38,33 @@ function until(shift: Shift,ready: () => boolean,seconds = 20): void {
   assert.fail('condition was never reached')
 }
 
-/** A competent player: shoots what is exposed, ducks what is about to land, reloads when dry. */
+/** One frame of a competent player: shoots what is exposed, ducks what is about to land, reloads when dry. */
+function compete(shift: Shift,zone: Zone = 'body'): void {
+  const hazard = shift.beat.hazards?.some(at=>shift.rail>at-.35 && shift.rail<at+.02)
+  const incoming = shift.flights.some(flight=>flight.progress>.68)
+  shift.hiding = !!hazard || incoming || !shift.ammo || (shift.hiding && shift.ammo<magazine)
+  shift.update(step)
+  if (!shift.canFire) return
+  const enemy = shift.enemies.find(({hostile,exposed,guarding,state})=>hostile && exposed && (!guarding || state==='aim' || state==='throw' || shift.document===2))
+  if (enemy) shift.fire({enemy,zone})
+  else if (shift.enemies.some(({hostile,exposed})=>hostile && exposed)) shift.fire(undefined)
+}
+
 function play(shift: Shift,zone: Zone = 'body'): void {
   shift.start()
-  for (let frame=0;frame<1500/step && shift.mode==='play';frame++) {
-    const hazard = shift.beat.hazards?.some(at=>shift.rail>at-.35 && shift.rail<at+.02)
-    const incoming = shift.flights.some(flight=>flight.progress>.68)
-    shift.hiding = !!hazard || incoming || !shift.ammo || (shift.hiding && shift.ammo<magazine)
-    shift.update(step)
-    if (!shift.canFire) continue
-    const enemy = shift.enemies.find(({hostile,exposed,guarding,state})=>hostile && exposed && (!guarding || state==='aim' || state==='throw' || shift.document===2))
-    if (enemy) shift.fire({enemy,zone})
-    else if (shift.enemies.some(({hostile,exposed})=>hostile && exposed)) shift.fire(undefined)
-  }
+  for (let frame=0;frame<1500/step && shift.mode==='play';frame++) compete(shift,zone)
+}
+
+const chapterCount = new Set(route.map(({chapter})=>chapter)).size
+/** Areas that lead straight into another one of the same chapter. */
+const crossed = route.filter(({chapter},stop)=>route[stop+1]?.chapter===chapter)
+
+/** Wins the last fight of an area, and leaves the camera about to walk on. */
+function clearOut(events: ShiftEvent[],beat: Beat): Shift {
+  const shift = fight(events,beat.id,beat.encounters.length-1)
+  for (let frame=0;frame<90/step && shift.fighting;frame++) compete(shift)
+  assert.ok(!shift.fighting,`${beat.id} was never cleared`)
+  return shift
 }
 
 test('every fight can be cleared and a clean run posts a valid score',()=>{
@@ -59,6 +73,8 @@ test('every fight can be cleared and a clean run posts a valid score',()=>{
   play(shift)
   assert.equal(shift.mode,'won')
   assert.equal(count(events,'travel'),route.length)
+  assert.equal(events.filter(event=>event.type==='travel' && !event.onward).length,chapterCount)
+  assert.equal(count(events,'review'),chapterCount)
   assert.equal(count(events,'clear'),route.reduce((sum,beat)=>sum+beat.encounters.length,0))
   // Beating a boss sends home anyone still on the way, so only the rest must all appear.
   const expected = route.flatMap(beat=>beat.encounters.flatMap(place=>arrivals(place.waves).flat())).length
@@ -95,6 +111,39 @@ test('the camera waits until every hostile banker is out',()=>{
   },40)
   advance(shift,1)
   assert.ok(shift.rail>rail)
+})
+
+test('the camera walks into the next area of a chapter without breaking step or leaving anyone behind',()=>{
+  assert.equal(crossed.length,route.length-chapterCount)
+  for (const beat of crossed) {
+    const events: ShiftEvent[] = []
+    const shift = clearOut(events,beat)
+    const {ammo} = shift
+    let {pace} = shift
+    until(shift,()=>{
+      assert.ok(shift.pace>=pace,`the camera slows down on its way out of ${beat.id}`)
+      pace = shift.pace
+      return shift.beat!==beat
+    })
+    assert.deepEqual(events.at(-1),{type:'travel',onward:true})
+    assert.equal(shift.intro,1)
+    assert.ok(shift.ammo>=ammo,`crossing out of ${beat.id} costs slides`)
+    assert.ok(shift.rail<.05)
+    // The view would look up their posts in an area that has not started yet.
+    assert.equal(shift.enemies.length,0,`someone from ${beat.id} is still falling over in ${shift.beat.id}`)
+    advance(shift,.5)
+    assert.ok(shift.pace>=pace,`the camera hesitates at the start of ${shift.beat.id}`)
+  }
+})
+
+test('rides know how long they have to reach the way out',()=>{
+  for (const beat of crossed) {
+    const shift = clearOut([],beat)
+    const cleared = shift.time
+    until(shift,()=>shift.beat!==beat)
+    const expected = secondsToLeave(beat.duration-beat.encounters[beat.encounters.length-1].at)
+    assert.ok(Math.abs(shift.time-cleared-expected)<.05,`${beat.id} took ${shift.time-cleared} seconds, not ${expected}`)
+  }
 })
 
 test('a binder stops slides and memos, a deck breaks it, and winding up lowers it',()=>{

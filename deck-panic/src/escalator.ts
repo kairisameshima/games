@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { airfield, airliner } from './airfield'
+import { airliner, apron, concourseHalf, concourseTop, surroundings, terminal } from './airfield'
 import { looks } from './cast/looks'
 import { statue, type Stance } from './cast/statue'
 import { fragile, plantPot } from './furniture'
@@ -9,8 +9,8 @@ import { unshadowedLayer } from './render/ink'
 import { fillShape, painted, sunRays } from './render/paint'
 import type { Lighting } from './render/renderer'
 import type { Beat } from './route'
-import { backdrop, Scenery } from './scenery'
-import { calm, follow, placePosts, type Knot, type PlacedPost, type Stage, type View } from './stage'
+import { Scenery } from './scenery'
+import { brow, calm, endOf, follow, placePosts, stride, type Knot, type PlacedPost, type Stage, type View } from './stage'
 
 const eye = 1.62
 const fov = 60
@@ -22,6 +22,8 @@ const rise = 6.6
 const back = -33
 const top = 14.2
 const lane = 2.2
+/** Middle of the concourse that opens in the left wall of the landing. */
+const turning = -27.2
 
 const navy = 0x1c2a5c
 const cream = 0xfbf1ec
@@ -34,18 +36,24 @@ const coral = 0xff8a5c
 const violet = 0x8a6fd8
 
 const atrium: Lighting = {
-  sun:[.72,.58,.3],sunColor:0xffe0bc,sunStrength:1.16,skyShade:0x9aa0ec,groundShade:0x9276c4,rim:0xffc28a,
+  sun:[.55,.55,.55],sunColor:0xffe0bc,sunStrength:1.16,skyShade:0x9aa0ec,groundShade:0x9276c4,rim:0xffc28a,
   shafts:.2,ceiling:top-1,bloom:.38,saturation:1.14,shadowReach:14,
   lamps:[[0,8.4,-24,6]],
 }
 
 const path: readonly Knot[] = [
-  {at:0,x:0,z:4.4,pitch:.05},{at:2.4,x:0,z:-.2,pitch:.24},{at:5.4,x:0,z:-3.6,pitch:.26},{at:8.4,x:0,z:-7.4,pitch:.25},
-  {at:12,x:0,z:-13.2,pitch:.16},{at:14,x:0,z:-16.8,pitch:.03},{at:16,x:0,z:-19.4,pitch:.03},{at:20,x:0,z:-23.4},
+  {at:0,x:0,z:front+.2,stride},{at:3.2,x:0,z:-.2,pitch:.24},{at:6.2,x:0,z:-3.6,pitch:.26},{at:9.2,x:0,z:-7.4,pitch:.25},
+  {at:12.8,x:0,z:-13.2,pitch:.16},{at:14.8,x:0,z:-16.8,pitch:.03},{at:16.8,x:0,z:-19.4,pitch:.03},{at:17.9,x:-1.9,z:-21.4,yaw:.55},
+  {at:19.2,x:-4.6,z:-24.2,yaw:1.05},{at:20.4,x:-half-.35,z:turning+1.6,yaw:Math.PI/2,stride},
 ]
 
 function climb(z: number): number {
   return rise*Math.min(1,Math.max(0,(foot-z)/(foot-head)))
+}
+
+/** The same for the rider's eye, eased on to the first step and off the last. */
+function carried(z: number): number {
+  return rise/(foot-head)*(brow(z-head,.8)-brow(z-foot,.8))
 }
 
 const treads = 34
@@ -87,14 +95,33 @@ function mural(): THREE.CanvasTexture {
   })
 }
 
-function outside(scene: THREE.Scene): void {
-  const picture = airfield()
-  for (const [x,z,yaw,width] of [[74,-10,-Math.PI/2,230],[0,-108,0,300]]) backdrop(scene,picture,width,width/4,{x,y:width/8-9,z,yaw})
+function stands(scene: THREE.Object3D): void {
+  surroundings(scene,terminal.escalator,[1])
   const b = new Scenery(scene)
-  b.mat(0,-4,-60,180,110,0xb9b8e6)
+  b.mat(0,apron,-60,180,110,0xb9b8e6)
   // A jumbo parked so close it seems to be reading the signs.
   b.at(0,9.7,-23.4,{yaw:-Math.PI/2,scale:1.5},()=>airliner(b,0,red))
   b.finish(scene).layers.set(unshadowedLayer)
+}
+
+/** The left wall, with nine terminals' worth of corridor starting halfway along the landing. */
+function leftWall(s: Scenery): void {
+  const x = -half-.2, ceiling = rise+concourseTop
+  const from = turning+concourseHalf, to = turning-concourseHalf
+  s.merged(()=>{
+    s.box(x,top/2,(front+from)/2,.3,top,front-from,coral)
+    s.box(x,top/2,(to+back)/2,.3,top,to-back,coral)
+    s.box(x,rise/2,turning,.3,rise,from-to,coral)
+    s.box(x,(ceiling+top)/2,turning,.3,top-ceiling,from-to,coral)
+  })
+  for (const z of [from,to]) s.box(-half-.02,rise+concourseTop/2,z,.4,concourseTop,.34,gold)
+  s.box(-half-.02,ceiling+.14,turning,.4,.34,from-to+.34,gold)
+  s.box(-half-.02,ceiling+.9,turning,.24,1.04,9.4,navy)
+  s.sign('CONCOURSE F · GATES F61–F87 · RUN',-half+.12,ceiling+.9,turning,9,.8,navy,gold,Math.PI/2,.85)
+  // Threshold, and a branch of the runner that leads through it.
+  s.box(x,rise-.01,turning,.5,.05,from-to,gold)
+  s.mat((-2.7-half)/2,rise+.008,turning,half-2.7,4.4,chili)
+  for (const side of [-2.2,2.2]) s.mat((-2.7-half)/2,rise+.012,turning+side,half-2.7,.14,gold)
 }
 
 /** Round pod of help that nobody has ever received. */
@@ -158,10 +185,10 @@ function floor(_x: number,z: number): number { return climb(z) }
 
 function track(rail: number,_seconds: number,out: View): void {
   follow(path,rail,eye,fov,out)
-  const height = climb(out.z)
+  const height = carried(out.z)
   out.y += height
   // A footfall per step, only while climbing.
-  if (!calm.matches && height>0 && height<rise) out.y += Math.abs(Math.sin(out.z*7.2))*.035
+  if (!calm.matches) out.y += Math.abs(Math.sin(out.z*7.2))*.035*THREE.MathUtils.smoothstep(Math.min(height,rise-height),0,.5)
 }
 
 export function escalator(scene: THREE.Scene,beat: Beat): Stage {
@@ -185,12 +212,16 @@ export function escalator(scene: THREE.Scene,beat: Beat): Stage {
   s.sign('BAGGAGE CLAIM: NOT OUR FAULT',-5.4,3.1,head-.98,3.4,.42,violet,cream,0,.5)
   s.sign('ARRIVALS: UNLIKELY',5.4,3.1,head-.98,3.2,.42,teal,cream,0,.5)
   // Mural on the left, glass on the right.
-  s.box(-half-.2,top/2,middle,.3,top,length,coral)
+  leftWall(s)
   s.panel(mural(),-half+.02,5.6,-9.4,20,10,Math.PI/2,.3)
   s.box(-half,.5,middle,.2,1,length,navy)
   for (let z=front;z>back-.1;z-=2.6) s.box(half+.1,top/2,z,.2,top,.2,white)
   for (const y of [.4,3.6,6.8,10,13.2]) s.box(half+.1,y,middle,y===.4 ? .5 : .12,y===.4 ? .8 : .12,length,y===.4 ? cream : navy)
-  s.box(0,top/2,front+.1,half*2+.6,top,.2,cream)
+  // Front wall, open where the tunnel comes in.
+  for (const side of [-1,1]) s.box(side*(half+4.6)/2,top/2,front+.1,half-4,top,.2,cream)
+  s.box(0,(top+5.4)/2,front+.1,8.6,top-5.4,.2,cream)
+  s.mat(0,.006,(front+foot)/2+.1,2.1,front-foot+.2,chili)
+  for (const x of [-1.05,1.05]) s.mat(x,.01,(front+foot)/2+.1,.1,front-foot+.2,gold)
   // Back wall is one big window with the jumbo behind it.
   for (let x=-half;x<=half+.1;x+=half/4) s.box(x,(rise+top)/2,back,.16,top-rise,.2,white)
   for (const y of [rise+.3,rise+4.4]) s.box(0,y,back,half*2,y>rise+1 ? .14 : .6,.24,navy)
@@ -210,7 +241,9 @@ export function escalator(scene: THREE.Scene,beat: Beat): Stage {
     s.at(0,.5,.12,{pitch:-.2},()=>s.box(0,0,0,.7,1,.04,gold))
     s.at(0,.5,-.12,{pitch:.2},()=>s.box(0,0,0,.7,1,.04,gold))
   })
-  outside(scene)
+  const outside = new THREE.Group()
+  scene.add(outside)
+  stands(outside)
   for (const [i,post] of posts[2].entries()) {
     helpPod(s,post,i)
     if (i!==1) fragile(scene,i ? 'vase' : 'monitorBack',post.x+Math.sin(post.yaw)*.5+(i ? .5 : -.5),post.y+1.12,post.z+Math.cos(post.yaw)*.5,post.yaw,.9)
@@ -218,12 +251,12 @@ export function escalator(scene: THREE.Scene,beat: Beat): Stage {
   s.sign('INFORMATION: BEHIND A PAYWALL',0,rise+2.9,back+4.6,5,.46,navy,gold,0,.8)
   s.box(0,rise+2.9,back+4.53,5.3,.66,.1,navy)
   for (const x of [-2.2,2.2]) s.box(x,rise+5.4,back+4.53,.05,4.6,.05,navy)
-  for (const [x,z] of [[-6.2,-21],[6.2,-20.6],[-6,-30.6],[6,-30.8]]) fragile(scene,'plant',x,rise,z,0,1.6)
+  for (const [x,z] of [[-6.2,-20.4],[6.2,-20.6],[-3.4,-32],[6,-30.8]]) fragile(scene,'plant',x,rise,z,0,1.6)
   for (const [x,z] of [[-6.2,1.6],[6.3,-.6]]) s.at(x,0,z,{scale:1.5},()=>plantPot(s))
-  for (const [x,y,z] of [[-5.4,0,-2],[5.2,0,2.4],[4.4,rise,-27.8],[-4.6,rise,-24.4]]) fragile(scene,'suitcase',x,y,z,x)
+  for (const [x,y,z] of [[-5.4,0,-2],[5.2,0,2.4],[4.4,rise,-27.8],[-4.4,rise,-30.6]]) fragile(scene,'suitcase',x,y,z,x)
   for (const [look,stance,x,z,yaw] of [
     [looks.traveller,dragging,5.4,-1.6,-2.4],[looks.oliver,givingUp,-5.2,.6,.8],[looks.director,onCall,-4.6,head-1,.4],[looks.waiter,wavingOff,4.8,head-1,-.5],
-    [looks.ceo,onCall,5.2,-28.6,-2.2],[looks.traveller,givingUp,-5.4,-28,1.8],
+    [looks.ceo,onCall,5.2,-28.6,-2.2],[looks.traveller,givingUp,-3,-30.8,1.8],
   ] as const) {
     const person = statue(look,stance)
     person.position.set(x,climb(z),z)
@@ -235,8 +268,11 @@ export function escalator(scene: THREE.Scene,beat: Beat): Stage {
   const signs = lowSigns(scene,beat,track,({y})=>y+3.2)
   scene.background = new THREE.Color(0x5b8fe8)
   scene.fog = new THREE.Fog(0xf4d8d0,30,130)
+  const way = endOf(path,rise)
   return {
-    lighting:atrium,view:track,floor,
+    lighting:atrium,view:track,floor,outside,
+    // The landing's left wall shades the start of the concourse, so the hall stands until the cart is past that.
+    passage:{way:()=>way,light:[-2,1.4],gone:5},
     place(encounter,post,_seconds,spot): void { Object.assign(spot,posts[encounter][post]) },
     animate(rail,seconds): void {
       planes.animate(seconds)

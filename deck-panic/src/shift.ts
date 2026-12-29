@@ -10,6 +10,11 @@ const caffeineDelay = .075
 const caffeineSeconds = 6
 const introSeconds = 1.5
 const warningSeconds = 1.7
+/** Rail seconds covered per second at full walking pace, and how fast the camera gets there. */
+export const fullPace = 1.15
+const paceGain = 2.4
+/** The camera never quite stands still on the rail, or it would take forever to reach a stop. */
+const creep = .06
 const coveredAt = .5
 const perfectWindow = .3
 const comboStep = 5
@@ -123,8 +128,16 @@ export function grade(review: Review): number {
   return Number(accuracy>=.6)+Number(accuracy>=.8 && review.hurt<=2)+Number(accuracy>=.8 && review.hurt===0)
 }
 
+/** Seconds from the end of a fight to a way out this much rail further on, which the camera passes at full pace. */
+export function secondsToLeave(rail: number): number {
+  const gaining = (fullPace-creep)/paceGain
+  return gaining+(rail-(fullPace+creep)/2*gaining)/fullPace
+}
+
 export type ShiftEvent =
-  | { type: 'travel' | 'stop' | 'clear' | 'empty' | 'slide' | 'loaded' | 'miss' | 'charged' | 'special' | 'won' | 'lost' }
+  | { type: 'stop' | 'clear' | 'empty' | 'slide' | 'loaded' | 'miss' | 'charged' | 'special' | 'won' | 'lost' }
+  /** A new area. `onward` means the camera walked there from the last one without stopping. */
+  | { type: 'travel'; onward: boolean }
   | { type: 'enter' | 'aim' | 'blocked' | 'unguarded' | 'complaint' | 'phase' | 'hide' | 'dash'; enemy: Enemy }
   | { type: 'shot'; document: number; struck: Struck }
   | { type: 'hit'; enemy: Enemy; zone: Zone; document: number; points: number }
@@ -203,7 +216,7 @@ export class Shift {
   start(stop = 0): void {
     this.mode = 'play'
     this.stop = stop
-    this.tell({type:'travel'})
+    this.tell({type:'travel',onward:false})
   }
 
   /** The view works out what the pointer covered; the rules decide what that means. */
@@ -307,16 +320,32 @@ export class Shift {
     const {beat} = this
     const next = beat.encounters[this.encounter+1]
     const goal = this.fighting ? this.place!.at : next?.at ?? beat.duration
-    const left = goal-this.rail
-    // Ease into and out of every stop so the camera has weight.
-    this.pace = Math.min(this.pace+dt*2.4,Math.sqrt(Math.max(0,left)*2.6)+.06,1.15)
-    this.rail = Math.min(goal,this.rail+this.pace*dt)
+    const onward = !this.fighting && !next && route[this.stop+1]?.chapter===beat.chapter
+    // Ease into and out of every stop so the camera has weight, but never on the way into the next area.
+    const brake = onward ? Infinity : Math.sqrt(Math.max(0,goal-this.rail)*2.6)+creep
+    this.pace = Math.min(this.pace+dt*paceGain,brake,fullPace)
+    const reached = this.rail+this.pace*dt
+    this.rail = Math.min(goal,reached)
     this.watchHazard(beat)
-    if (this.fighting || this.rail<goal-.004 || this.mode!=='play') return
+    if (this.mode!=='play') return
+    if (onward) {
+      if (reached>=goal) this.cross(reached-goal)
+      return
+    }
+    if (this.fighting || this.rail<goal-.004) return
     this.rail = goal
     this.pace = 0
     if (next) this.arrive()
     else this.depart()
+  }
+
+  /** Walks into the next area of the chapter without breaking step. */
+  private cross(overshoot: number): void {
+    this.stop++
+    this.rail = overshoot
+    this.hazard = 0
+    this.encounter = -1
+    this.tell({type:'travel',onward:true})
   }
 
   private watchHazard(beat: Beat): void {
@@ -344,11 +373,9 @@ export class Shift {
     this.tell({type:'stop'})
   }
 
+  /** Ends the chapter with a performance review. */
   private depart(): void {
     const {review} = this
-    const lastOfChapter = route[this.stop+1]?.chapter!==this.beat.chapter
-    this.departing = .7
-    if (!lastOfChapter) return
     const bonus = grade(review)*500
     this.score += bonus
     this.departing = 1.2
@@ -362,7 +389,6 @@ export class Shift {
       this.tell({type:'won'})
       return
     }
-    const {chapter} = this.beat
     this.stop++
     this.rail = this.intro = this.pace = this.hazard = this.reload = 0
     this.encounter = -1
@@ -370,11 +396,9 @@ export class Shift {
     this.flights = []
     this.ammo = magazine
     this.warning = ''
-    if (this.beat.chapter!==chapter) {
-      this.life = reputation
-      this.review = blankReview()
-    }
-    this.tell({type:'travel'})
+    this.life = reputation
+    this.review = blankReview()
+    this.tell({type:'travel',onward:false})
   }
 
   /** Feeds in waves and hands out turns to attack. */

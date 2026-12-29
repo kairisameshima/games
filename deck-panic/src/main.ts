@@ -16,6 +16,8 @@ const metKey = 'deck-panic-met'
 const chapterKey = 'deck-panic-chapter'
 const idleSeconds = 14
 const longestFrame = .05
+/** Seconds an area's name stays up once the camera is in it. */
+const bannerSeconds = 2.6
 
 const introductions: Record<Exclude<Kind,'boss'>,readonly [name: string,advice: string]> = {
   associate:['The Associate','Wants it by end of day. One slide will do.'],
@@ -55,6 +57,7 @@ let meetLeft = 0
 const met = new Set<string>(JSON.parse(localStorage.getItem(metKey) ?? '[]'))
 let nextCall = 0
 let pendingCall = ''
+let enteredAt = 0
 let demo: Demo | undefined
 let idleTimer = 0
 /** Furthest chapter reached, and the one the next shift starts from. */
@@ -63,7 +66,7 @@ let chosen = 1
 
 function hear(event: ShiftEvent): void {
   if (!world || !hud) return
-  if (event.type==='travel') world.enter(shift.beat)
+  if (event.type==='travel') world.enter(shift.beat,event.onward)
   world.hear(event,shift)
   // One shot lands where it was aimed; set pieces and mass emails hit everyone where they stand.
   const struck = 'enemy' in event && (shift.special || event.type==='out') ? world.locate(event.enemy) : undefined
@@ -80,7 +83,8 @@ function hear(event: ShiftEvent): void {
     sound.hear(event,x)
   }
   switch (event.type) {
-    case 'travel': travel(); break
+    case 'travel': travel(event.onward); break
+    case 'clear': world.load(); break
     case 'enter':
       if (event.enemy.kind==='boss') sound.score(shift.beat.id,true)
       if (event.enemy.kind==='boss' || !met.has(event.enemy.kind)) stranger ??= event.enemy
@@ -99,14 +103,16 @@ function hear(event: ShiftEvent): void {
   if (shift.combo>=8) react('accurate')
 }
 
-function travel(): void {
+function travel(onward: boolean): void {
   const {beat} = shift
   if (beat.chapter>reached) {
     reached = beat.chapter
     localStorage.setItem(chapterKey,String(reached))
   }
   write(element('location'),`${beat.chapter} / 5   ${beat.name}`)
-  banner.innerHTML = `<small>${chapters[beat.chapter-1]} · Project Atlas</small>${beat.name}`
+  banner.innerHTML = `<small>${beat.note ?? `${chapters[beat.chapter-1]} · Project Atlas`}</small>${beat.name}`
+  banner.classList.toggle('onward',onward)
+  enteredAt = shift.time
   hazard.textContent = beat.hazard ? `▼ ${beat.hazard} · Duck! ▼` : ''
   pendingCall = beat.id==='chase' ? 'chase' : beat.id==='bullpen' ? 'office' : beat.scene && beat.chapter>=3 ? beat.scene : ''
   nextCall = shift.time+(beat.id==='chase' ? 7 : 4)
@@ -326,7 +332,7 @@ function frame(now: number): void {
   }
   document.body.classList.toggle('filming',story.active)
   if (story.active) {
-    world.film(story.panel!,shift.beat.chapter,dt)
+    world.film(story.panel!,shift,dt)
     hud.clear()
     frameId = requestAnimationFrame(frame)
     return
@@ -357,12 +363,14 @@ function frame(now: number): void {
   if (meetLeft>0) hud.clear()
   else hud.draw(shift,world.markers,pointer,dt)
   sound.follow(shift,world.dragging)
+  for (const cue of world.cues) sound.cue(cue)
   prompt()
   frameId = requestAnimationFrame(frame)
 }
 
 function prompt(): void {
-  banner.hidden = shift.intro===1 || shift.intro<.04
+  const inside = shift.time-enteredAt
+  banner.hidden = inside<.06 || inside>bannerSeconds || meetLeft>0
   hazard.hidden = !shift.warning
   const coverKey = touch.matches ? 'Cover' : 'Space'
   let text = ''

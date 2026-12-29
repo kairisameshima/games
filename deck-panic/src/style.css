@@ -138,6 +138,10 @@ header{position:absolute;inset:max(2vh,10px) max(1.6vw,12px) auto;display:grid;g
 #banner small{display:block;color:white;font:700 .36em 'Barlow Condensed';letter-spacing:.14em}
 @media(prefers-reduced-motion:no-preference){#banner{animation:slam 1.5s cubic-bezier(.2,1.3,.4,1) both}}
 @keyframes slam{0%{translate:-60vw 0}16%,78%{translate:0 0}100%{translate:70vw 0}}
+#banner.onward{top:auto;bottom:15%;transform:translateX(-50%) skew(-6deg);font-size:clamp(19px,4vmin,54px);max-width:88vw}
+#banner.onward small{font-size:.44em;text-wrap:balance}
+@media(prefers-reduced-motion:no-preference){#banner.onward{animation:caption 2.6s ease-in-out both}}
+@keyframes caption{0%{opacity:0;translate:-1.6em 0}11%,86%{opacity:1;translate:0 0}100%{opacity:0;translate:1.6em 0}}
 #hint{bottom:7%;transform:translateX(-50%) skew(-6deg);background:var(--ink);color:var(--paper);border:2px solid #ffffff2e;padding:.34em 1em;font-size:.92em;letter-spacing:.04em}
 #hazard{top:24%;transform:translateX(-50%) skew(-7deg);font:clamp(20px,5vmin,60px)/1.2 Anton;color:white;background:#e02b46;border:.12em solid var(--ink);box-shadow:.1em .12em 0 #0609208c;padding:.1em .7em}
 @media(prefers-reduced-motion:no-preference){#hazard{animation:oncoming 1.7s ease-in both}}
@@ -210,6 +214,7 @@ h2{font:3.4em/1.2 Anton;text-transform:uppercase;transform:rotate(-4deg) skew(-8
   #rounds img,#rounds .spent:after{grid-area:1/1;font-size:min(2.7vw,1.6vh)}
   #meet{left:6vw;top:74%;max-width:88vw}
   #banner{font-size:7vw;white-space:normal;width:88vw}
+  #banner.onward{width:max-content;font-size:min(6vw,4vh);bottom:27%}
   #hint{white-space:normal;width:78%}
   h2{font-size:min(3em,11vw)}
 }

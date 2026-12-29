@@ -7,12 +7,12 @@ import { Quality } from './quality'
 export interface Lighting {
   /** Points toward the sun. */
   sun: readonly [number,number,number]
-  sunColor: number
+  sunColor: THREE.ColorRepresentation
   sunStrength?: number
   /** Tint of shaded surfaces facing up and down. */
-  skyShade: number
-  groundShade: number
-  rim?: number
+  skyShade: THREE.ColorRepresentation
+  groundShade: THREE.ColorRepresentation
+  rim?: THREE.ColorRepresentation
   /** Visible light shafts, 0 to about .5. */
   shafts?: number
   /** Geometry above this height never blocks the sun, so ceilings stay open. */
@@ -21,6 +21,8 @@ export interface Lighting {
   bloom?: number
   saturation?: number
   grade?: number
+  /** How far cloud has closed in on the sky itself, 0 to 1. Ordinary fog leaves painted skies alone. */
+  mist?: number
   lamps?: readonly (readonly [x: number,y: number,z: number,radius: number])[]
 }
 
@@ -58,6 +60,9 @@ export class InkRenderer {
   private readonly glow: THREE.WebGLRenderTarget[]
   private readonly sunMap: THREE.WebGLRenderTarget
   private readonly sunCamera = new THREE.OrthographicCamera(-1,1,1,-1,1,sunDistance*2)
+  /** One pixel that takes in a whole set at once. */
+  private readonly speck = new THREE.WebGLRenderTarget(1,1,{count:2})
+  private readonly everything = new THREE.OrthographicCamera(-600,600,600,-600,-600,600)
   private readonly occlusion = occlusionPass()
   private readonly shaft = shaftPass(shared.uSunMatrix,shared.uShadowMap)
   private readonly ink = inkPass()
@@ -94,6 +99,7 @@ export class InkRenderer {
     sunDepth.minFilter = sunDepth.magFilter = THREE.LinearFilter
     this.sunMap.depthTexture = sunDepth
     this.sunCamera.layers.enable(shadowOnlyLayer)
+    this.everything.layers.enableAll()
     this.resize()
   }
 
@@ -117,17 +123,28 @@ export class InkRenderer {
     if (this.quality.measure(frameSeconds)) this.resize()
   }
 
+  /** Hands a new set's shapes and pictures to the graphics chip, so that coming into sight costs it nothing. */
+  warm(set: THREE.Scene): void {
+    this.gl.setRenderTarget(this.speck)
+    this.gl.render(set,this.everything)
+  }
+
   render(scene: THREE.Scene,camera: THREE.PerspectiveCamera,look: Lighting,effects: ScreenEffects,seconds: number): void {
     const {gl} = this
     gl.info.reset()
     shared.uTime.value = seconds % 3600
     camera.updateMatrixWorld()
     shared.uEye.value.copy(camera.position)
+    const {background} = scene
+    if (background instanceof THREE.Color) this.ink.uniforms.uBackground.value.copy(background)
+    // The ink pass paints it. Left on the scene, three would clear the outline buffer to its colour as well.
+    scene.background = null
     this.lightSun(scene,camera,look)
     this.lightLamps(camera,look)
     this.drawSurfaces(scene,camera)
     this.drawInk(scene,camera,look)
     this.drawVeils(scene,camera)
+    scene.background = background
     this.drawBloom()
     this.drawFinish(look,effects,seconds)
   }
@@ -228,7 +245,7 @@ export class InkRenderer {
     uniforms.uGroundShade.value.set(look.groundShade)
     uniforms.uRim.value.set(look.rim ?? look.sunColor)
     uniforms.uShaftColor.value.set(look.sunColor).multiplyScalar(strength)
-    if (scene.background instanceof THREE.Color) uniforms.uBackground.value.copy(scene.background)
+    uniforms.uMist.value = look.mist ?? 0
     if (scene.fog instanceof THREE.Fog) {
       uniforms.uFogColor.value.copy(scene.fog.color)
       uniforms.uFogRange.value.set(scene.fog.near,scene.fog.far)
@@ -238,11 +255,8 @@ export class InkRenderer {
 
   private drawVeils(scene: THREE.Scene,camera: THREE.PerspectiveCamera): void {
     camera.layers.set(veilLayer)
-    const background = scene.background
-    scene.background = null
     this.gl.setRenderTarget(this.beauty)
     this.gl.render(scene,camera)
-    scene.background = background
     camera.layers.set(0)
   }
 

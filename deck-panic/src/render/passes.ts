@@ -123,7 +123,7 @@ export function inkPass() {
     uFillDirection: { value: new THREE.Vector3(-.55,.1,.83) },
     uInk: { value: new THREE.Color(0x0c0f28) }, uRim: { value: new THREE.Color() },
     uBackground: { value: new THREE.Color() }, uFogColor: { value: new THREE.Color() }, uFogRange: { value: new THREE.Vector2(10,60) },
-    uShaftColor: { value: new THREE.Color() }, uDots: { value: 1 },
+    uShaftColor: { value: new THREE.Color() }, uDots: { value: 1 }, uMist: { value: 0 },
   },/* glsl */`
 ${depthTools}
 uniform sampler2D uPaint;
@@ -145,6 +145,7 @@ uniform vec3 uFogColor;
 uniform vec2 uFogRange;
 uniform vec3 uShaftColor;
 uniform float uDots;
+uniform float uMist;
 
 vec3 toLinear(vec3 c) {
   return mix(c / 12.92, pow(max(c + .055, 0.) / 1.055, vec3(2.4)), step(.04045, c));
@@ -174,7 +175,8 @@ void main() {
   vec3 color;
 
   if (depth >= 1.) color = uBackground;
-  else if (lines.z < .01) color = albedo;
+  // A sky's alpha is how much of the pixel it covers.
+  else if (lines.z < .01) color = mix(uBackground, toLinear(paint.rgb / max(paint.a, .01)), paint.a);
   else {
     vec3 normal = unfold(lines.xy);
     vec3 world = uViewToWorld * normal;
@@ -216,7 +218,8 @@ void main() {
     float b = texture(uSceneDepth, uv - o).x;
     vec4 la = texture(uLines, uv + o);
     vec4 lb = texture(uLines, uv - o);
-    jump = max(jump, abs(a + b - 2. * depth) * z * z / uDepthRange.x);
+    // Where a painted sky ends in front of nothing, or of another one, there is no edge to draw.
+    jump = max(jump, abs(a + b - 2. * depth) * z * z / uDepthRange.x * step(.01, max(lines.z, max(la.z, lb.z))));
     nearest = min(nearest, min(eyeDepth(uv + o), eyeDepth(uv - o)));
     vec3 na = unfold(la.xy);
     vec3 nb = unfold(lb.xy);
@@ -229,6 +232,9 @@ void main() {
   float far = smoothstep(uFogRange.x * .55, uFogRange.y * .75, nearest);
   float line = max(silhouette, crease * (1. - smoothstep(7., 17., nearest))) * (1. - .88 * far);
   color = mix(color, mix(uInk, uFogColor * .5, far), line);
+
+  // Cloud covers everything ordinary fog lets through: skies, lamps and lines.
+  color = mix(color, uFogColor, uMist * smoothstep(uFogRange.x, uFogRange.y, z));
 
   vec2 o = 2. / uResolution * 2.;
   float shaft = .25 * (texture(uShafts, uv + o).x + texture(uShafts, uv - o).x

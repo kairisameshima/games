@@ -8,7 +8,7 @@ import { painted, sunRays } from './render/paint'
 import type { Lighting } from './render/renderer'
 import type { Beat } from './route'
 import { Scenery } from './scenery'
-import { calm, follow, placePosts, type Knot, type PlacedPost, type SetPiece, type Stage, type View } from './stage'
+import { calm, follow, placePosts, stride, type Knot, type PlacedPost, type SetPiece, type Stage, type View } from './stage'
 import { bottle, flambes, plate } from './tableware'
 
 const eye = 1.6
@@ -17,6 +17,8 @@ const half = 5.8
 const front = 6
 const back = -31
 const top = 4.4
+/** Tiled passage behind the swing doors, whose opening it matches. */
+const entrance = {x:.4,width:2,height:2.4,from:8.2}
 
 const navy = 0x263274
 const cream = 0xfff3e2
@@ -36,8 +38,8 @@ const service: Lighting = {
 }
 
 const path: readonly Knot[] = [
-  {at:0,x:.4,z:4.6,yaw:-.1},{at:2.4,x:1,z:0,yaw:.6},{at:3.9,x:2.4,z:-2.4,yaw:.36},{at:5.6,x:2.2,z:-5.2,yaw:.1},{at:8,x:.2,z:-8,yaw:-.1},
-  {at:11,x:-1.1,z:-10,yaw:-.62},{at:14.6,x:-2,z:-15.2,yaw:-.2},{at:19,x:0,z:-20.2,yaw:0,pitch:.02},{at:22,x:0,z:-22.4,yaw:0},
+  {at:0,x:entrance.x,z:entrance.from,yaw:0,stride},{at:3.2,x:1,z:0,yaw:.6},{at:4.7,x:2.4,z:-2.4,yaw:.36},{at:6.4,x:2.2,z:-5.2,yaw:.1},{at:8.8,x:.2,z:-8,yaw:-.1},
+  {at:11.8,x:-1.1,z:-10,yaw:-.62},{at:15.4,x:-2,z:-15.2,yaw:-.2},{at:19.8,x:0,z:-20.2,yaw:0,pitch:.02},{at:22.8,x:0,z:-22.4,yaw:0},
 ]
 
 const tongue: readonly (readonly [number,number])[] = [[-.05,0],[.05,0],[.11,.09],[.08,.2],[.1,.3],[0,.52],[-.05,.3],[-.11,.2],[-.1,.08]]
@@ -153,11 +155,11 @@ function tileWall(): THREE.CanvasTexture {
   return texture
 }
 
-function tiled(scene: THREE.Scene,texture: THREE.Texture,x: number,z: number,width: number,yaw: number): void {
+function tiled(scene: THREE.Scene,texture: THREE.Texture,x: number,z: number,width: number,yaw: number,height = top): void {
   const map = texture.clone()
-  map.repeat.set(width/2.4,top/2.4)
-  const wall = new THREE.Mesh(new THREE.PlaneGeometry(width,top),new InkMaterial({map,glow:.34}))
-  wall.position.set(x,top/2,z)
+  map.repeat.set(width/2.4,height/2.4)
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(width,height),new InkMaterial({map,glow:.34}))
+  wall.position.set(x,height/2,z)
   wall.rotation.y = yaw
   scene.add(wall)
 }
@@ -251,6 +253,26 @@ const tossing: Stance = {expression:'shocked',pose:{chestPitch:-.14,headPitch:-.
 const stirring: Stance = {expression:'focus',pose:{chestPitch:.24,chestYaw:.12,leftX:.2,leftY:-.24,leftZ:.4,rightX:-.14,rightY:-.08,rightZ:.44,rightGrip:1}}
 const hiding: Stance = {expression:'shocked',feet:{spread:.16,forward:.24,height:0},pose:{hipY:-.5,chestPitch:.3,leftX:.2,leftY:.24,leftZ:.14,rightX:-.2,rightY:.24,rightZ:.14,leftElbow:1,rightElbow:1}}
 
+function wayIn(s: Scenery,scene: THREE.Scene,texture: THREE.Texture): void {
+  const {x,width,height,from} = entrance
+  const middle = (from+front)/2, length = from-front
+  const left = x-width/2, right = x+width/2
+  s.merged(()=>{
+    s.box((left-half)/2,top/2,front+.1,left+half,top,.2,cream)
+    s.box((right+half)/2,top/2,front+.1,half-right,top,.2,cream)
+    s.box(x,(top+height)/2,front+.1,width,top-height,.2,cream)
+  })
+  for (const side of [-1,1]) {
+    tiled(scene,texture,x+side*width/2,middle,length,-side*Math.PI/2,height)
+    s.box(x+side*(width/2+.06),height/2,middle,.1,height,length,cream)
+  }
+  s.box(x,height+.05,middle,width+.2,.1,length,0xb3b6f0,.3)
+  s.box(x,height-.03,middle,.8,.05,1.2,0xfff6dc,1)
+  s.box(x,-.03,middle,width,.06,length+.2,0x5fc4b4)
+  s.mat(x,.004,middle,width*.72,length,0xfff0dc)
+  s.sign('0 DAYS SINCE LAST REVISION',right-.02,1.62,middle,1.7,.3,red,0xffffff,-Math.PI/2,.8)
+}
+
 function room(s: Scenery,scene: THREE.Scene): void {
   const middle = (front+back)/2, length = front-back
   s.mat(0,0,middle,half*2+.2,length,0xfff0dc)
@@ -264,7 +286,7 @@ function room(s: Scenery,scene: THREE.Scene): void {
     s.box(side*(half-.04),.12,middle,.1,.24,length,navy)
   }
   tiled(scene,texture,0,back,half*2,0)
-  s.box(0,top/2,front+.1,half*2,top,.2,cream)
+  wayIn(s,scene,texture)
   s.box(0,top+.1,middle,half*2+.4,.2,length,0xb3b6f0)
   for (let z=front-1.5;z>back;z-=3) {
     s.box(0,top-.1,z,half*2,.2,.16,0x7f88d8)

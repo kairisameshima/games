@@ -25,6 +25,15 @@ export function sunRays(ctx: CanvasRenderingContext2D,x: number,y: number,reach:
   }
 }
 
+/** Loses the rays in the sky's plain top colour. Tall screens can see past the top edge, where rays would stop dead. */
+export function plainZenith(ctx: CanvasRenderingContext2D,color: string,depth: number): void {
+  const fade = ctx.createLinearGradient(0,0,0,depth)
+  fade.addColorStop(0,color)
+  fade.addColorStop(1,`${color}00`)
+  ctx.fillStyle = fade
+  ctx.fillRect(0,0,ctx.canvas.width,depth)
+}
+
 export function fillShape(ctx: CanvasRenderingContext2D,color: string,points: readonly (readonly [number,number])[]): void {
   ctx.fillStyle = color
   ctx.beginPath()

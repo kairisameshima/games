@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { looks } from './cast/looks'
 import { statue, type Stance } from './cast/statue'
+import { SwingDoors } from './doors'
 import { fragile, plantPot } from './furniture'
 import { assembled, dessertTower, Toppler } from './pieces'
 import { InkMaterial, shadowOnlyLayer, unshadowedLayer } from './render/ink'
@@ -8,7 +9,7 @@ import { painted } from './render/paint'
 import type { Lighting } from './render/renderer'
 import type { Beat } from './route'
 import { Scenery } from './scenery'
-import { calm, follow, placePosts, type Knot, type PlacedPost, type SetPiece, type Stage, type View } from './stage'
+import { calm, endOf, follow, placePosts, stride, type Knot, type PlacedPost, type SetPiece, type Stage, type View } from './stage'
 import { diningChair, flambes, laidTable } from './tableware'
 
 const eye = 1.6
@@ -18,6 +19,15 @@ const front = 6
 const back = -28
 const top = 4.5
 const goboHeight = 4
+/** Opening that matches the curtained doorway in the dining room. */
+const entrance = {x:.4,width:2.6,height:3.2}
+/** The pass stops short of the right wall, to leave room for the kitchen's swing doors. */
+const passEnd = 3.2
+const passHalf = (half+passEnd)/2
+const passMiddle = (passEnd-half)/2
+const kitchenDoor = {x:4.6,width:2,height:2.4}
+/** Rail second at which the player barges through them. */
+const doorsAt = 20.4
 
 const navy = 0x2c2f6c
 const plum = 0xa8559a
@@ -35,8 +45,9 @@ const spotlights: Lighting = {
 }
 
 const path: readonly Knot[] = [
-  {at:0,x:.3,z:4.4,yaw:.1},{at:2,x:1,z:0,yaw:.74,pitch:.01},{at:3.5,x:2.3,z:-2.6,yaw:.46},{at:5.2,x:1.8,z:-5.6,yaw:.16},{at:7.4,x:.1,z:-7.9,yaw:-.2},
-  {at:9.6,x:-1.1,z:-9.6,yaw:-.76,pitch:.01},{at:13,x:-1.6,z:-14.6,yaw:-.26},{at:15,x:-.9,z:-17,yaw:0},{at:17.4,x:0,z:-19,yaw:0},{at:20,x:0,z:-21.4,yaw:0},
+  {at:0,x:entrance.x,z:front+.2,yaw:0,stride},{at:2.6,x:1,z:0,yaw:.74,pitch:.01},{at:4.1,x:2.3,z:-2.6,yaw:.46},{at:5.8,x:1.8,z:-5.6,yaw:.16},{at:8,x:.1,z:-7.9,yaw:-.2},
+  {at:10.2,x:-1.1,z:-9.6,yaw:-.76,pitch:.01},{at:13.6,x:-1.6,z:-14.6,yaw:-.26},{at:15.6,x:-.9,z:-17,yaw:0},{at:18,x:0,z:-19,yaw:0},
+  {at:19.25,x:2.6,z:-21.2,yaw:-.44},{at:20.3,x:4.4,z:-23.6,yaw:-.12},{at:21.9,x:kitchenDoor.x,z:back-.1,yaw:0,stride},
 ]
 
 const tankLength = 10
@@ -138,7 +149,8 @@ class Aquarium {
 
 /** Light through a stencil, so each table sits in its own spot. */
 function gobo(scene: THREE.Scene,spots: readonly { x: number; z: number; radius: number }[]): void {
-  const sheet = new THREE.Shape([[-12,-12],[12,-12],[12,36],[-12,36]].map(([x,y])=>new THREE.Vector2(x,y)))
+  // It ends with the room, because the ones before and after it have their own light.
+  const sheet = new THREE.Shape([[-12,-front],[12,-front],[12,1.7-back],[-12,1.7-back]].map(([x,y])=>new THREE.Vector2(x,y)))
   const [sx,sy,sz] = spotlights.sun
   for (const {x,z,radius} of spots) {
     const hole = new THREE.Path()
@@ -239,32 +251,87 @@ function wineWall(s: Scenery,scene: THREE.Scene): void {
 
 /** A bright slot into the kitchen, which is where this is all heading. */
 function thePass(s: Scenery,scene: THREE.Scene): void {
-  const z = back
-  s.box(0,.5,z+.5,half*2,1,.7,navy)
-  s.box(0,1.03,z+.56,half*2,.08,.9,cream)
-  s.box(0,.86,z+.87,half*2,.05,.03,gold)
-  s.box(0,3.66,z+.3,half*2,1.7,.5,plum)
-  s.box(0,2.8,z+.5,half*2,.1,.6,gold)
-  s.box(0,1.9,z-1.6,half*2,2.2,.1,0xffdca0,.62)
-  for (let i=0;i<9;i++) s.box(-half+.7+i*1.36,1.86,z-1.5,.06,1.7,.06,0xf0a860,.5)
+  const z = back, x0 = passMiddle, length = passHalf*2
+  s.box(x0,.5,z+.5,length,1,.7,navy)
+  s.box(x0,1.03,z+.56,length,.08,.9,cream)
+  s.box(x0,.86,z+.87,length,.05,.03,gold)
+  s.box(x0,3.66,z+.3,length,1.7,.5,plum)
+  s.box(x0,2.8,z+.5,length,.1,.6,gold)
+  s.box(x0,2.4,z-1.6,length,3.2,.1,0xffdca0,.62)
+  s.box(passEnd-.05,top/2,z-.55,.1,top,2.2,plum)
+  for (let i=0;i<7;i++) s.box(-half+.7+i*1.36,1.86,z-1.5,.06,1.7,.06,0xf0a860,.5)
   for (const y of [1.62,2.2]) {
-    s.box(0,y,z-1.4,half*2,.05,.3,0xc98a5a)
-    for (let i=0;i<17;i++) s.cylinder(-5.4+i*.67,y+.13,z-1.4,.13,.15,.2+(i%3)*.04,[0xe08a4c,0xd3daf4,0xe08a4c][i%3],10)
+    s.box(x0,y,z-1.4,length,.05,.3,0xc98a5a)
+    for (let i=0;i<13;i++) s.cylinder(-5.4+i*.67,y+.13,z-1.4,.13,.15,.2+(i%3)*.04,[0xe08a4c,0xd3daf4,0xe08a4c][i%3],10)
   }
-  for (let i=0;i<7;i++) {
-    const x = -3.9+i*1.3
+  for (let i=0;i<6;i++) {
+    const x = -4.7+i*1.3
     s.box(x,2.5,z+.6,.025,.5,.025,gold)
     s.cylinder(x,2.22,z+.6,.2,.06,.18,red,12)
     s.cylinder(x,2.12,z+.6,.13,.13,.03,0xffe7a8,12,1)
     s.glow(x,2.05,z+.7,.7,.6,0xffa04a,.4)
   }
-  s.sign('NO SUBSTITUTIONS · NO WEEKENDS',0,3.6,z+.57,7,.6,0x7a3a80,gold,0,.7)
-  for (const [x,stance] of [[-3.2,plating],[-.7,plating],[2.9,plating]] as const) {
+  s.sign('NO SUBSTITUTIONS · NO WEEKENDS',x0,3.6,z+.57,7,.6,0x7a3a80,gold,0,.7)
+  for (const [x,stance] of [[-4.2,plating],[-1.7,plating],[1.6,plating]] as const) {
     const cook = statue(looks.chef,stance)
     cook.position.set(x,.12,z-.35)
     scene.add(cook)
   }
-  for (const [x,kind] of [[-2.4,'cloche'],[-1.6,'cloche'],[.6,'cloche'],[1.5,'bottles'],[3.6,'cloche'],[4.4,'cloche']] as const) fragile(scene,kind,x,1.07,z+.62)
+  for (const [x,kind] of [[-3.4,'cloche'],[-2.6,'cloche'],[-.4,'cloche'],[.5,'bottles'],[2.6,'cloche'],[-5.2,'cloche']] as const) fragile(scene,kind,x,1.07,z+.62)
+}
+
+function critics(): THREE.CanvasTexture {
+  return painted(640,480,ctx=>{
+    ctx.fillStyle = '#fff0d6'
+    ctx.fillRect(0,0,640,480)
+    ctx.fillStyle = '#e0529c'
+    ctx.fillRect(0,0,640,104)
+    ctx.fillStyle = '#ffffff'
+    ctx.font = '76px Anton, sans-serif'
+    ctx.fillText('RAVE REVIEWS',34,82,572)
+    for (const [i,[stars,quote]] of ([[5,'“TINY.”'],[5,'“I FELT NOTHING.”'],[1,'“STILL HUNGRY.” — YOU']] as const).entries()) {
+      const y = 132+i*114
+      ctx.fillStyle = '#ffc338'
+      for (let star=0;star<5;star++) {
+        ctx.globalAlpha = star<stars ? 1 : .28
+        ctx.beginPath()
+        for (let k=0;k<10;k++) {
+          const angle = k*Math.PI/5-Math.PI/2, radius = k%2 ? 8 : 19
+          ctx[k ? 'lineTo' : 'moveTo'](56+star*44+Math.cos(angle)*radius,y+20+Math.sin(angle)*radius)
+        }
+        ctx.fill()
+      }
+      ctx.globalAlpha = 1
+      ctx.fillStyle = '#2c2f6c'
+      ctx.font = '50px Anton, sans-serif'
+      ctx.fillText(quote,34,y+92,572)
+    }
+  })
+}
+
+/** Where the food comes out, and where nobody in a suit has any business going in. */
+function serviceDoors(s: Scenery,scene: THREE.Scene): SwingDoors {
+  const {x,width,height} = kitchenDoor
+  const left = x-width/2, right = x+width/2
+  s.merged(()=>{
+    s.box((passEnd+left)/2,top/2,back-.02,left-passEnd,top,.16,plum)
+    s.box((right+half)/2,top/2,back-.02,half-right,top,.16,plum)
+    s.box(x,(top+height)/2,back-.02,width,top-height,.16,plum)
+  })
+  for (const side of [-1,1]) s.box(x+side*(width/2+.05),height/2,back+.03,.1,height,.24,0xd3daf4)
+  s.box(x,height+.05,back+.03,width+.2,.1,.24,0xd3daf4)
+  s.box(x,.01,back-.04,width,.03,.24,gold)
+  s.box(x,3.02,back+.1,2.5,.6,.1,navy)
+  s.sign('STAFF ONLY · SO, YOU',x,3.02,back+.16,2.36,.42,navy,teal,0,.9)
+  return new SwingDoors(scene,{x,z:back-.02,width},(b,side)=>{
+    b.box(0,height/2,0,width/2-.01,height-.02,.06,0xd3daf4)
+    b.box(0,.34,0,width/2-.08,.5,.08,0x8f9ad2)
+    b.box(-side*.3,1.1,0,.2,.34,.09,0x8f9ad2)
+    b.at(0,1.62,0,{pitch:Math.PI/2},()=>{
+      b.cylinder(0,0,0,.25,.25,.09,0x8f9ad2,18)
+      b.cylinder(0,0,0,.2,.2,.11,0xffdca0,18,.9)
+    })
+  })
 }
 
 function room(s: Scenery): void {
@@ -276,7 +343,14 @@ function room(s: Scenery): void {
     s.box(side*(half+.1),top/2,middle,.2,top,length,plum)
     s.box(side*(half-.03),.1,middle,.08,.2,length,gold)
   }
-  s.box(0,top/2,front+.1,half*2+.4,top,.2,plum)
+  const {x,width,height} = entrance
+  const left = x-width/2, right = x+width/2
+  s.merged(()=>{
+    s.box((left-half)/2,top/2,front+.1,left+half,top,.2,plum)
+    s.box((right+half)/2,top/2,front+.1,half-right,top,.2,plum)
+    s.box(x,(top+height)/2,front+.1,width,top-height,.2,plum)
+  })
+  s.box(x,0,front+.1,width,.03,.3,gold)
   s.box(0,top+.1,middle,half*2+.4,.2,length,0x6f62b4)
   for (let z=front-1.6;z>back;z-=3.2) s.box(0,top-.12,z,half*2,.24,.16,navy)
   for (const x of [-3.1,0,3.1]) s.box(x,top-.26,middle,.12,.06,length,gold)
@@ -291,10 +365,13 @@ export function courses(scene: THREE.Scene,beat: Beat): Stage {
   const aquarium = new Aquarium(scene,s)
   wineWall(s,scene)
   thePass(s,scene)
+  const doors = serviceDoors(s,scene)
   s.panel(menuBoard(),-half+.12,2.3,-16.6,1.9,2.7,Math.PI/2,.6)
   s.box(-half+.05,2.3,-16.6,.08,2.86,2.06,gold)
   s.panel(menuBoard(),half-.12,2.3,-5,1.9,2.7,-Math.PI/2,.6)
   s.box(half-.05,2.3,-5,.08,2.86,2.06,gold)
+  s.panel(critics(),half-.12,2.2,-24.9,2.5,1.88,-Math.PI/2,.55)
+  s.box(half-.05,2.2,-24.9,.08,2.04,2.66,gold)
 
   const spots = posts.flat().map(({x,z,yaw})=>({x:x+Math.sin(yaw)*.3,z:z+Math.cos(yaw)*.3,radius:1.24}))
   const tables: readonly (readonly [number,number])[] = [[4.4,2.2],[4.5,-1.6],[4.4,-6.8],[-4.6,-11.6],[-4.4,-15],[-4.5,-19.4],[4.4,-20.4],[-4.6,-23.6]]
@@ -329,7 +406,7 @@ export function courses(scene: THREE.Scene,beat: Beat): Stage {
     guest.rotation.y = yaw
     scene.add(guest)
   }
-  for (const [x,z] of [[5.6,3.6],[-5.6,.6],[5.5,-23.4],[-5.6,-13.2]]) s.at(x,0,z,{scale:1.25},()=>plantPot(s,0x23a184))
+  for (const [x,z] of [[5.6,3.6],[-5.6,.6],[-5.6,-26.2],[-5.6,-13.2]]) s.at(x,0,z,{scale:1.25},()=>plantPot(s,0x23a184))
   s.dress()
 
   const pieces = new Map<number,SetPiece>([[1,new Toppler(dessertTower(),frozen(track,beat,1),6,1.3)]])
@@ -337,11 +414,14 @@ export function courses(scene: THREE.Scene,beat: Beat): Stage {
   const fires = flambes(scene,beat,track)
   scene.background = new THREE.Color(0x5a4a9c)
   scene.fog = new THREE.Fog(0x9a6cc0,18,62)
+  const way = endOf(path)
   return {
     lighting:spotlights,view:track,floor:()=>0,
+    passage:{way:()=>way,seen:doorsAt-.05-beat.duration,light:[-1.2,.8]},cues:[[doorsAt,'burst']],
     place(encounter,post,_seconds,spot): void { Object.assign(spot,posts[encounter][post]) },
     animate(rail,seconds): void {
       aquarium.animate(seconds)
+      doors.animate(rail-doorsAt)
       for (const fire of fires) fire.animate(rail,seconds)
     },
     piece:encounter=>pieces.get(encounter),

@@ -148,6 +148,8 @@ export class Player {
   private readonly grip = new THREE.Group()
   private readonly laptop = new Laptop()
   private readonly slab = new THREE.Group()
+  private wanted = ''
+  private built = ''
   private flick = 0
   private age = 0
 
@@ -171,13 +173,16 @@ export class Player {
     this.root.traverse(node=>node.layers.set(unshadowedLayer))
   }
 
-  /** Swaps in the cover that suits the location. */
-  equip(beat: string): void {
+  /** Picks the cover that suits the location. */
+  equip(beat: string): void { this.wanted = coverByBeat[beat] }
+
+  private furnish(): void {
+    this.built = this.wanted
     for (const old of [...this.slab.children]) {
       this.slab.remove(old)
       if (old instanceof THREE.Mesh) old.geometry.dispose()
     }
-    const {color,trim} = surfaces[coverByBeat[beat]]
+    const {color,trim} = surfaces[this.wanted]
     const b = new Builder()
     b.box(0,-.42,0,3.4,.8,.05,color)
     b.box(0,-.005,.01,3.46,.045,.11,trim)
@@ -197,6 +202,8 @@ export class Player {
     const {rig} = this
     this.age += dt
     this.flick = Math.max(0,this.flick-dt*9)
+    // Never while the player is behind it, or it would change before their eyes.
+    if (this.wanted!==this.built && !shift.cover) this.furnish()
     const down = shift.cover>.3
     const moving = shift.pace>.05 || shift.intro<1
     const pose = down ? (shift.ammo===magazine ? dialling : typing) : moving && !shift.fighting ? travelling : ready
