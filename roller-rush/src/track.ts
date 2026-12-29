@@ -1,12 +1,12 @@
 import * as T from 'three'
-import { contactShadow, groundLighting, weather } from './atmosphere.ts'
+import { contactShadow, gilding, groundLighting, weather } from './atmosphere.ts'
 import { Stamp, type Kit } from './kit.ts'
 import { newSpot, spotAt } from './coils.ts'
 import { center, heading } from './path.ts'
 import { legAt } from './route.ts'
 import { sweep } from './sweep.ts'
 import { SEA_LEVEL } from './water.ts'
-import { clamp, HALF_TRACK, HEIGHT, LANE_WIDTH, METER, groundAt, loopAt, loopLength, loopPace, openingAt, rampLength, tunnelDeck, type Deck, type Exit, type Loop, type Rail, type Shape } from './course.ts'
+import { clamp, GOLDEN_EDGE, HALF_TRACK, HEIGHT, LANE_WIDTH, METER, groundAt, loopAt, loopLength, loopPace, openingAt, rampLength, tunnelDeck, type Deck, type Exit, type Loop, type Rail, type Shape } from './course.ts'
 import type { Run } from './run.ts'
 
 const BEHIND = 30 * METER
@@ -43,6 +43,8 @@ const PILE_REACH = -SEA_LEVEL + 0.6
 const PILE_CAP = 0.32
 /** Marks the floor of curved track, in the same place as the signals. */
 const LOOP_KIND = 5
+/** What the kind of a floor grows by where it is golden. */
+const GOLDEN_KIND = 0.5
 /** Metres from the middle of the track to its painted lines: between two lanes, and along the edge. */
 const LANE_LINE = 1.125
 const BORDER_LINE = 3.06
@@ -133,11 +135,12 @@ function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
       uniform float uVenue;
       ${contactShadow}
       ${deckPaint}
-      ${floors}`,
+      ${floors}
+      ${gilding}`,
     surface: /* glsl */`
       float o = vDeck.x, along = vDeck.y;
-      // The fraction of the kind is how far the pace stretches the arrows, so that they stay on screen as long at any speed.
-      float kind = floor(vInfo.z), scheme = vInfo.w, stretch = 1.0 + (vInfo.z - kind) * 10.0;
+      // The fraction of the kind is how far the pace stretches the arrows, so that they stay on screen as long at any speed, and half more where a golden way begins.
+      float kind = floor(vInfo.z), scheme = vInfo.w, share = vInfo.z - kind, golden = step(0.5, share), stretch = 1.0 + (share - 0.5 * golden) * 10.0;
       float left = (vInfo.y - along) / stretch, since = along - vInfo.x;
       vec2 courtUv = vec2(o, along) / 3.0;
       vec3 grain = texture2D(uCourt, courtUv).rgb;
@@ -165,10 +168,11 @@ function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
       glow += ground.line * (border + 0.5 * dashes) * ground.lit * (1.0 + 2.2 * uDusk);
       if (dark) glow += uTunnelLight * (border + 0.7 * dashes) * 0.16 * (0.45 + 0.55 * smoothstep(0.55, 1.0, fract((along - uTunnel.x) * 0.055 - uTime * 1.25)));
 
-      float lit = 0.0, fresh = 0.0;
+      float lit = 0.0, fresh = 0.0, gilt = golden * max(step(4.5, kind), step(left * stretch, ${GOLDEN_EDGE.toFixed(1)}));
       if (kind < 2.5) {
         // Warning field: chevrons in every lane, then a hazard strip along the lip.
         vec3 signal = kind < 0.5 ? vec3(1.0, 0.66, 0.05) : kind < 1.5 ? vec3(1.0, 0.24, 0.07) : vec3(0.08, 0.92, 0.84);
+        signal = mix(signal, vec3(1.0, 0.60, 0.08), golden);
         float reach = kind < 1.5 ? 4.6 : 6.6;
         float lane = o - 2.25 * clamp(floor(o / 2.25 + 0.5), -1.0, 1.0);
         float start = kind < 1.5 ? 0.62 : 0.25;
@@ -181,6 +185,8 @@ function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
         color = mix(color, vec3(0.026, 0.02, 0.055), backing * 0.9);
         fresh = backing;
         color = mix(color, signal, paint);
+        // Arrows show best on their dark ground.
+        gilt *= 1.0 - backing;
         // Lamps under the paint run toward the edge.
         float runner = fract(left * 0.22 + uTime * 1.5);
         lit = paint * (0.35 + 0.65 * smoothstep(0.45, 0.85, runner) * (1.0 - smoothstep(0.85, 1.0, runner)));
@@ -208,6 +214,7 @@ function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
       slopeUv = vDeck;
       surfaceRoughness = clamp(mix(mix(0.24, 0.46, packed.b), 0.17, 0.8 * ground.gloss) + worn * 0.22 + (grime.b - 0.5) * 0.16 + seam * 0.3, 0.1, 0.9);
       float polish = 1.0 - smoothstep(0.24, 0.62, surfaceRoughness);
+      if (gilt > 0.5) gild(diffuseColor.rgb, glow, surfaceRoughness, surfaceMetal, vWorld);
       float contact = contactAt(vWorld);
       diffuseColor.rgb *= 1.0 - contact;
       polish *= 1.0 - contact;
@@ -219,12 +226,12 @@ function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
 }
 
 /** Painted steel tube with a light line running along both flanks. */
-function railMaterial(): T.Material {
+function railMaterial(golden: boolean): T.Material {
   return weather(new T.MeshStandardMaterial({ roughness: 0.2, metalness: 1 }), {
-    key: 'rail',
+    key: 'rail', uniforms: { uGolden: { value: Number(golden) } },
     vertexPars: 'attribute vec2 railAt; varying vec2 vRail;',
     displace: 'vRail = railAt;',
-    fragmentPars: 'varying vec2 vRail;',
+    fragmentPars: `varying vec2 vRail; uniform float uGolden; ${gilding}`,
     surface: /* glsl */`
       float turnAt = vRail.x;
       float band = step(0.5, fract(vRail.y / 1.7));
@@ -236,16 +243,17 @@ function railMaterial(): T.Material {
       surfaceRoughness = mix(0.36, 0.3 + 0.05 * sin(vRail.y * 2.3) * sin(vRail.y * 5.9 + 1.3), crown);
       float line = (1.0 - smoothstep(0.06, 0.12, abs(abs(turnAt) - 1.72)));
       float pulse = 0.45 + 0.55 * smoothstep(0.6, 1.0, fract(vRail.y * 0.11 - uTime * 0.9));
-      glow = vec3(0.12, 1.0, 0.94) * line * pulse * mix(0.9, 5.0, uDusk);`,
+      glow = vec3(0.12, 1.0, 0.94) * line * pulse * mix(0.9, 5.0, uDusk);
+      if (uGolden > 0.5) gild(diffuseColor.rgb, glow, surfaceRoughness, surfaceMetal, vWorld);`,
   })
 }
 
-function edgeMaterial(): T.Material {
+function edgeMaterial(golden: boolean): T.Material {
   return weather(new T.MeshStandardMaterial({ roughness: 0.42, metalness: 0 }), {
-    key: 'edge',
+    key: 'edge', uniforms: { uGolden: { value: Number(golden) } },
     vertexPars: 'attribute vec2 edgeAt; varying vec2 vEdge;',
     displace: 'vEdge = edgeAt;',
-    fragmentPars: 'varying vec2 vEdge; uniform float uVenue;',
+    fragmentPars: `varying vec2 vEdge; uniform float uVenue; uniform float uGolden; ${gilding}`,
     surface: /* glsl */`
       float down = vEdge.x;
       float bolt = length(vec2(fract(vEdge.y / 0.75) - 0.5, (down - 0.34) / 0.75) * 0.75);
@@ -258,11 +266,12 @@ function edgeMaterial(): T.Material {
       diffuseColor.rgb = mix(diffuseColor.rgb, stripe, smoothstep(0.11, 0.118, down) * (1.0 - smoothstep(uVenue > 0.5 && uVenue < 1.5 ? 0.322 : 0.207, uVenue > 0.5 && uVenue < 1.5 ? 0.33 : 0.215, down)));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55), (1.0 - smoothstep(0.026, 0.034, bolt)));
       occlusion = mix(1.0, 0.55, smoothstep(0.3, 0.62, down));
-      glow = vec3(0.1, 0.95, 0.95) * (1.0 - smoothstep(0.012, 0.03, abs(down - 0.555))) * mix(0.5, 4.2, uDusk);`,
+      glow = vec3(0.1, 0.95, 0.95) * (1.0 - smoothstep(0.012, 0.03, abs(down - 0.555))) * mix(0.5, 4.2, uDusk);
+      if (uGolden > 0.5) gild(diffuseColor.rgb, glow, surfaceRoughness, surfaceMetal, vWorld);`,
   })
 }
 
-/** Lines that open a path through a pair of walls. */
+/** Lines that open a path through a pair of walls, or lead to a wall that she can ride. The last number of the info is 1 where that is golden. */
 function guideMaterial(): T.Material {
   const material = new T.MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
   return weather(material, {
@@ -279,8 +288,9 @@ function guideMaterial(): T.Material {
       float runner = fract(ahead * 0.16 + uTime * 1.4);
       float run = 0.4 + 0.6 * smoothstep(0.4, 0.85, runner) * (1.0 - smoothstep(0.85, 1.0, runner));
       float fade = smoothstep(0.0, 1.4, vDeck.y - vInfo.x) * smoothstep(0.0, 0.5, ahead);
-      diffuseColor = vec4(vec3(0.05, 0.85, 0.8), max(side, arrow) * fade);
-      glow = vec3(0.05, 1.0, 0.92) * run * mix(0.35, 2.4, uDusk);`,
+      vec3 light = mix(vec3(0.05, 1.0, 0.92), vec3(1.0, 0.60, 0.08), vInfo.w);
+      diffuseColor = vec4(light * 0.86, max(side, arrow) * fade);
+      glow = light * run * mix(0.35, 2.4, uDusk);`,
   })
 }
 
@@ -300,7 +310,7 @@ function coilSurfaces(loop: Loop & { shape: Exclude<Shape, 'loop'> }, scheme: nu
         normals.push(...normal(up, right).toArray())
         if (name === 'deckAt') marks.push(o * HALF_TRACK, along)
         else marks.push(down, along)
-        infos.push(origin, origin + pace * full, LOOP_KIND, scheme)
+        infos.push(origin, origin + pace * full, LOOP_KIND + (loop.golden ? GOLDEN_KIND : 0), scheme)
       }
     }
     const width = across.length
@@ -429,8 +439,10 @@ export class Track {
   private readonly stamps: Record<string, Stamp> = {}
   private readonly stars: Stamp
   private readonly deck: T.Material
-  private readonly rail = railMaterial()
-  private readonly edge = edgeMaterial()
+  private readonly rail = railMaterial(false)
+  private readonly goldenRail = railMaterial(true)
+  private readonly edge = edgeMaterial(false)
+  private readonly goldenEdge = edgeMaterial(true)
   private readonly guide = guideMaterial()
   private course: Run['course'] | null = null
   private layout = ''
@@ -452,7 +464,7 @@ export class Track {
     for (const deck of course.decks) if (deck.end >= run.x - BEHIND && !this.surfaces.has(deck)) this.add(deck, this.platform(deck, course))
     for (const rail of course.rails) {
       if (rail.end < run.x - BEHIND || this.surfaces.has(rail)) continue
-      const mesh = new T.Mesh(railGeometry(rail), this.rail)
+      const mesh = new T.Mesh(railGeometry(rail), rail.golden ? this.goldenRail : this.rail)
       mesh.position.z = -rail.start / METER
       mesh.castShadow = mesh.receiveShadow = true
       const group = new T.Group()
@@ -472,7 +484,7 @@ export class Track {
     const group = new T.Group(), { shape } = loop
     group.position.z = -loop.start / METER
     if (shape === 'loop') {
-      const mesh = new T.Mesh(loopRail(loop), this.rail)
+      const mesh = new T.Mesh(loopRail(loop), loop.golden ? this.goldenRail : this.rail)
       mesh.castShadow = mesh.receiveShadow = true
       return group.add(mesh)
     }
@@ -481,7 +493,7 @@ export class Track {
     const lit = floor.clone(), infos = lit.getAttribute('deckInfo'), from = loop.start / METER
     for (let i = 0; i < infos.count; i++) infos.setXYZW(i, from, from + loopLength(loop) * loopPace(loop), 0, 0)
     group.add(new T.Mesh(lit, this.guide))
-    for (const mesh of [new T.Mesh(floor, this.deck), new T.Mesh(shell, this.edge)]) {
+    for (const mesh of [new T.Mesh(floor, this.deck), new T.Mesh(shell, loop.golden ? this.goldenEdge : this.edge)]) {
       mesh.castShadow = mesh.receiveShadow = true
       group.add(mesh)
     }
@@ -515,7 +527,7 @@ export class Track {
   private platform(deck: Deck, course: Run['course']): T.Group {
     const group = new T.Group()
     const rise = (x: number): number => -groundAt(deck, x) / HEIGHT
-    const info = [deck.start / METER, deck.end / METER, SIGNALS[deck.exit] + (deck.boost - 1) / 10, tunnelDeck(legAt(deck.start / METER)).start === deck.start ? TUNNEL_SCHEME : deck.id % 3]
+    const info = [deck.start / METER, deck.end / METER, SIGNALS[deck.exit] + (deck.boost - 1) / 10 + (deck.golden ? GOLDEN_KIND : 0), tunnelDeck(legAt(deck.start / METER)).start === deck.start ? TUNNEL_SCHEME : deck.id % 3]
     const top = new T.Mesh(sweep(deck.start, deck.end, rise, [{ x1: -HALF_TRACK, y1: 0, x2: HALF_TRACK, y2: 0 }], info, 4), this.deck)
     const sides = new T.Mesh(skirt(deck, rise), this.edge)
     const front = new T.Mesh(brow(), this.edge)
@@ -528,19 +540,19 @@ export class Track {
       if (wall.kind !== 'wall' || wall.x === marked || wall.x < deck.start || wall.x > deck.end) continue
       marked = wall.x
       const middle = openingAt(course.hazards, wall.x) * LANE_WIDTH
-      group.add(this.guideLines(deck, rise, middle, wall.x - GUIDE_LENGTH * deck.boost * METER, wall.x + 1.2 * METER))
+      group.add(this.guideLines(deck, rise, middle, wall.x - GUIDE_LENGTH * deck.boost * METER, wall.x + 1.2 * METER, false))
     }
     // Lines in the outer lane lead to the wall that she can ride.
     const board = deck.exit === 'board' ? course.boards.find(({ start, end }) => start < deck.end && end > deck.end) : undefined
-    if (board) group.add(this.guideLines(deck, rise, board.side * LANE_WIDTH, board.start - GUIDE_LENGTH * deck.boost * METER, deck.end - 0.3 * METER))
+    if (board) group.add(this.guideLines(deck, rise, board.side * LANE_WIDTH, board.start - GUIDE_LENGTH * deck.boost * METER, deck.end - 0.3 * METER, board.golden))
     group.position.z = -deck.start / METER
     return group
   }
 
   /** Painted lines that open a path in one lane. */
-  private guideLines(deck: Deck, rise: (x: number) => number, middle: number, start: number, to: number): T.Mesh {
+  private guideLines(deck: Deck, rise: (x: number) => number, middle: number, start: number, to: number, golden: boolean): T.Mesh {
     const from = Math.max(start, deck.start)
-    const lines = new T.Mesh(sweep(from, to, x => rise(x) + 0.006, [{ x1: middle - 1.2, y1: 0, x2: middle + 1.2, y2: 0 }], [from / METER, to / METER, middle, 0], 1), this.guide)
+    const lines = new T.Mesh(sweep(from, to, x => rise(x) + 0.006, [{ x1: middle - 1.2, y1: 0, x2: middle + 1.2, y2: 0 }], [from / METER, to / METER, middle, Number(golden)], 1), this.guide)
     lines.position.z = (deck.start - from) / METER
     lines.receiveShadow = true
     return lines

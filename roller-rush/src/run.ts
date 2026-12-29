@@ -69,6 +69,8 @@ const STREAK_POINTS = 50
 const STREAK_LIMIT = 10
 /** Seconds before the edge of a deck within which a jump was taken at the last moment. */
 const LAST_MOMENT = 0.075
+/** Seconds before and behind something golden in which a trick counts as one on it. */
+const GOLD_REACH = 0.55
 
 /** Where a tap can make an extra trick. */
 export type Stage = 'air' | 'rail' | 'wall' | 'slide' | 'loop'
@@ -79,7 +81,7 @@ export type Cue = 'pop' | 'flip' | 'land' | 'grind' | 'launch' | 'star' | 'shiel
   | 'hop' | 'ride' | 'bounce' | 'slam' | 'smash' | 'mega' | Shape | 'edge' | 'perfect' | 'good' | 'miss' | 'arrive' | 'ultimate'
 /** Points for what happens, before they are multiplied. */
 export const POINTS: Readonly<Partial<Record<Cue, number>>> = {
-  star: 25, shield: 100, flip: 150, grind: 100, launch: 50, faster: 500, hop: 200, ride: 200, bounce: 100, slam: 250, smash: 150, mega: 300, loop: 500, helix: 400, corkscrew: 450, edge: 100, perfect: 200, good: 75, arrive: 1000, ultimate: 2500,
+  star: 25, shield: 100, flip: 150, grind: 100, launch: 50, faster: 500, hop: 200, ride: 200, bounce: 100, slam: 250, smash: 150, mega: 300, loop: 500, helix: 400, corkscrew: 450, edge: 100, perfect: 200, good: 75, arrive: 1000, ultimate: 1000,
 }
 const METRE_POINTS = 10
 /** Per second on a rail or a wall. */
@@ -106,9 +108,6 @@ function comboAfterHit(combo: number): number {
   if (!stage) return Math.floor(combo / 2)
   return ((COMBO_STAGES[stage - 2] ?? 0) + COMBO_STAGES[stage - 1]) / 2
 }
-
-/** What points are worth at most. */
-export const TOP_MULTIPLIER = 1 + COMBO_STAGES.length
 
 /** How many stages of light a combo has reached. */
 export function comboStage(combo: number): number {
@@ -192,6 +191,8 @@ export class Run {
   /** When the grind, ride or curved track began, and the last beat of it, or of a flight, that had its tap. */
   private heldFrom = 0
   private tapped = -1
+  /** What carries her, or what threw her into the air, is golden. */
+  private gilded = false
   /** When the trick of this jump is due. There is one for every push that lasts long enough. */
   private airDue = -Infinity
   /** Where the last tap was made that had something to time. */
@@ -378,11 +379,12 @@ export class Run {
     if (off <= PERFECT) this.perfects++
     this.mark(off <= PERFECT ? 'perfect' : 'good', STREAK_POINTS * Math.min(this.streak - 1, STREAK_LIMIT))
     this.gain(off <= PERFECT ? PERFECT_COMBO : GOOD_COMBO)
+    if (this.onGold) this.mark('ultimate')
   }
 
-  /** The trick that she just did turned out to be an ultimate one. */
-  excel(): void {
-    this.mark('ultimate')
+  /** Whether a trick right now is one on something golden: on what carries her or threw her up, or over or under an obstacle in her lane. */
+  private get onGold(): boolean {
+    return this.gilded || this.course.hazards.some(({ golden, x, half, lane, span }) => golden && Math.abs(x - this.x) < half + this.speed * GOLD_REACH && Math.abs(this.targetLane - lane) < span / 2 + 0.06)
   }
 
   step(): void {
@@ -409,6 +411,7 @@ export class Run {
     if (this.reachTime > 0) this.mount()
     if (this.loop) this.circle(this.loop)
     else this.x += this.speed * STEP
+    this.course.multiplier = this.multiplier
     this.course.extend(this.x)
     if (this.loop) this.lean *= 0.9
     else if (this.flight) this.fly(this.flight)
@@ -447,6 +450,7 @@ export class Run {
     this.vy = 0
     this.heldFrom = this.elapsed
     this.tapped = -1
+    this.gilded = (flight ?? loop!).golden
     if (this.loop) this.shift(loopAt(this.loop, loopLength(this.loop)).lane)
     this.mark(this.loop?.shape ?? 'mega')
   }
@@ -463,6 +467,7 @@ export class Run {
     this.jumpBuffer = 0
     this.spin = 1
     this.mark('flip')
+    if (this.onGold) this.mark('ultimate')
   }
 
   private fly(flight: Flight): void {
@@ -529,11 +534,13 @@ export class Run {
     this.slideTime = 0
     this.slideHeld = false
     const double = this.jumps === 1 && !this.riding
-    const edge = !double && !this.riding && this.atTheEdge()
+    const edge = !double && !this.riding && this.atTheEdge(), golden = double && this.onGold
     if (this.riding) this.dismount()
-    this.takeoff(double ? DOUBLE_PUSH : PUSH)
+    // The timed trick of the same flight is golden as well then.
+    this.takeoff(double ? DOUBLE_PUSH : PUSH, golden)
     if (double) this.spin = 1
     this.mark(double ? 'flip' : 'pop')
+    if (golden) this.mark('ultimate')
     if (edge) this.mark('edge')
   }
 
@@ -545,7 +552,8 @@ export class Run {
     return deck !== undefined && !['ramp', 'pads', 'mega', 'helix', 'corkscrew'].includes(deck.exit) && deck.end - this.x < this.speed * LAST_MOMENT
   }
 
-  private takeoff(force: number): void {
+  private takeoff(force: number, golden = false): void {
+    this.gilded = golden
     this.vy = -force
     this.pull = GRAVITY
     this.grounded = false
@@ -567,6 +575,7 @@ export class Run {
     if (above < -60 || above > 290) return
     this.reachTime = 0
     this.riding = board
+    this.gilded = board.golden
     this.heldFrom = this.elapsed
     this.tapped = -1
     this.jumps = 0
@@ -615,17 +624,17 @@ export class Run {
       if (!this.overlaps(h)) continue
       const roof = obstacleTop(h)
       if (oldY > roof + 5 || this.y < roof) continue
-      this.land(roof, false, !wasOnGround)
+      this.land(roof, false, !wasOnGround, h.golden)
       // Nothing that breaks can carry her.
       if (h.kind === 'stack') {
         this.smash(h)
-        this.takeoff(SMASH_PUSH)
+        this.takeoff(SMASH_PUSH, h.golden)
       }
       return
     }
     for (const bar of this.course.rails) {
       if (Math.abs(this.lane - bar.lane) > RAIL_REACH || this.x < bar.start - LIP || this.x > bar.end + (bar.joins === 'end' ? this.speed * STEP : 0) || oldY > bar.y + 8 || this.y < bar.y) continue
-      this.land(bar.y, true, !wasGrinding)
+      this.land(bar.y, true, !wasGrinding, bar.golden)
       return
     }
     for (const deck of this.course.decks) {
@@ -634,14 +643,14 @@ export class Run {
       if (oldY > top + STEP_UP || (this.y < top && !rolls)) continue
       const { slammed } = this
       this.angle = -Math.atan(gradeAt(deck, this.x))
-      this.land(top, false, !wasOnGround)
+      this.land(top, false, !wasOnGround, false)
       // A little before its end, because at the highest pace one step can be longer than the lip.
       if (deck.exit === 'ramp' && this.x >= deck.end - LIP) {
-        this.takeoff(RAMP_PUSH)
+        this.takeoff(RAMP_PUSH, deck.golden)
         this.mark('launch')
       } else if (this.course.pads.some(pad => Math.abs(pad.x - this.x) < PAD_REACH && Math.abs(pad.lane - this.lane) < PAD_WIDTH)) {
         this.slideTime = 0
-        this.takeoff(slammed ? SLAM_PUSH : BOUNCE_PUSH)
+        this.takeoff(slammed ? SLAM_PUSH : BOUNCE_PUSH, deck.golden)
         this.mark(slammed ? 'slam' : 'bounce')
       }
       return
@@ -650,7 +659,8 @@ export class Run {
     if (this.grace <= 0 && this.jumps === 0) this.jumps = 1
   }
 
-  private land(top: number, rail: boolean, fresh: boolean): void {
+  private land(top: number, rail: boolean, fresh: boolean, golden: boolean): void {
+    this.gilded = golden
     if (fresh) {
       if (rail) {
         this.heldFrom = this.elapsed

@@ -4,6 +4,10 @@ export const METER = 42
 export const HEIGHT = 94
 export const LANE_WIDTH = 2.25
 export const HALF_TRACK = 3.6
+/** Metres of golden floor before the edge to a golden way across, as long as a ramp. */
+export const GOLDEN_EDGE = 3.9
+/** Metres from the middle of the track to the foot of a wall that she can ride. */
+export const BOARD_FOOT = 3.85
 const LANES = [-1, 0, 1] as const
 /** Metres after which the pace goes up a step. A lost shield takes one step back. */
 export const PACE_STRETCH = 500
@@ -30,19 +34,21 @@ export type Shape = 'loop' | 'helix' | 'corkscrew'
 export type Exit = 'jump' | 'wide' | 'ramp' | 'rails' | 'pads' | 'board' | 'mega' | Shape
 /** Part of a deck that leads up or, with a negative `rise`, down. */
 export type Slope = { start: number; length: number; rise: number }
-/** `y` is the height at which it starts. `boost` is how much faster than the calm pace she is expected to reach its end. */
-export type Deck = { start: number; end: number; y: number; slopes: readonly Slope[]; id: number; exit: Exit; boost: number }
+/** Every trick on something golden is an ultimate one. */
+type Gilded = { golden: boolean }
+/** `y` is the height at which it starts. `boost` is how much faster than the calm pace she is expected to reach its end. It is golden if the way across the gap behind it is. */
+export type Deck = Gilded & { start: number; end: number; y: number; slopes: readonly Slope[]; id: number; exit: Exit; boost: number }
 /** `joins` names the end at which a rail goes on into a loop, or comes out of one. */
-export type Rail = { start: number; end: number; y: number; lane: number; joins?: 'start' | 'end' }
+export type Rail = Gilded & { start: number; end: number; y: number; lane: number; joins?: 'start' | 'end' }
 /** A stack breaks when she slides into it or lands on it. A mover walks in from the lane `from` and stands still in its own before she arrives. */
-export type Hazard = { kind: 'barrier' | 'gate' | 'wall' | 'stack'; x: number; y: number; half: number; lane: number; span: number; from?: number }
+export type Hazard = Gilded & { kind: 'barrier' | 'gate' | 'wall' | 'stack'; x: number; y: number; half: number; lane: number; span: number; from?: number }
 /** A wall beside the track. `from` and `to` are the heights of the decks that it joins. */
-export type Board = { start: number; end: number; side: -1 | 1; from: number; to: number }
+export type Board = Gilded & { start: number; end: number; side: -1 | 1; from: number; to: number }
 /** The flight off a huge ramp. It leads from height to height along a fixed curve, so that it is the same at any pace. `beats` are the places along the course where a trick is due. */
-export type Flight = { start: number; end: number; from: number; to: number; beats: readonly number[] }
+export type Flight = Gilded & { start: number; end: number; from: number; to: number; beats: readonly number[] }
 /** Curved track between two decks. `radius` is in metres. A loop is a rail that comes down one lane beside where it went up, toward `side`, and a corkscrew turns that way. A helix comes back on another level. `lane` is where it begins. */
-export type Loop = { start: number; end: number; from: number; to: number; radius: number; side: -1 | 1; shape: Shape; turns: number; lane: number }
-export type Pad = { x: number; y: number; lane: number }
+export type Loop = Gilded & { start: number; end: number; from: number; to: number; radius: number; side: -1 | 1; shape: Shape; turns: number; lane: number }
+export type Pad = Gilded & { x: number; y: number; lane: number }
 export type Pickup = { x: number; y: number; lane: number; taken: boolean }
 
 /** Speeds in units per second: the calm pace, the one she is expected to have here, and the one that sets the time between obstacles. */
@@ -99,6 +105,10 @@ export const PUSH = 835
 export const GRAVITY = 1960
 /** Metres of deck before and behind a tunnel, which lie on one deck without obstacles. */
 const TUNNEL_APPROACH = 10
+/** Obstacles from one golden one to the next, by what points are worth when they are laid, from the least to the most. */
+const GOLDEN_EVERY = [10, 8.5, 7.5, 6.5, 5.5, 4.5] as const
+/** How much sooner or later than that a golden one may come, as a share of it. */
+const GOLDEN_SPREAD = 0.4
 /** Seconds of the calm pace that another deck takes at the least, with the gap before it. */
 const DECK_ROOM = 3.4
 /** The first deck on which each thing turns up, one at a time so that it can be learned. */
@@ -239,7 +249,7 @@ export function tunnelDeck(leg: number): { start: number; end: number } {
 }
 
 export class Course {
-  decks: Deck[] = [{ start: -2200, end: 580, y: 0, slopes: [], id: 0, exit: 'jump', boost: 1 }]
+  decks: Deck[] = [{ start: -2200, end: 580, y: 0, slopes: [], id: 0, exit: 'jump', boost: 1, golden: false }]
   rails: Rail[] = []
   boards: Board[] = []
   flights: Flight[] = []
@@ -249,7 +259,14 @@ export class Course {
   stars: Pickup[] = []
   /** Where she would have started to reach the present pace without losing a shield. */
   cleanFrom = 0
+  /** What points are worth to her right now. */
+  multiplier = 1
   private random: () => number
+  /** Decides what is golden. It has numbers of its own, so that the course does not depend on the multiplier. */
+  private readonly fortune: () => number
+  /** Share of the way to the next golden obstacle, and at which share it comes. The first one comes sooner. */
+  private gilding = 0
+  private gildsAt = 0.5
   /** The lane that the stars lead along. It is always open. */
   private line = 0
   /** What had to turn up on an earlier deck, but found no room before a tunnel. */
@@ -272,6 +289,7 @@ export class Course {
   constructor(seed: number, first: Venue) {
     this.first = first
     this.random = seeded(seed)
+    this.fortune = seeded(seed ^ 0x2f6e2b1)
     this.extend(0)
   }
 
@@ -300,6 +318,15 @@ export class Course {
     return { calm, speed: calm * boost, stride: calm * Math.sqrt(boost), boost, difficulty: clamp(x / 33000) }
   }
 
+  /** Whether the obstacle that is being laid is golden. Call it once for each. */
+  private gilds(): boolean {
+    this.gilding += 1 / GOLDEN_EVERY[Math.min(this.multiplier, GOLDEN_EVERY.length) - 1]
+    if (this.gilding < this.gildsAt) return false
+    this.gilding = 0
+    this.gildsAt = 1 + (this.fortune() * 2 - 1) * GOLDEN_SPREAD
+    return true
+  }
+
   private trail(start: number, end: number, from: number, to: number, lift: number, count: number, lane = this.line): void {
     for (let i = 0; i < count; i++) {
       const t = i / (count - 1)
@@ -317,7 +344,7 @@ export class Course {
       const due = INTRODUCED[id]
       if (due) this.late.push(due)
       this.trail(start + tempo.speed * 0.9, tunnel.end - tempo.speed * 0.6, y - 68, y - 68, 0, 12)
-      this.decks.push({ ...tunnel, y, slopes: [], id, exit: 'jump', boost: PACE_STEP ** this.paceAt(tunnel.end) })
+      this.decks.push({ ...tunnel, y, slopes: [], id, exit: 'jump', boost: PACE_STEP ** this.paceAt(tunnel.end), golden: false })
       return
     }
     if (id >= FREE) this.plan(legAt(last.end / METER))
@@ -342,7 +369,7 @@ export class Course {
     if (limit - end < tempo.calm * DECK_ROOM) end = limit
     this.shown.add(exit)
     if (TOWERING.has(exit)) this.raised = legAt(end / METER)
-    this.decks.push({ start, end, y, slopes: this.slopes, id, exit, boost: PACE_STEP ** this.paceAt(end) })
+    this.decks.push({ start, end, y, slopes: this.slopes, id, exit, boost: PACE_STEP ** this.paceAt(end), golden: exit !== 'jump' && exit !== 'wide' && this.gilds() })
   }
 
   /** Height at which the next deck starts. On high ground a gap may end far below. */
@@ -447,7 +474,7 @@ export class Course {
 
   /** Lays what leads across the gap behind a deck. Returns where the next one starts, and from where on something may stand in the way. */
   private cross(last: Deck, y: number, tempo: Tempo): { start: number; clear: number } {
-    const { calm, speed, difficulty } = tempo, { end, exit } = last, from = this.y
+    const { calm, speed, difficulty } = tempo, { end, exit, golden } = last, from = this.y
     const over = (seconds: number): { start: number; landing: number } => ({ start: end + calm * seconds, landing: end + speed * seconds })
     if (exit === 'rails') return this.layRails(last, y, tempo)
     if (exit === 'board') return this.layBoard(last, y, tempo)
@@ -457,7 +484,7 @@ export class Course {
     if (exit === 'helix') return this.layHelix(last, y, tempo)
     if (exit === 'pads') {
       const { start, landing } = over(PAD_GAP)
-      for (const lane of LANES) this.pads.push({ x: end - PAD_INSET, y: this.y, lane })
+      for (const lane of LANES) this.pads.push({ x: end - PAD_INSET, y: this.y, lane, golden })
       this.trail(end - speed * 0.02, landing, this.y - 128, y - 140, 208, 7)
       // Out of reach, unless she slams onto the pad or adds a flip.
       this.trail(end + speed * 0.34, end + speed * 0.8, this.y - 500, this.y - 500, 34, 4)
@@ -492,7 +519,7 @@ export class Course {
 
   /** One rail, three side by side the first time, or a row of them in changing lanes that she hops along. */
   private layRails(last: Deck, y: number, { speed, difficulty }: Tempo): { start: number; clear: number } {
-    const { end, id } = last, top = Math.min(this.y, y) - RAIL_TOP
+    const { end, id, golden } = last, top = Math.min(this.y, y) - RAIL_TOP
     const row = id === 1 ? 1 : !this.hopped ? 2 : 1 + Math.floor(this.random() * (1.2 + difficulty * (RAIL_SERIES - 1.2)))
     const start = end + speed * (RAIL_GAP + RAIL_MORE * (row - 1))
     this.hopped ||= row > 1
@@ -500,8 +527,8 @@ export class Course {
     this.trail(end - speed * 0.1, from + speed * 0.29, this.y - 140, top - 103, 86, 5)
     for (let i = 0; i < row; i++) {
       const final = i === row - 1, to = final ? start + RAIL_OVER : from + speed * RAIL_LENGTH
-      this.rails.push({ start: from, end: to, y: top, lane: this.line })
-      if (id === 1) for (const lane of [-1, 1]) this.rails.push({ start: from, end: to, y: top, lane })
+      this.rails.push({ start: from, end: to, y: top, lane: this.line, golden })
+      if (id === 1) for (const lane of [-1, 1]) this.rails.push({ start: from, end: to, y: top, lane, golden })
       this.trail(from + speed * 0.55, to - (final ? 22 : speed * 0.2), top - 63, top - 63, 0, 7)
       if (final) break
       this.shiftLine()
@@ -512,10 +539,10 @@ export class Course {
 
   /** A gap that is too wide for any jump, with a wall beside it. */
   private layBoard(last: Deck, y: number, { calm, speed }: Tempo): { start: number; clear: number } {
-    const { end } = last, start = end + calm * BOARD_GAP
+    const { end, golden } = last, start = end + calm * BOARD_GAP
     const side = this.line === 0 ? (this.random() < 0.5 ? -1 : 1) : this.line as -1 | 1
     this.line = side
-    this.boards.push({ start: end - speed * 0.7, end: start + speed * 0.28, side, from: this.y, to: y })
+    this.boards.push({ start: end - speed * 0.7, end: start + speed * 0.28, side, from: this.y, to: y, golden })
     this.trail(end - speed * 1.2, end - speed * 0.7, this.y - 68, this.y - 68, 0, 4)
     this.trail(end - speed * 0.2, start - speed * 0.05, this.y - 150, y - 150, 74, 8, side * WALL_LINE)
     // She comes off the wall a little later than from a jump.
@@ -525,7 +552,7 @@ export class Course {
   /** A flight over a gap that nothing else could cross. */
   private layFlight(last: Deck, y: number, { speed }: Tempo): { start: number; clear: number } {
     const start = last.end, end = start + speed * MEGA_TIME
-    const flight: Flight = { start, end, from: this.y - RAMPS.mega!.height, to: y, beats: MEGA_BEATS.map(t => start + (end - start) * t) }
+    const flight: Flight = { start, end, from: this.y - RAMPS.mega!.height, to: y, beats: MEGA_BEATS.map(t => start + (end - start) * t), golden: last.golden }
     this.flights.push(flight)
     for (let i = 1; i <= 14; i++) {
       const x = start + (end - start) * i / 15
@@ -536,12 +563,12 @@ export class Course {
 
   /** A rail that she jumps onto, flat at first and then once around. */
   private layLoop(last: Deck, y: number, { speed }: Tempo): { start: number; clear: number } {
-    const from = last.end + speed * RAIL_START, start = last.end + speed * LOOP_LEAD, top = Math.min(this.y, y) - RAIL_TOP, lane = this.line
+    const from = last.end + speed * RAIL_START, start = last.end + speed * LOOP_LEAD, top = Math.min(this.y, y) - RAIL_TOP, lane = this.line, { golden } = last
     const radius = clamp(speed / METER * LOOP_TIME / (2 * Math.PI), LOOP_RADIUS.min, LOOP_RADIUS.max), end = start + radius * LOOP_SPAN * METER
     this.shiftLine()
     const side = this.line > lane ? 1 : -1, next = end + speed * LOOP_TAIL
-    this.loops.push({ start, end, from: top, to: top, radius, side, shape: 'loop', turns: 1, lane })
-    this.rails.push({ start: from, end: start, y: top, lane, joins: 'end' }, { start: end, end: next + RAIL_OVER, y: top, lane: this.line, joins: 'start' })
+    this.loops.push({ start, end, from: top, to: top, radius, side, shape: 'loop', turns: 1, lane, golden })
+    this.rails.push({ start: from, end: start, y: top, lane, joins: 'end', golden }, { start: end, end: next + RAIL_OVER, y: top, lane: this.line, joins: 'start', golden })
     this.trail(last.end - speed * 0.1, from + speed * 0.29, this.y - 140, top - 103, 86, 5, lane)
     this.trail(from + speed * 0.55, start - speed * 0.1, top - 63, top - 63, 0, 4, lane)
     return { start: next, clear: next + speed * 0.8 }
@@ -550,7 +577,7 @@ export class Course {
   /** Winds out over the water, up or down. */
   private layHelix(last: Deck, y: number, { speed }: Tempo): { start: number; clear: number } {
     const start = last.end, end = start + HELIX.span * METER
-    this.loops.push({ start, end, from: this.y, to: y, radius: HELIX.radius, side: -1, shape: 'helix', turns: this.winding!.turns, lane: 0 })
+    this.loops.push({ start, end, from: this.y, to: y, radius: HELIX.radius, side: -1, shape: 'helix', turns: this.winding!.turns, lane: 0, golden: last.golden })
     return this.comeOut(end, y, speed)
   }
 
@@ -561,7 +588,7 @@ export class Course {
 
   private layCorkscrew(last: Deck, y: number, tempo: Tempo): { start: number; clear: number } {
     const start = last.end, { turns, length } = this.corkscrewSize(tempo), end = start + length
-    this.loops.push({ start, end, from: this.y, to: y, radius: CORKSCREW.radius, side: this.random() < 0.5 ? -1 : 1, shape: 'corkscrew', turns, lane: 0 })
+    this.loops.push({ start, end, from: this.y, to: y, radius: CORKSCREW.radius, side: this.random() < 0.5 ? -1 : 1, shape: 'corkscrew', turns, lane: 0, golden: last.golden })
     return this.comeOut(end, y, tempo.speed)
   }
 
@@ -628,29 +655,31 @@ export class Course {
     const roll = this.random()
     if (id === FIRST.wall || (id >= FREE && roll < 0.25)) {
       this.shiftLine()
-      for (const lane of LANES) if (lane !== this.line) this.hazards.push({ kind: 'wall', lane, span: 1, x, half: BLOCK_HALF, y })
+      for (const lane of LANES) if (lane !== this.line) this.hazards.push({ kind: 'wall', lane, span: 1, x, half: BLOCK_HALF, y, golden: false })
       this.trail(x - speed * 0.38, x + speed * 0.14, y - 68, y - 68, 0, 4)
       return 0
     }
+    // There is no trick on a plain wall.
+    const golden = this.gilds()
     if (id === FIRST.stack || (id >= FREE && roll < 0.41)) {
       const wide = id === FIRST.stack || this.random() < 0.4
-      for (const lane of wide ? LANES : [this.line]) this.hazards.push({ kind: 'stack', lane, span: 1, x, half: BLOCK_HALF, y })
+      for (const lane of wide ? LANES : [this.line]) this.hazards.push({ kind: 'stack', lane, span: 1, x, half: BLOCK_HALF, y, golden })
       this.trail(x + 40, x + 40 + speed * 0.3, y - 39, y - 39, 0, 4)
       return 0
     }
     if (id === FIRST.crawl || (id >= FREE && roll < 0.49)) {
       const half = CRAWL_HALF + Math.floor(this.random() * 3) * 0.75 * METER + 22
-      this.hazards.push({ kind: 'gate', x: x + half - SIGN_HALF, half, y, span: 3, lane: 0 })
+      this.hazards.push({ kind: 'gate', x: x + half - SIGN_HALF, half, y, span: 3, lane: 0, golden })
       this.trail(x, x + half * 2 - SIGN_HALF * 2, y - 39, y - 39, 0, 5)
       return (half - SIGN_HALF) * 2
     }
     if (id === FIRST.mover || (id >= FREE && roll < 0.58)) {
       const from = this.line + (this.line === 0 ? (this.random() < 0.5 ? -1 : 1) : -this.line) * (1.6 + this.random() * 0.8)
-      this.hazards.push({ kind: 'barrier', x, half: BLOCK_HALF, y, span: 1, lane: this.line, from })
+      this.hazards.push({ kind: 'barrier', x, half: BLOCK_HALF, y, span: 1, lane: this.line, from, golden })
     } else {
       const gate = id === 1 || (id !== 2 && this.random() < 0.48)
       const span = id === 1 || (id > FIRST.wall && this.random() < 0.48) ? 3 : 1
-      this.hazards.push({ kind: gate ? 'gate' : 'barrier', x, half: gate ? SIGN_HALF : BLOCK_HALF, y, span, lane: span === 3 ? 0 : this.line })
+      this.hazards.push({ kind: gate ? 'gate' : 'barrier', x, half: gate ? SIGN_HALF : BLOCK_HALF, y, span, lane: span === 3 ? 0 : this.line, golden })
       if (gate) {
         this.trail(x - 75, x + 75, y - 39, y - 39, 0, 3)
         return 0

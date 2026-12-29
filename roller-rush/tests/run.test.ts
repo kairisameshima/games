@@ -174,7 +174,7 @@ function reach(exit: string): { run: Run; edge: number; next: number } {
 function meet(kind: Hazard['kind']): Run {
   const run = new Run(3)
   skateTo(run, 200)
-  run.course.hazards = [{ kind, x: 420, y: 0, half: 27, lane: 0, span: 1 }]
+  run.course.hazards = [{ kind, x: 420, y: 0, half: 27, lane: 0, span: 1, golden: false }]
   return run
 }
 
@@ -265,7 +265,7 @@ test('on a rail she can only hop to where another one is', () => {
   run.steer(1)
   assert.equal(run.targetLane, lane)
   const beside = lane === 1 ? 0 : lane + 1
-  run.course.rails.push({ start: run.x, end: run.x + 900, y: run.y, lane: beside })
+  run.course.rails.push({ start: run.x, end: run.x + 900, y: run.y, lane: beside, golden: false })
   run.steer(beside > lane ? 1 : -1)
   for (let t = 0; t < 0.5; t += STEP) run.step()
   assert.ok(run.grinding)
@@ -294,7 +294,7 @@ test('a tap counts at the moment of a jump and on the beat of a rail, once each'
   const rider = new Run(3)
   skateTo(rider, 100)
   rider.course.hazards = []
-  rider.course.rails = [{ start: 0, end: 5000, y: rider.y - 20, lane: 0 }]
+  rider.course.rails = [{ start: 0, end: 5000, y: rider.y - 20, lane: 0, golden: false }]
   rider.jump()
   while (!rider.grinding) rider.step()
   for (const _ of [1, 2, 3]) {
@@ -649,4 +649,56 @@ test('there is a way through the course at the highest pace, and still one after
     run.course.cleanFrom = run.x
     while (run.distance < 850) assert.ok(findWay(run), `seed ${seed} at ${run.distance} m, after a lost shield`)
   }
+})
+
+test('every trick on something golden is an ultimate one, and no trick is without that', () => {
+  const seen = new Set<string>()
+  for (let seed = 0; seed < 60; seed++) {
+    const run = new Run(seed), player = new Player()
+    while (!run.crash && run.distance < 4000) {
+      // With the highest combo most of them come.
+      run.combo = Math.max(run.combo, COMBO_STAGES.at(-1)!)
+      player.act(run)
+      const { opening } = run
+      if (opening && Math.abs(opening.left) < STEP) run.tap()
+      // The player only flips over wide gaps, and those are never golden.
+      if (run.flight) run.jump()
+      const { course } = run, rail = course.rails.find(({ lane, start, end }) => lane === run.targetLane && run.x >= start && run.x <= end)
+      const holds = run.flight ?? run.loop ?? run.riding ?? (run.grinding ? rail : undefined)
+      const trick = run.events.some(cue => cue === 'perfect' || cue === 'good'), ultimate = run.events.includes('ultimate')
+      if (trick && holds) assert.equal(ultimate, holds.golden, `seed ${seed} at ${run.distance} m`)
+      if (ultimate) {
+        const near = [...[...course.decks, ...course.rails, ...course.loops].map(({ end, golden }) => ({ x: end, golden })), ...course.hazards].some(({ x, golden }) => golden && Math.abs(x - run.x) < run.speed * 3)
+        assert.ok(holds?.golden || near, `seed ${seed} at ${run.distance} m has nothing golden`)
+        seen.add(opening?.stage ?? 'flip')
+      }
+      run.events.length = 0
+      run.step()
+      if (run.events.includes('flip') && run.events.includes('ultimate')) seen.add('flip')
+    }
+  }
+  assert.deepEqual([...seen].sort(), ['air', 'flip', 'loop', 'rail', 'slide', 'wall'])
+})
+
+test('golden obstacles come more often the more points are worth, and change nothing else about the course', () => {
+  const lay = (multiplier: number): { golden: number; course: string } => {
+    let golden = 0, layout = ''
+    for (let seed = 0; seed < 20; seed++) {
+      const { course } = new Run(seed), known = new Set<object>()
+      for (let x = 0; x < 3000 * METER; x += 20 * METER) {
+        course.multiplier = multiplier
+        course.extend(x)
+        for (const part of [...course.decks, ...course.hazards]) {
+          if (known.has(part)) continue
+          known.add(part)
+          if (part.golden) golden++
+          layout += JSON.stringify({ ...part, golden: null })
+        }
+      }
+    }
+    return { golden, course: layout }
+  }
+  const counts = [1, 2, 3, 4, 5, 6].map(lay)
+  for (let i = 1; i < counts.length; i++) assert.ok(counts[i].golden > counts[i - 1].golden, counts.map(({ golden }) => golden).join())
+  for (const { course } of counts) assert.ok(course === counts[0].course)
 })

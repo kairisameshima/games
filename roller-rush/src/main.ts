@@ -12,7 +12,7 @@ import { element } from './page.ts'
 import { Report } from './report.ts'
 import { VENUES, VENUE_NAMES, type Venue } from './route.ts'
 import { clamp } from './course.ts'
-import { comboStage, POINTS, Run, STEP, TOP_MULTIPLIER, type Crash, type Cue } from './run.ts'
+import { comboStage, POINTS, Run, STEP, type Crash, type Cue } from './run.ts'
 import { Scores } from './scores.ts'
 import { Music } from './music.ts'
 import { Sounds } from './sound.ts'
@@ -81,6 +81,7 @@ const caption = element('#caption')
 const shelf = element('#shelf')
 const lens = element('#lens')
 const tunes = element('#tunes')
+const marvels = element('#marvels')
 const audio = element('#audio')
 const full = element<HTMLButtonElement>('#full')
 const loading = element('#loading')
@@ -98,7 +99,7 @@ let rate = 1
 let waited = 0
 /** Seconds since the last perfect trick. */
 let shown = SHOW_UNTIL
-const ultimate = new Ultimate(Math.random)
+const ultimate = new Ultimate()
 let stoppedAt = 0
 /** When the count before a paused run is over. */
 let goesOn = 0
@@ -133,6 +134,8 @@ const swipes = new Swipes(swipe)
 sounds.muted = recall('mute') === 'true'
 /** Whether there is music. Muting silences it along with everything else. */
 let musical = recall('music') !== 'off'
+/** Whether time stops for a trick on something golden. The points are the same without. */
+let awed = recall('ultimates') !== 'off'
 /** The low camera right behind her, instead of the wide view from above. */
 let close = recall('camera') === 'close'
 /** The place where runs begin. */
@@ -199,6 +202,13 @@ function switchMusic(): void {
   musical = !musical
   save('music', musical ? 'on' : 'off')
   tunes.setAttribute('aria-checked', String(musical))
+}
+
+function switchUltimates(): void {
+  awed = !awed
+  save('ultimates', awed ? 'on' : 'off')
+  marvels.setAttribute('aria-checked', String(awed))
+  if (!awed) ultimate.reset()
 }
 
 function updateStart(): void {
@@ -578,13 +588,14 @@ function step(): void {
     if (cue === 'perfect') shown = 0
     view.burst(run, cue, clock)
     career.record(cue, run)
-    // The loop comes to the new cue as well.
-    if ((cue === 'perfect' || cue === 'good' || cue === 'flip') && run.multiplier === TOP_MULTIPLIER && ultimate.strikes(run.elapsed)) run.excel()
     if (cue === 'star' || cue === 'shield') hud.collect(view.spot())
     if (cue === 'combo') hud.banner(`${run.combo} combo!`, 'combo', stage)
     else if (cue === 'ultimate') {
-      sounds.ultimate(ULTIMATE_HELD)
       hud.banner(worth('Ultimate!', cue), 'ultimate')
+      if (awed) {
+        ultimate.begin()
+        sounds.ultimate(ULTIMATE_HELD)
+      }
     } else if (cue === 'faster') hud.banner(worth('Speed up!', cue), 'pace')
     else if (cue === 'arrive') hud.banner(worth(VENUE_NAMES[view.whereabouts(run).venue], cue), 'arrive')
     else if (cue === 'perfect') hud.perfect(`Perfect ${view.style.name}${inRow}`)
@@ -740,6 +751,8 @@ bestChip.addEventListener('click', () => openBoard(mode === 'over' ? 'over' : 'r
 lens.addEventListener('click', switchCamera)
 tunes.setAttribute('aria-checked', String(musical))
 tunes.addEventListener('click', switchMusic)
+marvels.setAttribute('aria-checked', String(awed))
+marvels.addEventListener('click', switchUltimates)
 // Phones by Apple only give it to videos, and an installed game has the whole screen anyway.
 full.hidden = !document.fullscreenEnabled || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches
 full.addEventListener('click', switchFullScreen)

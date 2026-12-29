@@ -275,6 +275,11 @@ export class Effects {
     }
   }
 
+  /** A gleam that rises slowly from where it began. */
+  twinkle(at: T.Vector3, color: T.Color): void {
+    this.emit('glint', at, new T.Vector3((Math.random() - 0.5) * 0.4, 0.7 + Math.random() * 0.9, 0), color, 0.10 + Math.random() * 0.16, 0.45 + Math.random() * 0.4)
+  }
+
   /** Light that the wheels shed on the way. */
   shed(at: T.Vector3, travel: T.Vector3, color: T.Color): void {
     const v = travel.clone().multiplyScalar(0.45 + Math.random() * 0.25)

@@ -330,6 +330,19 @@ export function weather<M extends T.MeshStandardMaterial>(material: M, hooks: Ho
   return material
 }
 
+/** Turns a surface into polished gold that keeps its light and dark parts. A band of light runs over it, so that it is seen from afar. */
+export const gilding = /* glsl */`
+void gild(inout vec3 color, inout vec3 shine, inout float rough, inout float metal, vec3 world) {
+  float light = sqrt(clamp(dot(color, vec3(0.3, 0.59, 0.11)), 0.0, 1.0));
+  float band = fract(dot(world, vec3(0.11, 0.19, 0.24)) - uTime * 0.55);
+  float sheen = smoothstep(0.72, 0.9, band) * (1.0 - smoothstep(0.9, 1.0, band));
+  color = mix(vec3(0.42, 0.17, 0.02), vec3(1.0, 0.62, 0.13), light);
+  shine = vec3(1.0, 0.50, 0.05) * (0.10 + 0.22 * light + 0.75 * sheen) * mix(1.0, 1.9, uDusk) + vec3(1.0, 0.62, 0.15) * min(dot(shine, vec3(0.33)), 2.0) * 0.5;
+  rough = 0.26;
+  metal = 0.7;
+}
+`
+
 /**
  * Lighting for flat ground. Shadows and colour come from the raised key light, but the glare is placed
  * under the disc the player can actually see, low on the horizon.

@@ -469,7 +469,7 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
   #shelf { gap: 1.1rem }
 }
 
-/* The last switch of the pause panel needs the place of the controls. */
+/* The last switches of the pause panel need the place of the controls. */
 @media (max-height: 380px) and (min-aspect-ratio: 1/1) {
   body[data-mode=paused] #legend { visibility: hidden; opacity: 0 }
 }
@@ -492,6 +492,7 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
   #board h1, #rest h1, #outfit { margin: -.6rem 0 1.7rem 8.8rem; font-size: 2.2rem }
   #headline { margin: -.6rem 0 0 11.6rem }
   #board .slab, #rest .slab, #closet .slab, #over .slab { padding-top: 2.4rem }
+  #rest .toggle { margin-top: -.15rem }
   /* The score and its rank matter most; everything around them gives way. */
   #reached b { font-size: 2.6rem }
   #reached small, #race, #reward { display: none }

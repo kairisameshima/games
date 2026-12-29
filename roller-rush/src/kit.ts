@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { weather } from './atmosphere.ts'
+import { gilding, weather } from './atmosphere.ts'
 import { addLightSurface, castLightly, detailReady, lightSurface, type Detail } from './detail.ts'
 import { loadLayers, loadModel, loadTexture } from './library.ts'
 import { swim, swimPars, swimSurface, swimSurfacePars } from './swim.ts'
@@ -156,6 +156,15 @@ if (limb >= 1 && limb <= 5) {
 }
 `
 
+/** The tint of a golden hazard only marks it, and does not colour it. */
+const goldenTint = /* glsl */`
+vGolden = 0.0;
+#ifdef USE_INSTANCING_COLOR
+  vGolden = step(instanceColor.b, 0.5);
+  vColor.rgb = color.rgb;
+#endif
+`
+
 type Role = 'scenery' | 'hazard' | 'person' | 'swimmer'
 
 /** What the models of a file are. */
@@ -165,21 +174,24 @@ function roleOf(file: string): Role {
   return file.startsWith('track') || file.startsWith('gadgets') ? 'hazard' : 'scenery'
 }
 
-/** Hazards dissolve where they would hide the skater. People carry a limb map that moves them, and animals swim. */
+/** Hazards dissolve where they would hide the skater, and turn golden with a tint that has little blue in it. People carry a limb map that moves them, and animals swim. */
 function kitMaterial(uniforms: Record<string, T.IUniform>, role: Role): T.Material {
-  const living = role === 'person', swimming = role === 'swimmer'
+  const living = role === 'person', swimming = role === 'swimmer', hazard = role === 'hazard'
   return weather(new T.MeshStandardMaterial({ vertexColors: true }), {
-    key: role, parts: role === 'hazard', uniforms: { ...uniforms, ...finishTables() },
+    key: role, parts: hazard, uniforms: { ...uniforms, ...finishTables() },
     vertexPars: `attribute float finish;
       flat varying float vFinish;
       varying vec2 vKitUv;
+      ${hazard ? 'flat varying float vGolden;' : ''}
       ${living ? alivePars : ''}
       ${swimming ? swimPars : ''}`,
     displace: `vFinish = finish; vKitUv = uv;
+      ${hazard ? goldenTint : ''}
       ${living ? alive : ''}
       ${swimming ? swim : ''}`,
     fragmentPars: /* glsl */`flat varying float vFinish;
       varying vec2 vKitUv;
+      ${hazard ? `flat varying float vGolden; ${gilding}` : ''}
       uniform sampler2DArray uAlbedo;
       uniform sampler2DArray uSurface;
       uniform sampler2D uGrunge;
@@ -212,6 +224,7 @@ function kitMaterial(uniforms: Record<string, T.IUniform>, role: Role): T.Materi
         surfaceMetal = 0.0;
         occlusion = 1.0;
       }
+      ${hazard ? 'if (vGolden > 0.5) gild(diffuseColor.rgb, glow, surfaceRoughness, surfaceMetal, vWorld);' : ''}
       ${swimming ? swimSurface(NAMES.indexOf('spotted'), NAMES.indexOf('scales')) : ''}`,
     lighting: sheerLighting,
   })
@@ -222,10 +235,15 @@ function atlasMaterial(name: string, atlas: T.Texture): T.Material {
   return name.endsWith('leaf') ? leafMaterial(atlas) : signMaterial(atlas, name.startsWith('gadgets'))
 }
 
-/** `inTheWay` dissolves lettering that would hide the skater. */
+/** `inTheWay` dissolves lettering that would hide the skater, and lets it turn golden like the hazard that it is on. */
 function signMaterial(signs: T.Texture, inTheWay: boolean): T.Material {
   return weather(new T.MeshStandardMaterial({ map: signs, vertexColors: true, roughness: 0.55 }), {
-    key: `signs-${inTheWay}`, parts: inTheWay, surface: `${openOcclusion} glow = diffuseColor.rgb * uDusk * 0.42;`,
+    key: `signs-${inTheWay}`, parts: inTheWay,
+    vertexPars: inTheWay ? 'flat varying float vGolden;' : '',
+    displace: inTheWay ? goldenTint : '',
+    fragmentPars: inTheWay ? `flat varying float vGolden; ${gilding}` : '',
+    surface: `${openOcclusion} glow = diffuseColor.rgb * uDusk * 0.42;
+      ${inTheWay ? 'if (vGolden > 0.5) gild(diffuseColor.rgb, glow, surfaceRoughness, surfaceMetal, vWorld);' : ''}`,
   })
 }
 
@@ -307,6 +325,8 @@ export function part(geometry: T.BufferGeometry, skin: Skin): Part {
 type Asset = { name: string; parts: Part[]; origin: T.Vector3; data: Record<string, unknown> }
 
 const UNTINTED = new T.Color(1, 1, 1)
+/** With this tint a hazard is made of gold. */
+export const GOLDEN = new T.Color(1, 1, 0)
 
 /** One asset drawn many times. Copies beyond the shadow range go to a second batch that skips the shadow passes. */
 export class Stamp {

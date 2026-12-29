@@ -1,8 +1,5 @@
 import { clamp } from './course.ts'
 
-/** Chance that a trick at the highest multiplier becomes an ultimate one, and seconds of the run between two of them. */
-const CHANCE = 1 / 16
-const REST = 25
 /** Speed of the world while the camera goes around her. */
 const FROZEN = 0.025
 /** Seconds of the player's time since the tap: when time begins to stop, when it stands still, when it goes on, and when it is back at its pace. */
@@ -15,27 +12,17 @@ function smooth(from: number, to: number, value: number): number {
   return t * t * (3 - 2 * t)
 }
 
-/** A rare trick for which time all but stops and the camera goes once around her. */
+/** A trick on something golden, for which time all but stops and the camera goes once around her. */
 export class Ultimate {
   private since = Infinity
-  private last = -Infinity
-  private readonly random: () => number
 
-  constructor(random: () => number) {
-    this.random = random
+  begin(): void {
+    this.since = 0
   }
 
+  /** Ends it at once. */
   reset(): void {
     this.since = Infinity
-    this.last = -Infinity
-  }
-
-  /** Decides whether a trick becomes one, `elapsed` seconds into the run. */
-  strikes(elapsed: number): boolean {
-    if (this.active || elapsed - this.last < REST || this.random() >= CHANCE) return false
-    this.last = elapsed
-    this.since = 0
-    return true
   }
 
   /** Call once per frame with the seconds that passed for the player. */

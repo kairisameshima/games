@@ -8,6 +8,7 @@ import { handheld } from './device.ts'
 import { Effects } from './effects.ts'
 import type { Room } from './framing.ts'
 import { Gadgets } from './gadgets.ts'
+import { goldenSpot } from './glitter.ts'
 import { Glow } from './glow.ts'
 import { Kit } from './kit.ts'
 import { loadTexture } from './library.ts'
@@ -48,6 +49,8 @@ const LADDER: readonly (Extras & { scale: number })[] = handheld ? [
 /** Outfits that stay in memory, so that changing back and forth is instant. */
 const CLOSET_SIZE = handheld ? 2 : 4
 const GOLD = new T.Color(5.2, 3.1, 0.5)
+/** Gleams per second on what is golden ahead of her. */
+const GLITTER_RATE = 34
 const TEAL = new T.Color(0.5, 4.2, 4.6)
 const FILL = new T.Color(1, 0.86, 0.78)
 /** Opening of the lens while the camera goes around her. A wider one would draw ghosts of the sparks. */
@@ -445,6 +448,10 @@ export class ChaseView {
     this.glow.update(run, dt, performer.travel(run.speed / METER), atmosphere.uFeet.value, this.palms, performer.outfit.trail)
     this.track.update(run, time)
     this.gadgets.update(run, time, dt, leg => this.world.venueAt(leg))
+    if (Math.random() < dt * GLITTER_RATE) {
+      const spot = goldenSpot(run)
+      if (spot) effects.twinkle(spot, GOLD)
+    }
     this.beat.update(run, this.offersTricks, performer.middle, camera.lens, camera.closeness, dt)
     if ((run.grinding && !run.loop) || run.riding) effects.sparks(new T.Vector3(center(s) + run.lane * LANE_WIDTH, -run.y / HEIGHT + 0.02, -s), performer.travel(run.speed / METER), Math.round(dt * (run.riding ? 90 : 260)))
     const { tumble } = performer

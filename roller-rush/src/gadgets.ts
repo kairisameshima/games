@@ -1,7 +1,7 @@
 import * as T from 'three'
-import { CRAWL_HALF, groundAt, HEIGHT, laneOf, LANE_WIDTH, METER, type Board, type Course, type Hazard } from './course.ts'
+import { BOARD_FOOT, CRAWL_HALF, groundAt, HEIGHT, laneOf, LANE_WIDTH, METER, type Board, type Course, type Hazard } from './course.ts'
 import { Debris } from './debris.ts'
-import { Stamp, type Kit } from './kit.ts'
+import { GOLDEN, Stamp, type Kit } from './kit.ts'
 import { center, heading } from './path.ts'
 import { legAt, type Venue } from './route.ts'
 import type { Cue, Run } from './run.ts'
@@ -21,8 +21,7 @@ const OLD: ReadonlySet<Piece> = new Set(['arch', 'barrier_a', 'barrier_b', 'barr
 
 /** Metres from the start to the gate over it. */
 const ARCH = 23
-/** Metres from the middle of the track to the foot of a wall, and lengths of one module of a wall and of a crawl tunnel. */
-const BOARD_FOOT = 3.85
+/** Metres that one module of a wall and of a crawl tunnel is long. */
 const BOARD_LENGTH = 3.5
 const CRAWL_LENGTH = 1.5
 /** Units by which an obstacle reaches further than what can be seen of it. */
@@ -77,7 +76,7 @@ export class Gadgets {
     if (this.sets.has(venue)) return
     const stamps = {} as Record<Piece, Stamp>
     for (const piece of Object.keys(LIMITS) as Piece[]) {
-      stamps[piece] = new Stamp(this.kit.asset(venue === 'pier' && OLD.has(piece) ? piece : `${venue}_${piece}`), LIMITS[piece], this.root)
+      stamps[piece] = new Stamp(this.kit.asset(venue === 'pier' && OLD.has(piece) ? piece : `${venue}_${piece}`), LIMITS[piece], this.root, { tinted: true })
     }
     this.sets.set(venue, stamps)
     this.debris.set(venue, new Debris(this.kit, ['a', 'b', 'c'].map(piece => `${venue}_stack_piece_${piece}`), this.root))
@@ -118,11 +117,11 @@ export class Gadgets {
   }
 
   /** Stands a model on the course. All angles are in radians. */
-  private put(stamp: Stamp, x: number, across: number, height: number, distant: boolean, yaw = 0, pitch = 0, stretch = 1): void {
+  private put(stamp: Stamp, x: number, across: number, height: number, distant: boolean, golden = false, yaw = 0, pitch = 0, stretch = 1): void {
     const s = x / METER
     this.turn.setFromAxisAngle(UP, heading(s) + yaw)
     if (pitch) this.turn.multiply(new T.Quaternion().setFromAxisAngle(SIDE, pitch))
-    stamp.add(this.matrix.compose(this.at.set(center(s) + across, height, -s), this.turn, this.size.set(1, 1, stretch)), distant)
+    stamp.add(this.matrix.compose(this.at.set(center(s) + across, height, -s), this.turn, this.size.set(1, 1, stretch)), distant, golden ? GOLDEN : undefined)
   }
 
   private arrange({ x: here, course, smashed }: Run, setAt: (x: number) => Set): void {
@@ -132,28 +131,28 @@ export class Gadgets {
       if (h.from !== undefined || smashed.includes(h)) continue
       const stamps = setAt(h.x), height = -h.y / HEIGHT
       if (h.kind === 'gate' && h.half > CRAWL_HALF) this.crawl(h, stamps, height, h.x > far)
-      else this.put(stamps[pieceOf(h)], h.x, h.lane * LANE_WIDTH, height, h.x > far)
+      else this.put(stamps[pieceOf(h)], h.x, h.lane * LANE_WIDTH, height, h.x > far, h.golden)
     }
-    for (const pad of course.pads) this.put(setAt(pad.x).pad_rim, pad.x, pad.lane * LANE_WIDTH, -pad.y / HEIGHT, pad.x > far)
+    for (const pad of course.pads) this.put(setAt(pad.x).pad_rim, pad.x, pad.lane * LANE_WIDTH, -pad.y / HEIGHT, pad.x > far, pad.golden)
     for (const board of course.boards) this.wall(board, setAt(board.start), board.start > far)
   }
 
-  private crawl({ x, half }: Hazard, stamps: Set, height: number, distant: boolean): void {
+  private crawl({ x, half, golden }: Hazard, stamps: Set, height: number, distant: boolean): void {
     const length = (half - BODY) * 2, count = Math.round(length / METER / CRAWL_LENGTH), step = length / count
-    this.put(stamps.crawl_front, x - length / 2, 0, height, distant)
-    for (let i = 0; i < count; i++) this.put(stamps.crawl, x - length / 2 + step * (i + 0.5), 0, height, distant, 0, 0, step / METER / CRAWL_LENGTH)
+    this.put(stamps.crawl_front, x - length / 2, 0, height, distant, golden)
+    for (let i = 0; i < count; i++) this.put(stamps.crawl, x - length / 2 + step * (i + 0.5), 0, height, distant, golden, 0, 0, step / METER / CRAWL_LENGTH)
   }
 
   /** The riding face leans away from the track. Its modules look the same from both ends, so they are turned around for the left side. */
-  private wall({ start, end, side, from, to }: Board, stamps: Set, distant: boolean): void {
+  private wall({ start, end, side, from, to, golden }: Board, stamps: Set, distant: boolean): void {
     const count = Math.round((end - start) / METER / BOARD_LENGTH), step = (end - start) / count, yaw = side > 0 ? 0 : Math.PI
     const slope = Math.atan((from - to) / HEIGHT / ((end - start) / METER))
     for (let i = 0; i < count; i++) {
       const t = (i + 0.5) / count
-      this.put(stamps.board, start + step * (i + 0.5), side * BOARD_FOOT, -(from + (to - from) * t) / HEIGHT, distant, yaw, slope * side, step / METER / BOARD_LENGTH)
+      this.put(stamps.board, start + step * (i + 0.5), side * BOARD_FOOT, -(from + (to - from) * t) / HEIGHT, distant, golden, yaw, slope * side, step / METER / BOARD_LENGTH)
     }
-    this.put(stamps.board_end, start, side * BOARD_FOOT, -from / HEIGHT, distant, yaw)
-    this.put(stamps.board_end, end, side * BOARD_FOOT, -to / HEIGHT, distant, yaw)
+    this.put(stamps.board_end, start, side * BOARD_FOOT, -from / HEIGHT, distant, golden, yaw)
+    this.put(stamps.board_end, end, side * BOARD_FOOT, -to / HEIGHT, distant, golden, yaw)
   }
 
   private swing(course: Course, time: number, setAt: (x: number) => Set): void {
@@ -164,7 +163,7 @@ export class Gadgets {
       const s = pad.x / METER
       this.turn.setFromAxisAngle(UP, heading(s))
       this.at.copy(skin.origin).applyQuaternion(this.turn).add(new T.Vector3(center(s) + pad.lane * LANE_WIDTH, -pad.y / HEIGHT - dip, -s))
-      skin.add(this.matrix.compose(this.at, this.turn, this.size.set(1, 1, 1)))
+      skin.add(this.matrix.compose(this.at, this.turn, this.size.set(1, 1, 1)), false, pad.golden ? GOLDEN : undefined)
     }
   }
 
@@ -180,10 +179,11 @@ export class Gadgets {
       this.turn.setFromAxisAngle(UP, heading(s) + way * Math.PI / 2)
       this.turn.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), walking * stride * 0.08 + idle))
       body.compose(this.at.set(center(s) + lane * LANE_WIDTH, -h.y / HEIGHT + walking * Math.abs(stride) * 0.05, -s), this.turn, one)
-      mover.add(body)
+      const tint = h.golden ? GOLDEN : undefined
+      mover.add(body, false, tint)
       for (const [stamp, side] of [[mover_left, 1], [mover_right, -1]] as const) {
         limb.compose(stamp.origin, this.turn.setFromAxisAngle(SIDE, side * STEP_ANGLE * stride * walking), one)
-        stamp.add(limb.premultiply(body))
+        stamp.add(limb.premultiply(body), false, tint)
       }
     }
   }
