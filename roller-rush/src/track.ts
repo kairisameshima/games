@@ -9,7 +9,7 @@ import { SEA_LEVEL } from './water.ts'
 import { clamp, HALF_TRACK, HEIGHT, LANE_WIDTH, METER, groundAt, loopAt, loopLength, loopPace, openingAt, rampLength, tunnelDeck, type Deck, type Exit, type Loop, type Rail, type Shape } from './course.ts'
 import type { Run } from './run.ts'
 
-const BEHIND = 14 * METER
+const BEHIND = 30 * METER
 const FASCIA = 0.62
 /** Metres of guiding lines before a pair of walls, at the calm pace. */
 const GUIDE_LENGTH = 7.2

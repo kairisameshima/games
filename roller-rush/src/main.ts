@@ -12,13 +12,14 @@ import { element } from './page.ts'
 import { Report } from './report.ts'
 import { VENUES, VENUE_NAMES, type Venue } from './route.ts'
 import { clamp } from './course.ts'
-import { comboStage, POINTS, Run, STEP, type Crash, type Cue } from './run.ts'
+import { comboStage, POINTS, Run, STEP, TOP_MULTIPLIER, type Crash, type Cue } from './run.ts'
 import { Scores } from './scores.ts'
 import { Music } from './music.ts'
 import { Sounds } from './sound.ts'
 import { Swipes, type Way } from './swipes.ts'
 import { Venues } from './venues.ts'
 import { ChaseView } from './view.ts'
+import { Ultimate } from './ultimate.ts'
 import { Wardrobe } from './wardrobe.ts'
 
 type Mode = 'loading' | 'failed' | 'ready' | 'wardrobe' | 'playing' | 'paused' | 'over' | 'board'
@@ -59,6 +60,9 @@ const SHORTEST_FRAME = handheld ? 10 : 0
 const SOONEST_RELOAD = 10_000
 /** How loud the music is in a tunnel and after a run, as a share. */
 const MUSIC_BEHIND = 0.4
+/** The same while the camera goes around her in an ultimate trick, and seconds after the tap at which it all goes on. */
+const MUSIC_HELD = 0.2
+const ULTIMATE_HELD = 2.5
 /** Radians the skater turns per pixel of dragging on the wardrobe screen. */
 const TURN_PER_PIXEL = 0.012
 const hints: Record<Crash, string> = {
@@ -94,6 +98,7 @@ let rate = 1
 let waited = 0
 /** Seconds since the last perfect trick. */
 let shown = SHOW_UNTIL
+const ultimate = new Ultimate(Math.random)
 let stoppedAt = 0
 /** When the count before a paused run is over. */
 let goesOn = 0
@@ -320,7 +325,8 @@ async function openPlaces(): Promise<void> {
 
 /** The extra trick: a tap on touch, X on a keyboard, or a right or middle click. */
 function trick(): void {
-  if (mode !== 'playing' || goesOn || heldSince || coach.busy) return
+  // While time stands still a second tap would count as one for the next trick, far too early.
+  if (mode !== 'playing' || goesOn || heldSince || coach.busy || ultimate.active) return
   const hits = run.streak
   run.tap()
   // Only a tap at the right moment shows that the player has understood it.
@@ -341,6 +347,7 @@ function begin(title: boolean): void {
   report.stop()
   fresh = []
   shown = SHOW_UNTIL
+  ultimate.reset()
 }
 
 /** Keeps the run at its start until the world is on screen. */
@@ -571,9 +578,14 @@ function step(): void {
     if (cue === 'perfect') shown = 0
     view.burst(run, cue, clock)
     career.record(cue, run)
+    // The loop comes to the new cue as well.
+    if ((cue === 'perfect' || cue === 'good' || cue === 'flip') && run.multiplier === TOP_MULTIPLIER && ultimate.strikes(run.elapsed)) run.excel()
     if (cue === 'star' || cue === 'shield') hud.collect(view.spot())
     if (cue === 'combo') hud.banner(`${run.combo} combo!`, 'combo', stage)
-    else if (cue === 'faster') hud.banner(worth('Speed up!', cue), 'pace')
+    else if (cue === 'ultimate') {
+      sounds.ultimate(ULTIMATE_HELD)
+      hud.banner(worth('Ultimate!', cue), 'ultimate')
+    } else if (cue === 'faster') hud.banner(worth('Speed up!', cue), 'pace')
     else if (cue === 'arrive') hud.banner(worth(VENUE_NAMES[view.whereabouts(run).venue], cue), 'arrive')
     else if (cue === 'perfect') hud.perfect(`Perfect ${view.style.name}${inRow}`)
     else if (cue === 'good') hud.trick(`Good${inRow}`)
@@ -602,7 +614,8 @@ function render(dt: number): void {
   const { x, y } = run
   run.x += run.speed * accumulated
   if (!run.grounded && !run.riding) run.y += run.vy * accumulated
-  view.offersTricks = !coach.busy
+  view.offersTricks = !coach.busy && !ultimate.active
+  view.orbit = ultimate.turn
   view.draw(run, clock, dt, mode === 'ready' || mode === 'wardrobe' || (mode === 'board' && boardFrom === 'ready'))
   run.x = x
   run.y = y
@@ -610,6 +623,7 @@ function render(dt: number): void {
 
 /** The speed that the world is heading for. */
 function wantedRate(): number {
+  if (ultimate.active) return ultimate.rate
   if (waited) return LESSON_RATE * Math.exp(-waited / LESSON_FADE)
   return shown < SHOW_UNTIL ? 1 - (1 - SHOW_RATE) * smooth(SHOW_FROM, SHOW_SLOW, shown) * (1 - smooth(SHOW_HELD, SHOW_UNTIL, shown)) : 1
 }
@@ -653,6 +667,8 @@ function tick(now: number): void {
   if (mode !== 'over') view.adapt(passed)
   waited = mode === 'playing' && coach.firstTime ? waited + passed : 0
   shown += passed
+  ultimate.pass(passed)
+  document.body.classList.toggle('ultimate', ultimate.active && mode === 'playing')
   if (waited > PATIENCE) coach.skip()
   if (mode === 'over') rate = 0.3 + 0.7 * clamp((now - stoppedAt - SLOW_MOTION) / 260)
   else rate += (wantedRate() - rate) * (1 - Math.exp(-22 * passed))
@@ -673,7 +689,7 @@ function tick(now: number): void {
   render(dt)
   const { venue: around, tunnel } = view.whereabouts(run)
   sounds.surround(around, tunnel)
-  const loudness = sounds.muted || !musical ? 0 : tunnel || mode === 'over' ? MUSIC_BEHIND : 1
+  const loudness = sounds.muted || !musical ? 0 : ultimate.active ? MUSIC_HELD : tunnel || mode === 'over' ? MUSIC_BEHIND : 1
   music.follow(around, loudness, tunnel ? VENUES[(VENUES.indexOf(around) + 1) % VENUES.length] : undefined)
 }
 

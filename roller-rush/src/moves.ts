@@ -467,6 +467,15 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
   ],
 }
 
+/** The rare ones for which time stops. Big shapes that look good from every side, high above whatever she skates on, and none upside down, because she stays in them for seconds. */
+export const ULTIMATES: readonly Style[] = [
+  { name: 'Supernova', hop: 1.25, pose: SUPERSTAR.pose },
+  { name: 'Falling star', hop: 1.1, pose: SPLIT },
+  { name: 'Comet', trick: 'superman', hop: 1.15, pose: FLYING },
+]
+/** Those that need neither a turn nor a hop, for jumps that end too soon for one. */
+export const QUICK_ULTIMATES: readonly Style[] = ULTIMATES.filter(({ trick }) => !trick).map(({ name, pose }) => ({ name, pose }))
+
 /** When she turns in the flips that start with a wind-up: as shares of the trick, and how far she first leans the other way, as a share of the turn. */
 const WHIPS: Partial<Record<Trick, { from: number; to: number; windUp: number }>> = {
   back: { from: 0.17, to: 0.93, windUp: 0.03 },

@@ -37,6 +37,10 @@ const LOOP_VIEW = { aside: 2, further: 3.5, behind: 0.8, height: 1 }
 /** Share of her height that the camera goes along with in a jump, and in a flight off a huge ramp. */
 const JUMP_ALONG = 0.55
 const FLIGHT_ALONG = 0.92
+/** On its way around her in an ultimate trick: metres from her on a wide screen and on an upright one, height above her as a share of that, the share of the way in which it comes up to her and falls back again, metres around her in which nothing is cut away, and how much of the way down to the ground may be cut away. */
+const AROUND = { distance: [2.5, 2.8], height: 0.08, near: 0.16, room: 1.25, floor: 0.92 } as const
+/** Metres from the lens at which the picture begins. */
+const NEAR = 0.12
 /** Her knees are not quite straight in the title pose. */
 const SLOUCH = 0.03
 
@@ -46,7 +50,7 @@ function eased(t: number): number {
 
 /** Follows the skater with a little weight of its own: it lags, dips, rolls and shakes. */
 export class ChaseCamera {
-  readonly lens = new T.PerspectiveCamera(56, 1, 0.12, 1600)
+  readonly lens = new T.PerspectiveCamera(56, 1, NEAR, 1600)
   /** 1 on the title screen, 0 in play. */
   reveal = 1
   /** Set when the title is stacked above the skater. */
@@ -71,6 +75,8 @@ export class ChaseCamera {
   private blend = 0
   /** The loop that she is on or has just left, and how far around she is. It counts on behind the loop, until the camera is out as well. */
   private track: { loop: Loop; angle: number } | null = null
+  /** How far it has come on its way around her in an ultimate trick, from 0 to 1. */
+  orbit = 0
   private readonly rideEye = new T.Vector3()
   private readonly spot = newSpot()
   private readonly rideTurn = new T.Quaternion()
@@ -245,7 +251,33 @@ export class ChaseCamera {
       lens.fov = lerp(lens.fov, LOOP_RIDE.fov + 8 * portrait, this.rideShare)
       lens.updateProjectionMatrix()
     }
+    if (this.orbit > 0 && !run.crash) this.goAround(performer, portrait)
+    else if (lens.near !== NEAR) {
+      lens.near = NEAR
+      lens.updateProjectionMatrix()
+    }
     lens.updateMatrixWorld(true)
+  }
+
+  /** How close it is to her in an ultimate trick, from 0 to 1. */
+  get awe(): number {
+    return calm ? 0 : smoothstep(Math.min(this.orbit, 1 - this.orbit), 0, AROUND.near)
+  }
+
+  /** Once around her, from where it is and back to there, upright as she is upright. For players who want less motion time stops as well, but the camera stays. */
+  private goAround({ middle: her, upright: up, position: feet }: Performer, portrait: number): void {
+    if (calm) return
+    const { lens, awe } = this, away = lens.position.clone().sub(her), rise = away.dot(up), level = away.addScaledVector(up, -rise)
+    const distance = lerp(...AROUND.distance, portrait), turn = this.rideTurn.setFromAxisAngle(up, 2 * Math.PI * this.orbit)
+    level.setLength(lerp(level.length(), distance, awe)).applyQuaternion(turn)
+    lens.position.copy(her).add(level).addScaledVector(up, lerp(rise, distance * AROUND.height, awe))
+    // Turned by the same angle she stays where she was in the picture. Up close she comes to its middle.
+    lens.quaternion.premultiply(turn).slerp(new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(lens.position, her, up)), awe)
+    // Walls, signs and track that it passes on its way are cut open, so that nothing hides her. The ground she skates on stays whole down to the lower edge of the picture.
+    const height = lens.position.clone().sub(feet).dot(up), down = Math.atan2(height - her.clone().sub(feet).dot(up), distance) + T.MathUtils.degToRad(lens.fov / 2)
+    const whole = AROUND.floor * height * Math.cos(T.MathUtils.degToRad(lens.fov / 2)) / Math.sin(down)
+    lens.near = lerp(NEAR, Math.max(NEAR, Math.min(lens.position.distanceTo(her) - AROUND.room, whole)), awe)
+    lens.updateProjectionMatrix()
   }
 
   /** Works out where the camera is while she goes around a loop. Returns whether it still has to do with it. */

@@ -76,10 +76,10 @@ export type Stage = 'air' | 'rail' | 'wall' | 'slide' | 'loop'
 type Opening = { stage: Stage; left: number }
 
 export type Cue = 'pop' | 'flip' | 'land' | 'grind' | 'launch' | 'star' | 'shield' | 'save' | 'crash' | 'combo' | 'faster'
-  | 'hop' | 'ride' | 'bounce' | 'slam' | 'smash' | 'mega' | Shape | 'edge' | 'perfect' | 'good' | 'miss' | 'arrive'
+  | 'hop' | 'ride' | 'bounce' | 'slam' | 'smash' | 'mega' | Shape | 'edge' | 'perfect' | 'good' | 'miss' | 'arrive' | 'ultimate'
 /** Points for what happens, before they are multiplied. */
 export const POINTS: Readonly<Partial<Record<Cue, number>>> = {
-  star: 25, shield: 100, flip: 150, grind: 100, launch: 50, faster: 500, hop: 200, ride: 200, bounce: 100, slam: 250, smash: 150, mega: 300, loop: 500, helix: 400, corkscrew: 450, edge: 100, perfect: 200, good: 75, arrive: 1000,
+  star: 25, shield: 100, flip: 150, grind: 100, launch: 50, faster: 500, hop: 200, ride: 200, bounce: 100, slam: 250, smash: 150, mega: 300, loop: 500, helix: 400, corkscrew: 450, edge: 100, perfect: 200, good: 75, arrive: 1000, ultimate: 2500,
 }
 const METRE_POINTS = 10
 /** Per second on a rail or a wall. */
@@ -106,6 +106,9 @@ function comboAfterHit(combo: number): number {
   if (!stage) return Math.floor(combo / 2)
   return ((COMBO_STAGES[stage - 2] ?? 0) + COMBO_STAGES[stage - 1]) / 2
 }
+
+/** What points are worth at most. */
+export const TOP_MULTIPLIER = 1 + COMBO_STAGES.length
 
 /** How many stages of light a combo has reached. */
 export function comboStage(combo: number): number {
@@ -345,7 +348,7 @@ export class Run {
   }
 
   /** Seconds until the rail, the wall or the curved track that she is on ends, or until she has to hop to the next rail. */
-  private get holdsFor(): number {
+  get holdsFor(): number {
     if (this.loop) return (1 - this.around / loopLength(this.loop)) * this.turnTime(this.loop)
     if (this.riding) return (this.riding.end - this.x) / this.speed
     const { rails } = this.course, under = rails.find(({ lane, start, end }) => lane === this.targetLane && this.x >= start - LIP && this.x <= end)
@@ -375,6 +378,11 @@ export class Run {
     if (off <= PERFECT) this.perfects++
     this.mark(off <= PERFECT ? 'perfect' : 'good', STREAK_POINTS * Math.min(this.streak - 1, STREAK_LIMIT))
     this.gain(off <= PERFECT ? PERFECT_COMBO : GOOD_COMBO)
+  }
+
+  /** The trick that she just did turned out to be an ultimate one. */
+  excel(): void {
+    this.mark('ultimate')
   }
 
   step(): void {

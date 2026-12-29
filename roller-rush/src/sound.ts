@@ -183,6 +183,14 @@ export class Sounds {
     for (const [i, frequency] of [523, 659, 784, 1047].entries()) this.note(frequency, frequency, i * 0.095, i === 3 ? 0.55 : 0.2)
   }
 
+  /** Time stops with a long fall in pitch, and goes on `after` seconds later with a blow. */
+  ultimate(after: number): void {
+    this.note(1400, 70, 0, 0.9, 0.14)
+    this.hit(5200, 0.8)
+    for (const [i, step] of [0, 7, 12, 16, 19, 24].entries()) this.note(294 * 2 ** (step / 12), 294 * 2 ** (step / 12), 0.45 + i * 0.22, 0.9, 0.05)
+    this.drum(150, 46, 0.8, after)
+  }
+
   /** A new stage of the combo: a quick run upwards, higher with every stage. */
   private sparkle(stage: number): void {
     const root = 587 * 2 ** ((stage - 1) / 6)

@@ -57,12 +57,20 @@ void main() {
   float star = step(0.9975, hash(cell)) * (1.0 - smoothstep(0.1, 0.55, length(fract(dir * 190.0) - 0.5)));
   color += star * uOpen * uDusk * smoothstep(0.08, 0.4, dir.y) * (0.6 + 0.4 * sin(uTime * 3.0 + hash(cell + 3.0) * 40.0)) * vec3(0.8, 0.9, 1.0) * 1.4;
   if (dir.y > 0.0 && uOpen > 0.5) {
-    // The panorama covers the half of the sky in front of the skater. It breathes sideways instead of wrapping.
-    vec2 at = vec2(atan(dir.x, -dir.z) / 3.6651914 + 0.5, 1.0 - pow(dir.y / 0.98, 0.625));
+    // The panorama covers the half of the sky in front of the skater, and is mirrored beyond that. It breathes sideways instead of wrapping.
+    float turn = atan(dir.x, -dir.z);
+    vec2 at = vec2(turn / 3.6651914 + 0.5, 1.0 - pow(dir.y / 0.98, 0.625));
     float drift = 0.03 * sin(uTime * 0.006);
     vec2 roll = vec2(sin(at.y * 31.0 + uTime * 0.05), cos(at.x * 37.0 + uTime * 0.04)) * 0.0011;
     vec4 cumulus = texture2D(uClouds, at + vec2(drift, 0.0) + roll);
     float cirrus = texture2D(uClouds, at + vec2(drift * 2.0, 0.0)).b;
+    if (abs(turn) > 2.5) {
+      // Its two ends do not match behind her, so they fade into each other.
+      vec2 end = at - vec2(sign(turn) * 1.7142857, 0.0);
+      float share = 0.5 * smoothstep(2.5, 3.1415927, abs(turn));
+      cumulus = mix(cumulus, texture2D(uClouds, end + vec2(drift, 0.0) + roll), share);
+      cirrus = mix(cirrus, texture2D(uClouds, end + vec2(drift * 2.0, 0.0)).b, share);
+    }
     float low = smoothstep(0.0, 0.06, dir.y);
     float warmth = pow(max(disc, 0.0), 6.0);
     vec3 wisp = mix(uCloudLight * 0.3 + uCloudShade * 0.25, uCloudLight * 0.75, warmth);

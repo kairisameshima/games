@@ -13,7 +13,7 @@ const FLYERS = 8
 const FINENESS = 32
 const GESTURES: Record<Gesture, string> = { up: 'Swipe up', down: 'Swipe down', left: 'Swipe left', right: 'Swipe right', tap: 'Tap' }
 
-type Banner = { text: string; kind: 'combo' | 'pace' | 'best' | 'arrive'; stage: number }
+type Banner = { text: string; kind: 'combo' | 'pace' | 'best' | 'arrive' | 'ultimate'; stage: number }
 
 function write(target: Element, text: string): void {
   if (target.textContent !== text) target.textContent = text

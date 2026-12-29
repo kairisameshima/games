@@ -3,7 +3,7 @@ import { GRINDS } from './clips.ts'
 import { facing, newSpot, spotAt } from './coils.ts'
 import { Body } from './motion.ts'
 import {
-  APEX, CARVE_RIGHT, CHANNELS, DUCK, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, strideTime, STYLES, TRICKS, trickShape, trickTurn, TWIRL, waver,
+  APEX, CARVE_RIGHT, CHANNELS, DUCK, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, strideTime, STYLES, TRICKS, trickShape, trickTurn, TWIRL, QUICK_ULTIMATES, ULTIMATES, waver,
   type Channel, type Pose, type Style, type Trick,
 } from './moves.ts'
 import type { Outfit } from './outfits.ts'
@@ -33,6 +33,8 @@ const LANDING_TIME = 0.46
 /** Seconds that she holds a pose for a well-timed tap, and how much of it she shows if the tap was only good. */
 const STYLE_TIMES: Readonly<Record<Stage, number>> = { air: 0.4, rail: 0.4, wall: 0.4, slide: 0.42, loop: 0.66 }
 const HALF_STYLE = 0.6
+/** Seconds of the run that an ultimate trick takes. The camera goes around her while hardly any of them pass. */
+const ULTIMATE_TIME = 0.6
 /** Share of that time in which a turn is over. A ride can end 0.3 seconds after a tap, and she has to land on her skates. */
 const TURNED = 0.74
 /** Share of that time after which she is back on curved track from a hop. */
@@ -70,6 +72,8 @@ export class Performer {
   rig: Rig
   /** Centre of the body in world space, for the camera, motion blur and effects. */
   readonly middle = new T.Vector3()
+  /** Away from whatever she skates on. */
+  readonly upright = new T.Vector3(0, 1, 0)
   trick: Trick = 'front'
   tumble: Tumble | null = null
   /** Angle at which the player has turned her on the wardrobe screen. */
@@ -112,12 +116,16 @@ export class Performer {
   private styled = 1
   private flair = 0
   private stage: Stage = 'air'
+  /** Seconds that the trick on show takes. */
+  private lasting = STYLE_TIMES.air
+  private ultimates = 0
   private readonly rounds: Record<Stage, number> = { air: 0, rail: 0, wall: 0, slide: 0, loop: 0 }
   /** Side of the wall that she rode last. */
   private wall = 1
   /** Where she is on a loop. */
   private readonly spot = newSpot()
-  private readonly position = new T.Vector3()
+  /** On the ground, on her rail or in the air, without the hop of a trick. */
+  readonly position = new T.Vector3()
   private readonly velocity = new T.Vector3()
   private readonly lastPosition = new T.Vector3()
   private readonly acceleration = new T.Vector3()
@@ -208,7 +216,21 @@ export class Performer {
     while (this.style.trick && !roomy)
     this.hand = run.riding?.side ?? (run.grinding ? this.grindSide : this.jump % 2 ? 1 : -1)
     this.styled = 0
+    this.lasting = STYLE_TIMES[stage]
     this.flair = perfect ? 1 : HALF_STYLE
+  }
+
+  /** Makes the trick that she just began an ultimate one: a bigger one if there is time for it before she lands or her rail ends, and otherwise a quick one in the air and the same one on a rail. */
+  excel(run: Run): void {
+    this.flair = 1
+    if (run.spin > 0 || run.riding || run.sliding) return
+    const left = run.flight ? (run.flight.end - run.x) / run.speed : run.grinding || run.loop ? run.holdsFor : this.remaining(run)
+    const short = left < ULTIMATE_TIME * HOPPED
+    if (short && (run.grinding || run.loop)) return
+    const styles = short ? QUICK_ULTIMATES : ULTIMATES
+    this.style = styles[this.ultimates++ % styles.length]
+    this.lasting = short ? STYLE_TIMES.air : ULTIMATE_TIME
+    this.styled = 0
   }
 
   /** Velocity along the course at a given speed, in world space. */
@@ -276,7 +298,7 @@ export class Performer {
     this.wasSpinning = run.spin > 0
 
     if (run.riding) this.wall = run.riding.side
-    this.styled = Math.min(1, this.styled + dt / STYLE_TIMES[this.stage])
+    this.styled = Math.min(1, this.styled + dt / this.lasting)
 
     // A trick in a slide ends with the ground. Only a turn goes on, or she would snap around.
     if (!run.grounded && !this.style.turn && this.stage === 'slide') this.styled = 1
@@ -470,6 +492,8 @@ export class Performer {
       this.position.y += (y - run.y) / HEIGHT
     }
     if (run.grinding) spin.multiply(new T.Quaternion().setFromAxisAngle(Y, -this.grindSide * 1.2 * smooth(0, 0.9, run.balance)))
+    this.upright.set(0, 1, 0)
+    if (run.loop) this.upright.applyQuaternion(spin)
     if (run.tilt > 0) spin.multiply(new T.Quaternion().setFromAxisAngle(Z, this.wall * RIDE_ANGLE * smooth(0, 1, run.tilt)))
     const pivot = new T.Vector3(0, this.style.turn === 'plant' && this.styled < 1 ? HANDSTAND : CENTRE_OF_MASS, 0)
     this.root.quaternion.copy(spin)

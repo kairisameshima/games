@@ -50,6 +50,8 @@ const CLOSET_SIZE = handheld ? 2 : 4
 const GOLD = new T.Color(5.2, 3.1, 0.5)
 const TEAL = new T.Color(0.5, 4.2, 4.6)
 const FILL = new T.Color(1, 0.86, 0.78)
+/** Opening of the lens while the camera goes around her. A wider one would draw ghosts of the sparks. */
+const AWED = 0.32
 const STILL = new T.Vector3()
 
 export class ChaseView {
@@ -64,6 +66,8 @@ export class ChaseView {
   private readonly effects: Effects
   private readonly glow: Glow
   private readonly beat = new Beat()
+  /** How far the camera has come on its way around her in an ultimate trick, from 0 to 1. */
+  orbit = 0
   /** Whether the ring may show when to tap for an extra trick. */
   offersTricks = true
   /** Tells when what was drawn is really on screen. */
@@ -332,6 +336,12 @@ export class ChaseView {
       effects.burst(middle, travel, perfect ? GOLD : TEAL, perfect ? 22 : 8)
       if (perfect) camera.kick(0.5)
       performer.cheer(perfect ? 1 : 0.6)
+    } else if (cue === 'ultimate') {
+      performer.excel(run)
+      // Its answer to the tap would stand still in front of her.
+      this.beat.reset()
+      effects.burst(middle, travel, GOLD, 30)
+      performer.cheer(1)
     } else if (cue === 'miss') this.beat.judge(0.5)
     else if (cue === 'mega' || cue === 'loop' || cue === 'helix' || cue === 'corkscrew') {
       this.shower(travel, 40)
@@ -422,6 +432,7 @@ export class ChaseView {
       this.shower(STILL, 26)
       effects.burst(performer.middle, STILL, GOLD, 16)
     }
+    camera.orbit = this.orbit
     camera.update(run, performer, dt, time, ready)
     this.world.update(s, time, dt, camera.lens, at => this.lift(run, at))
     this.sun.position.copy(keyDirection)
@@ -461,11 +472,11 @@ export class ChaseView {
     const speed = clamp((run.speed / METER - 9.5) / 8.5, 0, 1.8)
     look.exposure = this.world.exposure
     look.bloom = this.world.bloom
-    heroFill.uFill.value.copy(FILL).multiplyScalar(0.07 + 0.3 * camera.reveal + 0.13 * camera.closeness)
+    heroFill.uFill.value.copy(FILL).multiplyScalar(0.07 + 0.3 * Math.max(camera.reveal, camera.awe) + 0.13 * camera.closeness)
     look.speed = speed * (1 - camera.reveal)
-    look.shutter = dt > 0 ? Math.min(0.9, 0.42 / 60 / Math.max(dt, 1 / 240)) * (1 - camera.reveal) * this.world.blur : 0
+    look.shutter = dt > 0 ? Math.min(0.9, 0.42 / 60 / Math.max(dt, 1 / 240)) * (1 - camera.reveal) * (1 - camera.awe) * this.world.blur : 0
     // Soft enough for the title to stand out, sharp enough to tell the places apart.
-    look.aperture = camera.titleWeight * 0.6
+    look.aperture = Math.max(camera.titleWeight * 0.6, camera.awe * AWED)
     look.rider.copy(performer.middle)
     look.focus = camera.focusOn(performer.middle)
     look.floor = -run.y / HEIGHT
