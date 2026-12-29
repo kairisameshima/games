@@ -10,7 +10,7 @@ export type Tally = (typeof TALLIES)[number]
 
 export type Goal = { tally: Tally; target: number; task: string }
 
-export type OutfitId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal'
+export type OutfitId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate'
 
 /** Hair dye at the roots, halfway down and at the tips. */
 export type Dye = readonly [root: number, middle: number, tip: number]
@@ -64,6 +64,21 @@ export const OUTFITS: readonly Outfit[] = [
   { id: 'vampire', name: 'Night Shift', goal: { tally: 'grinds', target: 100, task: 'Land 100 rail grinds' }, dye: [0x08070a, 0x18121a, 0x5c0c1c], eyes: 0xd01024, wheels: 0xff2a3c },
   { id: 'darkelf', name: 'Moonblade', goal: { tally: 'rides', target: 100, task: 'Ride 100 walls' }, dye: [0x9a96ac, 0xd4d2e2, 0xffffff], eyes: 0xe0a020, wheels: 0x9affc8, trail: [0x9affc8, 0x6a4cff] },
   { id: 'succubus', name: 'Heartbreaker', goal: { tally: 'perfects', target: 300, task: 'Hit 300 perfect tricks' }, dye: [0x3a0f4a, 0xa0309c, 0xff8ad8], eyes: 0xe0309c, wheels: 0xff5ac8, hearts: true, trail: [0xff5ac8, 0x7a2cff] },
+  { id: 'angel', name: 'Halo Effect', goal: { tally: 'shields', target: 100, task: 'Use up 100 shields' }, dye: [0xb08a4a, 0xf0d890, 0xfffbe8], wheels: 0xfff0a8, trail: [0xfff4c0, 0x8ad8ff] },
+  { id: 'ninja', name: 'Silent Step', goal: { tally: 'hops', target: 250, task: 'Hop to 250 rails' }, dye: [0x0c0a14, 0x1c1630, 0x5a3aa0], wheels: 0xc86aff },
+  { id: 'cowgirl', name: 'High Noon', goal: { tally: 'smashes', target: 250, task: 'Smash 250 stacks' }, dye: [0x6a3014, 0xb8622a, 0xf0a860], wheels: 0xffb84a },
+  { id: 'showgirl', name: 'Curtain Call', goal: { tally: 'perfects', target: 750, task: 'Hit 750 perfect tricks' }, dye: [0x2a0a14, 0x8a1838, 0xff5a7a], wheels: 0xff6ad0, glitters: true },
+  { id: 'spy', name: 'Deep Cover', goal: { tally: 'metres', target: 100_000, task: 'Skate 100 km in all' }, dye: [0x0a0a0e, 0x16161e, 0x3a3e4c], wheels: 0x5ad8ff },
+  { id: 'bond', name: 'Licence to Skate', goal: { tally: 'falls', target: 50, task: 'Fall in the water 50 times' }, dye: [0x4a2a14, 0x9a6430, 0xe0b070], wheels: 0xffffff },
+  { id: 'belly', name: 'Hip Check', goal: { tally: 'bounces', target: 400, task: 'Bounce 400 times' }, dye: [0x120a0e, 0x34161e, 0x8a3a2a], wheels: 0xffc85a, glitters: true },
+  { id: 'pinup', name: 'Shore Leave', goal: { tally: 'stars', target: 5000, task: 'Collect 5,000 stars' }, dye: [0x5a1810, 0xa8301a, 0xe8683a], wheels: 0xff5a5a },
+  { id: 'cyber', name: 'Overclock', goal: { tally: 'rides', target: 250, task: 'Ride 250 walls' }, dye: [0x101a2a, 0x1878a0, 0x5affea], split: [0x2a1030, 0xb0208a, 0xff6ae0], eyes: 0x30e0ff, wheels: 0x5affea, trail: [0x5affea, 0xff3ad0] },
+  { id: 'magic', name: 'Miracle Spin', goal: { tally: 'flips', target: 500, task: 'Land 500 flips' }, dye: [0xd06aa8, 0xffa8d8, 0xfff0fa], wheels: 0xffa8e0, hearts: true, trail: [0xffa8e0, 0x8af0ff] },
+  { id: 'santa', name: 'Sleigh Ride', goal: { tally: 'smashes', target: 500, task: 'Smash 500 stacks' }, dye: [0x7a4a22, 0xc88a48, 0xf8dca0], wheels: 0xff4a4a, trail: [0xff5a5a, 0x5aff8a] },
+  { id: 'idol', name: 'Encore', goal: { tally: 'perfects', target: 1500, task: 'Hit 1,500 perfect tricks' }, dye: [0x2a1a4a, 0x6a4ad0, 0x8ae0ff], wheels: 0x8ae0ff, glitters: true, hearts: true, trail: [0x8ae0ff, 0xff8ae0] },
+  { id: 'cow', name: 'Holy Cow', goal: { tally: 'bounces', target: 800, task: 'Bounce 800 times' }, dye: [0x1a1414, 0x4a3a34, 0xf4ece4], wheels: 0xffb0c8 },
+  { id: 'valkyrie', name: 'Valhalla', goal: { tally: 'grinds', target: 300, task: 'Land 300 rail grinds' }, dye: [0xa07a38, 0xe0c070, 0xfff2c8], eyes: 0x4a9aff, wheels: 0x9ad0ff, trail: [0x9ad0ff, 0xffe08a] },
+  { id: 'pirate', name: 'Black Flag', goal: { tally: 'rides', target: 500, task: 'Ride 500 walls' }, dye: [0x1c0c08, 0x5a2214, 0xa8482a], wheels: 0xffc04a },
 ]
 
 export function outfitNamed(id: OutfitId): Outfit {

@@ -30,6 +30,22 @@ def leopard(p: np.ndarray) -> np.ndarray:
     return blend(color, rgb(0x24140E), ring)
 
 
+def feathers(wear: Atlas, foot: np.ndarray, tip: np.ndarray, glow: float = 0.0) -> None:
+    """Every feather goes from one colour at its foot to another at its tip, with fine barbs and a pale shaft."""
+    at, _, _, c = wear.select('fur')
+    along, across = c[:, 0] / c[:, 2], c[:, 1] / c[:, 1].max() - 0.5
+    barbs = np.abs(np.sin((along * 90 - np.abs(across) * 26) * np.pi / 2))
+    color = foot + (tip - foot) * step(0.25, 0.95, along)[:, None]
+    shaft = step(0.07, 0.03, np.abs(across))
+    wear.fill(at, blend(color * (0.86 + 0.16 * barbs)[:, None], np.ones(3), 0.35 * shaft), 0.0004 * barbs + 0.0006 * shaft, 0.72, extra=0.8, light=glow * step(0.5, 1.0, along))
+
+
+def net(p: np.ndarray, skin: np.ndarray, thread: np.ndarray, around: np.ndarray, along: np.ndarray, mesh: float = 0.011) -> np.ndarray:
+    """Coarse net drawn on cloth in the colour of skin."""
+    lines = np.minimum(np.abs(((along + around) / mesh) % 1 - 0.5), np.abs(((along - around) / mesh) % 1 - 0.5))
+    return blend(np.broadcast_to(skin, p.shape), thread, step(0.13, 0.07, lines))
+
+
 def fur(atlas: Atlas, color: np.ndarray, at: tuple, p: np.ndarray) -> None:
     """Fills fur in the given colours with fine strands."""
     strands = fractal(p * [1, 1, 0.5], 420, 2)

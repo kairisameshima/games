@@ -7,8 +7,10 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import garments as tailor
+import gear
 import parts
 import rig
+from closet import bunny_cut
 from outfits import sewn_to
 from sew import join_thighs
 
@@ -28,6 +30,85 @@ def bind_edges(cloth: bpy.types.Object, hem: float = 0.020) -> list[bpy.types.Ob
         else:
             edges.append(tailor.tape('neckEdge', 'collar', loop, np.array([0, -0.35, 0.94]), 0.010))
     return sewn_to(cloth, edges)
+
+
+def high_cut_suit(neckline: tailor.Reshape, regions: tuple[int, ...] = (rig.CHEST, rig.BELLY, rig.SHOULDER, rig.THIGH)) -> tuple[bpy.types.Object, list[bpy.types.Object]]:
+    """A bodysuit with a high leg. `neckline` is positive below its upper edge."""
+    join_thighs(bpy.data.objects['body'])
+    suit = tailor.fitted('bodysuit', 'suit', regions, [], 0.0048, opening=lambda co: np.minimum(neckline(co), co[:, 2] - bunny_cut.leg_line(co[:, 0], co[:, 1])),
+                         hips=0.009, legs=0.010, slack=0.008, bending=9.0, frames=14)
+    edges = []
+    for loop in tailor.loops(suit):
+        middle = loop.mean(0)
+        if middle[2] < 1.0:
+            axis = tailor.UP
+        else:
+            axis = np.array([np.sign(middle[0]) * 0.93, 0, 0.36]) if abs(middle[0]) > 0.05 else np.array([0, -0.30, 0.95])
+        edges.append(tailor.tape('edge', 'collar', loop, axis, 0.007, 0.0032, 96))
+    return suit, sewn_to(suit, edges, 3)
+
+
+def feather(root: np.ndarray, way: np.ndarray, out: np.ndarray, length: float, half: float, bend: float = 0.0) -> bpy.types.Object:
+    """One flat feather from `root` along `way`. It looks toward `out` and bends that way toward its tip."""
+    along, across = np.linspace(0, 1, 10), np.linspace(-1, 1, 5)
+    way, out = way / np.linalg.norm(way), out / np.linalg.norm(out)
+    side = np.cross(way, out)
+    side /= np.linalg.norm(side)
+    path = root + np.outer(along * length, way) + np.outer(along ** 2 * bend * length, out)
+    wide = half * np.sin(np.pi * (0.07 + 0.88 * along)) ** 0.6
+    return parts.grid('feather', 'fur', np.array([path + np.outer(u * wide, side) - np.outer(0.22 * abs(u) * wide, out) for u in across]))
+
+
+def coins(cloth: bpy.types.Object, loop: np.ndarray, count: int, size: float) -> bpy.types.Object:
+    """A row of small gold discs that hang from an edge."""
+    ring = parts.resample(loop, count, 3)
+    outward = (ring - ring.mean(0)) * [1, 1, 0]
+    outward /= np.linalg.norm(outward, axis=1, keepdims=True)
+    discs = [tailor.aim(tailor.boss('coin', size, size, size * 0.30, steps=12), point + out * 0.0045 - [0, 0, size * (0.9 + 0.7 * (i % 2))], out) for i, (point, out) in enumerate(zip(ring, outward))]
+    return sewn_to(cloth, [parts.join('coins', discs)], 0)[0]
+
+
+def right_only(pieces: list[bpy.types.Object]) -> list[bpy.types.Object]:
+    """Turns pieces that were made for the left side into pieces for the right side."""
+    twins = []
+    for obj in pieces:
+        twin = parts.mirrored(obj, obj.name + 'R')
+        # The copied mesh brings the old bone names along, so the weights are written again under the swapped ones.
+        rig.assign(twin, [g.name[:-1] + {'L': 'R', 'R': 'L'}[g.name[-1]] if g.name[-1] in 'LR' else g.name for g in obj.vertex_groups], rig.weights(obj))
+        twins.append(twin)
+        bpy.data.objects.remove(obj)
+    return twins
+
+
+def hat_cone(line: list[tuple[float, float, float]], width: float) -> tuple[bpy.types.Object, list[np.ndarray]]:
+    """A soft cone over the helmet along a bent middle line. Also returns its rings, from the bottom up, for a band."""
+    path = parts.spline(line, 34)
+    share = np.linspace(0, 1, len(path))
+    tangent = np.gradient(path, axis=0)
+    tangent /= np.linalg.norm(tangent, axis=1, keepdims=True)
+    turn = np.linspace(0, 2 * np.pi, 64, endpoint=False)
+    rows = []
+    for point, along, v in zip(path, tangent, share):
+        ahead = np.cross(along, [1.0, 0, 0])
+        ahead /= np.linalg.norm(ahead)
+        side = np.cross(ahead, along)
+        # Soft felt sags into a few creases where it bends.
+        radius = width * (1 - v) ** 0.92 + 0.003 + 0.004 * np.sin(v * 34) * np.sin(np.pi * v)
+        rows.append(point + np.outer(np.cos(turn) * radius, side) + np.outer(np.sin(turn) * radius * 1.12, ahead))
+    # The brim dips toward her nape, so the foot of the cone follows the helmet down to it.
+    foot = [np.array([gear.helmet_point(np.array(a), np.array(t), -0.004) for a in turn]) for t in (0.92, 0.84, 0.76)]
+    return parts.rigid(parts.grid('hat', 'coat', np.array([*foot, *rows[1:]]), wrap=True, close_ends=True), 'head'), rows
+
+
+def curled_brim(wide: float, curl: float) -> bpy.types.Object:
+    """The brim of a hat, bent up at both sides by `curl`."""
+    turn = np.linspace(0, 2 * np.pi, 96, endpoint=False)
+    foot = np.array([gear.helmet_point(np.array(a), np.array(0.90), -0.002) for a in turn])
+    out = np.stack([np.cos(turn), np.sin(turn), np.zeros(len(turn))], 1)
+    lift = curl * np.abs(np.cos(turn)) ** 1.5 + 0.012 * np.clip(-np.sin(turn), 0, 1) - 0.004
+    profile = [(0.0, 0.003), (0.35, 0.003), (0.7, 0.0028), (0.95, 0.0022), (1.0, 0.0), (0.95, -0.0022), (0.7, -0.0028), (0.35, -0.003), (0.0, -0.003)]
+    rows = [foot + out * (wide * share) + np.outer(lift * share ** 1.8 + thick, tailor.UP) for share, thick in profile]
+    return parts.rigid(parts.grid('brim', 'coat', np.array(rows), wrap=True), 'head')
 
 
 def fluff(name: str, loop: np.ndarray, axis: np.ndarray, radius: float) -> bpy.types.Object:
@@ -65,12 +146,12 @@ def leg_warmers(top: float, ease: float) -> bpy.types.Object:
     return tailor.fitted('legWarmers', 'lining', tailor.LEGS, [tailor.below(top), tailor.above(tailor.BOOT_TOP - 0.010)], ease, frames=0)
 
 
-def hanging_panel(cone: tailor.Cone, middle: float, half: float, length: float) -> tuple[bpy.types.Object, tailor.Bones]:
-    """A strip of cloth with a pointed end that hangs from the belt around the angle `middle`, on the bones of a skirt."""
-    across, down = np.linspace(-1, 1, 21), np.linspace(0, 1, 26)
+def hanging_panel(cone: tailor.Cone, middle: float, half: float, length: float, point: float = 0.20, columns: int = 21) -> tuple[bpy.types.Object, tailor.Bones]:
+    """A strip of cloth that hangs from the belt around the angle `middle`, on the bones of a skirt. Its sides are shorter than its middle by the share `point`."""
+    across, down = np.linspace(-1, 1, columns), np.linspace(0, 1, 26)
     turn = middle + across * half
     ring, heights = cone.at(turn), np.linspace(0, 1, len(cone.z))
-    shares = down[:, None] * length * (1 - 0.20 * np.abs(across))[None, :]
+    shares = down[:, None] * length * (1 - point * np.abs(across))[None, :]
     rows = np.stack([np.stack([np.interp(shares[:, i], heights, ring[:, i, axis]) for axis in range(3)], 1) for i in range(len(across))], 1)
     rows[..., :2] += (0.003 + 0.004 * shares * np.cos(across * 7))[..., None] * np.stack([np.cos(turn), np.sin(turn)], 1)
     cloth = parts.grid('panel', 'skirt', rows, flip=True)

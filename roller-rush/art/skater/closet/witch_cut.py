@@ -6,11 +6,10 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import garments as tailor
-import gear
 import parts
 import rig
 from closet import devil_cut, tide_cut
-from closet.uniform import covered_briefs, smooth_skirt, stockings
+from closet.uniform import covered_briefs, hat_cone, smooth_skirt, stockings
 from outfits import Clothes, handwear, sewn_to, without_jacket_and_shorts
 from sew import settle_waist
 
@@ -27,22 +26,7 @@ def dress_top() -> tuple[bpy.types.Object, list[bpy.types.Object]]:
 
 def pointed_hat() -> list[bpy.types.Object]:
     """A tall cone over the helmet that bends back near the top, with a wide brim and a buckled band."""
-    path = parts.spline(HAT_LINE, 34)
-    share = np.linspace(0, 1, len(path))
-    tangent = np.gradient(path, axis=0)
-    tangent /= np.linalg.norm(tangent, axis=1, keepdims=True)
-    turn = np.linspace(0, 2 * np.pi, 64, endpoint=False)
-    rows = []
-    for point, along, v in zip(path, tangent, share):
-        ahead = np.cross(along, [1.0, 0, 0])
-        ahead /= np.linalg.norm(ahead)
-        side = np.cross(ahead, along)
-        # Soft felt sags into a few creases where it bends.
-        radius = HAT_WIDTH * (1 - v) ** 0.92 + 0.003 + 0.004 * np.sin(v * 34) * np.sin(np.pi * v)
-        rows.append(point + np.outer(np.cos(turn) * radius, side) + np.outer(np.sin(turn) * radius * 1.12, ahead))
-    # The brim dips toward her nape, so the foot of the cone follows the helmet down to it.
-    foot = [np.array([gear.helmet_point(np.array(a), np.array(t), -0.004) for a in turn]) for t in (0.92, 0.84, 0.76)]
-    cone = parts.grid('hat', 'coat', np.array([*foot, *rows[1:]]), wrap=True, close_ends=True)
+    cone, rows = hat_cone(HAT_LINE, HAT_WIDTH)
     brim = tide_cut.brim()
     parts.label(brim, 'coat')
     band = [row + (row - row.mean(0)) * out for row, out in ((rows[1], -0.02), (rows[1], 0.045), (rows[3], 0.045), (rows[3], -0.02))]
