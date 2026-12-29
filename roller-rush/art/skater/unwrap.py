@@ -11,8 +11,11 @@ import parts
 import rig
 from coats import COATS, GEAR, UNPAINTED
 
-MAPS = rig.WORK / rig.OUTFIT / 'maps'
-SIZE = 2048
+MAPS = rig.ROOM / 'maps'
+SIZE = 512 if rig.DRAFT else 2048
+SHADE_SAMPLES = 8 if rig.DRAFT else 40
+# Fitting the pieces into each other takes the most time of all, and only the finished textures need the room that it saves.
+FIT = 'AABB' if rig.DRAFT else 'CONCAVE'
 # Texel budget relative to clothing.
 DENSITY = {'liner': 0.35, 'lace': 0.8, 'metal': 0.8, 'sole': 0.8, 'heel': 0.8, 'rubber': 0.7, 'scrunchie': 0.7, 'strap': 0.8, 'neoprene': 0.8,
            'duck': 0.7, 'stud': 0.6, 'crest': 0.7, 'skirt': 0.75, 'chain': 0.35, 'fur': 0.6}
@@ -218,7 +221,7 @@ def pack(objects: list[bpy.types.Object]) -> None:
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.select_all(action='SELECT')
-    bpy.ops.uv.pack_islands(rotate=True, rotate_method='ANY', scale=True, margin_method='FRACTION', margin=0.0022, shape_method='CONCAVE')
+    bpy.ops.uv.pack_islands(rotate=True, rotate_method='ANY', scale=True, margin_method='FRACTION', margin=0.0022, shape_method=FIT)
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
@@ -270,7 +273,7 @@ def bake(name: str, objects: list[bpy.types.Object], occluders: list[bpy.types.O
                 obj.hide_render = obj not in occluders and obj is not target
             for obj in objects:
                 obj.hide_render = True
-            scene.cycles.samples = 40
+            scene.cycles.samples = SHADE_SAMPLES
             scene.world = scene.world or bpy.data.worlds.new('world')
             scene.world.light_settings.distance = 0.09
             bpy.ops.object.bake(type='AO')

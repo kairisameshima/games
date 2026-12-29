@@ -14,10 +14,14 @@ from coats import COATS
 OUTFIT = os.environ.get('OUTFIT', 'classic')
 COLORWAY = os.environ.get('COLORWAY')
 OUTFIT_ID = f'{OUTFIT}-{COLORWAY}' if COLORWAY else OUTFIT
-WORK = Path(__file__).parent.parent / '.work' / OUTFIT
+# Set for a quick draft: the folder that takes its files. The stages in Blender follow the same rule, see rig.py.
+DRAFT = os.environ.get('DRAFT_ASSETS')
+WORK = Path(__file__).parent.parent / '.work' / ('draft' if DRAFT else '') / OUTFIT
 MAPS = WORK / 'maps'
-OUTPUT = Path(__file__).parent.parent.parent / 'src' / 'assets' / 'tex'
-SIZE = 2048
+OUTPUT = Path(DRAFT) / 'tex' if DRAFT else Path(__file__).parent.parent.parent / 'src' / 'assets' / 'tex'
+SIZE = 512 if DRAFT else 2048
+# How hard the picture formats try: 6 and 4 give the smallest files, 0 and 10 the quickest ones.
+WEBP_EFFORT, AVIF_SPEED = (0, 10) if DRAFT else (6, 4)
 
 SHOULDER, ELBOW = np.array([0.12, 0.012, 1.2768]), np.array([0.2371, 0.0176, 1.1233])
 ANKLE, FOOT_HEADING = np.array([0.069, -0.002, 0.0]), np.arctan2(0.029, 0.108)
@@ -171,12 +175,12 @@ class Atlas:
         for suffix, data, kind in channels:
             picture = Image.fromarray((np.clip(data, 0, 1) * 255 + 0.5).astype(np.uint8))
             if suffix == 'm':
-                picture = picture.resize((1024, 1024), Image.LANCZOS)
+                picture = picture.resize((SIZE // 2, SIZE // 2), Image.LANCZOS)
             path = OUTPUT / f'skater_{OUTFIT_ID}_{self.name}_{suffix}.{kind}'
             if kind == 'avif':
-                picture.save(path, quality=80, subsampling='4:4:4', speed=4)
+                picture.save(path, quality=80, subsampling='4:4:4', speed=AVIF_SPEED)
             else:
-                picture.save(path, quality=90, method=6, exact=True)
+                picture.save(path, quality=90, method=WEBP_EFFORT, exact=True)
         Image.fromarray((np.clip(color, 0, 1) * 255).astype(np.uint8)).save(WORK / f'{self.name}_{OUTFIT_ID}_color.png')
 
 

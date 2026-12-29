@@ -18,7 +18,7 @@ from cloth_tools import neighbours
 from coats import GEAR, LACQUERED
 from unwrap import coat_of
 
-GLB = Path(__file__).parent.parent.parent / 'src' / 'assets' / f'skater_{rig.OUTFIT}.glb'
+GLB = (Path(rig.DRAFT) if rig.DRAFT else Path(__file__).parent.parent.parent / 'src' / 'assets') / f'skater_{rig.OUTFIT}.glb'
 
 
 class Eye:

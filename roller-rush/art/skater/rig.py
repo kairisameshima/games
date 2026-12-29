@@ -11,6 +11,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 OUTFIT = os.environ.get('OUTFIT', 'classic')
 WORK = Path(__file__).parent.parent / '.work'
+# A draft has small textures and a place of its own, so that it never ends up among the finished files.
+DRAFT = os.environ.get('DRAFT_ASSETS')
+ROOM = WORK / 'draft' / OUTFIT if DRAFT else WORK / OUTFIT
 # Human Base Meshes 1.4.1, unpacked. Source and licence are in public/Assets-LICENSE.
 BUNDLE = WORK / 'base' / 'human-base-meshes-bundle-v1.4.1' / 'human_base_meshes_bundle.blend'
 # The body and the simulated jacket and shorts are the same whatever she wears.
@@ -118,7 +121,7 @@ def append_base(gender: str) -> tuple[bpy.types.Object, dict[str, bpy.types.Obje
 
 
 def stage_file(stage: str) -> Path:
-    return WORK / ('common' if stage in COMMON else OUTFIT) / f'{stage}.blend'
+    return (WORK / 'common' if stage in COMMON else ROOM) / f'{stage}.blend'
 
 
 def save(stage: str) -> None:
