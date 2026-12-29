@@ -72,8 +72,8 @@ const LOOP_SPAN = 1.7
 const LOOP_LANE = 0.6
 /** A helix: its radius in metres, height of a turn, metres between its ends, and the speed in metres per second from which on it has two turns. */
 const HELIX = { radius: 8, height: 350, span: 2.2, twice: 24 }
-/** A corkscrew: its radius in metres, the seconds that a turn should take, and the speeds in metres per second between which it has two. Beyond that two would not fit between the tunnels. */
-const CORKSCREW = { radius: 3.4, time: 2.3, twice: { from: 17, to: 28 } }
+/** A corkscrew: its radius in metres, the seconds that a turn should take, the most metres that it may take, and the speeds in metres per second between which it has two. Beyond that two would not fit between the tunnels. */
+const CORKSCREW = { radius: 3.4, time: 2.3, longest: 66, twice: { from: 17, to: 28 } }
 /** How high above the ground the track may climb in each place. In the glass tunnel of the aquarium it stays flat. */
 const CEILING: Readonly<Record<Venue, number>> = { pier: 950, school: 450, aquarium: 0 }
 /** What needs more height than the glass tunnel has. */
@@ -250,6 +250,10 @@ export class Course {
   /** What had to turn up on an earlier deck, but found no room before a tunnel. */
   private readonly late: Exit[] = []
   private readonly shown = new Set<Exit>()
+  /** The leg whose big piece is chosen, the one that has it already, and how many there were. */
+  private planned = 0
+  private raised = -1
+  private bigs = 0
   /** She has been shown how to hop from rail to rail. */
   private hopped = false
   /** Height of the track where it is being built, and its hills so far. */
@@ -311,6 +315,7 @@ export class Course {
       this.decks.push({ ...tunnel, y, slopes: [], id, exit: 'jump', boost: PACE_STEP ** this.paceAt(tunnel.end) })
       return
     }
+    if (id >= FREE) this.plan(legAt(last.end / METER))
     // The last deck of a leg ends exactly one jump before the tunnel.
     const limit = tunnel.start - calmPace(tunnel.start) * TUNNEL_GAP
     this.winding = null
@@ -319,12 +324,19 @@ export class Course {
     let end = cursor + this.runUp(exit, tempo)
     if (exit === 'helix') for (let wait = 0; wait < HELIX_WAIT * METER && !(this.winding = this.helix(end, tempo)); wait += 4 * METER) end += 4 * METER
     if (end + this.crossing(exit, tempo) + tempo.speed * 1.6 > limit || limit - end < tempo.calm * DECK_ROOM || (exit === 'helix' && !this.winding)) {
+      const wanted = exit
       if ((!this.shown.has(exit) || TOWERING.has(exit) || (exit === 'rails' && !this.hopped)) && exit !== 'jump' && !this.late.includes(exit)) this.late.push(exit)
-      exit = 'jump'
+      // A loop, or a corkscrew with a single turn, takes the least room of all, so a stretch does not have to do without anything big.
+      const single = this.corkscrewSize(tempo).turns === 1 && last.exit !== 'corkscrew', spare: Exit = single && this.bigs % 2 ? 'corkscrew' : 'loop'
+      const short = cursor + this.runUp(spare, tempo), fitting = short + this.crossing(spare, tempo) + tempo.speed * 1.6 <= limit && limit - short >= tempo.calm * DECK_ROOM
+      const fits = wanted !== spare && TOWERING.has(wanted) && this.suits(spare) && fitting
+      exit = fits ? spare : 'jump'
+      if (fits) end = short
     }
     if (exit === 'jump') end = cursor + this.runUp(exit, tempo)
     if (limit - end < tempo.calm * DECK_ROOM) end = limit
     this.shown.add(exit)
+    if (TOWERING.has(exit)) this.raised = legAt(end / METER)
     this.decks.push({ start, end, y, slopes: this.slopes, id, exit, boost: PACE_STEP ** this.paceAt(end) })
   }
 
@@ -359,10 +371,25 @@ export class Course {
     return null
   }
 
+  /** The most obstacles on a deck while something waits for room, or null if nothing does. */
+  private waiting(x: number): number | null {
+    const late = this.late.filter(exit => !TOWERING.has(exit) || this.raised !== legAt(x / METER))
+    if (late.some(exit => this.suits(exit))) return 0
+    return this.ceiling(x) > 0 && late.some(exit => TOWERING.has(exit)) ? 1 : null
+  }
+
+  /** Every stretch with room above it gets something big, or fast runs would have none: all of it needs more track the faster she is. */
+  private plan(leg: number): void {
+    if (leg === this.planned || CEILING[venueOf(leg, this.first)] === 0) return
+    this.planned = leg
+    const kinds: Exit[] = venueOf(leg, this.first) === 'pier' ? ['mega', 'helix', 'loop', 'corkscrew'] : ['corkscrew', 'mega', 'loop']
+    if (!this.late.some(exit => kinds.includes(exit))) this.late.push(kinds[this.bigs++ % kinds.length])
+  }
+
   /** Whether a place has only just begun here. */
   private begins(x: number): boolean {
     const leg = legAt(x / METER), from = leg ? tunnelDeck(leg - 1).end : -Infinity
-    return x < from + this.tempoAt(x).speed * FLAT_START
+    return x < from + this.tempoAt(x).stride * FLAT_START
   }
 
   /** Whether there is a place for it here at all. */
@@ -375,7 +402,7 @@ export class Course {
   private choose(id: number, before: Exit): Exit {
     const due = INTRODUCED[id]
     // What needs height has the fewest places, so it goes first where it fits.
-    const tall = this.late.findIndex(exit => TOWERING.has(exit) && exit !== before && this.suits(exit))
+    const tall = this.raised === legAt(this.decks.at(-1)!.end / METER) ? -1 : this.late.findIndex(exit => TOWERING.has(exit) && exit !== before && this.suits(exit))
     if (tall >= 0) {
       if (due) this.late.push(due)
       return this.late.splice(tall, 1)[0]
@@ -517,7 +544,7 @@ export class Course {
 
   private corkscrewSize({ speed }: Tempo): { turns: number; length: number } {
     const { from, to } = CORKSCREW.twice, turns = speed / METER > from && speed / METER < to ? 2 : 1
-    return { turns, length: speed * CORKSCREW.time * turns }
+    return { turns, length: Math.min(speed * CORKSCREW.time, CORKSCREW.longest * METER) * turns }
   }
 
   private layCorkscrew(last: Deck, y: number, tempo: Tempo): { start: number; clear: number } {
@@ -578,7 +605,7 @@ export class Course {
   private obstruct(id: number, cursor: number, limit: number, tempo: Tempo): number {
     const { stride, calm, difficulty } = tempo
     // Something that waits for room gets it.
-    const count = id <= FREE ? 1 : this.late.some(exit => this.suits(exit)) ? 0 : Math.floor(this.random() * (2.5 + difficulty + this.paceAt(cursor) * 0.35))
+    const count = id <= FREE ? 1 : this.waiting(cursor) ?? Math.floor(this.random() * (2.5 + difficulty + this.paceAt(cursor) * 0.35))
     // Where no other deck fits in any more before the tunnel, obstacles fill the rest.
     for (let i = 0; cursor < limit - stride * 0.8 && (i < count || limit - cursor < calm * DECK_ROOM); i++) {
       cursor = this.roll(id, cursor, limit, tempo)
