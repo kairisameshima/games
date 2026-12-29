@@ -29,6 +29,12 @@ const SLOW_MOTION = 480
 /** Beats that are counted before a paused run goes on, and their length in milliseconds. */
 const BEATS = 3
 const BEAT = 430
+/** Milliseconds that a run waits for the world to be drawn: until it says so, until it counts down as well, and before it goes ahead regardless. */
+const WAIT_SHOWN = 450
+const WAIT_LONG = 700
+const WAIT_LIMIT = 12_000
+/** Seconds at the start of a run in which nothing new is unpacked, because that makes a phone stutter. */
+const UNDISTURBED = 8
 /**
  * Speed of the world while a move is taught for the first time. It falls further by the second, until everything all but stands still.
  * However long the player thinks, no more than an eighth of a second passes in the run, so nobody fails a lesson by being slow.
@@ -91,6 +97,10 @@ let shown = SHOW_UNTIL
 let stoppedAt = 0
 /** When the count before a paused run is over. */
 let goesOn = 0
+/** When a run began to wait for the world to be drawn, or 0. */
+let heldSince = 0
+/** Everything in the first place is ready for the graphics chip. */
+let settled = false
 let turning: { id: number; x: number } | null = null
 /** Best score before the current run, and whether this one has passed it already. */
 let previousBestScore = 0
@@ -288,9 +298,14 @@ async function pickVenue(next: Venue): Promise<void> {
 
 /** Readies the rest of the place on the title, and then fetches the others, one after another. */
 async function openPlaces(): Promise<void> {
-  await view.settle()
+  try {
+    await view.settle()
+  } finally {
+    settled = true
+  }
   for (const place of VENUES) {
     if (place === venue) continue
+    while (mode === 'playing' && run.elapsed < UNDISTURBED) await new Promise(resolve => setTimeout(resolve, 500))
     try {
       await view.open(place)
       venues.mark(place, 'ready')
@@ -303,7 +318,7 @@ async function openPlaces(): Promise<void> {
 
 /** The extra trick: a tap on touch, X on a keyboard, or a right or middle click. */
 function trick(): void {
-  if (mode !== 'playing' || goesOn || coach.busy) return
+  if (mode !== 'playing' || goesOn || heldSince || coach.busy) return
   const hits = run.streak
   run.tap()
   // Only a tap at the right moment shows that the player has understood it.
@@ -326,7 +341,14 @@ function begin(title: boolean): void {
   shown = SHOW_UNTIL
 }
 
+/** Keeps the run at its start until the world is on screen. */
+function hold(): void {
+  heldSince = performance.now()
+  view.arrival.reset()
+}
+
 function launch(): void {
+  hold()
   previousBestScore = scores.best
   surpassedScore = false
   enter('playing')
@@ -337,7 +359,7 @@ function start(): void {
   if (mode === 'playing' || mode === 'loading' || mode === 'failed' || play.disabled || (mode === 'over' && performance.now() - stoppedAt < 450)) return
   sounds.unlock()
   if (mode === 'paused') {
-    goesOn = performance.now() + BEATS * BEAT
+    hold()
     enter('playing')
     return
   }
@@ -365,7 +387,7 @@ function leave(): void {
 function halt(next: 'paused' | 'over'): void {
   enter(next)
   stoppedAt = performance.now()
-  goesOn = 0
+  goesOn = heldSince = 0
   swipes.clear()
   hud.count(0)
   hud.hush()
@@ -459,7 +481,7 @@ function unavailable(error: unknown): void {
 
 /** Something the player wants her to do, by swipe or by key. */
 function move(way: Way): void {
-  if (mode !== 'playing' || goesOn) return
+  if (mode !== 'playing' || goesOn || heldSince) return
   coach.made(way)
   if (way === 'up') run.jump()
   else if (way === 'down') run.slide(true)
@@ -604,12 +626,28 @@ function waits(now: number): boolean {
   return false
 }
 
+/** Draws the world without moving her until the graphics chip keeps up. Returns whether the run still waits. */
+function holds(now: number, passed: number): boolean {
+  if (!heldSince) return false
+  const waitedFor = now - heldSince, resumed = run.elapsed > 0, dt = Math.min(0.075, passed)
+  if (!resumed) clock += dt
+  render(resumed ? 0 : dt)
+  if (waitedFor < WAIT_LIMIT && !(view.arrival.check(now, passed * 1000) && settled)) {
+    if (waitedFor > WAIT_SHOWN) hud.ready()
+    return true
+  }
+  heldSince = 0
+  hud.count(0)
+  if (resumed || waitedFor > WAIT_LONG) goesOn = now + BEATS * BEAT
+  return true
+}
+
 function tick(now: number): void {
   requestAnimationFrame(tick)
   if (now - last < SHORTEST_FRAME) return
   const passed = (now - last) / 1000
   last = now
-  if (mode === 'loading' || mode === 'failed' || mode === 'paused' || waits(now)) return
+  if (mode === 'loading' || mode === 'failed' || mode === 'paused' || (mode === 'playing' && holds(now, passed)) || waits(now)) return
   if (mode !== 'over') view.adapt(passed)
   waited = mode === 'playing' && coach.firstTime ? waited + passed : 0
   shown += passed

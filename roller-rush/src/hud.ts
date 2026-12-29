@@ -216,7 +216,14 @@ export class Hud {
     const text = left ? String(left) : ''
     if (this.counter.textContent === text) return false
     this.counter.textContent = text
+    this.counter.classList.remove('words')
     if (left && !calm) this.counter.animate({ scale: ['1.8', '1', '.92'], opacity: [0, 1, 1], offset: [0, 0.35, 1] }, { duration: 420 })
     return true
+  }
+
+  /** Says that the run is about to begin, until a number or nothing takes its place. */
+  ready(): void {
+    this.counter.textContent = 'Get ready'
+    this.counter.classList.add('words')
   }
 }

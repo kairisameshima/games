@@ -72,8 +72,8 @@ const LOOP_SPAN = 1.7
 const LOOP_LANE = 0.6
 /** A helix: its radius in metres, height of a turn, metres between its ends, and the speed in metres per second from which on it has two turns. */
 const HELIX = { radius: 8, height: 350, span: 2.2, twice: 24 }
-/** A corkscrew: its radius in metres, the seconds that a turn should take, and the speed in metres per second from which on it has two. */
-const CORKSCREW = { radius: 3.4, time: 2.3, twice: 17 }
+/** A corkscrew: its radius in metres, the seconds that a turn should take, and the speeds in metres per second between which it has two. Beyond that two would not fit between the tunnels. */
+const CORKSCREW = { radius: 3.4, time: 2.3, twice: { from: 17, to: 28 } }
 /** How high above the ground the track may climb in each place. In the glass tunnel of the aquarium it stays flat. */
 const CEILING: Readonly<Record<Venue, number>> = { pier: 950, school: 450, aquarium: 0 }
 /** What needs more height than the glass tunnel has. */
@@ -97,9 +97,12 @@ const TUNNEL_APPROACH = 10
 /** Seconds of the calm pace that another deck takes at the least, with the gap before it. */
 const DECK_ROOM = 3.4
 /** The first deck on which each thing turns up, one at a time so that it can be learned. */
-const FIRST = { wall: 3, ramp: 3, loop: 4, hill: 5, helix: 5, corkscrew: 6, stack: 6, wide: 7, board: 8, mega: 9, hop: 10, pads: 11, mover: 10, crawl: 11 }
+const FIRST = { wall: 3, ramp: 3, loop: 4, hill: 5, helix: 5, corkscrew: 6, stack: 6, wide: 7, board: 8, hop: 9, mega: 10, pads: 11, mover: 10, crawl: 11 }
 /** From here on anything can come. */
 const FREE = 12
+
+/** Seconds of flat track where a place begins behind a tunnel. */
+const FLAT_START = 4.5
 
 /** What comes instead where nothing may rise. */
 const FLAT_EXITS: readonly Exit[] = ['rails', 'board', 'wide', 'pads']
@@ -316,7 +319,7 @@ export class Course {
     let end = cursor + this.runUp(exit, tempo)
     if (exit === 'helix') for (let wait = 0; wait < HELIX_WAIT * METER && !(this.winding = this.helix(end, tempo)); wait += 4 * METER) end += 4 * METER
     if (end + this.crossing(exit, tempo) + tempo.speed * 1.6 > limit || limit - end < tempo.calm * DECK_ROOM || (exit === 'helix' && !this.winding)) {
-      if ((!this.shown.has(exit) || (exit === 'rails' && !this.hopped)) && exit !== 'jump' && !this.late.includes(exit)) this.late.push(exit)
+      if ((!this.shown.has(exit) || TOWERING.has(exit) || (exit === 'rails' && !this.hopped)) && exit !== 'jump' && !this.late.includes(exit)) this.late.push(exit)
       exit = 'jump'
     }
     if (exit === 'jump') end = cursor + this.runUp(exit, tempo)
@@ -327,12 +330,13 @@ export class Course {
 
   /** Height at which the next deck starts. On high ground a gap may end far below. */
   private level({ end, exit }: Deck, id: number, { calm }: Tempo): number {
-    if (id < 3 || this.ceiling(end) === 0) return 0
+    if (id < 3 || this.ceiling(end) === 0 || this.begins(end)) return 0
     if (exit === 'helix') return this.y - this.winding!.rise
-    const near = tunnelDeck(legAt(end / METER)).start - end < calm * DECK_ROOM
+    // Tunnels lie on the ground, and so does what follows them.
+    if (tunnelDeck(legAt(end / METER)).start - end < calm * DECK_ROOM) return 0
     const step = (Math.floor(this.random() * 3) - 1) * 55, drop = this.random() < DROPS ? 200 + this.random() * 350 : 0
     const y = -this.y > 220 && (exit === 'jump' || exit === 'mega') && drop ? this.y + Math.min(drop, -this.y) : this.y + step
-    return clamp(y, near ? -55 : -this.ceiling(end), 55)
+    return clamp(y, -this.ceiling(end), 55)
   }
 
   private venueAt(x: number): Venue {
@@ -355,14 +359,27 @@ export class Course {
     return null
   }
 
+  /** Whether a place has only just begun here. */
+  private begins(x: number): boolean {
+    const leg = legAt(x / METER), from = leg ? tunnelDeck(leg - 1).end : -Infinity
+    return x < from + this.tempoAt(x).speed * FLAT_START
+  }
+
   /** Whether there is a place for it here at all. */
   private suits(exit: Exit): boolean {
-    const venue = this.venueAt(this.decks.at(-1)!.end)
+    const x = this.decks.at(-1)!.end, venue = this.venueAt(x)
+    if (this.begins(x) && (exit === 'ramp' || TOWERING.has(exit))) return false
     return exit === 'helix' ? venue === 'pier' : venue !== 'aquarium' || !TOWERING.has(exit)
   }
 
   private choose(id: number, before: Exit): Exit {
     const due = INTRODUCED[id]
+    // What needs height has the fewest places, so it goes first where it fits.
+    const tall = this.late.findIndex(exit => TOWERING.has(exit) && exit !== before && this.suits(exit))
+    if (tall >= 0) {
+      if (due) this.late.push(due)
+      return this.late.splice(tall, 1)[0]
+    }
     if (due && this.suits(due)) return due
     if (due) this.late.push(due)
     if (id < FIRST.loop) return 'jump'
@@ -499,7 +516,7 @@ export class Course {
   }
 
   private corkscrewSize({ speed }: Tempo): { turns: number; length: number } {
-    const turns = speed / METER > CORKSCREW.twice ? 2 : 1
+    const { from, to } = CORKSCREW.twice, turns = speed / METER > from && speed / METER < to ? 2 : 1
     return { turns, length: speed * CORKSCREW.time * turns }
   }
 
@@ -534,6 +551,7 @@ export class Course {
     const level = -this.y, room = limit - cursor, dive = Math.max(speed * DIVE.time, level * DIVE.stretch), rest = stride * 0.7
     // Down in good time, or she would come over the top of the tunnel.
     if (level > 55 && room < dive + speed * LANDFALL) return this.slope(cursor, dive, -level) + rest
+    if (this.begins(cursor)) return cursor
     const above = this.ceiling(cursor) - level, first = id === FIRST.hill
     if (id < FIRST.hill || this.slopes.length > 3 || (!first && this.random() > HILLY)) return cursor
     const climb = speed * CLIMB.time, bump = speed * BUMP.time, kind = this.random()
@@ -560,7 +578,7 @@ export class Course {
   private obstruct(id: number, cursor: number, limit: number, tempo: Tempo): number {
     const { stride, calm, difficulty } = tempo
     // Something that waits for room gets it.
-    const count = id <= FREE ? 1 : this.late.length ? 0 : Math.floor(this.random() * (2.5 + difficulty + this.paceAt(cursor) * 0.35))
+    const count = id <= FREE ? 1 : this.late.some(exit => this.suits(exit)) ? 0 : Math.floor(this.random() * (2.5 + difficulty + this.paceAt(cursor) * 0.35))
     // Where no other deck fits in any more before the tunnel, obstacles fill the rest.
     for (let i = 0; cursor < limit - stride * 0.8 && (i < count || limit - cursor < calm * DECK_ROOM); i++) {
       cursor = this.roll(id, cursor, limit, tempo)

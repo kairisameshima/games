@@ -252,6 +252,7 @@ body[data-mode=paused] #legend .keys li:last-child { display: none }
 body[data-input=keys] #coach :is(.finger, b), body[data-input=touch] #coach kbd { display: none }
 body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(ellipse at 50% 52%, #120b2800 34%, #120b28c4 100%) }
 #count { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11rem; color: var(--gold); text-shadow: 0 .07em 0 var(--coral), 0 .13em 0 var(--ink) }
+#count.words { font-size: 4.4rem }
 #unlocked { position: absolute; isolation: isolate; left: var(--left); bottom: var(--bottom); display: flex; align-items: center; gap: 1rem; padding: .6rem 1.8rem .6rem .7rem; font-size: 1.1rem; opacity: 0 }
 #unlocked::before { content: ''; position: absolute; z-index: -1; inset: 0; border: .2rem solid var(--gold); border-radius: .7rem; background: linear-gradient(100deg, #7b2f8f, #d0406f); box-shadow: 0 .28rem 0 var(--night); transform: skewX(var(--slant)) }
 #unlocked img { width: 4rem; height: 4rem; object-fit: cover; object-position: 50% 12%; border-radius: .5rem }

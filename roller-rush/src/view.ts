@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { SunLight } from 'three/addons/lights/SunLight.js'
 import { atmosphere, keyColor, keyDirection } from './atmosphere.ts'
+import { Arrival } from './arrival.ts'
 import { Beat } from './beat.ts'
 import { ChaseCamera, type Room } from './camera.ts'
 import { handheld } from './device.ts'
@@ -64,6 +65,8 @@ export class ChaseView {
   private readonly beat = new Beat()
   /** Whether the ring may show when to tap for an extra trick. */
   offersTricks = true
+  /** Tells when what was drawn is really on screen. */
+  readonly arrival: Arrival
   private readonly palms = [new T.Vector3(), new T.Vector3()]
   private readonly track: Track
   private readonly gadgets: Gadgets
@@ -97,6 +100,8 @@ export class ChaseView {
     this.sky = sky
     this.world = world
     this.water = water
+    // The renderer has nothing else since it dropped WebGL 1.
+    this.arrival = new Arrival(renderer.getContext() as WebGL2RenderingContext)
     this.pipeline = new Pipeline(renderer, water.waves)
     this.effects = new Effects(water.waves)
     this.glow = new Glow(this.effects)
