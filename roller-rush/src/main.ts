@@ -232,6 +232,8 @@ function topOf(part: HTMLElement): number {
 function frameTitle(): void {
   if (mode !== 'ready' && mode !== 'wardrobe') return
   const { clientWidth: width, clientHeight: height } = canvas
+  // A page in the background may have no size for a while.
+  if (!height) return
   const [above, below, gap] = mode === 'ready' ? [logo, venues.root, 0.02] : [caption, shelf, 0.045]
   view.frameTitle(width <= height ? { top: (topOf(above) + above.offsetHeight) / height + 0.015, bottom: topOf(below) / height - gap } : null)
 }

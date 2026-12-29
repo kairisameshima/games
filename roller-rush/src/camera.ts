@@ -2,6 +2,7 @@ import * as T from 'three'
 import { newSpot, spotAt } from './coils.ts'
 import { calm } from './device.ts'
 import { Filmer } from './filmer.ts'
+import { fitted, usable, type Room } from './framing.ts'
 import { Hills } from './hills.ts'
 import { center, curvature } from './path.ts'
 import type { Performer } from './performer.ts'
@@ -38,20 +39,6 @@ const JUMP_ALONG = 0.55
 const FLIGHT_ALONG = 0.92
 /** Her knees are not quite straight in the title pose. */
 const SLOUCH = 0.03
-
-/** A band of the screen the skater has to herself, as heights from 0 at the top to 1 at the bottom. */
-export type Room = { top: number; bottom: number }
-
-/** Slope of the view and tangent of half its angle that make her fill the band, seen from `eye` metres up. */
-function fitted(room: Room, eye: number, distance: number, height: number): { slope: number; spread: number } {
-  const a = 1 - 2 * room.top, b = 1 - 2 * room.bottom
-  const head = (height - eye) / distance, feet = -eye / distance
-  // Both ends have to land on their line, which leaves one quadratic for the slope. This form of the root survives a tiny square term.
-  const square = a * head - b * feet, linear = (a - b) * (1 - head * feet), rest = b * head - a * feet
-  const slope = -2 * rest / (linear + Math.sqrt(linear ** 2 - 4 * square * rest))
-  const tangent = (t: number): number => (t - slope) / (1 + t * slope)
-  return { slope, spread: (tangent(head) - tangent(feet)) / (a - b) }
-}
 
 function eased(t: number): number {
   return t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2
@@ -207,7 +194,7 @@ export class ChaseCamera {
       this.tall = this.band ? damp(this.tall, tall, 11, dt) : tall
       this.band = this.band ? { top: damp(this.band.top, top, 11, dt), bottom: damp(this.band.bottom, bottom, 11, dt) } : { top, bottom }
       const distance = title.z - titleFocus.z
-      const { slope, spread } = fitted(this.band, title.y, distance, this.tall)
+      const { slope, spread } = fitted(usable(this.band), title.y, distance, this.tall)
       titleFocus.y = title.y + slope * distance
       titleFov = 2 * Math.atan(spread) / DEG2RAD
     }
