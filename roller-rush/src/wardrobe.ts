@@ -1,6 +1,6 @@
 import type { Career } from './career.ts'
 import { calm } from './device.ts'
-import { OUTFITS, type Outfit } from './outfits.ts'
+import { alternateOf, ORIGINALS, originalOf, type Outfit } from './outfits.ts'
 import { element } from './page.ts'
 
 /** Milliseconds. */
@@ -31,6 +31,8 @@ export class Wardrobe {
   private readonly career: Career
   private readonly change: (outfit: Outfit) => void
   private readonly buttons = new Map<Outfit, HTMLButtonElement>()
+  /** The original and the alternate, in that order. */
+  private readonly swatches: readonly HTMLButtonElement[]
   private readonly name = element('#outfit')
   private readonly task = element('#task')
   private readonly goal = element('#goal')
@@ -46,7 +48,7 @@ export class Wardrobe {
     this.change = change
     this.shown = this.worn = career.worn
     const { rail } = this
-    for (const outfit of OUTFITS) {
+    for (const outfit of ORIGINALS) {
       const button = document.createElement('button')
       button.className = 'outfit'
       button.innerHTML = '<img alt="" draggable="false" loading="lazy"><svg><use href="#lock"/></svg><i class="bar"></i>'
@@ -55,6 +57,11 @@ export class Wardrobe {
       this.buttons.set(outfit, button)
       rail.append(button)
     }
+    this.swatches = [...element('#swatches').querySelectorAll('button')]
+    this.swatches.forEach((button, i) => {
+      button.innerHTML = '<img alt="" draggable="false" loading="lazy"><svg><use href="#lock"/></svg><i class="bar"></i>'
+      button.addEventListener('click', () => this.pick(i === 0 ? originalOf(this.shown) : alternateOf(this.shown)))
+    })
     this.refresh()
   }
 
@@ -67,8 +74,10 @@ export class Wardrobe {
     if (changed) this.change(outfit)
   }
 
+  /** Moves between originals, whichever colourway of the current one is shown. */
   step(direction: -1 | 1): void {
-    this.pick(OUTFITS[(OUTFITS.indexOf(this.shown) + direction + OUTFITS.length) % OUTFITS.length])
+    const current = originalOf(this.shown)
+    this.pick(ORIGINALS[(ORIGINALS.indexOf(current) + direction + ORIGINALS.length) % ORIGINALS.length])
   }
 
   /** Puts a locked outfit back. */
@@ -97,32 +106,44 @@ export class Wardrobe {
 
   /** Scrolls the outfit she has on into view, without moving the rest of the page. */
   reveal(): void {
-    this.buttons.get(this.shown)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'auto' : 'smooth' })
+    this.buttons.get(originalOf(this.shown))?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'auto' : 'smooth' })
   }
 
   refresh(): void {
     const { career, shown } = this
+    const original = originalOf(shown)
     for (const [outfit, button] of this.buttons) {
       const owned = career.owns(outfit)
       button.classList.toggle('locked', !owned)
-      button.classList.toggle('new', career.isNew(outfit))
-      button.setAttribute('aria-pressed', String(outfit === shown))
+      button.classList.toggle('new', career.isNew(outfit) || career.isNew(alternateOf(outfit)))
+      button.setAttribute('aria-pressed', String(outfit === original))
       button.setAttribute('aria-label', owned ? outfit.name : `${outfit.name}, locked. ${outfit.goal!.task}, ${tally(career, outfit)}`)
       fill(button.querySelector<HTMLElement>('.bar')!, career.progress(outfit))
     }
+    const pair = [original, alternateOf(original)]
+    this.swatches.forEach((button, i) => {
+      const outfit = pair[i]
+      const owned = career.owns(outfit)
+      button.querySelector('img')!.src = picture(outfit)
+      button.classList.toggle('locked', !owned)
+      button.setAttribute('aria-pressed', String(outfit === shown))
+      button.setAttribute('aria-label', owned ? outfit.name : `${outfit.name}, locked. ${outfit.goal!.task}, ${tally(career, outfit)}`)
+      fill(button.querySelector<HTMLElement>('.bar')!, career.progress(outfit))
+    })
     this.name.textContent = shown.name
     this.task.textContent = shown.goal ? shown.goal.task : 'Yours from the start'
     this.goal.classList.toggle('done', !this.locked)
     this.goal.querySelector('span')!.textContent = this.locked ? tally(career, shown) : shown.goal ? 'Unlocked' : ''
     fill(this.goal.querySelector<HTMLElement>('.bar')!, career.progress(shown))
-    this.open.classList.toggle('new', OUTFITS.some(outfit => career.isNew(outfit)))
-    this.owned.textContent = this.rail.dataset.owned = `${OUTFITS.filter(outfit => career.owns(outfit)).length}/${OUTFITS.length}`
+    this.open.classList.toggle('new', ORIGINALS.some(outfit => career.isNew(outfit) || career.isNew(alternateOf(outfit))))
+    this.owned.textContent = this.rail.dataset.owned = `${ORIGINALS.filter(outfit => career.owns(outfit)).length}/${ORIGINALS.length}`
   }
 
   /** Shows an outfit that was unlocked in the middle of a run. */
   announce(outfit: Outfit): void {
     const { unlocked } = this
     unlocked.querySelector('img')!.src = picture(outfit)
+    unlocked.querySelector('i')!.textContent = outfit.base ? 'New colour' : 'New outfit'
     unlocked.querySelector('b')!.textContent = outfit.name
     unlocked.animate({ opacity: [0, 1, 1, 0], translate: calm ? ['0', '0', '0', '0'] : ['0 5rem', '0 0', '0 0', '0 5rem'], offset: [0, 0.09, 0.92, 1] }, { duration: ANNOUNCEMENT, easing: 'ease-out' })
   }
@@ -136,7 +157,7 @@ export class Wardrobe {
     const unlocked = fresh.includes(outfit)
     reward.classList.toggle('new', unlocked)
     reward.querySelector('img')!.src = picture(outfit)
-    reward.querySelector('small')!.textContent = unlocked ? 'New outfit' : 'Next outfit'
+    reward.querySelector('small')!.textContent = unlocked ? (outfit.base ? 'New colour' : 'New outfit') : (outfit.base ? 'Next colour' : 'Next outfit')
     reward.querySelector('b')!.textContent = unlocked ? outfit.name : outfit.goal!.task
     reward.querySelector('em')!.textContent = unlocked ? 'Try it on' : tally(career, outfit)
     fill(reward.querySelector<HTMLElement>('.bar')!, career.progress(outfit))

@@ -1,3 +1,5 @@
+import { COLORWAYS } from './colorways.ts'
+
 /**
  * What is counted. The first line adds up over every run. The second holds records of a single run: the longest distance, the highest combo
  * and score, and the most tricks in time without a miss.
@@ -10,7 +12,11 @@ export type Tally = (typeof TALLIES)[number]
 
 export type Goal = { tally: Tally; target: number; task: string }
 
-export type OutfitId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate'
+/** The 42 outfits that are modelled from scratch. Every one of them has an alternate colourway. */
+export type BaseId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate'
+
+/** An alternate shares its original's id with `-alt` after it. */
+export type OutfitId = BaseId | `${BaseId}-alt`
 
 /** Hair dye at the roots, halfway down and at the tips. */
 export type Dye = readonly [root: number, middle: number, tip: number]
@@ -33,10 +39,14 @@ export type Outfit = {
   hearts?: true
   /** Light that the wheels leave behind, right behind them and at the far end. */
   trail?: readonly [near: number, far: number]
+  /** The original whose model, relief and mask files this one borrows. Set only on an alternate. */
+  base?: BaseId
 }
 
-/** In the order a new player is likely to unlock them. */
-export const OUTFITS: readonly Outfit[] = [
+type Original = Outfit & { id: BaseId }
+
+/** The 42 modelled outfits, without their alternates, with their id narrowed so an alternate can index `COLORWAYS` by it. */
+const BASES: readonly Original[] = [
   { id: 'classic', name: 'Golden Hour', goal: null, dye: [0x401d52, 0x733491, 0xbf5db2], wheels: 0x8af9ff },
   { id: 'sea', name: 'Sea Legs', goal: { tally: 'falls', target: 5, task: 'Fall in the sea 5 times' }, dye: [0x0d3b44, 0x148088, 0x5fe0cb], wheels: 0x7de8ff },
   { id: 'disco', name: 'Glitterball', goal: { tally: 'stars', target: 500, task: 'Collect 500 stars' }, dye: [0x8a5a20, 0xe0a63c, 0xffe49a], wheels: 0xff7fc4, glitters: true },
@@ -81,6 +91,32 @@ export const OUTFITS: readonly Outfit[] = [
   { id: 'pirate', name: 'Black Flag', goal: { tally: 'rides', target: 500, task: 'Ride 500 walls' }, dye: [0x1c0c08, 0x5a2214, 0xa8482a], wheels: 0xffc04a },
 ]
 
+/** In the order a new player is likely to unlock them. For the wardrobe grid and stepping. */
+export const ORIGINALS: readonly Outfit[] = BASES
+
+/** Builds the alternate colourway of an original. It wears the original's model, relief and mask files. */
+function alternate(original: Original): Outfit {
+  const colorway = COLORWAYS[original.id]
+  return {
+    id: `${original.id}-alt`, name: colorway.name, goal: colorway.goal, dye: colorway.dye, split: colorway.split, eyes: colorway.eyes,
+    wheels: colorway.wheels, glitters: original.glitters, hearts: original.hearts, trail: colorway.trail, base: original.id,
+  }
+}
+
+/** Every original, followed by its alternate colourway. For lookups, saving and unlocking. */
+export const OUTFITS: readonly Outfit[] = BASES.flatMap(original => [original, alternate(original)])
+
 export function outfitNamed(id: OutfitId): Outfit {
   return OUTFITS.find(outfit => outfit.id === id)!
+}
+
+/** The original of an outfit: itself, if it already is one. */
+export function originalOf(outfit: Outfit): Outfit {
+  return outfit.base ? outfitNamed(outfit.base) : outfit
+}
+
+/** The alternate colourway of an outfit, or of its original if it is already the alternate. */
+export function alternateOf(outfit: Outfit): Outfit {
+  const original = originalOf(outfit)
+  return outfitNamed(`${original.id}-alt` as OutfitId)
 }

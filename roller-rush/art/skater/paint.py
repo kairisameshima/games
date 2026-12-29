@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from atlas import OUTFIT, OUTPUT, Atlas
+from atlas import OUTFIT, OUTFIT_ID, OUTPUT, Atlas, check_colorway
 from designs import DESIGNS
 from recipes import paint_classic
 
@@ -16,7 +16,8 @@ def main() -> None:
     paint(wear, gear)
     for atlas in (wear, gear):
         atlas.write()
-    print({p.name: p.stat().st_size // 1024 for p in sorted(OUTPUT.glob(f'skater_{OUTFIT}_*'))})
+    check_colorway()
+    print({p.name: p.stat().st_size // 1024 for p in sorted(OUTPUT.glob(f'skater_{OUTFIT_ID}_*'))})
 
 
 main()

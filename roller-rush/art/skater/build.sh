@@ -8,7 +8,7 @@ log=$(mktemp)
 for stage in ${@:-dress unwrap paint export}; do
   if [ "$stage" = paint ]; then
     ../.work/py/bin/python paint.py
-    ../.work/py/bin/python ../lite.py "skater_$OUTFIT"
+    ../.work/py/bin/python ../lite.py "skater_${OUTFIT}${COLORWAY:+-$COLORWAY}"
   elif "${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}" -b --python-exit-code 3 --python "$stage.py" > "$log" 2>&1; then
     grep '^S ' "$log"
   else

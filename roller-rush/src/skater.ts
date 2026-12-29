@@ -180,10 +180,12 @@ export class Skater {
   }
 
   static async load(outfit: Outfit): Promise<Skater> {
-    const name = `skater_${outfit.id}`
+    // An alternate colourway has no model, relief or mask files of its own; it wears its original's.
+    const name = `skater_${outfit.base ?? outfit.id}`
+    const paint = `skater_${outfit.id}`
     const [model, wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks, weave] = await Promise.all([
-      loadModel(name), loadTexture(`${name}_wear_c`, 'color'), loadTexture(`${name}_wear_n`, 'data'), loadTexture(`${name}_wear_m`, 'data'),
-      loadTexture(`${name}_gear_c`, 'color'), loadTexture(`${name}_gear_n`, 'data'), loadTexture(`${name}_gear_m`, 'data'), sharedWeave(),
+      loadModel(name), loadTexture(`${paint}_wear_c`, 'color'), loadTexture(`${name}_wear_n`, 'data'), loadTexture(`${name}_wear_m`, 'data'),
+      loadTexture(`${paint}_gear_c`, 'color'), loadTexture(`${name}_gear_n`, 'data'), loadTexture(`${name}_gear_m`, 'data'), sharedWeave(),
     ])
     const { scene } = model
     // Size of the whole clothing atlas, for tiling fabric detail at its true size.

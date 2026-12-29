@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Career } from '../src/career.ts'
-import { OUTFITS, outfitNamed, TALLIES } from '../src/outfits.ts'
+import { alternateOf, OUTFITS, outfitNamed, TALLIES } from '../src/outfits.ts'
 import { Run, SHIELD_COST, STEP } from '../src/run.ts'
 
 const NOTHING = Object.fromEntries(TALLIES.map(tally => [tally, 0]))
@@ -124,7 +124,9 @@ test('the next goal is the locked outfit that is closest', () => {
   assert.equal(new Career('{"stars":300,"flips":10}', 0).next()?.id, 'disco')
   assert.equal(new Career('{"stars":300,"flips":45}', 0).next()?.id, 'stunt')
   const everything = Object.fromEntries(OUTFITS.flatMap(({ goal }) => (goal ? [[goal.tally, goal.target]] : [])))
-  assert.equal(new Career(JSON.stringify(everything), 1000).next(), null)
+  // "best" is a run record, not a stored total: it comes from the highest target anyone sets on that tally, original or alternate.
+  const best = Math.max(...OUTFITS.flatMap(({ goal }) => (goal?.tally === 'best' ? [goal.target] : [])))
+  assert.equal(new Career(JSON.stringify(everything), best).next(), null)
 })
 
 test('metres add up over runs, and records of a single run stay', () => {
@@ -132,4 +134,45 @@ test('metres add up over runs, and records of a single run stay', () => {
   for (const [distance, combo, score, streak] of [[0, 0, 0, 0], [120, 60, 900, 5], [300, 140, 4000, 2], [0, 0, 0, 0], [50, 20, 700, 3]]) career.reach({ distance, combo, score, streak })
   const { metres, best, combo, score, streak } = career.totals
   assert.deepEqual({ metres, best, combo, score, streak }, { metres: 350, best: 300, combo: 140, score: 4000, streak: 5 })
+})
+
+test('an alternate unlocks at its own, higher target on the same tally as its original', () => {
+  const sea = outfitNamed('sea'), seaAlt = alternateOf(sea)
+  assert.equal(seaAlt.goal!.tally, sea.goal!.tally)
+  assert.ok(seaAlt.goal!.target > sea.goal!.target)
+  const career = new Career(JSON.stringify({ falls: seaAlt.goal!.target - 1 }), 0)
+  assert.equal(career.owns(sea), true)
+  assert.equal(career.owns(seaAlt), false)
+  career.record('crash', { fell: true })
+  assert.deepEqual(career.claim(), [seaAlt])
+  assert.equal(career.owns(seaAlt), true)
+})
+
+test('next() offers an alternate only once its original is owned', () => {
+  const sea = outfitNamed('sea'), seaAlt = alternateOf(sea)
+  const stillLocked = new Career(JSON.stringify({ falls: sea.goal!.target - 1 }), 0)
+  assert.equal(stillLocked.owns(sea), false)
+  assert.notEqual(stillLocked.next()?.id, seaAlt.id)
+  const unlocked = new Career(JSON.stringify({ falls: seaAlt.goal!.target - 1 }), 0)
+  assert.equal(unlocked.owns(sea), true)
+  assert.equal(unlocked.owns(seaAlt), false)
+  assert.equal(unlocked.next()?.id, seaAlt.id)
+})
+
+test('a worn alternate survives save and load', () => {
+  const disco = outfitNamed('disco'), discoAlt = alternateOf(disco)
+  const career = new Career(JSON.stringify({ stars: discoAlt.goal!.target }), 0)
+  career.wear(discoAlt)
+  const again = new Career(career.serialize(), 0)
+  assert.equal(again.worn.id, discoAlt.id)
+})
+
+test('an old save from before alternates existed loads unchanged', () => {
+  const before = JSON.stringify({ stars: 500, falls: 5, seen: ['sea', 'disco'], worn: 'disco' })
+  const career = new Career(before, 0)
+  assert.equal(career.worn.id, 'disco')
+  assert.equal(career.owns(outfitNamed('sea')), true)
+  assert.equal(career.owns(outfitNamed('disco')), true)
+  assert.equal(career.isNew(outfitNamed('sea')), false)
+  assert.equal(career.owns(alternateOf(outfitNamed('sea'))), false)
 })

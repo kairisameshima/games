@@ -1,4 +1,4 @@
-import { OUTFITS, TALLIES, type Outfit, type OutfitId, type Tally } from './outfits.ts'
+import { OUTFITS, outfitNamed, TALLIES, type Outfit, type OutfitId, type Tally } from './outfits.ts'
 import type { Cue, Run } from './run.ts'
 
 /** What adds to which total. The star that fills the shield is only reported as a shield. */
@@ -85,9 +85,9 @@ export class Career {
     return fresh
   }
 
-  /** The locked outfit that is closest to its goal. */
+  /** The locked outfit that is closest to its goal. An alternate is never offered before its original is owned. */
   next(): Outfit | null {
-    const locked = OUTFITS.filter(outfit => !this.owns(outfit))
+    const locked = OUTFITS.filter(outfit => !this.owns(outfit) && (!outfit.base || this.owns(outfitNamed(outfit.base))))
     return locked.length ? locked.reduce((a, b) => (this.progress(b) > this.progress(a) ? b : a)) : null
   }
 

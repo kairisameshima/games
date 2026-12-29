@@ -12,6 +12,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 from coats import COATS
 
 OUTFIT = os.environ.get('OUTFIT', 'classic')
+COLORWAY = os.environ.get('COLORWAY')
+OUTFIT_ID = f'{OUTFIT}-{COLORWAY}' if COLORWAY else OUTFIT
 WORK = Path(__file__).parent.parent / '.work' / OUTFIT
 MAPS = WORK / 'maps'
 OUTPUT = Path(__file__).parent.parent.parent / 'src' / 'assets' / 'tex'
@@ -22,9 +24,26 @@ ANKLE, FOOT_HEADING = np.array([0.069, -0.002, 0.0]), np.arctan2(0.029, 0.108)
 HELMET = np.array([0, -0.026, 1.538])
 EYE, NOSE, MOUTH = np.array([0.0416, -0.09, 1.511]), np.array([0, -0.1467, 1.4698]), np.array([0, -0.119, 1.4407])
 
+if COLORWAY:
+    from colorways import COLORWAYS
+    _swap = dict(COLORWAYS.get(OUTFIT, {}))
+else:
+    _swap = {}
+_swap_used: set[int] = set()
+
 
 def rgb(value: int) -> np.ndarray:
+    if value in _swap:
+        _swap_used.add(value)
+        value = _swap[value]
     return np.array([(value >> 16) & 255, (value >> 8) & 255, value & 255]) / 255
+
+
+def check_colorway() -> None:
+    """Every key of the outfit's colourway must have been asked for at least once, or it is a typo."""
+    unused = sorted(set(_swap) - _swap_used)
+    if unused:
+        raise ValueError(f'{OUTFIT} colorway {COLORWAY}: never painted {[hex(k) for k in unused]}')
 
 
 GOLD, AMBER, RED, CRIMSON, CREAM, WHITE = rgb(0xF6B424), rgb(0xE98A1C), rgb(0xD3223C), rgb(0xA3142F), rgb(0xF6EBD3), rgb(0xF4EFE3)
@@ -147,16 +166,18 @@ class Atlas:
             layers.append(1 - self.light)
         masks = np.dstack(layers)[rows, columns]
         color = self.color[rows, columns]
-        for suffix, data, kind in (('c', color, 'webp'), ('n', surface, 'avif'), ('m', masks, 'webp')):
+        # A colourway only recolours the shipped model, so its relief and masks are the original outfit's and are never duplicated.
+        channels = (('c', color, 'webp'),) if COLORWAY else (('c', color, 'webp'), ('n', surface, 'avif'), ('m', masks, 'webp'))
+        for suffix, data, kind in channels:
             picture = Image.fromarray((np.clip(data, 0, 1) * 255 + 0.5).astype(np.uint8))
             if suffix == 'm':
                 picture = picture.resize((1024, 1024), Image.LANCZOS)
-            path = OUTPUT / f'skater_{OUTFIT}_{self.name}_{suffix}.{kind}'
+            path = OUTPUT / f'skater_{OUTFIT_ID}_{self.name}_{suffix}.{kind}'
             if kind == 'avif':
                 picture.save(path, quality=80, subsampling='4:4:4', speed=4)
             else:
                 picture.save(path, quality=90, method=6, exact=True)
-        Image.fromarray((np.clip(color, 0, 1) * 255).astype(np.uint8)).save(WORK / f'{self.name}_color.png')
+        Image.fromarray((np.clip(color, 0, 1) * 255).astype(np.uint8)).save(WORK / f'{self.name}_{OUTFIT_ID}_color.png')
 
 
 def stitches(distance: np.ndarray, along: np.ndarray, pitch: float = 0.0042, width: float = 0.00085) -> np.ndarray:
