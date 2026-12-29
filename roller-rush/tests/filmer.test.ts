@@ -32,8 +32,8 @@ function holds(hazard: Hazard, { x, y, z }: Vector3): boolean {
   return height < (hazard.kind === 'stack' ? 1.15 : 0.92)
 }
 
-for (const { name, aspect, portrait } of SCREENS) {
-  test(`the close camera keeps all of her in ${name} picture and never enters an obstacle`, () => {
+for (const { name, aspect, portrait } of SCREENS) for (const [view, low] of [['close', 0], ['low', 1]] as const) {
+  test(`the ${view} camera keeps all of her in ${name} picture and never enters an obstacle`, () => {
     const lens = new PerspectiveCamera(60, aspect), point = new Vector3()
     for (let seed = 1; seed <= 12; seed++) {
       const run = new Run(seed), random = seeded(seed), filmer = new Filmer(false)
@@ -45,7 +45,7 @@ for (const { name, aspect, portrait } of SCREENS) {
           mash(run, random)
           run.step()
         }
-        const { eye, look, fov, roll } = filmer.film(run, aspect, portrait, 0.5, 0, STEPS_PER_FRAME * STEP)
+        const { eye, look, fov, roll } = filmer.film(run, aspect, portrait, low, 0.5, 0, STEPS_PER_FRAME * STEP)
         lens.position.copy(eye)
         lens.lookAt(look)
         lens.rotateZ(roll)

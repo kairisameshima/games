@@ -3,7 +3,7 @@ import { SunLight } from 'three/addons/lights/SunLight.js'
 import { atmosphere, keyColor, keyDirection } from './atmosphere.ts'
 import { Arrival } from './arrival.ts'
 import { Beat } from './beat.ts'
-import { ChaseCamera } from './camera.ts'
+import { type Angle, ChaseCamera } from './camera.ts'
 import { handheld } from './device.ts'
 import { Effects } from './effects.ts'
 import type { Room } from './framing.ts'
@@ -257,9 +257,9 @@ export class ChaseView {
     this.camera.room = room
   }
 
-  /** Chooses the camera for the run: close behind her, or the wide view. With `cut` it does not swing over. */
-  film(close: boolean, cut: boolean): void {
-    this.camera.film(close, cut)
+  /** Chooses the camera for the run. With `cut` it does not swing over. */
+  film(angle: Angle, cut: boolean): void {
+    this.camera.film(angle, cut)
   }
 
   /** Cuts to the start of a run, or to the title screen. */

@@ -11,11 +11,14 @@ export type Shot = { readonly eye: T.Vector3; readonly look: T.Vector3; fov: num
 
 /**
  * Distance and height of the lens in metres, its angle of view, and how far it goes around her: over the shoulder, and further in grinds and flips.
- * `aside` is how far she may be from the middle of the screen, as a share of half its width. All angles are in degrees.
+ * `aside` is how far she may be from the middle of the screen, as a share of half its width, and `yield` the same while something comes toward her. `duck` is how far the lens goes down with her in a slide. All angles are in degrees.
  */
-const WIDE = { distance: 2.15, eye: 1.2, fov: 58, shoulder: 17, grind: 30, flip: 20, aside: 0.36 }
+const WIDE = { distance: 2.15, eye: 1.2, fov: 58, shoulder: 17, grind: 30, flip: 20, aside: 0.36, yield: 0.36, duck: 0.6 }
 /** Upright phones see little of what is beside her, so the camera stays nearly behind and leaves her at the edge instead. */
-const UPRIGHT: typeof WIDE = { distance: 2.3, eye: 1.6, fov: 74, shoulder: 9, grind: 12, flip: 11, aside: 0.52 }
+const UPRIGHT: typeof WIDE = { distance: 2.3, eye: 1.6, fov: 74, shoulder: 9, grind: 12, flip: 11, aside: 0.52, yield: 0.52, duck: 0.6 }
+/** The same with the lens at the height of her knees, and so near that only a wide angle holds all of her. It stands further to her side, or she would hide what comes toward her. */
+const LOW_WIDE: typeof WIDE = { distance: 1.45, eye: 0.45, fov: 74, shoulder: 28, grind: 34, flip: 28, aside: 0.42, yield: 0.5, duck: 0.1 }
+const LOW_UPRIGHT: typeof WIDE = { distance: 1.6, eye: 0.45, fov: 80, shoulder: 20, grind: 20, flip: 20, aside: 0.36, yield: 0.6, duck: 0.1 }
 /** She may be this far aside while the camera catches up. */
 const ASIDE_LIMIT = 0.64
 /** Radians to her side from which on she is the subject, and no longer the road. */
@@ -27,8 +30,8 @@ const FRAMED_LIMIT = 0.915
 const LEAD = { up: 0.14, down: 0.07 }
 /** Seconds ahead in which a pair of walls decides over which shoulder the camera looks. */
 const FORESIGHT = 1.7
-/** Metres by which the lens goes down, and closer to her, in a slide. */
-const SLIDE = { lower: 0.6, closer: 0.3 }
+/** Metres by which the lens comes closer to her in a slide. */
+const SLIDE_CLOSER = 0.3
 /** From her skates to the top of her helmet, in metres, and how much of that a slide takes away. */
 const TALL = 1.72
 const DUCK = 0.55
@@ -37,6 +40,8 @@ const LAID = 1.1
 const INWARD = 0.8
 /** How far down the camera goes with her when she falls between the decks. From there on it looks after her. */
 const DEEPEST = -0.75
+/** Seconds before an obstacle in her lane from which on she makes room for it in the picture. */
+const NOTICE = 1.5
 /** Metres ahead of her at which the camera looks. */
 const AHEAD = 13
 /** Metres. What stands in the way, how far the lens may be from the middle of an opening, and the space it keeps to everything else. */
@@ -111,6 +116,8 @@ export class Filmer {
   private pan = 0
   private tilt = 0
   private grind = 0
+  /** How much room she makes for what comes toward her, from 0 to 1. */
+  private room = 0
   private air = 0
   private fresh = true
   private readonly sway: number
@@ -126,16 +133,18 @@ export class Filmer {
     this.hills.reset()
   }
 
-  /** `portrait` is 1 on upright phones and 0 on wide screens, `speed` runs from 0 to 1 and beyond at a raised pace, and `surge` is a burst of speed. */
-  film(run: Run, aspect: number, portrait: number, speed: number, surge: number, dt: number): Shot {
+  /** `portrait` is 1 on upright phones and 0 on wide screens, `low` 1 at the height of her knees, `speed` runs from 0 to 1 and beyond at a raised pace, and `surge` is a burst of speed. */
+  film(run: Run, aspect: number, portrait: number, low: number, speed: number, surge: number, dt: number): Shot {
     const { shot } = this
-    const setup = (key: keyof typeof WIDE): number => lerp(WIDE[key], UPRIGHT[key], portrait)
+    const setup = (key: keyof typeof WIDE): number => lerp(lerp(WIDE[key], UPRIGHT[key], portrait), lerp(LOW_WIDE[key], LOW_UPRIGHT[key], portrait), low)
     this.move(run, setup, portrait, 0.15 * speed + 0.3 * surge, dt)
     shot.fov = setup('fov') + 6 * speed + 7 * surge + 5 * run.crouch
     shot.roll = -0.05 * (this.sway * run.lean + this.swing.value)
     // Flips and grinds bring her to the middle. On an upright phone every jump does, or a trick would throw her head out of the narrow picture.
     const centred = 1 - 0.5 * Math.max(clamp(Math.abs(this.swing.value) / SHOW), portrait * this.air)
-    this.aim(run, aspect, centred * setup('aside'), centred * ASIDE_LIMIT, dt)
+    const coming = run.course.hazards.some(({ kind, x, lane, span }) => x > run.x && x < run.x + run.speed * NOTICE && (kind === 'wall' || Math.abs(lane - run.lane) < (span + 1) / 2)) ? 1 : 0
+    this.room = this.fresh ? coming : damp(this.room, coming, 4, dt)
+    this.aim(run, aspect, centred * lerp(setup('aside'), setup('yield'), this.room), centred * ASIDE_LIMIT, dt)
     this.fresh = false
     return shot
   }
@@ -151,10 +160,10 @@ export class Filmer {
     const shoulder = this.side * setup('shoulder') * DEG2RAD
     // On its way back before she is upright again.
     const show = this.sway * this.side * Math.max(run.spin > 0.3 ? setup('flip') : 0, this.grind * setup('grind')) * DEG2RAD
-    const distance = setup('distance') + further + 0.35 * this.air - SLIDE.closer * run.crouch
+    const distance = setup('distance') + further + 0.35 * this.air - SLIDE_CLOSER * run.crouch
     // She falls faster than the camera, which leaves it above her with the landing in view.
     const lead = (run.vy < 0 ? LEAD.up : LEAD.down) * run.vy / HEIGHT
-    const level = Math.max(heightOf(run), DEEPEST) - lead + this.hills.follow(run, dt) + setup('eye') - SLIDE.lower * run.crouch - 0.3 * this.grind
+    const level = Math.max(heightOf(run), DEEPEST) - lead + this.hills.follow(run, dt) + setup('eye') - setup('duck') * run.crouch - 0.3 * this.grind
     if (this.fresh) {
       crane.jump(level)
       orbit.jump(shoulder)
@@ -171,9 +180,9 @@ export class Filmer {
 
   /** Looks down the road for as long as that keeps all of her in the picture. `aside` and `asideLimit` are shares of half the width. */
   private aim(run: Run, aspect: number, aside: number, asideLimit: number, dt: number): void {
-    const { eye, look, fov } = this.shot
+    const { shot } = this, { eye, look } = shot
     const s = run.x / METER + run.ahead, lane = run.lane * LANE_WIDTH - Math.sign(run.lane) * INWARD * run.tilt, height = heightOf(run)
-    const half = Math.tan(fov / 2 * DEG2RAD)
+    let half = Math.tan(shot.fov / 2 * DEG2RAD)
     const width = (share: number): number => Math.atan(share * half * aspect), tall = (share: number): number => Math.atan(share * half)
     // The outer limits hold even while it catches up.
     const across = eye.x - center(s) - lane, along = eye.z + s, her = Math.atan2(across, along)
@@ -182,6 +191,9 @@ export class Filmer {
     const yaw = between(this.pan, her - width(asideLimit), her + width(asideLimit))
     const depth = Math.hypot(across, along) * Math.cos(her - yaw)
     const head = Math.atan2(height + TALL - DUCK * run.crouch - LAID * run.tilt - eye.y, depth), skates = Math.atan2(height - eye.y, depth)
+    // Right in front of the lens she would not fit, so it widens for as long as that takes.
+    half = Math.max(half, Math.tan((head - skates) / 2) / FRAMED_LIMIT)
+    shot.fov = 2 * Math.atan(half) / DEG2RAD
     const tilt = between(Math.atan2((height + this.hills.offset) * 0.6 + 0.5 - eye.y, along + AHEAD), head - tall(FRAMED), skates + tall(FRAMED))
     this.tilt = this.fresh ? tilt : damp(this.tilt, tilt, 11, dt)
     const pitch = between(this.tilt, head - tall(FRAMED_LIMIT), skates + tall(FRAMED_LIMIT))

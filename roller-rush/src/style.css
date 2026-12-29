@@ -94,6 +94,13 @@ button.chip:active::before { box-shadow: 0 .08rem 0 var(--night) }
 .toggle[aria-checked=true] > i::after { translate: calc(100% - .02rem) }
 .toggle b { padding: .68rem 1.1rem; text-align: center; color: var(--lilac); transition: color .16s }
 .toggle[aria-checked=false] b:first-child, .toggle[aria-checked=true] b:last-child { color: var(--ink) }
+/* The camera has three places instead of two. */
+#lens > i { grid-template-columns: repeat(3, 1fr) }
+#lens > i::after { right: calc(200% / 3) }
+#lens[data-angle=close] > i::after { translate: calc(100% + .07rem) }
+#lens[data-angle=low] > i::after { translate: calc(200% + .14rem) }
+#lens b { padding-inline: .7rem }
+#lens[data-angle=wide] b:first-child, #lens[data-angle=close] b:nth-child(2), #lens[data-angle=low] b:last-child { color: var(--ink) }
 
 kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75em; padding: 0 .5em; font: inherit; font-size: .93em; color: var(--ink); background: var(--paper); border-radius: .35em; box-shadow: 0 .2em 0 #b293af }
 kbd svg { width: 1em; height: 1em }

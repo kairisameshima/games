@@ -13,6 +13,9 @@ import { SEA_LEVEL } from './water.ts'
 const { damp, lerp, smoothstep, DEG2RAD } = T.MathUtils
 const UP = new T.Vector3(0, 1, 0)
 const TITLE_BLEND = 1.05
+/** The wide view from above, right behind her, or right behind her at the height of her knees. */
+export const ANGLES = ['wide', 'close', 'low'] as const
+export type Angle = (typeof ANGLES)[number]
 /** Seconds it takes to go from one camera to the other in the middle of a run. */
 const SWITCH_TIME = 0.7
 /** Seconds after a wipeout at which the camera starts to turn away from the results, and how long it takes. */
@@ -22,8 +25,8 @@ const ASIDE_TIME = 0.9
 const ASIDE = 0.45
 /** Radians that the camera leans with her when she rides a wall. */
 const RIDE_LEAN = 0.23
-/** In a loop the camera rides along: metres behind her along the track and above it, in the wide and in the close view, and its angle of view. */
-const LOOP_RIDE = { behind: [4.2, 2.9], above: [2.2, 1.45], fov: 68 } as const
+/** In a loop the camera rides along: metres behind her along the track and above it, in the wide, the close and the low view, and its angle of view. */
+const LOOP_RIDE = { behind: { wide: 4.2, close: 2.9, low: 2.3 }, above: { wide: 2.2, close: 1.45, low: 0.85 }, fov: 68 } as const
 /** Metres in which it goes over to that, and back. */
 const LOOP_BLEND = 4
 /** Metres ahead at which it looks on a slope, and the share of the slope behind her by which it stands higher or lower. */
@@ -84,10 +87,11 @@ export class ChaseCamera {
   private readonly look = new T.Vector3()
   private readonly filmer = new Filmer(calm)
   private readonly hills = new Hills(HILL_PACE, HILL_LAG)
-  /** The low camera right behind her, instead of the wide view from above. */
-  private close = false
+  private angle: Angle = 'wide'
   /** On its way from 0, the wide view, to 1, the close one. */
   private closing = 0
+  /** On its way from 0, the close view, to 1, the low one. */
+  private lowering = 0
   private wreck = 0
   private readonly wreckEye = new T.Vector3()
   private readonly wreckLook = new T.Vector3()
@@ -102,12 +106,17 @@ export class ChaseCamera {
   }
 
   /** Chooses the camera. It swings over during a run, and is simply there with `cut`. */
-  film(close: boolean, cut: boolean): void {
-    this.close = close
-    if (cut) this.closing = close ? 1 : 0
+  film(angle: Angle, cut: boolean): void {
+    this.angle = angle
+    if (cut) this.settle()
   }
 
-  /** How much of the close view is on screen, from 0 to 1. */
+  private settle(): void {
+    this.closing = this.angle === 'wide' ? 0 : 1
+    this.lowering = this.angle === 'low' ? 1 : 0
+  }
+
+  /** How much of the close or the low view is on screen, from 0 to 1. */
   get closeness(): number {
     return eased(this.closing) * (1 - this.reveal)
   }
@@ -119,7 +128,7 @@ export class ChaseCamera {
     this.blend = title ? 0 : 1
     this.reveal = title ? 1 : 0
     this.band = null
-    this.closing = this.close ? 1 : 0
+    this.settle()
     this.filmer.reset()
     this.hills.reset()
   }
@@ -174,9 +183,11 @@ export class ChaseCamera {
     const focus = new T.Vector3(center(s + 6.2) * 0.42 + center(s) * 0.58 + riderX * 0.3 + this.lane * 0.5, 0.98 + this.lift + this.grade * SLOPE_AHEAD + this.air * 0.16 + this.dip * 0.5 - portrait * 0.1, -(s + 2.6))
     let chaseFov = 56 + portrait * 13 + speed * 7 + this.surge * 9
     let roll = this.roll
-    this.closing = clamp(this.closing + (this.close ? dt : -dt) / SWITCH_TIME)
+    this.closing = clamp(this.closing + (this.angle === 'wide' ? -dt : dt) / SWITCH_TIME)
+    if (this.closing === 0) this.lowering = 0
+    else if (this.angle !== 'wide') this.lowering = clamp(this.lowering + (this.angle === 'low' ? dt : -dt) / SWITCH_TIME)
     if (this.closing > 0) {
-      const shot = this.filmer.film(run, lens.aspect, portrait, speed, this.surge, dt), share = eased(this.closing)
+      const shot = this.filmer.film(run, lens.aspect, portrait, eased(this.lowering), speed, this.surge, dt), share = eased(this.closing)
       chase.lerp(shot.eye, share)
       focus.lerp(shot.look, share)
       chaseFov = lerp(chaseFov, shot.fov, share)
@@ -282,8 +293,9 @@ export class ChaseCamera {
 
   /** Works out where the camera is while she goes around a loop. Returns whether it still has to do with it. */
   private rideAlong({ loop, angle }: { loop: Loop; angle: number }, performer: Performer, portrait: number): boolean {
-    const near = eased(this.closing), full = loopLength(loop), pace = loopPace(loop), { spot } = this
-    const last = angle - (lerp(...LOOP_RIDE.behind, near) + 0.8 * portrait) / pace, blend = LOOP_BLEND / pace
+    const full = loopLength(loop), pace = loopPace(loop), { spot } = this
+    const ride = ({ wide, close, low }: Record<Angle, number>): number => lerp(wide, lerp(close, low, eased(this.lowering)), eased(this.closing))
+    const last = angle - (ride(LOOP_RIDE.behind) + 0.8 * portrait) / pace, blend = LOOP_BLEND / pace
     // On the flat in front of the loop and behind it, it is where it would be anyway.
     this.rideShare = Math.min(smoothstep(angle, 0, blend), 1 - smoothstep(last, full, full + blend))
     if (last > full + blend) return false
@@ -310,7 +322,7 @@ export class ChaseCamera {
       this.rideTurn.setFromRotationMatrix(new T.Matrix4().lookAt(this.rideEye, target, UP))
       return true
     }
-    this.rideEye.addScaledVector(spot.up, lerp(...LOOP_RIDE.above, near))
+    this.rideEye.addScaledVector(spot.up, ride(LOOP_RIDE.above))
     spotAt(loop, clamp((on + Math.min(angle, full)) / 2, 0, full), spot)
     this.rideTurn.setFromRotationMatrix(new T.Matrix4().lookAt(this.rideEye, target, spot.up))
     return true

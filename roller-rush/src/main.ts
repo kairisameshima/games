@@ -1,6 +1,7 @@
 import { version } from '../package.json'
 import './style.css'
 import { Board } from './board.ts'
+import { ANGLES, type Angle } from './camera.ts'
 import { Career } from './career.ts'
 import { Coach } from './coach.ts'
 import { calm, handheld } from './device.ts'
@@ -80,6 +81,7 @@ const logo = element('.logo')
 const caption = element('#caption')
 const shelf = element('#shelf')
 const lens = element('#lens')
+const ANGLE_NAMES: Record<Angle, string> = { wide: 'Far', close: 'Near', low: 'Low' }
 const tunes = element('#tunes')
 const marvels = element('#marvels')
 const audio = element('#audio')
@@ -136,8 +138,7 @@ sounds.muted = recall('mute') === 'true'
 let musical = recall('music') !== 'off'
 /** Whether time stops for a trick on something golden. The points are the same without. */
 let awed = recall('ultimates') !== 'off'
-/** The low camera right behind her, instead of the wide view from above. */
-let close = recall('camera') === 'close'
+let angle: Angle = ANGLES.find(name => name === recall('camera')) ?? 'wide'
 /** The place where runs begin. */
 let venue: Venue = VENUES.find(name => name === recall('venue')) ?? VENUES[0]
 /** The initials she had last time, kept as the default. */
@@ -222,14 +223,19 @@ function updateStart(): void {
 
 function switchCamera(): void {
   if (mode !== 'playing' && mode !== 'paused') return
-  close = !close
-  save('camera', close ? 'close' : 'wide')
-  view.film(close, mode !== 'playing')
-  lens.setAttribute('aria-checked', String(close))
+  angle = ANGLES[(ANGLES.indexOf(angle) + 1) % ANGLES.length]
+  save('camera', angle)
+  view.film(angle, mode !== 'playing')
+  showAngle()
   sounds.unlock()
   sounds.swish()
   if (mode === 'paused') render(0)
-  else hud.trick(close ? 'Near camera' : 'Far camera')
+  else hud.trick(`${ANGLE_NAMES[angle]} camera`)
+}
+
+function showAngle(): void {
+  lens.dataset.angle = angle
+  lens.setAttribute('aria-label', `Camera: ${ANGLE_NAMES[angle]}`)
 }
 
 function resize(): void {
@@ -727,7 +733,7 @@ function claim(event: TouchEvent): void {
 
 document.body.dataset.input = handheld ? 'touch' : 'keys'
 element('#version').textContent = `v${version}`
-lens.setAttribute('aria-checked', String(close))
+showAngle()
 updateBest()
 updateSound()
 const wardrobe = new Wardrobe(career, change)
@@ -737,7 +743,7 @@ const view = await ChaseView.load(canvas, career.worn, venue).catch((error: unkn
   fail(supported ? 'The game did not load. Check your connection' : 'This game needs WebGL 2, which this browser lacks')
   throw error
 })
-view.film(close, true)
+view.film(angle, true)
 venues.mark(venue, 'ready')
 for (const place of VENUES) if (place !== venue) venues.mark(place, 'loading')
 for (const button of document.querySelectorAll('.go')) button.addEventListener('click', start)
