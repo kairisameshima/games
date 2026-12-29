@@ -14,7 +14,7 @@ import { Pace } from './pace.ts'
 import { center } from './path.ts'
 import { Performer } from './performer.ts'
 import { Pipeline, type Extras, type Look } from './pipeline.ts'
-import { clamp, HEIGHT, LANE_WIDTH, METER, rampRise } from './course.ts'
+import { clamp, groundAt, HEIGHT, LANE_WIDTH, METER } from './course.ts'
 import type { Venue } from './route.ts'
 import type { Cue, Run } from './run.ts'
 import { heroFill, Skater } from './skater.ts'
@@ -266,7 +266,7 @@ export class ChaseView {
   /** Visible answer to something that just happened in the run. */
   burst(run: Run, cue: Cue, time: number): void {
     const { performer, effects, camera } = this
-    const s = run.x / METER
+    const s = run.x / METER + run.ahead
     const travel = performer.travel(run.speed / METER)
     this.gadgets.react(run, cue, time, travel, this.world.venue)
     const feet = new T.Vector3(center(s) + run.lane * LANE_WIDTH, -run.y / HEIGHT + 0.05, -s)
@@ -327,7 +327,12 @@ export class ChaseView {
       if (perfect) camera.kick(0.5)
       performer.cheer(perfect ? 1 : 0.6)
     } else if (cue === 'miss') this.beat.judge(0.5)
-    else if (cue === 'arrive') {
+    else if (cue === 'mega' || cue === 'loop' || cue === 'helix' || cue === 'corkscrew') {
+      this.shower(travel, 40)
+      effects.sparks(feet, travel, 30)
+      camera.kick(1.6)
+      performer.cheer(1)
+    } else if (cue === 'arrive') {
       this.shower(travel, 46)
       performer.cheer(1)
     } else if (cue === 'combo') {
@@ -368,17 +373,23 @@ export class ChaseView {
     return this.performer.style
   }
 
+  /** Metres by which the track is higher than the ground at a point of the course. */
+  private lift(run: Run, s: number): number {
+    const x = s * METER, deck = run.course.decks.find(({ end }) => end >= x)
+    return deck ? Math.max(0, -groundAt(deck, Math.max(x, deck.start)) / HEIGHT) : 0
+  }
+
   private mark(run: Run): void {
     const { marker } = this.effects
     marker.visible = false
     if (run.grounded || run.riding || run.crash) return
     for (const deck of run.course.decks) {
-      const x = run.landingX(deck.y)
-      if (x < deck.start || x > deck.end || rampRise(deck, x) > 0) continue
-      const s = x / METER
+      const x = run.landing(deck)
+      if (x < deck.start || x > deck.end) continue
+      const s = x / METER, y = groundAt(deck, x)
       marker.visible = true
-      marker.position.set(center(s) + run.targetLane * LANE_WIDTH, -deck.y / HEIGHT + 0.03, -s)
-      marker.material.uniforms.uStrength.value = Math.min(1, run.airborne * 5, Math.max(0, (deck.y - run.y) / 57))
+      marker.position.set(center(s) + run.targetLane * LANE_WIDTH, -y / HEIGHT + 0.03, -s)
+      marker.material.uniforms.uStrength.value = Math.min(1, run.airborne * 5, Math.max(0, (y - run.y) / 57))
       return
     }
   }
@@ -406,7 +417,7 @@ export class ChaseView {
       effects.burst(performer.middle, STILL, GOLD, 16)
     }
     camera.update(run, performer, dt, time, ready)
-    this.world.update(s, time, dt, camera.lens)
+    this.world.update(s, time, dt, camera.lens, at => this.lift(run, at))
     this.sun.position.copy(keyDirection)
     this.sun.color.copy(keyColor)
     this.water.follow(camera.lens)
@@ -435,7 +446,8 @@ export class ChaseView {
       effects.wind(performer.middle, performer.travel(run.speed / METER), Math.floor(this.gusts))
       this.gusts %= 1
     }
-    if (run.grounded) effects.floor.value = -run.y / HEIGHT
+    if (run.loop) effects.sparks(atmosphere.uFeet.value[0].clone(), performer.travel(run.speed / METER * 0.3), Math.round(dt * 120))
+    if (run.grounded && !run.loop) effects.floor.value = -run.y / HEIGHT
     this.mark(run)
     this.guard(run, time, dt)
     effects.update(dt)

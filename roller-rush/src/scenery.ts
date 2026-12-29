@@ -13,6 +13,8 @@ export type Frame = {
   camera: T.Camera
   /** The part of the course to fill, the same object for as long as it stays the same. Nothing near the track may stand outside of it, or it would show inside a tunnel. */
   stretch: Stretch
+  /** Metres by which the track stands above its usual height at a point, for whatever hangs over it. */
+  lift: (s: number) => number
 }
 
 /** Everything around the track in one venue. */

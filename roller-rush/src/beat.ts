@@ -76,7 +76,7 @@ export class Beat {
   /** `closeness` is 1 with the camera right behind her, where everything about her is larger. */
   update(run: Run, offered: boolean, middle: T.Vector3, camera: T.Camera, closeness: number, dt: number): void {
     const { mesh } = this, { uniforms } = mesh.material
-    const opening = !offered || run.crash || run.distance < QUIET ? null : run.opening, left = opening?.left ?? null, ahead = run.grinding || run.riding ? BEAT / 2 : AHEAD
+    const opening = !offered || run.crash || run.distance < QUIET ? null : run.opening, left = opening?.left ?? null, ahead = run.grinding || run.riding || run.loop ? BEAT / 2 : AHEAD
     this.show = T.MathUtils.damp(this.show, left !== null && left < ahead ? 1 : 0, left === null ? 30 : 18, dt)
     this.answer = Math.min(1, this.answer + dt / ANSWER)
     if (opening) {

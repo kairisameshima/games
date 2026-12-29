@@ -259,6 +259,18 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
 
 /* Wardrobe. */
 #outfit { font-size: 4rem; white-space: nowrap }
+/* The two colourways of the shown outfit. */
+#swatches { display: flex; gap: .7rem; margin-top: .9rem }
+.swatch { position: relative; width: 4.4rem; aspect-ratio: .94; border: .24rem solid var(--night); border-radius: .75rem; background: linear-gradient(#a98be0, #ffab7a); box-shadow: 0 .24rem 0 var(--night); transition: translate .14s }
+.swatch img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 10%; border-radius: .5rem }
+.swatch svg, .swatch .bar { display: none; position: absolute }
+.swatch svg { top: -.6rem; left: -.6rem; width: 1.6rem; height: 1.6rem; padding: .32rem; color: var(--paper); background: var(--night); border-radius: 50% }
+.swatch .bar { left: 12%; right: 12%; bottom: 8%; height: .4rem; box-shadow: 0 0 0 .14rem var(--night) }
+.swatch.locked :is(svg, .bar) { display: block }
+.swatch.locked img { filter: brightness(.72) saturate(.62) }
+.swatch[aria-pressed=true] { border-color: var(--gold); translate: 0 -.3rem }
+.swatch.locked[aria-pressed=true] { border-color: var(--paper) }
+.swatch.locked[aria-pressed=true] img { filter: none }
 #task { margin-top: 1.5rem; font-size: 1.3rem; letter-spacing: .02em }
 #goal { display: flex; align-items: center; gap: .8rem; margin-top: .6rem; color: var(--gold); font-size: 1.2rem; white-space: nowrap }
 #goal svg { color: var(--paper) }
@@ -401,6 +413,7 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
   #prompt { top: 33.5% }
   #unlocked { left: 50%; margin-left: -10.5rem; width: 21rem }
   #outfit { margin: 0 auto; font-size: min(4rem, 13.2vw) }
+  #swatches { justify-content: center; margin: .6rem auto 0 }
   /* Name and task stand above her head, the outfits below her skates. */
   #closet .slab { inset: 0; padding: 0; justify-content: space-between }
   #closet .slab::before { display: none }
@@ -447,6 +460,11 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
   #rail { padding-bottom: 1.6rem; -webkit-mask-image: linear-gradient(#000 calc(100% - 2.2rem), #0000); mask-image: linear-gradient(#000 calc(100% - 2.2rem), #0000) }
   .logo { width: min(100%, 74vh) }
   #shelf { gap: 1.1rem }
+}
+
+/* The last switch of the pause panel needs the place of the controls. */
+@media (max-height: 380px) and (min-aspect-ratio: 1/1) {
+  body[data-mode=paused] #legend { visibility: hidden; opacity: 0 }
 }
 
 /* The smallest phones, held sideways. */

@@ -1,10 +1,12 @@
 import * as T from 'three'
 import { contactShadow, groundLighting, weather } from './atmosphere.ts'
 import { Stamp, type Kit } from './kit.ts'
+import { newSpot, spotAt } from './coils.ts'
 import { center, heading } from './path.ts'
 import { legAt } from './route.ts'
 import { sweep } from './sweep.ts'
-import { clamp, HALF_TRACK, HEIGHT, LANE_WIDTH, METER, openingAt, rampRise, RAMP_LENGTH, tunnelDeck, type Deck, type Exit, type Rail } from './course.ts'
+import { SEA_LEVEL } from './water.ts'
+import { clamp, HALF_TRACK, HEIGHT, LANE_WIDTH, METER, groundAt, loopAt, loopLength, loopPace, openingAt, rampLength, tunnelDeck, type Deck, type Exit, type Loop, type Rail, type Shape } from './course.ts'
 import type { Run } from './run.ts'
 
 const BEHIND = 14 * METER
@@ -14,10 +16,14 @@ const GUIDE_LENGTH = 7.2
 const PYLON_SPACING = 7.4
 const POST_SPACING = 3.4
 const RAIL_RADIUS = 0.072
+/** Half the width of curved track, in metres, radians in which it narrows to that and widens again, and radians between two of its corners. */
+const TURN_HALF: Readonly<Record<Shape, number>> = { loop: 1.25, helix: 1.9, corkscrew: 1.7 }
+const LOOP_NARROWS = 0.75
+const LOOP_CORNER = 0.03
 const RAIL_SIDES = 20
 const STAR_LIMIT = 220
 /** Most copies of each part that can be in sight. */
-const LIMITS = { rail_post: 60, pylon: 80, deck_lip: 40 }
+const LIMITS = { rail_post: 110, pylon: 80, deck_lip: 40 }
 const WRECK_SPACE = 11
 const SHADOW_RANGE = 80
 /** Distance between refreshes of what is near enough to cast shadows. */
@@ -25,7 +31,19 @@ const REFRESH = 20
 /** Number of the paint for the deck in a tunnel. The others come in three colours. */
 const TUNNEL_SCHEME = 3
 /** What the arrows before an edge ask for: a jump, a double jump, to just go on, or nothing, because a wall leads on. */
-const SIGNALS: Record<Exit, number> = { jump: 0, wide: 1, ramp: 2, rails: 2, pads: 2, board: 3 }
+const SIGNALS: Record<Exit, number> = { jump: 0, wide: 1, ramp: 2, rails: 2, pads: 2, board: 3, mega: 2, loop: 3, helix: 3, corkscrew: 3 }
+/** Metres in front of a helix that stay free of piles, because it passes there on another level, the radius of its post, and how far that stands out on top. */
+const HELIX_ROOM = 11
+const POST = { radius: 0.32, over: 0.6 }
+/** Height at which a pile is as long as its model. */
+const PILE_REACH = -SEA_LEVEL + 0.6
+/** Metres from the deck down to the beam on top of the piles. */
+const PILE_CAP = 0.32
+/** Marks the floor of a loop, in the same place as the signals. */
+const LOOP_KIND = 5
+/** Metres from the middle of the track to its painted lines: between two lanes, and along the edge. */
+const LANE_LINE = 1.125
+const BORDER_LINE = 3.06
 
 const deckPaint = /* glsl */`
 float hash1(float n) { return fract(sin(n * 78.233) * 43758.5453); }
@@ -136,11 +154,11 @@ function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
       // Painted shoulders.
       float shoulder = abs(o) - 3.12;
       color = mix(color, ground.shoulder, ink(-shoulder));
-      float border = ink(abs(abs(o) - 3.06) - 0.055);
+      float border = ink(abs(abs(o) - ${BORDER_LINE}) - 0.055);
       color = mix(color, ground.line, border);
       // Dashed lane lines.
       float dash = abs(fract(along / 3.2) - 0.5) * 3.2 - 0.62;
-      float dashes = ink(max(abs(abs(o) - 1.125) - 0.034, dash));
+      float dashes = ink(max(abs(abs(o) - ${LANE_LINE}) - 0.034, dash));
       color = mix(color, ground.line, 0.82 * dashes);
       glow += ground.line * (border + 0.5 * dashes) * ground.lit * (1.0 + 2.2 * uDusk);
       if (dark) glow += uTunnelLight * (border + 0.7 * dashes) * 0.16 * (0.45 + 0.55 * smoothstep(0.55, 1.0, fract((along - uTunnel.x) * 0.055 - uTime * 1.25)));
@@ -193,7 +211,8 @@ function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
       polish *= 1.0 - contact;
       occlusion = 1.0 - 0.3 * smoothstep(3.3, 3.6, abs(o));`,
     lighting: groundLighting,
-    mirror: 'polish * 0.85',
+    // What a loop would mirror is nowhere in the picture.
+    mirror: `polish * 0.85 * step(vInfo.z, ${(LOOP_KIND - 0.5).toFixed(1)}) * smoothstep(0.985, 0.998, abs(normalize(cross(dFdx(vWorld), dFdy(vWorld))).y))`,
   })
 }
 
@@ -252,7 +271,8 @@ function guideMaterial(): T.Material {
     surface: /* glsl */`
       float across = vDeck.x - vInfo.z;
       float ahead = vInfo.y - vDeck.y;
-      float side = ink(abs(abs(across) - 0.98) - 0.05);
+      // Lights up the lines that the lane has already.
+      float side = ink(min(abs(abs(vDeck.x) - ${LANE_LINE}), abs(abs(vDeck.x) - ${BORDER_LINE})) - 0.06);
       float arrow = inkAt(chevron(vec2(across, -(mod(ahead, 1.9) - 0.95) + 0.2), 0.52, 0.12), fwidth(ahead) + 0.78 * fwidth(across));
       float runner = fract(ahead * 0.16 + uTime * 1.4);
       float run = 0.4 + 0.6 * smoothstep(0.4, 0.85, runner) * (1.0 - smoothstep(0.85, 1.0, runner));
@@ -260,6 +280,48 @@ function guideMaterial(): T.Material {
       diffuseColor = vec4(vec3(0.05, 0.85, 0.8), max(side, arrow) * fade);
       glow = vec3(0.05, 1.0, 0.92) * run * mix(0.35, 2.4, uDusk);`,
   })
+}
+
+/** The track of a loop: its floor inside, and its back and its sides outside. The floor takes the paint of the decks, squeezed to its width. */
+function loopSurfaces(loop: Loop, scheme: number): { floor: T.BufferGeometry; shell: T.BufferGeometry } {
+  const full = loopLength(loop), pace = loopPace(loop), steps = Math.ceil(full / LOOP_CORNER), spot = newSpot(), origin = loop.start / METER
+  const build = (across: readonly { o: number; down: number; normal: (up: T.Vector3, right: T.Vector3) => T.Vector3 }[], name: 'deckAt' | 'edgeAt'): T.BufferGeometry => {
+    const positions: number[] = [], normals: number[] = [], marks: number[] = [], faces: number[] = [], infos: number[] = []
+    for (let i = 0; i <= steps; i++) {
+      const angle = full * i / steps, { lane } = loopAt(loop, angle), { position, right, up } = spotAt(loop, angle, spot)
+      const near = Math.min(angle, full - angle) / LOOP_NARROWS, half = T.MathUtils.lerp(HALF_TRACK, TURN_HALF[loop.shape], T.MathUtils.smoothstep(near, 0, 1))
+      // It starts and ends as wide as the decks, and in line with them.
+      const middle = lane * LANE_WIDTH * (T.MathUtils.smoothstep(near, 0, 1) - 1), along = origin + pace * angle
+      for (const { o, down, normal } of across) {
+        const at = position.clone().addScaledVector(right, middle + o * half).addScaledVector(up, -down)
+        positions.push(at.x, at.y, at.z + origin)
+        normals.push(...normal(up, right).toArray())
+        if (name === 'deckAt') marks.push(o * HALF_TRACK, along)
+        else marks.push(down, along)
+        infos.push(origin, origin + pace * full, LOOP_KIND, scheme)
+      }
+    }
+    const width = across.length
+    for (let i = 0; i < steps; i++) for (let j = 0; j < width - 1; j++) {
+      const a = i * width + j
+      faces.push(a, a + 1, a + width, a + width, a + 1, a + width + 1)
+    }
+    const geometry = new T.BufferGeometry()
+    geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+    geometry.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
+    geometry.setAttribute(name, new T.Float32BufferAttribute(marks, 2))
+    if (name === 'deckAt') geometry.setAttribute('deckInfo', new T.Float32BufferAttribute(infos, 4))
+    geometry.setIndex(faces)
+    return geometry
+  }
+  const floor = build(Array.from({ length: 13 }, (_, i) => i / 6 - 1).map(o => ({ o, down: 0, normal: up => up })), 'deckAt')
+  // From the right edge down, across the back, and up again on the left.
+  const shell = build([
+    { o: 1, down: 0, normal: (_, right) => right }, { o: 1, down: FASCIA, normal: (_, right) => right },
+    { o: 1, down: FASCIA, normal: up => up.clone().negate() }, { o: -1, down: FASCIA, normal: up => up.clone().negate() },
+    { o: -1, down: FASCIA, normal: (_, right) => right.clone().negate() }, { o: -1, down: 0, normal: (_, right) => right.clone().negate() },
+  ], 'edgeAt')
+  return { floor, shell }
 }
 
 /** The skirt below both sides and both ends of a deck, facing outward. */
@@ -345,9 +407,11 @@ function railGeometry(rail: Rail): T.BufferGeometry {
   return geometry
 }
 
+type Part = Deck | Rail | Loop
+
 export class Track {
   readonly root = new T.Group()
-  private readonly surfaces = new Map<Deck | Rail, T.Object3D>()
+  private readonly surfaces = new Map<Part, T.Object3D>()
   private readonly stamps: Record<string, Stamp> = {}
   private readonly stars: Stamp
   private readonly deck: T.Material
@@ -381,6 +445,7 @@ export class Track {
       group.add(mesh)
       this.add(rail, group)
     }
+    for (const loop of course.loops) if (loop.end >= run.x - BEHIND && !this.surfaces.has(loop)) this.add(loop, this.coil(loop, course))
     const layout = `${Math.floor(run.x / METER / REFRESH)} ${course.decks[0].id} ${course.decks.length} ${course.rails[0]?.start} ${course.rails.length}`
     if (layout !== this.layout) {
       this.layout = layout
@@ -389,12 +454,39 @@ export class Track {
     this.placeStars(run, time)
   }
 
-  private add(part: Deck | Rail, group: T.Object3D): void {
+  private coil(loop: Loop, course: Run['course']): T.Group {
+    const before = course.decks.find(({ end }) => end === loop.start), { floor, shell } = loopSurfaces(loop, (before?.id ?? 0) % 3), group = new T.Group()
+    // Lines and arrows of light show from afar where the way goes.
+    const lit = floor.clone(), infos = lit.getAttribute('deckInfo'), from = loop.start / METER
+    for (let i = 0; i < infos.count; i++) infos.setXYZW(i, from, from + loopLength(loop) * loopPace(loop), 0, 0)
+    group.add(new T.Mesh(lit, this.guide))
+    for (const mesh of [new T.Mesh(floor, this.deck), new T.Mesh(shell, this.edge)]) {
+      mesh.castShadow = mesh.receiveShadow = true
+      group.add(mesh)
+    }
+    if (loop.shape === 'helix') group.add(this.post(loop))
+    group.position.z = -loop.start / METER
+    return group
+  }
+
+  /** What a helix winds around. */
+  private post({ start, from, to, radius }: Loop): T.Mesh {
+    const top = Math.max(-from, -to) / HEIGHT + POST.over, bottom = SEA_LEVEL - 1
+    const geometry = new T.CylinderGeometry(POST.radius, POST.radius * 1.3, top - bottom, 16)
+    // The steel of the edges, below their coloured stripes.
+    geometry.setAttribute('edgeAt', new T.Float32BufferAttribute(new Array<number>(geometry.getAttribute('position').count).fill(0.45).flatMap((down, i) => [down, i]), 2))
+    const mesh = new T.Mesh(geometry, this.edge)
+    mesh.position.set(center(start / METER) - radius, (top + bottom) / 2, 0)
+    mesh.castShadow = mesh.receiveShadow = true
+    return mesh
+  }
+
+  private add(part: Part, group: T.Object3D): void {
     this.surfaces.set(part, group)
     this.root.add(group)
   }
 
-  private drop(part: Deck | Rail, group: T.Object3D): void {
+  private drop(part: Part, group: T.Object3D): void {
     this.root.remove(group)
     for (const child of group.children) (child as T.Mesh).geometry.dispose()
     this.surfaces.delete(part)
@@ -402,7 +494,7 @@ export class Track {
 
   private platform(deck: Deck, course: Run['course']): T.Group {
     const group = new T.Group()
-    const rise = (x: number): number => (rampRise(deck, x) - deck.y) / HEIGHT
+    const rise = (x: number): number => -groundAt(deck, x) / HEIGHT
     const info = [deck.start / METER, deck.end / METER, SIGNALS[deck.exit] + (deck.boost - 1) / 10, tunnelDeck(legAt(deck.start / METER)).start === deck.start ? TUNNEL_SCHEME : deck.id % 3]
     const top = new T.Mesh(sweep(deck.start, deck.end, rise, [{ x1: -HALF_TRACK, y1: 0, x2: HALF_TRACK, y2: 0 }], info, 4), this.deck)
     const sides = new T.Mesh(skirt(deck, rise), this.edge)
@@ -428,7 +520,7 @@ export class Track {
   /** Painted lines that open a path in one lane. */
   private guideLines(deck: Deck, rise: (x: number) => number, middle: number, start: number, to: number): T.Mesh {
     const from = Math.max(start, deck.start)
-    const lines = new T.Mesh(sweep(from, to, x => rise(x) + 0.006, [{ x1: middle - 1.1, y1: 0, x2: middle + 1.1, y2: 0 }], [from / METER, to / METER, middle, 0], 1), this.guide)
+    const lines = new T.Mesh(sweep(from, to, x => rise(x) + 0.006, [{ x1: middle - 1.2, y1: 0, x2: middle + 1.2, y2: 0 }], [from / METER, to / METER, middle, 0], 1), this.guide)
     lines.position.z = (deck.start - from) / METER
     lines.receiveShadow = true
     return lines
@@ -438,23 +530,27 @@ export class Track {
     const { stamps } = this
     const matrix = new T.Matrix4(), turn = new T.Quaternion(), at = new T.Vector3(), size = new T.Vector3(1, 1, 1)
     const up = new T.Vector3(0, 1, 0)
-    const put = (name: string, x: number, across: number, height: number, flipped = false): void => {
+    const put = (name: string, x: number, across: number, height: number, flipped = false, stretch = 1): void => {
       const s = x / METER
       turn.setFromAxisAngle(up, heading(s) + (flipped ? Math.PI : 0))
       at.set(center(s) + across, height, -s)
-      stamps[name].add(matrix.compose(at, turn, size), s > shadowsUntil)
+      stamps[name].add(matrix.compose(at, turn, size.set(1, stretch, 1)), s > shadowsUntil)
     }
     for (const stamp of Object.values(stamps)) stamp.clear()
     for (const deck of course.decks) {
-      const top = -deck.y / HEIGHT
-      put('deck_lip', deck.start, 0, top)
-      put('deck_lip', deck.end, 0, top + rampRise(deck, deck.end) / HEIGHT, true)
+      const heightAt = (x: number): number => -groundAt(deck, x) / HEIGHT
+      // A loop goes on from one deck and into the next without an edge.
+      if (!course.loops.some(({ end }) => end === deck.start)) put('deck_lip', deck.start, 0, heightAt(deck.start))
+      if (deck.exit !== 'loop' && deck.exit !== 'helix' && deck.exit !== 'corkscrew') put('deck_lip', deck.end, 0, heightAt(deck.end), true)
       const length = (deck.end - deck.start) / METER
       const count = Math.max(2, Math.round(Math.min(length, 150) / PYLON_SPACING))
       for (let i = 0; i < count; i++) {
         const x = deck.end - (0.9 + (Math.min(length, 150) - 1.8) * i / (count - 1)) * METER
-        if (deck.exit === 'ramp' && x > deck.end - RAMP_LENGTH) continue
-        put('pylon', x, 0, top)
+        if (x > deck.end - rampLength(deck) || (deck.exit === 'helix' && x > deck.end - HELIX_ROOM * METER) || course.loops.some(({ shape, end }) => shape === 'helix' && end === deck.start && x < end + HELIX_ROOM * METER)) continue
+        const top = heightAt(x)
+        // Stretched, its beam would sink away from the deck.
+        const stretch = Math.max(1, (top + PILE_REACH) / PILE_REACH)
+        put('pylon', x, 0, top + PILE_CAP * (stretch - 1), false, stretch)
       }
     }
     for (const rail of course.rails) {

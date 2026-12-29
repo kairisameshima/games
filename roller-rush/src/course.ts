@@ -1,17 +1,17 @@
-import { legAt, tunnelAfter } from './route.ts'
+import { BOARDWALK_CHUNK, jettyAt, legAt, tunnelAfter, venueOf, type Venue } from './route.ts'
 
 export const METER = 42
 export const HEIGHT = 94
 export const LANE_WIDTH = 2.25
 export const HALF_TRACK = 3.6
 const LANES = [-1, 0, 1] as const
-/** Metres without a lost shield after which the pace goes up a step. */
+/** Metres after which the pace goes up a step. A lost shield takes one step back. */
 export const PACE_STRETCH = 500
 export const PACE_STEP = 1.12
 /** Beyond this many steps nobody can react any more. */
 export const PACE_LIMIT = 8
-export const RAMP_LENGTH = 165
-export const RAMP_HEIGHT = 64
+/** Ramps rise like a parabola, over this length and to this height. */
+const RAMPS: Partial<Record<Exit, { length: number; height: number }>> = { ramp: { length: 165, height: 64 }, mega: { length: 380, height: 150 } }
 export const GATE_HEIGHT = 238
 const BARRIER_HEIGHT = 86
 const STACK_HEIGHT = 108
@@ -24,15 +24,23 @@ const PAD_INSET = 62
 /** Lane in which stars float along a wall. */
 const WALL_LINE = 1.5
 
-/** How she gets across the gap behind a deck. A ramp and pads throw her over, a wide gap takes a double jump, and at a board she rides the wall. */
-export type Exit = 'jump' | 'wide' | 'ramp' | 'rails' | 'pads' | 'board'
-/** `boost` is how much faster than the calm pace she is expected to reach its end. */
-export type Deck = { start: number; end: number; y: number; id: number; exit: Exit; boost: number }
+/** Track that leads over a gap in a curve: upright, lying flat and winding out over the water, or rolling over sideways on its way ahead. */
+export type Shape = 'loop' | 'helix' | 'corkscrew'
+/** How she gets across the gap behind a deck. A ramp and pads throw her over, a wide gap takes a double jump, and at a board she rides the wall. A huge ramp sends her up for a row of tricks, and a loop or a corkscrew takes her upside down. */
+export type Exit = 'jump' | 'wide' | 'ramp' | 'rails' | 'pads' | 'board' | 'mega' | Shape
+/** Part of a deck that leads up or, with a negative `rise`, down. */
+export type Slope = { start: number; length: number; rise: number }
+/** `y` is the height at which it starts. `boost` is how much faster than the calm pace she is expected to reach its end. */
+export type Deck = { start: number; end: number; y: number; slopes: readonly Slope[]; id: number; exit: Exit; boost: number }
 export type Rail = { start: number; end: number; y: number; lane: number }
 /** A stack breaks when she slides into it or lands on it. A mover walks in from the lane `from` and stands still in its own before she arrives. */
 export type Hazard = { kind: 'barrier' | 'gate' | 'wall' | 'stack'; x: number; y: number; half: number; lane: number; span: number; from?: number }
 /** A wall beside the track. `from` and `to` are the heights of the decks that it joins. */
 export type Board = { start: number; end: number; side: -1 | 1; from: number; to: number }
+/** The flight off a huge ramp. It leads from height to height along a fixed curve, so that it is the same at any pace. `beats` are the places along the course where a trick is due. */
+export type Flight = { start: number; end: number; from: number; to: number; beats: readonly number[] }
+/** Curved track between two decks. `radius` is in metres. A loop comes down beside where it went up, toward `side`, and a corkscrew turns that way. A helix comes back on another level. */
+export type Loop = { start: number; end: number; from: number; to: number; radius: number; side: -1 | 1; shape: Shape; turns: number }
 export type Pad = { x: number; y: number; lane: number }
 export type Pickup = { x: number; y: number; lane: number; taken: boolean }
 
@@ -46,20 +54,55 @@ const PAD_GAP = 0.83
 const BOARD_GAP = 1.72
 const TUNNEL_GAP = 0.46
 /** Seconds: the first rail, what every further one adds, how long each is, and how long two lie side by side. */
-const RAIL_GAP = 1.29
-const RAIL_MORE = 0.54
-const RAIL_LENGTH = 1.04
+const RAIL_GAP = 1.95
+const RAIL_LENGTH = 1.7
 const RAIL_OVERLAP = 0.5
+const RAIL_MORE = RAIL_LENGTH - RAIL_OVERLAP
 /** Most rails in a row. */
 const RAIL_SERIES = 3
+/** Seconds that she flies off a huge ramp, how high she gets above the straight line, and the shares of the way at which a trick is due. */
+const MEGA_TIME = 2.9
+const MEGA_PEAK = 560
+const MEGA_BEATS = [0.2, 0.4, 0.6, 0.8] as const
+/** Seconds that a loop should take, its least and largest radius in metres, and how far its two ends lie apart, in radii. */
+const LOOP_TIME = 2.9
+const LOOP_RADIUS = { min: 6.2, max: 9 }
+const LOOP_SPAN = 1.7
+/** Lanes from the middle at which it begins and ends. */
+const LOOP_LANE = 0.6
+/** A helix: its radius in metres, height of a turn, metres between its ends, and the speed in metres per second from which on it has two turns. */
+const HELIX = { radius: 8, height: 350, span: 2.2, twice: 24 }
+/** A corkscrew: its radius in metres, the seconds that a turn should take, and the speed in metres per second from which on it has two. */
+const CORKSCREW = { radius: 3.4, time: 2.3, twice: 17 }
+/** How high above the ground the track may climb in each place. The aquarium has a roof. */
+const CEILING: Readonly<Record<Venue, number>> = { pier: 950, school: 450, aquarium: 180 }
+/** Seconds that a climb takes and how steep it is on average, the least seconds of a dive and what it takes for every unit of height, and the seconds and steepness of a bump. */
+const CLIMB = { time: 1.6, grade: 0.52 }
+const DIVE = { time: 1.1, stretch: 1.6 }
+const BUMP = { time: 0.5, grade: 0.42 }
+/** Seconds before a tunnel by which the track has to be down on the ground, on top of what the way down takes. */
+const LANDFALL = 4
+/** Share of the places between obstacles that have a hill, and of the gaps on high ground that end far below. */
+const HILLY = 0.75
+const DROPS = 0.8
+/** Metres by which a deck may grow until there is room for a helix beside it. */
+const HELIX_WAIT = 44
+/** Speeds upward of a jump, and gravity. */
+export const PUSH = 835
+export const GRAVITY = 1960
 /** Metres of deck before and behind a tunnel, which lie on one deck without obstacles. */
 const TUNNEL_APPROACH = 10
 /** Seconds of the calm pace that another deck takes at the least, with the gap before it. */
 const DECK_ROOM = 3.4
 /** The first deck on which each thing turns up, one at a time so that it can be learned. */
-const FIRST = { wall: 3, ramp: 3, wide: 5, stack: 6, pads: 7, hop: 8, board: 9, mover: 10, crawl: 11 }
+const FIRST = { wall: 3, ramp: 3, loop: 4, hill: 5, helix: 5, corkscrew: 6, stack: 6, mega: 7, wide: 8, board: 9, hop: 10, pads: 11, mover: 10, crawl: 11 }
 /** From here on anything can come. */
 const FREE = 12
+
+/** The deck that ends in each kind of gap for the first time. */
+const INTRODUCED: Readonly<Partial<Record<number, Exit>>> = {
+  1: 'rails', [FIRST.ramp]: 'ramp', [FIRST.loop]: 'loop', [FIRST.helix]: 'helix', [FIRST.corkscrew]: 'corkscrew', [FIRST.mega]: 'mega', [FIRST.wide]: 'wide', [FIRST.board]: 'board', [FIRST.hop]: 'rails', [FIRST.pads]: 'pads',
+}
 
 export function openingAt(hazards: readonly Hazard[], x: number): number {
   return LANES.find(lane => !hazards.some(h => h.x === x && h.lane === lane))!
@@ -83,9 +126,85 @@ export function clamp(value: number, min = 0, max = 1): number {
   return Math.min(max, Math.max(min, value))
 }
 
-export function rampRise(deck: Deck, x: number): number {
-  if (deck.exit !== 'ramp') return 0
-  return RAMP_HEIGHT * clamp((x - deck.end + RAMP_LENGTH) / RAMP_LENGTH) ** 2
+/** Length of the ramp at the end of a deck, or 0 if there is none. */
+export function rampLength({ exit }: Deck): number {
+  return RAMPS[exit]?.length ?? 0
+}
+
+function smooth(t: number): number {
+  const x = clamp(t)
+  return x * x * (3 - 2 * x)
+}
+
+function rampRise(deck: Deck, x: number): number {
+  const ramp = RAMPS[deck.exit]
+  return ramp ? ramp.height * clamp((x - deck.end + ramp.length) / ramp.length) ** 2 : 0
+}
+
+/** How steep a ramp is at a point, as height by length. */
+function rampSlope(deck: Deck, x: number): number {
+  const ramp = RAMPS[deck.exit]
+  return ramp ? 2 * ramp.height / ramp.length * clamp((x - deck.end + ramp.length) / ramp.length) : 0
+}
+
+/** Height of a deck with its hills, but without a ramp at its end. Heights count downward. */
+function deckTop({ y, slopes }: Pick<Deck, 'y' | 'slopes'>, x: number): number {
+  return slopes.reduce((top, { start, length, rise }) => top - rise * smooth((x - start) / length), y)
+}
+
+/** Height of what she skates on. */
+export function groundAt(deck: Deck, x: number): number {
+  return deckTop(deck, x) - rampRise(deck, x)
+}
+
+/** How steep that is, as height by length. Uphill is positive. */
+export function gradeAt(deck: Deck, x: number): number {
+  return deck.slopes.reduce((grade, { start, length, rise }) => {
+    const t = clamp((x - start) / length)
+    return grade + rise / length * 6 * t * (1 - t)
+  }, rampSlope(deck, x))
+}
+
+/** Height of a flight, and how fast it changes along the course. Heights count downward. */
+export function flightAt({ start, end, from, to }: Flight, x: number): { y: number; slope: number } {
+  const t = clamp((x - start) / (end - start))
+  return { y: from + (to - from) * t - 4 * MEGA_PEAK * t * (1 - t), slope: (to - from - 4 * MEGA_PEAK * (1 - 2 * t)) / (end - start) }
+}
+
+/** How much a flight bends, for whoever wants to know where it leads. */
+export function flightBend({ start, end }: Flight): number {
+  return 8 * MEGA_PEAK / (end - start) ** 2
+}
+
+/** Radians from the beginning of a loop, helix or corkscrew to its end. */
+export function loopLength({ turns }: Loop): number {
+  return 2 * Math.PI * turns
+}
+
+/** Metres of the way for every radian. */
+export function loopPace(loop: Loop): number {
+  return loop.shape === 'corkscrew' ? (loop.end - loop.start) / METER / loopLength(loop) : loop.radius
+}
+
+/** How far a corkscrew has rolled over, in radians. It begins and ends gently. */
+export function corkscrewRoll(loop: Loop, angle: number): number {
+  const full = loopLength(loop)
+  return full * smooth(angle / full)
+}
+
+/** A point of a loop, `angle` radians after its beginning: along the course, metres ahead of that and to the side, height, lanes from the middle. */
+export function loopAt(loop: Loop, angle: number): { x: number; ahead: number; aside: number; y: number; lane: number } {
+  const { start, end, from, to, radius, side } = loop, t = angle / loopLength(loop), x = start + (end - start) * t
+  // It lies on the side of the sea.
+  if (loop.shape === 'helix') return { x, ahead: radius * Math.sin(angle), aside: -radius * (1 - Math.cos(angle)), y: from + (to - from) * t, lane: 0 }
+  if (loop.shape === 'corkscrew') {
+    const roll = corkscrewRoll(loop, angle)
+    return { x, ahead: 0, aside: side * radius * Math.sin(roll), y: from + (to - from) * t - radius * (1 - Math.cos(roll)) * HEIGHT, lane: 0 }
+  }
+  return {
+    x, ahead: radius * Math.sin(angle), aside: 0, y: from + (to - from) * t - radius * (1 - Math.cos(angle)) * HEIGHT,
+    lane: side * LOOP_LANE * (2 * t * t * (3 - 2 * t) - 1),
+  }
 }
 
 export function seeded(seed: number): () => number {
@@ -107,19 +226,34 @@ export function tunnelDeck(leg: number): { start: number; end: number } {
 }
 
 export class Course {
-  decks: Deck[] = [{ start: -2200, end: 580, y: 0, id: 0, exit: 'jump', boost: 1 }]
+  decks: Deck[] = [{ start: -2200, end: 580, y: 0, slopes: [], id: 0, exit: 'jump', boost: 1 }]
   rails: Rail[] = []
   boards: Board[] = []
+  flights: Flight[] = []
+  loops: Loop[] = []
   pads: Pad[] = []
   hazards: Hazard[] = []
   stars: Pickup[] = []
-  /** Where the current stretch without a lost shield began. */
+  /** Where she would have started to reach the present pace without losing a shield. */
   cleanFrom = 0
   private random: () => number
   /** The lane that the stars lead along. It is always open. */
   private line = 0
+  /** What had to turn up on an earlier deck, but found no room before a tunnel. */
+  private readonly late: Exit[] = []
+  private readonly shown = new Set<Exit>()
+  /** She has been shown how to hop from rail to rail. */
+  private hopped = false
+  /** Height of the track where it is being built, and its hills so far. */
+  private y = 0
+  private slopes: Slope[] = []
+  private readonly first: Venue
+  /** The helix behind the last deck, if there is one. */
+  private winding: { turns: number; rise: number } | null = null
 
-  constructor(seed: number) {
+  /** `first` is the place where the course begins. */
+  constructor(seed: number, first: Venue) {
+    this.first = first
     this.random = seeded(seed)
     this.extend(0)
   }
@@ -129,15 +263,21 @@ export class Course {
     return clamp(Math.floor((x - this.cleanFrom) / (PACE_STRETCH * METER)), 0, PACE_LIMIT)
   }
 
+  /** A shield was lost: one step less, and what she has covered of the next one stays. */
+  slowDown(x: number): void {
+    const steps = Math.min((x - this.cleanFrom) / (PACE_STRETCH * METER), PACE_LIMIT)
+    this.cleanFrom = x - Math.max(0, steps - 1) * PACE_STRETCH * METER
+  }
+
   extend(x: number): void {
     while (this.decks[this.decks.length - 1].end < x + 148 * METER) this.append()
     const behind = x - 1300
-    for (const list of [this.decks, this.rails, this.boards]) while (list.length && list[0].end < behind) list.shift()
+    for (const list of [this.decks, this.rails, this.boards, this.flights, this.loops]) while (list.length && list[0].end < behind) list.shift()
     for (const list of [this.pads, this.hazards, this.stars]) while (list.length && list[0].x < behind) list.shift()
   }
 
   private tempoAt(x: number): Tempo {
-    // Gaps stay as wide as the calm pace can jump, because a lost shield brings it back at any moment. Everything else is laid out
+    // Gaps stay as wide as the calm pace can jump, because a lost shield brings it back for a moment. Everything else is laid out
     // for the speed she will have here, and half of what the pace adds to it is taken from the time between obstacles.
     const calm = calmPace(x), boost = PACE_STEP ** this.paceAt(x)
     return { calm, speed: calm * boost, stride: calm * Math.sqrt(boost), boost, difficulty: clamp(x / 33000) }
@@ -152,34 +292,73 @@ export class Course {
 
   private append(): void {
     const last = this.decks[this.decks.length - 1], id = last.id + 1, tempo = this.tempoAt(last.end)
-    const y = id < 3 ? 0 : clamp(last.y + (Math.floor(this.random() * 3) - 1) * 55, -55, 55)
-    const { start, clear } = this.cross(last, y, tempo)
+    const y = this.level(last, id, tempo), { start, clear } = this.cross(last, y, tempo)
     const tunnel = tunnelDeck(legAt(last.end / METER))
+    this.y = y
+    this.slopes = []
     if (start === tunnel.start) {
+      const due = INTRODUCED[id]
+      if (due) this.late.push(due)
       this.trail(start + tempo.speed * 0.9, tunnel.end - tempo.speed * 0.6, y - 68, y - 68, 0, 12)
-      this.decks.push({ ...tunnel, y, id, exit: 'jump', boost: PACE_STEP ** this.paceAt(tunnel.end) })
+      this.decks.push({ ...tunnel, y, slopes: [], id, exit: 'jump', boost: PACE_STEP ** this.paceAt(tunnel.end) })
       return
     }
     // The last deck of a leg ends exactly one jump before the tunnel.
     const limit = tunnel.start - calmPace(tunnel.start) * TUNNEL_GAP
-    const cursor = this.obstruct(id, y, Math.max(clear, start + tempo.stride * (1.12 - tempo.difficulty * 0.32)), limit, tempo)
+    this.winding = null
+    const cursor = this.obstruct(id, Math.max(clear, start + tempo.stride * (1.12 - tempo.difficulty * 0.32)), limit, tempo)
     let exit = this.choose(id, last.exit)
     let end = cursor + this.runUp(exit, tempo)
-    if (end + this.crossing(exit, tempo) + tempo.speed * 1.6 > limit) exit = 'jump'
+    if (exit === 'helix') for (let wait = 0; wait < HELIX_WAIT * METER && !(this.winding = this.helix(end, tempo)); wait += 4 * METER) end += 4 * METER
+    if (end + this.crossing(exit, tempo) + tempo.speed * 1.6 > limit || limit - end < tempo.calm * DECK_ROOM || (exit === 'helix' && !this.winding)) {
+      if ((!this.shown.has(exit) || (exit === 'rails' && !this.hopped)) && exit !== 'jump' && !this.late.includes(exit)) this.late.push(exit)
+      exit = 'jump'
+    }
     if (exit === 'jump') end = cursor + this.runUp(exit, tempo)
     if (limit - end < tempo.calm * DECK_ROOM) end = limit
-    this.decks.push({ start, end, y, id, exit, boost: PACE_STEP ** this.paceAt(end) })
+    this.shown.add(exit)
+    this.decks.push({ start, end, y, slopes: this.slopes, id, exit, boost: PACE_STEP ** this.paceAt(end) })
+  }
+
+  /** Height at which the next deck starts. On high ground a gap may end far below. */
+  private level({ end, exit }: Deck, id: number, { calm }: Tempo): number {
+    if (id < 3) return 0
+    if (exit === 'helix') return this.y - this.winding!.rise
+    const near = tunnelDeck(legAt(end / METER)).start - end < calm * DECK_ROOM
+    const step = (Math.floor(this.random() * 3) - 1) * 55, drop = this.random() < DROPS ? 200 + this.random() * 350 : 0
+    const y = -this.y > 220 && (exit === 'jump' || exit === 'mega') && drop ? this.y + Math.min(drop, -this.y) : this.y + step
+    return clamp(y, near ? -55 : -this.ceiling(end), 55)
+  }
+
+  private venueAt(x: number): Venue {
+    return venueOf(legAt(x / METER), this.first)
+  }
+
+  private ceiling(x: number): number {
+    return CEILING[this.venueAt(x)]
+  }
+
+  /** The helix that fits at a point: its turns, and by how much it leads up or down. Null where there is no room beside the track, or no height to go to. */
+  private helix(x: number, { speed }: Tempo): { turns: number; rise: number } | null {
+    const chunk = (metres: number): number => Math.floor((x / METER + metres) / BOARDWALK_CHUNK)
+    if (this.venueAt(x) !== 'pier' || jettyAt(chunk(-HELIX.radius - 3)) || jettyAt(chunk(HELIX.radius + 5))) return null
+    for (const turns of speed / METER > HELIX.twice ? [2, 1] : [1]) {
+      const rise = HELIX.height * turns
+      if (-this.y >= rise) return { turns, rise: -rise }
+      if (this.ceiling(x) + this.y >= rise) return { turns, rise }
+    }
+    return null
   }
 
   private choose(id: number, before: Exit): Exit {
-    if (id === 1 || id === FIRST.hop) return 'rails'
-    if (id === FIRST.ramp) return 'ramp'
-    if (id === FIRST.wide) return 'wide'
-    if (id === FIRST.pads) return 'pads'
-    if (id === FIRST.board) return 'board'
-    if (id < FIRST.wide) return 'jump'
+    const due = INTRODUCED[id]
+    if (due) return due
+    if (id < FIRST.loop) return 'jump'
+    const winds = this.venueAt(this.decks.at(-1)!.end) === 'pier'
+    const late = id > FIRST.pads ? this.late.findIndex(exit => exit !== before && (winds || exit !== 'helix')) : -1
+    if (late >= 0) return this.late.splice(late, 1)[0]
     const roll = this.random()
-    const exit: Exit = roll < 0.17 ? 'wide' : roll < 0.33 ? 'ramp' : roll < 0.52 ? 'rails' : id < FREE ? 'jump' : roll < 0.64 ? 'pads' : roll < 0.77 ? 'board' : 'jump'
+    const exit: Exit = roll < 0.15 ? 'wide' : roll < 0.29 ? 'ramp' : roll < 0.47 ? 'rails' : id < FREE ? 'jump' : roll < 0.58 ? 'pads' : roll < 0.69 ? 'board' : roll < 0.75 ? 'mega' : roll < 0.81 ? 'loop' : roll < 0.89 ? 'corkscrew' : roll < 0.97 ? winds ? 'helix' : 'loop' : 'jump'
     // Two of a kind in a row would be a rhythm of their own.
     return exit === before ? 'jump' : exit
   }
@@ -187,61 +366,82 @@ export class Course {
   /** Deck between the last obstacle and the edge. */
   private runUp(exit: Exit, { stride, speed }: Tempo): number {
     const room = stride * (0.28 + this.random() * 0.48)
-    if (exit === 'ramp') return room + RAMP_LENGTH
+    if (exit === 'ramp' || exit === 'mega') return room + RAMPS[exit]!.length
+    if (exit === 'loop' || exit === 'helix' || exit === 'corkscrew') return speed * 0.6
     if (exit === 'pads') return room + speed * 0.35
     // Time to change lanes twice before the wall.
     return exit === 'board' ? speed * 1.75 : room
   }
 
   /** The most that a gap can take. */
-  private crossing(exit: Exit, { calm, speed }: Tempo): number {
+  private crossing(exit: Exit, tempo: Tempo): number {
+    const { calm, speed } = tempo
     if (exit === 'rails') return speed * (RAIL_GAP + RAIL_MORE * (RAIL_SERIES - 1))
+    if (exit === 'mega') return speed * MEGA_TIME
+    if (exit === 'helix') return HELIX.span * METER
+    if (exit === 'corkscrew') return this.corkscrewSize(tempo).length
+    if (exit === 'loop') return LOOP_RADIUS.max * LOOP_SPAN * METER
     return calm * (exit === 'board' ? BOARD_GAP : WIDE_GAP)
   }
 
   /** Lays what leads across the gap behind a deck. Returns where the next one starts, and from where on something may stand in the way. */
   private cross(last: Deck, y: number, tempo: Tempo): { start: number; clear: number } {
-    const { calm, speed, difficulty } = tempo, { end, exit } = last
+    const { calm, speed, difficulty } = tempo, { end, exit } = last, from = this.y
     const over = (seconds: number): { start: number; landing: number } => ({ start: end + calm * seconds, landing: end + speed * seconds })
     if (exit === 'rails') return this.layRails(last, y, tempo)
     if (exit === 'board') return this.layBoard(last, y, tempo)
+    if (exit === 'mega') return this.layFlight(last, y, tempo)
+    if (exit === 'loop') return this.layLoop(last, y, tempo)
+    if (exit === 'corkscrew') return this.layCorkscrew(last, y, tempo)
+    if (exit === 'helix') return this.layHelix(last, y, tempo)
     if (exit === 'pads') {
       const { start, landing } = over(PAD_GAP)
-      for (const lane of LANES) this.pads.push({ x: end - PAD_INSET, y: last.y, lane })
-      this.trail(end - speed * 0.02, landing, last.y - 128, y - 140, 208, 7)
+      for (const lane of LANES) this.pads.push({ x: end - PAD_INSET, y: this.y, lane })
+      this.trail(end - speed * 0.02, landing, this.y - 128, y - 140, 208, 7)
       // Out of reach, unless she slams onto the pad or adds a flip.
-      this.trail(end + speed * 0.34, end + speed * 0.8, last.y - 500, last.y - 500, 34, 4)
+      this.trail(end + speed * 0.34, end + speed * 0.8, this.y - 500, this.y - 500, 34, 4)
       return { start, clear: end + speed * 1.85 }
     }
     if (exit === 'wide') {
       const { start, landing } = over(WIDE_GAP)
-      this.trail(end - speed * 0.13, end + speed * 0.27, last.y - 129, last.y - 236, 32, 4)
-      this.trail(end + speed * 0.4, landing + speed * 0.04, last.y - 314, y - 224, 98, 6)
+      this.trail(end - speed * 0.13, end + speed * 0.27, this.y - 129, this.y - 236, 32, 4)
+      this.trail(end + speed * 0.4, landing + speed * 0.04, this.y - 314, y - 224, 98, 6)
       return { start, clear: end + speed * 1.7 }
     }
     if (exit === 'ramp') {
       const { start, landing } = over(RAMP_GAP)
-      this.trail(end, landing, last.y - 126, y - 200, 167, 6)
+      this.trail(end, landing, this.y - 126, y - 200, 167, 6)
       return { start, clear: end + speed * 1.36 }
     }
     const tunnel = tunnelDeck(legAt(end / METER)).start, natural = over(0.42 + this.random() * (0.09 + difficulty * 0.08))
-    const start = tunnel - end < calm * DECK_ROOM / 2 ? tunnel : natural.start
-    this.trail(end - speed * 0.13, natural.landing + speed * 0.11, last.y - 133, y - 136, 106, 5)
+    // Seconds that a drop adds to the flight.
+    const longer = Math.max(0, (Math.sqrt(PUSH ** 2 + 2 * GRAVITY * (y - from)) - PUSH) / GRAVITY)
+    const start = tunnel - end < calm * DECK_ROOM / 2 ? tunnel : natural.start + calm * longer * 0.5
+    if (y - from > 110) {
+      const flight = 2 * PUSH / GRAVITY + longer
+      for (let i = 1; i <= 8; i++) {
+        const t = flight * i / 9
+        this.stars.push({ x: end + speed * (t - 0.1), y: from - 71 - PUSH * t + GRAVITY / 2 * t * t, lane: this.line, taken: false })
+      }
+      return { start, clear: end + speed * (1.3 + longer) }
+    }
+    this.trail(end - speed * 0.13, natural.landing + speed * 0.11, this.y - 133, y - 136, 106, 5)
     return { start, clear: end + speed * 1.2 }
   }
 
   /** One rail, three side by side the first time, or a row of them in changing lanes that she hops along. */
   private layRails(last: Deck, y: number, { speed, difficulty }: Tempo): { start: number; clear: number } {
-    const { end, id } = last, top = Math.min(last.y, y) - 52
-    const row = id === FIRST.hop ? 2 : id < FIRST.hop ? 1 : 1 + Math.floor(this.random() * (1.2 + difficulty * (RAIL_SERIES - 1.2)))
+    const { end, id } = last, top = Math.min(this.y, y) - 52
+    const row = id === 1 ? 1 : !this.hopped ? 2 : 1 + Math.floor(this.random() * (1.2 + difficulty * (RAIL_SERIES - 1.2)))
     const start = end + speed * (RAIL_GAP + RAIL_MORE * (row - 1))
+    this.hopped ||= row > 1
     let from = end + speed * 0.21
-    this.trail(end - speed * 0.1, from + speed * 0.29, last.y - 140, top - 103, 86, 5)
+    this.trail(end - speed * 0.1, from + speed * 0.29, this.y - 140, top - 103, 86, 5)
     for (let i = 0; i < row; i++) {
       const final = i === row - 1, to = final ? start + 48 : from + speed * RAIL_LENGTH
       this.rails.push({ start: from, end: to, y: top, lane: this.line })
       if (id === 1) for (const lane of [-1, 1]) this.rails.push({ start: from, end: to, y: top, lane })
-      this.trail(from + speed * 0.55, to - (final ? 22 : speed * 0.2), top - 63, top - 63, 0, 4)
+      this.trail(from + speed * 0.55, to - (final ? 22 : speed * 0.2), top - 63, top - 63, 0, 7)
       if (final) break
       this.shiftLine()
       from = to - speed * RAIL_OVERLAP
@@ -254,11 +454,89 @@ export class Course {
     const { end } = last, start = end + calm * BOARD_GAP
     const side = this.line === 0 ? (this.random() < 0.5 ? -1 : 1) : this.line as -1 | 1
     this.line = side
-    this.boards.push({ start: end - speed * 0.7, end: start + speed * 0.28, side, from: last.y, to: y })
-    this.trail(end - speed * 1.2, end - speed * 0.7, last.y - 68, last.y - 68, 0, 4)
-    this.trail(end - speed * 0.2, start - speed * 0.05, last.y - 150, y - 150, 74, 8, side * WALL_LINE)
+    this.boards.push({ start: end - speed * 0.7, end: start + speed * 0.28, side, from: this.y, to: y })
+    this.trail(end - speed * 1.2, end - speed * 0.7, this.y - 68, this.y - 68, 0, 4)
+    this.trail(end - speed * 0.2, start - speed * 0.05, this.y - 150, y - 150, 74, 8, side * WALL_LINE)
     // She comes off the wall a little later than from a jump.
     return { start, clear: start + speed * 1.5 }
+  }
+
+  /** A flight over a gap that nothing else could cross. */
+  private layFlight(last: Deck, y: number, { speed }: Tempo): { start: number; clear: number } {
+    const start = last.end, end = start + speed * MEGA_TIME
+    const flight: Flight = { start, end, from: this.y - RAMPS.mega!.height, to: y, beats: MEGA_BEATS.map(t => start + (end - start) * t) }
+    this.flights.push(flight)
+    for (let i = 1; i <= 14; i++) {
+      const x = start + (end - start) * i / 15
+      this.stars.push({ x, y: flightAt(flight, x).y - 71, lane: this.line, taken: false })
+    }
+    return { start: end - speed * 0.4, clear: end + speed * 0.75 }
+  }
+
+  private layLoop(last: Deck, y: number, { speed }: Tempo): { start: number; clear: number } {
+    const start = last.end, radius = clamp(speed / METER * LOOP_TIME / (2 * Math.PI), LOOP_RADIUS.min, LOOP_RADIUS.max), end = start + radius * LOOP_SPAN * METER
+    this.loops.push({ start, end, from: this.y, to: y, radius, side: this.random() < 0.5 ? -1 : 1, shape: 'loop', turns: 1 })
+    return this.comeOut(end, y, speed)
+  }
+
+  /** Winds out over the water, up or down. */
+  private layHelix(last: Deck, y: number, { speed }: Tempo): { start: number; clear: number } {
+    const start = last.end, end = start + HELIX.span * METER
+    this.loops.push({ start, end, from: this.y, to: y, radius: HELIX.radius, side: -1, shape: 'helix', turns: this.winding!.turns })
+    return this.comeOut(end, y, speed)
+  }
+
+  private corkscrewSize({ speed }: Tempo): { turns: number; length: number } {
+    const turns = speed / METER > CORKSCREW.twice ? 2 : 1
+    return { turns, length: speed * CORKSCREW.time * turns }
+  }
+
+  private layCorkscrew(last: Deck, y: number, tempo: Tempo): { start: number; clear: number } {
+    const start = last.end, { turns, length } = this.corkscrewSize(tempo), end = start + length
+    this.loops.push({ start, end, from: this.y, to: y, radius: CORKSCREW.radius, side: this.random() < 0.5 ? -1 : 1, shape: 'corkscrew', turns })
+    return this.comeOut(end, y, tempo.speed)
+  }
+
+  /** Curved track always lets her go in the middle. */
+  private comeOut(end: number, y: number, speed: number): { start: number; clear: number } {
+    this.line = 0
+    this.trail(end + speed * 0.3, end + speed * 0.8, y - 68, y - 68, 0, 5)
+    return { start: end, clear: end + speed * 1.1 }
+  }
+
+  /** A stretch without obstacles that leads up or down. Returns where it ends. */
+  private slope(start: number, length: number, rise: number): number {
+    const before = { y: this.y, slopes: [{ start, length, rise }] }
+    this.slopes.push(...before.slopes)
+    this.y -= rise
+    const count = Math.max(2, Math.round(length / 210))
+    for (let i = 0; i < count; i++) {
+      const x = start + length * (i + 0.5) / count
+      this.stars.push({ x, y: deckTop(before, x) - 68, lane: this.line, taken: false })
+    }
+    return start + length
+  }
+
+  /** Lays a hill where one fits. Returns where the next obstacle could stand. */
+  private roll(id: number, cursor: number, limit: number, { speed, stride }: Tempo): number {
+    const level = -this.y, room = limit - cursor, dive = Math.max(speed * DIVE.time, level * DIVE.stretch), rest = stride * 0.7
+    // Down in good time, or she would come over the top of the tunnel.
+    if (level > 55 && room < dive + speed * LANDFALL) return this.slope(cursor, dive, -level) + rest
+    const above = this.ceiling(cursor) - level, first = id === FIRST.hill
+    if (id < FIRST.hill || this.slopes.length > 3 || (!first && this.random() > HILLY)) return cursor
+    const climb = speed * CLIMB.time, bump = speed * BUMP.time, kind = this.random()
+    // What goes up here has to come down before the tunnel as well.
+    const roomy = room > climb + (level + climb * CLIMB.grade) * DIVE.stretch + speed * (LANDFALL + 1)
+    // The lower she is, the more likely it goes up.
+    if (roomy && above > 150 && (first || kind < 0.25 + 0.4 * above / (above + level))) return this.slope(cursor, climb, Math.min(climb * CLIMB.grade, above)) + rest
+    if (level > 200 && kind < 0.55) return this.slope(cursor, dive, -level * (0.5 + this.random() * 0.5)) + rest
+    const wave = Math.min(bump * BUMP.grade, kind < 0.8 && level > 120 ? level : above)
+    if (wave < 40 || room < bump * 6 + speed * LANDFALL) return cursor
+    // Bumps, or dips if there is height to lose.
+    const up = kind < 0.8 && level > 120 ? -1 : 1
+    let end = cursor
+    for (let i = 0; i < 2 + Math.floor(this.random() * 2); i++) end = this.slope(this.slope(end, bump, up * wave), bump, -up * wave)
+    return end + rest
   }
 
   /** The clear line always moves by one lane, even on successive walls. */
@@ -267,15 +545,18 @@ export class Course {
   }
 
   /** Puts obstacles on a deck, from `cursor` on. Returns where the next one could stand. */
-  private obstruct(id: number, y: number, cursor: number, limit: number, tempo: Tempo): number {
+  private obstruct(id: number, cursor: number, limit: number, tempo: Tempo): number {
     const { stride, calm, difficulty } = tempo
-    const count = id <= FREE ? 1 : Math.floor(this.random() * (2.5 + difficulty + this.paceAt(cursor) * 0.35))
+    // Something that waits for room gets it.
+    const count = id <= FREE ? 1 : this.late.length ? 0 : Math.floor(this.random() * (2.5 + difficulty + this.paceAt(cursor) * 0.35))
     // Where no other deck fits in any more before the tunnel, obstacles fill the rest.
     for (let i = 0; cursor < limit - stride * 0.8 && (i < count || limit - cursor < calm * DECK_ROOM); i++) {
-      cursor += this.place(id, cursor, y, tempo)
+      cursor = this.roll(id, cursor, limit, tempo)
+      if (cursor >= limit - stride * 0.8) break
+      cursor += this.place(id, cursor, this.y, tempo)
       cursor += stride * (1.43 - difficulty * 0.44 + this.random() * 0.32)
     }
-    return cursor
+    return this.roll(id, cursor, limit, tempo)
   }
 
   /** One obstacle with its stars. Returns the length by which it is longer than others. */

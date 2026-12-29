@@ -95,7 +95,9 @@ void main() {
   color = mix(color, foamLight, clamp(foam, 0.0, 1.0) * 0.6);
   // Under the track and the boardwalk the water loses the sky.
   color *= mix(1.0, 0.42, (1.0 - smoothstep(3.2, 4.4, abs(o))) * 0.6 + smoothstep(4.2, 6.5, o));
-  gl_FragColor = vec4(applyHaze(color, vWorld), 1.0 - 0.9 * (1.0 - smoothstep(60.0, 120.0, range)));
+  // From high above, looking down, there is nothing in the picture that it could mirror.
+  float steep = smoothstep(9.0, 13.0, cameraPosition.y - vWorld.y) * smoothstep(0.35, 0.65, -ray.y);
+  gl_FragColor = vec4(applyHaze(color, vWorld), 1.0 - 0.9 * (1.0 - smoothstep(60.0, 120.0, range)) * (1.0 - steep));
 }
 `
 

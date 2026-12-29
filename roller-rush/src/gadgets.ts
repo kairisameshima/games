@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { CRAWL_HALF, HEIGHT, laneOf, LANE_WIDTH, METER, type Board, type Course, type Hazard } from './course.ts'
+import { CRAWL_HALF, groundAt, HEIGHT, laneOf, LANE_WIDTH, METER, type Board, type Course, type Hazard } from './course.ts'
 import { Debris } from './debris.ts'
 import { Stamp, type Kit } from './kit.ts'
 import { center, heading } from './path.ts'
@@ -113,7 +113,7 @@ export class Gadgets {
     this.swing(course, time, setAt)
     this.walk(run, time, setAt)
     for (const stamps of this.sets.values()) for (const piece of MOVING) stamps[piece].commit()
-    const floor = -course.decks.find(({ end }) => end > run.x)!.y / HEIGHT
+    const floor = -groundAt(course.decks.find(({ end }) => end > run.x)!, run.x) / HEIGHT
     for (const debris of this.debris.values()) debris.update(dt, floor)
   }
 

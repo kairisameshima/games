@@ -6,11 +6,10 @@ import { handheld } from './device.ts'
 import { finishGeometry, part, Stamp, type Kit } from './kit.ts'
 import { center, heading } from './path.ts'
 import { METER, seeded } from './course.ts'
-import type { Stretch } from './route.ts'
+import { BOARDWALK_CHUNK as CHUNK, jettyAt, type Stretch } from './route.ts'
 import { FLOOR, type Frame } from './scenery.ts'
 import { sweep } from './sweep.ts'
 
-const CHUNK = 28
 /** The visible stretch is laid out again each time the skater has covered this many metres. */
 const STEP = 14
 const BEHIND = 12
@@ -305,8 +304,4 @@ function shuffled<V>(list: readonly V[], random: () => number): V[] {
     [out[i], out[j]] = [out[j], out[i]]
   }
   return out
-}
-
-function jettyAt(k: number): boolean {
-  return ((k % 3) + 3) % 3 === 1
 }

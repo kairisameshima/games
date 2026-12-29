@@ -180,21 +180,21 @@ export class Glow {
     wheelLight.uHeat.value.copy(this.tint)
     wheelLight.uHeated.value = power * (0.8 + 0.6 * flare)
 
-    const s = run.x / METER, height = -run.y / HEIGHT
-    pool.visible = look !== null && run.grounded && !run.grinding
+    const s = run.x / METER, height = -run.y / HEIGHT, rolls = run.grounded && !run.grinding && !run.loop
+    pool.visible = look !== null && rolls
     if (look) {
       pool.position.set(center(s) + run.lane * LANE_WIDTH, height + 0.012, -s + 0.25)
       pool.scale.set(1.1 + 0.5 * flare, 1.7 + 0.6 * flare, 1)
       pool.material.uniforms.uColor.value.copy(this.tint)
       pool.material.uniforms.uStrength.value = look.pool * power * (0.5 + 1.1 * flare) * (1 - 0.5 * atmosphere.uDusk.value)
     }
-    if (look && power > 0.5 && run.grounded && !run.grinding) {
+    if (look && power > 0.5 && rolls) {
       this.owed += look.shed * dt
       const colors = this.sparks(look)
       for (; this.owed >= 1; this.owed--) this.effects.shed(feet[Math.random() < 0.5 ? 0 : 1], travel, colors[Math.floor(Math.random() * colors.length)])
     }
     this.waveAge = Math.min(1, this.waveAge + dt / WAVE_TIME)
-    wave.visible = look !== null && this.waveAge < 1 && !run.grinding
+    wave.visible = look !== null && this.waveAge < 1 && !run.grinding && !run.loop
     if (wave.visible) {
       // It stays with her for the most part, or it would be out of sight at once.
       const at = s - this.waveAge * 0.9

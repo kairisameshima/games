@@ -3,11 +3,11 @@ import type { Cue } from './run.ts'
 
 /** Tones that glide from one pitch to another, in hertz. */
 const TONES: Partial<Record<Cue, readonly [from: number, to: number]>> = {
-  pop: [190, 470], flip: [380, 850], launch: [160, 850], shield: [650, 1840], save: [1120, 122], hop: [330, 990], ride: [150, 620], bounce: [210, 980], slam: [120, 1240],
+  pop: [190, 470], flip: [380, 850], launch: [160, 850], shield: [650, 1840], save: [1120, 122], hop: [330, 990], ride: [150, 620], bounce: [210, 980], slam: [120, 1240], mega: [90, 1180], loop: [140, 720], helix: [520, 210], corkscrew: [240, 640],
 }
 /** Noise through a filter that closes: how bright it starts, and how many seconds it takes. */
 const HITS: Partial<Record<Cue, readonly [brightness: number, duration: number]>> = {
-  crash: [990, 0.41], land: [990, 0.11], grind: [3600, 0.23], ride: [2100, 0.34], smash: [3100, 0.3], slam: [1400, 0.3],
+  crash: [990, 0.41], land: [990, 0.11], grind: [3600, 0.23], ride: [2100, 0.34], smash: [3100, 0.3], mega: [2600, 0.6], loop: [2200, 0.8], helix: [1900, 0.7], corkscrew: [2050, 0.75], slam: [1400, 0.3],
 }
 /** Something with a skin or a body that is struck: its pitch at the stroke and after it, and how many seconds it rings. */
 const DRUMS: Partial<Record<Cue, readonly [struck: number, rings: number, duration: number]>> = {
@@ -34,7 +34,8 @@ const SCALE = [0, 2, 4, 7, 9]
 
 export class Sounds {
   muted = false
-  private context?: AudioContext
+  /** The music plays through the same one, because it is the one that the player's first tap opens. */
+  readonly context?: AudioContext
   private wheels?: GainNode
   private rumble?: BiquadFilterNode
   private buffer?: AudioBuffer

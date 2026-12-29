@@ -52,6 +52,8 @@ for (const { name, aspect, portrait } of SCREENS) {
         lens.fov = fov
         lens.updateProjectionMatrix()
         lens.updateMatrixWorld()
+        // The chase camera watches a loop from outside instead.
+        if (run.loop) continue
         const s = run.x / METER, skates = -run.y / HEIGHT
         for (const length of [0, MathUtils.lerp(HEAD, SLIDING_HEAD, run.crouch)]) {
           const lying = RIDE_ANGLE * run.tilt

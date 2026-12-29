@@ -1,13 +1,15 @@
 import * as T from 'three'
+import { newSpot, spotAt } from './coils.ts'
 import { calm } from './device.ts'
 import { Filmer } from './filmer.ts'
 import { center, curvature } from './path.ts'
 import type { Performer } from './performer.ts'
-import { clamp, HEIGHT, LANE_WIDTH, METER } from './course.ts'
+import { clamp, HEIGHT, LANE_WIDTH, loopLength, loopPace, METER, type Loop } from './course.ts'
 import type { Run } from './run.ts'
 import { SEA_LEVEL } from './water.ts'
 
 const { damp, lerp, smoothstep, DEG2RAD } = T.MathUtils
+const UP = new T.Vector3(0, 1, 0)
 const TITLE_BLEND = 1.05
 /** Seconds it takes to go from one camera to the other in the middle of a run. */
 const SWITCH_TIME = 0.7
@@ -18,6 +20,18 @@ const ASIDE_TIME = 0.9
 const ASIDE = 0.45
 /** Radians that the camera leans with her when she rides a wall. */
 const RIDE_LEAN = 0.23
+/** In a loop the camera rides along: metres behind her along the track and above it, in the wide and in the close view, and its angle of view. */
+const LOOP_RIDE = { behind: [4.2, 2.9], above: [2.2, 1.45], fov: 68 } as const
+/** Metres in which it goes over to that, and back. */
+const LOOP_BLEND = 4
+/** Metres ahead at which it looks on a slope, and the share of the slope behind her by which it stands higher or lower. */
+const SLOPE_AHEAD = 5
+const SLOPE_BEHIND = 0.55
+/** For players who want less motion it watches from the side instead, upright: radii and metres toward the sea, radii behind the middle, and radii up. */
+const LOOP_VIEW = { aside: 2, further: 3.5, behind: 0.8, height: 1 }
+/** Share of her height that the camera goes along with in a jump, and in a flight off a huge ramp. */
+const JUMP_ALONG = 0.55
+const FLIGHT_ALONG = 0.92
 /** Her knees are not quite straight in the title pose. */
 const SLOUCH = 0.03
 
@@ -51,6 +65,8 @@ export class ChaseCamera {
   private tall = 0
   private lane = 0
   private lift = 0
+  /** Metres that the ground rises with every metre. */
+  private grade = 0
   private floor = 0
   private air = 0
   private dip = 0
@@ -62,6 +78,12 @@ export class ChaseCamera {
   private surge = 0
   private kicked = 0
   private blend = 0
+  /** The loop that she is on or has just left, and how far around she is. It counts on behind the loop, until the camera is out as well. */
+  private track: { loop: Loop; angle: number } | null = null
+  private readonly rideEye = new T.Vector3()
+  private readonly spot = newSpot()
+  private readonly rideTurn = new T.Quaternion()
+  private rideShare = 0
   private readonly look = new T.Vector3()
   private readonly filmer = new Filmer(calm)
   /** The low camera right behind her, instead of the wide view from above. */
@@ -94,7 +116,8 @@ export class ChaseCamera {
 
   /** Cuts to the chase, or to the title screen. */
   reset(title: boolean): void {
-    this.lane = this.lift = this.floor = this.air = this.dip = this.dipRate = this.roll = this.trauma = this.surge = this.kicked = this.wreck = 0
+    this.lane = this.lift = this.grade = this.floor = this.air = this.dip = this.dipRate = this.roll = this.trauma = this.surge = this.kicked = this.wreck = 0
+    this.track = null
     this.blend = title ? 0 : 1
     this.reveal = title ? 1 : 0
     this.band = null
@@ -118,15 +141,20 @@ export class ChaseCamera {
 
   update(run: Run, performer: Performer, dt: number, time: number, ready: boolean): void {
     const { lens } = this
-    const s = run.x / METER
+    const s = run.x / METER + run.ahead
     if (!ready) this.blend = Math.min(1, this.blend + dt / TITLE_BLEND)
     this.reveal = 1 - eased(this.blend)
     const portrait = clamp((1.25 - lens.aspect) / 0.75)
     const height = -run.y / HEIGHT
+    // Down a drop it comes along before she lands.
     if (run.grounded) this.floor = damp(this.floor, height, 14, dt)
+    else if (height < this.floor) this.floor = damp(this.floor, height, 7, dt)
     this.air = damp(this.air, run.grounded || run.riding ? 0 : 1, 6, dt)
     if (run.riding) this.wall = run.riding.side
-    this.lift = damp(this.lift, Math.max(-0.75, this.floor * 0.45 + height * 0.55), 8, dt)
+    // A jump shows as a jump, but a flight off a huge ramp would take her out of the picture.
+    const along = run.flight ? FLIGHT_ALONG : JUMP_ALONG
+    this.lift = damp(this.lift, Math.max(-0.75, this.floor * (1 - along) + height * along), run.flight ? 12 : 8, dt)
+    this.grade = damp(this.grade, run.grounded && !run.loop ? -Math.tan(run.angle) * METER / HEIGHT : 0, 4, dt)
     this.lane = damp(this.lane, run.lane * LANE_WIDTH, 8.5, dt)
     this.dipRate += (-120 * this.dip - 15 * this.dipRate) * dt
     this.dip += this.dipRate * dt
@@ -143,8 +171,8 @@ export class ChaseCamera {
     const behind = 4.35 + 0.75 * portrait + 0.35 * speed + this.surge * 0.5
     const riderX = run.lane * LANE_WIDTH
     const lateral = lerp(this.lane, riderX, 0.4 * portrait) * (0.8 + portrait * 0.14)
-    const chase = new T.Vector3(center(s - behind) + lateral, 2.34 + 0.5 * portrait + this.lift + this.dip, -(s - behind))
-    const focus = new T.Vector3(center(s + 6.2) * 0.42 + center(s) * 0.58 + riderX * 0.3 + this.lane * 0.5, 0.98 + this.lift + this.air * 0.16 + this.dip * 0.5 - portrait * 0.1, -(s + 2.6))
+    const chase = new T.Vector3(center(s - behind) + lateral, 2.34 + 0.5 * portrait + this.lift + this.dip - this.grade * behind * SLOPE_BEHIND, -(s - behind))
+    const focus = new T.Vector3(center(s + 6.2) * 0.42 + center(s) * 0.58 + riderX * 0.3 + this.lane * 0.5, 0.98 + this.lift + this.grade * SLOPE_AHEAD + this.air * 0.16 + this.dip * 0.5 - portrait * 0.1, -(s + 2.6))
     let chaseFov = 56 + portrait * 13 + speed * 7 + this.surge * 9
     let roll = this.roll
     this.closing = clamp(this.closing + (this.close ? dt : -dt) / SWITCH_TIME)
@@ -155,6 +183,11 @@ export class ChaseCamera {
       chaseFov = lerp(chaseFov, shot.fov, share)
       roll = lerp(roll, shot.roll, share)
     } else this.filmer.reset()
+
+    if (run.loop) this.track = { loop: run.loop, angle: run.around }
+    else if (this.track) this.track.angle = loopLength(this.track.loop) + (run.x - this.track.loop.end) / METER / loopPace(this.track.loop)
+    const riding = this.track !== null && this.rideAlong(this.track, performer, portrait)
+    if (!riding) this.track = null
 
     // Title position: low and off to one side, looking into the sun, with the skates in frame.
     const drift = Math.sin(time * 0.23) * 0.09
@@ -213,7 +246,49 @@ export class ChaseCamera {
       pitch + shakePitch * (jolt * 0.05 + buzz), yaw + shakeYaw * (jolt * 0.045 + buzz * 0.7),
       (roll + this.wall * RIDE_LEAN * run.tilt * (calm ? 0 : 1)) * (1 - this.reveal) + shakeYaw * jolt * 0.04 - 1.2 * DEG2RAD * this.reveal,
     )
+    if (riding && !run.crash) {
+      lens.position.lerp(this.rideEye, this.rideShare)
+      lens.quaternion.slerp(this.rideTurn, this.rideShare)
+      lens.fov = lerp(lens.fov, LOOP_RIDE.fov + 8 * portrait, this.rideShare)
+      lens.updateProjectionMatrix()
+    }
     lens.updateMatrixWorld(true)
+  }
+
+  /** Works out where the camera is while she goes around a loop. Returns whether it still has to do with it. */
+  private rideAlong({ loop, angle }: { loop: Loop; angle: number }, performer: Performer, portrait: number): boolean {
+    const near = eased(this.closing), full = loopLength(loop), pace = loopPace(loop), { spot } = this
+    const last = angle - (lerp(...LOOP_RIDE.behind, near) + 0.8 * portrait) / pace, blend = LOOP_BLEND / pace
+    // On the flat in front of the loop and behind it, it is where it would be anyway.
+    this.rideShare = Math.min(smoothstep(angle, 0, blend), 1 - smoothstep(last, full, full + blend))
+    if (last > full + blend) return false
+    const target = performer.middle
+    if (calm && loop.shape === 'loop') {
+      const at = (loop.start + loop.end) / 2 / METER - loop.radius * LOOP_VIEW.behind
+      this.rideEye.set(center(at) - loop.radius * LOOP_VIEW.aside - LOOP_VIEW.further, loop.radius * LOOP_VIEW.height - loop.from / HEIGHT, -at)
+      this.rideShare *= 1 - smoothstep(angle, full - 0.8, full)
+      this.rideTurn.setFromRotationMatrix(new T.Matrix4().lookAt(this.rideEye, target, UP))
+      return true
+    }
+    const on = clamp(last, 0, full)
+    spotAt(loop, on, spot)
+    this.rideEye.copy(spot.position)
+    if (last !== on) {
+      // Before its beginning and behind its end the course goes on along its own line.
+      const s = (last < 0 ? loop.start : loop.end) / METER + (last - on) * pace
+      this.rideEye.x = center(s)
+      this.rideEye.z = -s
+    }
+    if (calm && loop.shape === 'corkscrew') {
+      // Upright, along the line that the track winds around.
+      this.rideEye.set(center(-this.rideEye.z), loop.radius + lerp(-loop.from, -loop.to, on / full) / HEIGHT, this.rideEye.z)
+      this.rideTurn.setFromRotationMatrix(new T.Matrix4().lookAt(this.rideEye, target, UP))
+      return true
+    }
+    this.rideEye.addScaledVector(spot.up, lerp(...LOOP_RIDE.above, near))
+    spotAt(loop, clamp((on + Math.min(angle, full)) / 2, 0, full), spot)
+    this.rideTurn.setFromRotationMatrix(new T.Matrix4().lookAt(this.rideEye, target, spot.up))
+    return true
   }
 
   /** Focus distance for depth of field. */

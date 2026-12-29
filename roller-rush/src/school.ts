@@ -282,6 +282,7 @@ export class School implements Scenery {
   private readonly bays: Bay[] = []
   private readonly crowd: Crowd
   private readonly river: Riverside
+  private lift: Frame['lift'] = () => 0
   private stretch: Stretch = { from: 0, to: 0 }
   private start = Number.NaN
 
@@ -305,6 +306,7 @@ export class School implements Scenery {
   }
 
   update(frame: Frame): void {
+    this.lift = frame.lift
     const { s, time, stretch } = frame
     this.river.update(frame)
     const start = Math.floor((s - BEHIND) / STEP) * STEP
@@ -397,8 +399,8 @@ export class School implements Scenery {
       const kind = ['pennants', 'nations', 'lanterns'][i % 3]
       this.put(kind, anchorS, LAMP.across, 0, 1, 4.6 + (i % 3) * 0.6)
     }
-    for (let i = 0; i < 3; i++) this.put('track_bunting', start + 7 + i * 4, -4.2, 0, 1, 7.5)
-    if (Math.floor(start / 150) !== Math.floor((start - CHUNK) / 150)) this.put('track_arch', Math.ceil(start / 150) * 150, 0, 0, 1, FLOOR)
+    for (let i = 0; i < 3; i++) this.put('track_bunting', start + 7 + i * 4, -4.2, 0, 1, 7.5 + this.lift(start + 7 + i * 4))
+    if (Math.floor(start / 150) !== Math.floor((start - CHUNK) / 150)) this.put('track_arch', Math.ceil(start / 150) * 150, 0, 0, 1, FLOOR + this.lift(Math.ceil(start / 150) * 150))
     this.trees(k, random)
     this.gather(start, random)
   }

@@ -1,14 +1,15 @@
 import * as T from 'three'
 import { GRINDS } from './clips.ts'
+import { facing, newSpot, spotAt } from './coils.ts'
 import { Body } from './motion.ts'
 import {
-  APEX, CARVE_RIGHT, CHANNELS, DUCK, IDLE, LAND, LAUNCH, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, strideTime, STYLES, TRICKS, trickShape, trickTurn, TWIRL, waver,
+  APEX, CARVE_RIGHT, CHANNELS, DUCK, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, strideTime, STYLES, TRICKS, trickShape, trickTurn, TWIRL, waver,
   type Channel, type Pose, type Style, type Trick,
 } from './moves.ts'
 import type { Outfit } from './outfits.ts'
 import { center, curvature, heading } from './path.ts'
 import type { Rig } from './rig.ts'
-import { clamp, HALF_TRACK, HEIGHT, LANE_WIDTH, METER, rampRise } from './course.ts'
+import { clamp, groundAt, HALF_TRACK, HEIGHT, LANE_WIDTH, loopAt, METER } from './course.ts'
 import type { Run, Stage } from './run.ts'
 import type { Skater } from './skater.ts'
 import { Strands } from './strands.ts'
@@ -30,7 +31,7 @@ const FLAT = 80 * Math.PI / 180
 /** Seconds from touching down to skating on. */
 const LANDING_TIME = 0.46
 /** Seconds that she holds a pose for a well-timed tap, and how much of it she shows if the tap was only good. */
-const STYLE_TIMES: Readonly<Record<Stage, number>> = { air: 0.4, rail: 0.4, wall: 0.4, slide: 0.42 }
+const STYLE_TIMES: Readonly<Record<Stage, number>> = { air: 0.4, rail: 0.4, wall: 0.4, slide: 0.42, loop: 0.4 }
 const HALF_STYLE = 0.6
 /** Share of that time in which a turn is over. A ride can end 0.3 seconds after a tap, and she has to land on her skates. */
 const TURNED = 0.74
@@ -109,9 +110,11 @@ export class Performer {
   private styled = 1
   private flair = 0
   private stage: Stage = 'air'
-  private readonly rounds: Record<Stage, number> = { air: 0, rail: 0, wall: 0, slide: 0 }
+  private readonly rounds: Record<Stage, number> = { air: 0, rail: 0, wall: 0, slide: 0, loop: 0 }
   /** Side of the wall that she rode last. */
   private wall = 1
+  /** Where she is on a loop. */
+  private readonly spot = newSpot()
   private readonly position = new T.Vector3()
   private readonly velocity = new T.Vector3()
   private readonly lastPosition = new T.Vector3()
@@ -196,7 +199,10 @@ export class Performer {
   /** Shows a trick that fits where she is. After a perfect tap it is complete, with a turn where it has one. */
   strike(run: Run, perfect: boolean): void {
     const stage = this.stage = run.struck
-    this.style = STYLES[stage][this.rounds[stage]++ % STYLES[stage].length]
+    // Two flips at once would be a mess, and one that is not over at the landing would put her on her head.
+    const roomy = run.spin === 0 && this.remaining(run) > STYLE_TIMES[stage] * TURNED
+    do this.style = STYLES[stage][this.rounds[stage]++ % STYLES[stage].length]
+    while (this.style.trick && !roomy)
     this.hand = run.riding?.side ?? (run.grinding ? this.grindSide : this.jump % 2 ? 1 : -1)
     this.styled = 0
     this.flair = perfect ? 1 : HALF_STYLE
@@ -296,7 +302,7 @@ export class Performer {
 
   private choose(run: Run, ready: boolean): State {
     if (ready) return 'idle'
-    if (run.riding) return 'ride'
+    if (run.riding || run.loop) return 'ride'
     if (run.grinding) return 'grind'
     if (!run.grounded) return run.spin > 0.02 ? 'trick' : 'air'
     if (run.crouch > 0.3) return 'duck'
@@ -307,6 +313,7 @@ export class Performer {
     if (state === 'trick') return this.styling(trickShape(this.trick, 1 - run.spin))
     if (state === 'air') return this.styling(this.air(run, time))
     if (state === 'grind') return this.styling(this.grind(run, time))
+    if (run.loop) return this.styling(waver({ ...LOOPING }, time, 0.5))
     if (state === 'ride') return this.styling(waver({ ...(run.riding!.side > 0 ? RIDE_RIGHT : RIDE_LEFT) }, time, 0.45))
     const out = this.styling(this.ground(run, drive))
     return state === 'duck' ? waver(out, time, 0.2) : out
@@ -363,7 +370,7 @@ export class Performer {
   private remaining(run: Run): number {
     let best = 1
     for (const deck of run.course.decks) {
-      const x = run.landingX(deck.y)
+      const x = run.landing(deck)
       if (x >= deck.start - 40 && x <= deck.end) best = Math.min(best, (x - run.x) / Math.max(run.speed, 1))
     }
     for (const rail of run.course.rails) {
@@ -453,13 +460,20 @@ export class Performer {
     if (run.grinding) spin.multiply(new T.Quaternion().setFromAxisAngle(Y, -this.grindSide * 1.2 * smooth(0, 0.9, run.balance)))
     const slope = Math.atan(Math.tan(run.angle) * METER / HEIGHT)
     if (slope !== 0) spin.multiply(new T.Quaternion().setFromAxisAngle(X, -slope))
+    if (run.loop) {
+      const spot = spotAt(run.loop, run.around, this.spot), { y, lane } = loopAt(run.loop, run.around)
+      facing(spot, spin)
+      // She may still be on her way to its line.
+      this.position.copy(spot.position).addScaledVector(spot.right, (run.lane - lane) * LANE_WIDTH)
+      this.position.y += (y - run.y) / HEIGHT
+    }
     if (run.tilt > 0) spin.multiply(new T.Quaternion().setFromAxisAngle(Z, this.wall * RIDE_ANGLE * smooth(0, 1, run.tilt)))
     const pivot = new T.Vector3(0, this.style.turn === 'plant' && this.styled < 1 ? HANDSTAND : CENTRE_OF_MASS, 0)
     this.root.quaternion.copy(spin)
     this.root.position.copy(this.position)
     if (run.spin > 0 || (this.styled < 1 && this.flair === 1)) {
       const turnBy = this.flourish()
-      if (run.spin > 0) turnBy.premultiply(this.flip(1 - run.spin))
+      if (run.spin > 0) turnBy.premultiply(this.flip(this.trick, 1 - run.spin, this.jump % 2 ? 1 : -1))
       this.root.position.add(pivot.clone().applyQuaternion(spin)).sub(pivot.clone().applyQuaternion(spin.clone().multiply(turnBy)))
       this.root.quaternion.multiply(turnBy)
     }
@@ -476,30 +490,31 @@ export class Performer {
     this.hasLast = true
   }
 
-  /** Whole-body rotation for the current trick, eased so it whips through the middle and spots the landing. */
-  private flip(t: number): T.Quaternion {
-    const turned = FULL_TURN * trickTurn(this.trick, t)
-    const side = this.jump % 2 ? 1 : -1
-    if (this.trick === 'front' || this.trick === 'pike' || this.trick === 'webster') return new T.Quaternion().setFromAxisAngle(X, -turned)
-    if (this.trick === 'back' || this.trick === 'layout') return new T.Quaternion().setFromAxisAngle(X, turned)
-    if (this.trick === 'spin') return new T.Quaternion().setFromAxisAngle(Y, side * turned)
-    if (this.trick === 'spire') return new T.Quaternion().setFromAxisAngle(Y, side * turned * 2)
-    if (this.trick === 'side') return new T.Quaternion().setFromAxisAngle(Z, side * turned)
+  /** Whole-body rotation for a trick, eased so it whips through the middle and spots the landing. */
+  private flip(trick: Trick, t: number, side: number): T.Quaternion {
+    const turned = FULL_TURN * trickTurn(trick, t)
+    if (trick === 'front' || trick === 'pike' || trick === 'webster') return new T.Quaternion().setFromAxisAngle(X, -turned)
+    if (trick === 'back' || trick === 'layout') return new T.Quaternion().setFromAxisAngle(X, turned)
+    if (trick === 'spin') return new T.Quaternion().setFromAxisAngle(Y, side * turned)
+    if (trick === 'spire') return new T.Quaternion().setFromAxisAngle(Y, side * turned * 2)
+    if (trick === 'side') return new T.Quaternion().setFromAxisAngle(Z, side * turned)
     const twist = new T.Quaternion().setFromAxisAngle(Y, side * turned)
-    if (this.trick === 'twist') return new T.Quaternion().setFromAxisAngle(X, turned).multiply(twist)
-    if (this.trick === 'misty') return new T.Quaternion().setFromAxisAngle(X, -turned).multiply(twist)
+    if (trick === 'twist') return new T.Quaternion().setFromAxisAngle(X, turned).multiply(twist)
+    if (trick === 'misty') return new T.Quaternion().setFromAxisAngle(X, -turned).multiply(twist)
     // Lies back in the air and turns like a plate.
-    if (this.trick === 'flat') return twist.multiply(new T.Quaternion().setFromAxisAngle(X, FLAT * smooth(0, 0.25, t) * (1 - smooth(0.72, 0.98, t))))
+    if (trick === 'flat') return twist.multiply(new T.Quaternion().setFromAxisAngle(X, FLAT * smooth(0, 0.25, t) * (1 - smooth(0.72, 0.98, t))))
     // Lies down in the air and rolls over.
-    if (this.trick === 'superman') return new T.Quaternion().setFromAxisAngle(X, -FLAT * smooth(0, 0.25, t) * (1 - smooth(0.72, 0.98, t))).multiply(twist)
+    if (trick === 'superman') return new T.Quaternion().setFromAxisAngle(X, -FLAT * smooth(0, 0.25, t) * (1 - smooth(0.72, 0.98, t))).multiply(twist)
     const tilt = Math.sin(Math.PI * clamp(t)) * 1.05
     return new T.Quaternion().setFromAxisAngle(Z, side * tilt).multiply(new T.Quaternion().setFromAxisAngle(Y, side * turned * 2)).multiply(new T.Quaternion().setFromAxisAngle(X, -0.35 * Math.sin(Math.PI * t)))
   }
 
   /** Turn of the whole body in the trick of a tap. */
   private flourish(): T.Quaternion {
-    const t = this.styled, { turn } = this.style, out = new T.Quaternion()
-    if (this.flair < 1 || !turn) return out
+    const t = this.styled, { turn, trick } = this.style, out = new T.Quaternion()
+    if (this.flair < 1) return out
+    if (trick) return this.flip(trick, clamp(t / TURNED), this.hand)
+    if (!turn) return out
     // The stop upside down falls into the slow motion.
     if (turn === 'plant') return out.setFromAxisAngle(X, -Math.PI * (smooth(0, 0.28, t) + smooth(0.48, TURNED, t)))
     return out.setFromAxisAngle(turn === 'spin' ? Y : Z, this.hand * FULL_TURN * smooth(0.02, TURNED, t))
@@ -537,7 +552,7 @@ export class Performer {
       const across = base.x + x - center(at / METER)
       if (Math.abs(across) > HALF_TRACK) return null
       for (const deck of run.course.decks) {
-        if (at >= deck.start && at <= deck.end) return (rampRise(deck, at) - deck.y) / HEIGHT - base.y
+        if (at >= deck.start && at <= deck.end) return -groundAt(deck, at) / HEIGHT - base.y
       }
       return null
     }

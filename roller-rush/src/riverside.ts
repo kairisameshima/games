@@ -4,7 +4,6 @@ import { atmosphere, skyModel } from './atmosphere.ts'
 import { seeded } from './course.ts'
 import { handheld } from './device.ts'
 import { finishGeometry, part, Stamp, type Kit } from './kit.ts'
-import { loadTexture } from './library.ts'
 import { center, heading } from './path.ts'
 import type { Stretch } from './route.ts'
 import { FLOOR, type Frame, type Scenery } from './scenery.ts'
@@ -39,8 +38,12 @@ const LIMITS: Readonly<Record<string, number>> = {
   truss_bay: 42, bridge_pylon: 24,
 }
 
-function timber(width: number, height: number, depth: number, x: number, y: number, z: number, finish: string, tint: number): T.BufferGeometry {
-  return finishGeometry(new T.BoxGeometry(width, height, depth).translate(x, y, z), finish, tint)
+/** Metres between two bends of a long piece of the bank. */
+const BEND = 1.3
+
+/** A block that runs along the bank, with enough corners to follow the bends of the track. */
+function longBlock(width: number, height: number, depth: number, x: number, y: number, z: number, finish: string, tint: number): T.BufferGeometry {
+  return finishGeometry(new T.BoxGeometry(width, height, depth, 1, 1, Math.ceil(depth / BEND)).translate(x, y, z), finish, tint)
 }
 
 /** A thin tilted sliver standing on the lawn, the cheapest stand-in for a blade of grass. */
@@ -55,20 +58,23 @@ function blade(x: number, z: number, random: () => number): T.BufferGeometry {
 }
 
 /** One chunk of stone-and-concrete river bank: a grass shoulder over a terraced revetment down to the water.
- * Spans local Z from 0 to minus its length, so it tiles edge to edge like the boardwalk's own `bay()`. */
+ * Straight, and spans local Z from 0 to minus its length. `Banks` bends it to its place beside the track. */
 function bank(seed: number): T.BufferGeometry {
   const parts: T.BufferGeometry[] = [], length = CHUNK
   const lawnDepth = 2.3
-  parts.push(timber(lawnDepth, 0.16, length - 0.08, -lawnDepth / 2, -0.08, -length / 2, 'paint', 0x5d7a3e))
-  parts.push(timber(lawnDepth * 0.55, 0.05, length * 0.6, -lawnDepth * 0.4, 0.012, -length * 0.4, 'paint', 0x6d8c47))
-  parts.push(timber(0.16, 0.16, length, 0.08, 0.06, -length / 2, 'plaster', 0xb7b0a0))
+  parts.push(longBlock(lawnDepth, 0.16, length - 0.08, -lawnDepth / 2, -0.08, -length / 2, 'paint', 0x5d7a3e))
+  parts.push(longBlock(lawnDepth * 0.55, 0.05, length * 0.6, -lawnDepth * 0.4, 0.012, -length * 0.4, 'paint', 0x6d8c47))
+  parts.push(longBlock(0.16, 0.16, length, 0.08, 0.06, -length / 2, 'plaster', 0xb7b0a0))
+  // Toward the track the bank ends in a wall, or she would see under the lawn from above a gap.
+  const wall = FLOOR - SEA_LEVEL + 0.25
+  parts.push(longBlock(0.12, wall, length, 0.06, -wall / 2, -length / 2, 'plaster', 0x968d78))
   const steps = 6, runDepth = 2.7, drop = FLOOR - (SEA_LEVEL - 0.25)
   for (let i = 0; i < steps; i++) {
     const x0 = -lawnDepth - (i * runDepth) / steps, x1 = x0 - runDepth / steps
     const top = FLOOR - (i * drop) / steps
     const bottom = SEA_LEVEL - 0.25
     const tone = i % 2 ? 0x968d78 : 0x7e8a7c
-    parts.push(timber(x0 - x1 + 0.03, top - bottom, length - 0.1, (x0 + x1) / 2, (top + bottom) / 2, -length / 2, 'plaster', tone))
+    parts.push(longBlock(x0 - x1 + 0.03, top - bottom, length - 0.1, (x0 + x1) / 2, (top + bottom) / 2, -length / 2, 'plaster', tone))
   }
   // A scatter of grass blades breaks up the lawn's flat colour.
   const random = seeded(seed)
@@ -81,9 +87,59 @@ function bank(seed: number): T.BufferGeometry {
   return mergeGeometries(parts)
 }
 
-/** Banks that differ in their grass. Building one takes longer than a frame lasts, so they are made while loading and drawn again and again. */
-const BANKS = ['bank_a', 'bank_b', 'bank_c'] as const
-const BANK_LIMIT = 6
+/** Banks that differ in their grass. Building one takes longer than a frame lasts, so they are made while loading. */
+const BANK_KINDS = 3
+/** More than can be in sight at once, and a multiple of the kinds, so that a chunk always gets the same kind. */
+const BANK_PLACES = 12
+
+/** The river bank. Every piece in sight is bent along the track, because a straight one would drift metres away from it. */
+class Banks {
+  readonly root = new T.Group()
+  private readonly kinds = Array.from({ length: BANK_KINDS }, (_, i) => bank(i + 1))
+  private readonly places: { mesh: T.Mesh; laid: string }[]
+
+  constructor(material: T.Material) {
+    this.places = Array.from({ length: BANK_PLACES }, (_, i) => {
+      const kind = this.kinds[i % BANK_KINDS], geometry = new T.BufferGeometry()
+      for (const name of ['uv', 'color', 'finish']) geometry.setAttribute(name, kind.getAttribute(name))
+      for (const name of ['position', 'normal']) geometry.setAttribute(name, kind.getAttribute(name).clone())
+      geometry.setIndex(kind.index)
+      const mesh = new T.Mesh(geometry, material)
+      mesh.position.y = FLOOR
+      mesh.receiveShadow = true
+      mesh.frustumCulled = false
+      this.root.add(mesh)
+      return { mesh, laid: '' }
+    })
+  }
+
+  hide(): void {
+    for (const { mesh } of this.places) mesh.visible = false
+  }
+
+  /** Shows the bank of a chunk, squeezed into what is left of it where the stretch begins or ends. */
+  lay(k: number, start: number, end: number): void {
+    const index = ((k % BANK_PLACES) + BANK_PLACES) % BANK_PLACES, place = this.places[index], { mesh } = place
+    mesh.visible = true
+    const laid = `${start} ${end}`
+    if (laid === place.laid) return
+    place.laid = laid
+    mesh.position.z = -start
+    const kind = this.kinds[index % BANK_KINDS], share = (end - start) / CHUNK
+    const from = kind.getAttribute('position'), facing = kind.getAttribute('normal')
+    const position = mesh.geometry.getAttribute('position'), normal = mesh.geometry.getAttribute('normal')
+    const direction = new T.Vector3()
+    for (let i = 0; i < position.count; i++) {
+      const z = from.getZ(i) * share, s = start - z
+      position.setXYZ(i, center(s) + BANK_EDGE + from.getX(i), from.getY(i), z)
+      direction.fromBufferAttribute(facing, i)
+      direction.z -= Math.tan(heading(s)) * direction.x
+      direction.normalize()
+      normal.setXYZ(i, direction.x, direction.y, direction.z)
+    }
+    position.needsUpdate = normal.needsUpdate = true
+  }
+}
 
 function bankAt(k: number): boolean {
   return ((k % 5) + 5) % 5 !== 4
@@ -162,94 +218,6 @@ function hillsMesh(): T.Mesh {
   mesh.frustumCulled = false
   mesh.renderOrder = 1001
   return mesh
-}
-
-// ------------------------------------------------------------- falling leaves --
-
-/** UV rectangles inside src/assets/tex/autumn_leaf_c.webp (see LAYOUT in art/autumn.py). */
-const RECT_GINKGO = new T.Vector4(0.5, 0.25, 0.75, 0.5)
-const RECT_MAPLE = new T.Vector4(0.75, 0.25, 1.0, 0.5)
-const LEAF_COUNT = 240
-
-const leafVertex = /* glsl */`
-attribute vec3 aSeed;
-attribute float aKind;
-uniform float uTime;
-uniform vec3 uHero;
-uniform float uPixelRatio;
-varying float vKind;
-varying float vAngle;
-varying float vLight;
-varying float vFade;
-void main() {
-  float speed = 0.45 + aSeed.x * 0.5;
-  float t = uTime * speed + aSeed.y * 90.0;
-  float boxH = 7.5, boxW = 13.0, boxL = 24.0;
-  float fy = mod(t * 0.85, boxH);
-  vec3 base = uHero;
-  base.x += (fract(aSeed.x * 13.17) - 0.5) * boxW + sin(t * 1.05 + aSeed.z * 6.2832) * 0.6;
-  base.y += boxH * 0.52 - fy + 1.1;
-  base.z -= (fract(aSeed.y * 17.71) - 0.5) * boxL - 3.0;
-  vec4 mv = modelViewMatrix * vec4(base, 1.0);
-  gl_Position = projectionMatrix * mv;
-  float size = (0.1 + 0.07 * fract(aSeed.z * 9.31));
-  gl_PointSize = size * uPixelRatio * 420.0 / max(0.6, -mv.z);
-  vKind = aKind;
-  vAngle = t * (1.1 + aSeed.x * 1.6) + aSeed.y * 6.2832;
-  vLight = 0.72 + 0.28 * sin(t * 2.1 + aSeed.z * 6.2832);
-  vFade = smoothstep(0.0, 0.5, fy) * (1.0 - smoothstep(boxH - 0.6, boxH, fy));
-}
-`
-const leafFragment = /* glsl */`
-uniform sampler2D uAtlas;
-uniform vec4 uRectGinkgo;
-uniform vec4 uRectMaple;
-uniform vec3 uGold;
-uniform vec3 uRed;
-varying float vKind;
-varying float vAngle;
-varying float vLight;
-varying float vFade;
-void main() {
-  vec2 c = gl_PointCoord - 0.5;
-  float s = sin(vAngle), co = cos(vAngle);
-  vec2 r = vec2(c.x * co - c.y * s, c.x * s + c.y * co) + 0.5;
-  if (r.x < 0.0 || r.x > 1.0 || r.y < 0.0 || r.y > 1.0) discard;
-  vec4 rect = vKind < 0.5 ? uRectGinkgo : uRectMaple;
-  vec2 uv = rect.xy + r * (rect.zw - rect.xy);
-  vec4 tex = texture2D(uAtlas, uv);
-  if (tex.a < 0.5 || vFade < 0.02) discard;
-  vec3 tint = mix(uGold, uRed, vKind);
-  gl_FragColor = vec4(tex.rgb * tint * vLight, 1.0);
-}
-`
-
-class FallingLeaves {
-  readonly points: T.Points
-
-  constructor(atlas: T.Texture) {
-    const geometry = new T.BufferGeometry()
-    const seed = new Float32Array(LEAF_COUNT * 3), kind = new Float32Array(LEAF_COUNT)
-    const random = seeded(0x1eaf1eaf)
-    for (let i = 0; i < LEAF_COUNT; i++) {
-      seed.set([random(), random(), random()], i * 3)
-      kind[i] = random() < 0.55 ? 0 : 1
-    }
-    geometry.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(LEAF_COUNT * 3), 3))
-    geometry.setAttribute('aSeed', new T.Float32BufferAttribute(seed, 3))
-    geometry.setAttribute('aKind', new T.Float32BufferAttribute(kind, 1))
-    geometry.boundingSphere = new T.Sphere(new T.Vector3(), 50)
-    const material = new T.ShaderMaterial({
-      vertexShader: leafVertex, fragmentShader: leafFragment, transparent: false, depthWrite: true,
-      uniforms: {
-        uTime: atmosphere.uTime, uHero: atmosphere.uHero, uPixelRatio: { value: Math.min(2, window.devicePixelRatio || 1) },
-        uAtlas: { value: atlas }, uRectGinkgo: { value: RECT_GINKGO }, uRectMaple: { value: RECT_MAPLE },
-        uGold: { value: new T.Color(0xf0c04a) }, uRed: { value: new T.Color(0xd8602a) },
-      },
-    })
-    this.points = new T.Points(geometry, material)
-    this.points.frustumCulled = false
-  }
 }
 
 // ------------------------------------------------------------------ fireworks --
@@ -441,8 +409,9 @@ export class Riverside implements Scenery {
   private readonly kit: Kit
   private readonly stamps = new Map<string, Stamp>()
   private readonly hills = hillsMesh()
-  private readonly leaves: FallingLeaves
   private readonly fireworks = new Fireworks()
+  private readonly banks: Banks
+  private lift: Frame['lift'] = () => 0
   private readonly train: T.Group
   private readonly town: T.Group
   private readonly boats: { group: T.Group; lane: number; pace: number; phase: number }[] = []
@@ -451,13 +420,12 @@ export class Riverside implements Scenery {
   private townIndex = Number.NaN
   private stretch: Stretch = { from: 0, to: 0 }
 
-  private constructor(kit: Kit, leafAtlas: T.Texture) {
+  private constructor(kit: Kit) {
     this.kit = kit
     for (const [name, limit] of Object.entries(LIMITS)) this.stamps.set(name, new Stamp(kit.asset(name), limit, this.root, { shadows: !name.startsWith('truss') && !name.startsWith('bridge') }))
     this.stamps.set('lantern_string', new Stamp({ name: 'lantern_string', parts: [part(lanternGarland(GARLAND_SPAN, 1.1), kit.solid)], origin: new T.Vector3(), data: {} }, 30, this.root, { shadows: false }))
-    for (const [i, name] of BANKS.entries()) this.stamps.set(name, new Stamp({ name, parts: [part(bank(i + 1), kit.solid)], origin: new T.Vector3(), data: {} }, BANK_LIMIT, this.root))
-    this.leaves = new FallingLeaves(leafAtlas)
-    this.root.add(this.hills, this.leaves.points, this.fireworks.sparks, this.fireworks.reflection)
+    this.banks = new Banks(kit.solid.single)
+    this.root.add(this.banks.root, this.hills, this.fireworks.sparks, this.fireworks.reflection)
 
     this.train = this.buildTrain()
     this.root.add(this.train)
@@ -476,11 +444,12 @@ export class Riverside implements Scenery {
   }
 
   static async load(kit: Kit): Promise<Riverside> {
-    const [, leafAtlas] = await Promise.all([kit.add(['autumn', 'props'], ['autumn_leaf', 'leaf']), loadTexture('autumn_leaf_c', 'color')])
-    return new Riverside(kit, leafAtlas)
+    await kit.add(['autumn', 'props'], ['autumn_leaf', 'leaf'])
+    return new Riverside(kit)
   }
 
   update(frame: Frame): void {
+    this.lift = frame.lift
     const { s, time, stretch } = frame
     const start = Math.floor((s - BEHIND) / STEP) * STEP
     if (stretch !== this.stretch) {
@@ -526,6 +495,7 @@ export class Riverside implements Scenery {
     const { from, to } = this.stretch
     const chunk = Math.floor(Math.max(start, from) / CHUNK), last = Math.floor(Math.min(end, to) / CHUNK)
     for (const stamp of this.stamps.values()) stamp.clear()
+    this.banks.hide()
     for (let k = chunk; k <= last; k++) {
       if (bankAt(k)) this.pave(k)
       this.furnish(k, bankAt(k))
@@ -537,11 +507,7 @@ export class Riverside implements Scenery {
   private pave(k: number): void {
     const start = Math.max(k * CHUNK, this.stretch.from), end = Math.min((k + 1) * CHUNK, this.stretch.to)
     if (end <= start) return
-    // Where the stretch begins or ends, a bank is squeezed into what is left of its chunk.
-    const matrix = new T.Matrix4().compose(
-      new T.Vector3(center(start) + BANK_EDGE, FLOOR, -start), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), heading(start)), new T.Vector3(1, 1, (end - start) / CHUNK),
-    )
-    this.stamps.get(BANKS[((k % BANKS.length) + BANKS.length) % BANKS.length])!.add(matrix, start > this.nearEnd)
+    this.banks.lay(k, start, end)
   }
 
   private put(name: string, s: number, across: number, yaw = 0, size = 1, height = FLOOR): void {
@@ -575,7 +541,10 @@ export class Riverside implements Scenery {
     const start = k * CHUNK
     const random = seeded(Math.imul(k + 61000, 2654435761))
     // A string of festival lanterns over the track roughly every two chunks.
-    if (k % 2 === 0) this.put('lantern_string', start + 4 + random() * 4, -4.0, 0, 1, FLOOR + 3.9)
+    if (k % 2 === 0) {
+      const at = start + 4 + random() * 4
+      this.put('lantern_string', at, -4.0, 0, 1, FLOOR + 3.9 + this.lift(at))
+    }
     if (hasBank) {
       for (let i = 0; i < 6; i++) this.put('railing', start + i * 4, BANK_EDGE - 2.25, LEFT)
       // A near row of trees close enough to overhang the track, tight enough that crowns overlap.

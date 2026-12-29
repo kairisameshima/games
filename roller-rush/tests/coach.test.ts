@@ -5,7 +5,7 @@ import { Run, STEP } from '../src/run.ts'
 
 const SEEDS = 200
 /** Metres by which every course has asked for each of the moves. */
-const LAST_LESSON = 600
+const LAST_LESSON = 2100
 const ALL: readonly Lesson[] = ['flip', 'hop', 'jump', 'ride', 'slide', 'smash', 'steer', 'tap']
 
 function move(run: Run, coach: Coach, way: Gesture): void {

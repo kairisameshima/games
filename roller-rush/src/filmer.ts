@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { center } from './path.ts'
-import { clamp, HEIGHT, LANE_WIDTH, METER, openingAt, rampRise } from './course.ts'
+import { clamp, HEIGHT, LANE_WIDTH, METER, groundAt, openingAt } from './course.ts'
 import type { Run } from './run.ts'
 
 const { damp, lerp, smoothstep, DEG2RAD } = T.MathUtils
@@ -21,7 +21,7 @@ const ASIDE_LIMIT = 0.64
 const SHOW = 0.18
 /** Share of the height that her head and her skates stay inside, and the share they never leave. */
 const FRAMED = 0.8
-const FRAMED_LIMIT = 0.935
+const FRAMED_LIMIT = 0.915
 /** Seconds by which the crane is ahead of her. More on the way up, so that it rises beside her and never films her from below. */
 const LEAD = { up: 0.14, down: 0.07 }
 /** Seconds ahead in which a pair of walls decides over which shoulder the camera looks. */
@@ -89,7 +89,7 @@ function heightOf(run: Run): number {
 /** Height of the deck under a point of the course, or null over a gap. */
 function deckAt(run: Run, x: number): number | null {
   const deck = run.course.decks.find(({ start, end }) => x >= start && x <= end)
-  return deck ? (rampRise(deck, x) - deck.y) / HEIGHT : null
+  return deck ? -groundAt(deck, x) / HEIGHT : null
 }
 
 /**
@@ -140,7 +140,7 @@ export class Filmer {
   /** Brings the lens to its place. `further` is added to its distance, in metres. */
   private move(run: Run, setup: (key: keyof typeof WIDE) => number, portrait: number, further: number, dt: number): void {
     const { crane, orbit, swing, reach } = this
-    const s = run.x / METER, lane = run.lane * LANE_WIDTH
+    const s = run.x / METER + run.ahead, lane = run.lane * LANE_WIDTH
     this.chooseSide(run)
     const grind = run.grinding ? 1 : 0, air = run.grounded ? 0 : 1
     this.grind = this.fresh ? grind : damp(this.grind, grind, 5, dt)
@@ -169,7 +169,7 @@ export class Filmer {
   /** Looks down the road for as long as that keeps all of her in the picture. `aside` and `asideLimit` are shares of half the width. */
   private aim(run: Run, aspect: number, aside: number, asideLimit: number, dt: number): void {
     const { eye, look, fov } = this.shot
-    const s = run.x / METER, lane = run.lane * LANE_WIDTH - Math.sign(run.lane) * INWARD * run.tilt, height = heightOf(run)
+    const s = run.x / METER + run.ahead, lane = run.lane * LANE_WIDTH - Math.sign(run.lane) * INWARD * run.tilt, height = heightOf(run)
     const half = Math.tan(fov / 2 * DEG2RAD)
     const width = (share: number): number => Math.atan(share * half * aspect), tall = (share: number): number => Math.atan(share * half)
     // The outer limits hold even while it catches up.

@@ -236,6 +236,13 @@ export const RIDE_RIGHT = pose({
   R: { footX: 0.14, footZ: 0.25, footYaw: 14, knee: 22, swing: -34, out: 44, elbow: 12, fist: 6, wrist: -34, palm: -16 },
 })
 
+/** Going round a loop: pressed into her knees, chest open, arms out like wings. */
+export const LOOPING = pose({
+  hipY: -0.3, hipZ: 0.07, hipPitch: 26, spinePitch: 12, headPitch: -30,
+  L: { footX: 0.17, footZ: -0.13, footYaw: 8, knee: 18, swing: 8, out: 74, elbow: 22, fist: 10, wrist: -16, shrug: 4 },
+  R: { footX: 0.17, footZ: 0.1, footYaw: 10, knee: 20, swing: -16, out: 70, elbow: 26, fist: 10, wrist: -16, shrug: 4 },
+})
+
 /** Shoot the duck: sitting on the left skate, right leg straight ahead and held by the shin. */
 export const DUCK = pose({
   hipX: -0.035, hipY: -0.565, hipZ: 0.15, hipPitch: 22, hipYaw: 4, spinePitch: 32, spineYaw: 14, headPitch: -36, headYaw: -12,
@@ -306,8 +313,8 @@ export const TRICK_NAMES: Readonly<Record<Trick, string>> = {
 
 /** How the whole body turns in a trick: around itself, over the hands with a stop upside down, or sideways like a wheel. */
 export type Turn = 'spin' | 'plant' | 'wheel'
-/** What she shows for a well-timed tap. */
-export type Style = { name: string; pose: Pose; turn?: Turn }
+/** What she shows for a well-timed tap. One with a trick turns like that trick of a double jump, only faster. */
+export type Style = { name: string; pose: Pose; turn?: Turn; trick?: Trick }
 
 const TWIRLING: Style = {
   // Arms over her head, one foot at the knee.
@@ -326,7 +333,7 @@ const SUPERSTAR: Style = {
   }),
 }
 
-/** Each list comes round before anything in it repeats. Those for a slide stay as low as the slide itself, because of the signs. Those for the wall have it to her right, and those for the rail look down it to her left. */
+/** Each list comes round before anything in it repeats, but tricks wait until there is room for them. Those for a slide stay as low as the slide itself, because of the signs. Those for the wall have it to her right, and those for the rail look down it to her left. */
 export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
   air: [
     // Sitting back in the air with her chest up. The straight legs come up to the hands, which hold the ankles.
@@ -334,6 +341,7 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
       hipY: 0.02, hipPitch: 22, spinePitch: 30, headPitch: -40,
       both: { footX: 0.57, footY: 1.14, footZ: -0.7, footPitch: -66, footYaw: 51, knee: 27, swing: 120, out: 61, elbow: 25, twist: 17, palm: 42, wrist: -6, fist: 30 },
     }) },
+    { name: 'backflip', trick: 'back', pose: TUCK },
     TWIRLING,
     // Splits from her front left to her back right, so that the camera behind her sees both legs.
     { name: 'daffy', pose: pose({
@@ -341,6 +349,7 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
       L: { footX: 0.44, footY: 0.52, footZ: -0.58, footPitch: -10, footYaw: 24, knee: 14, swing: -30, out: 66, elbow: 10, fist: 8, wrist: -12 },
       R: { footX: 0.46, footY: 0.48, footZ: 0.52, footPitch: 62, footYaw: 24, knee: 14, swing: 62, out: 62, elbow: 10, fist: 8, wrist: -12 },
     }) },
+    { name: 'side flip', trick: 'side', pose: STRADDLE },
     // Knees to her chest, both arms around them.
     { name: 'cannonball', turn: 'spin', pose: pose({
       hipY: 0.04, hipPitch: 14, spinePitch: 44, headPitch: 6,
@@ -352,6 +361,7 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
       L: { footX: 0.14, footY: 0.56, footZ: 0.36, footPitch: 74, knee: 10, swing: 30, out: 146, elbow: 10, fist: 6, shrug: 14 },
       R: { footX: 0.12, footY: 0.52, footZ: 0.32, footPitch: 66, knee: 12, swing: -58, out: 24, elbow: 22, fist: 66 },
     }) },
+    { name: 'webster', trick: 'webster', pose: SPLIT },
     SUPERSTAR,
     // Ankles crossed, arms straight out.
     { name: 'iron cross', pose: pose({
@@ -359,11 +369,13 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
       L: { footX: -0.13, footY: 0.1, footZ: -0.13, footPitch: 48, footYaw: 14, knee: 14, swing: 0, out: 94, elbow: 2, fist: 4, shrug: 4 },
       R: { footX: -0.13, footY: 0.12, footZ: 0.09, footPitch: 52, footYaw: 14, knee: 14, swing: 0, out: 94, elbow: 2, fist: 4, shrug: 4 },
     }) },
+    { name: 'full twist', trick: 'twist', pose: PENCIL },
     // Arms and legs as wide as they go, chest to the sky.
     { name: 'eagle', pose: pose({
       hipY: 0.05, hipPitch: -8, spinePitch: -16, headPitch: -16,
       both: { footX: 0.74, footY: 0.36, footZ: 0.08, footPitch: 38, footYaw: 46, knee: 46, swing: -6, out: 136, elbow: 4, fist: 4, wrist: -10, shrug: 14 },
     }) },
+    { name: 'misty flip', trick: 'misty', pose: mix(TUCK, GRAB, 0.35) },
   ],
   rail: [
     // The leading leg held high along the rail.
@@ -435,6 +447,21 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
     { name: 'knee slide', pose: pose({
       hipY: -0.62, hipZ: 0.02, hipPitch: -14, spinePitch: -16, headPitch: -4,
       both: { footX: 0.16, footY: 0.05, footZ: 0.48, footPitch: 76, knee: 4, swing: -10, out: 74, elbow: 12, fist: 8 },
+    }) },
+  ],
+  loop: [
+    // Both arms to the middle of the loop, which is the ground when she is at the top.
+    { name: 'sky reach', pose: pose({
+      hipY: -0.05, hipPitch: 2, spinePitch: -10, headPitch: -20,
+      L: { footX: 0.2, footZ: -0.14, footYaw: 8, knee: 10, swing: 168, out: 22, elbow: 8, fist: 4, shrug: 14 },
+      R: { footX: 0.2, footZ: 0.1, footYaw: 8, knee: 10, swing: 168, out: 22, elbow: 8, fist: 4, shrug: 14 },
+    }) },
+    { ...SUPERSTAR, name: 'star spin', pose: pose({ R: { footX: 0.02, footY: 0, footZ: 0, footPitch: 0 } }, SUPERSTAR.pose) },
+    // Low over one skate, the other leg out to the side.
+    { name: 'side lunge', pose: pose({
+      hipX: -0.1, hipY: -0.46, hipZ: 0.06, hipPitch: 24, spinePitch: 14, spineRoll: -10, headPitch: -26,
+      L: { footX: 0.03, footZ: 0, footYaw: 8, knee: 30, swing: 30, out: 96, elbow: 10, fist: 6, wrist: -12 },
+      R: { footX: 0.78, footY: 0.02, footZ: -0.04, footYaw: 20, footRoll: 0, knee: 20, swing: 10, out: 128, elbow: 8, fist: 6, shrug: 10 },
     }) },
   ],
 }

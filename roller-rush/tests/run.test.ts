@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { GATE_HEIGHT, type Hazard, laneOf, METER, PACE_STRETCH, tunnelDeck } from '../src/course.ts'
+import { GATE_HEIGHT, groundAt, type Hazard, laneOf, type Loop, METER, PACE_LIMIT, PACE_STEP, PACE_STRETCH, tunnelDeck } from '../src/course.ts'
 import { tunnelAfter } from '../src/route.ts'
 import { BEAT, COMBO_STAGES, comboStage, type Cue, Run, type Stage, STEP } from '../src/run.ts'
 import { findWay } from './pathfinder.ts'
@@ -13,6 +13,9 @@ function skateTo(run: Run, x: number): void {
 /** Carries her over everything, so that only the distance counts. */
 function glide(run: Run, metres: number): void {
   while (run.distance < metres) {
+    // Both would take her along on their own terms.
+    run.course.flights = []
+    run.course.loops = []
     run.y = -2000
     run.vy = 0
     run.step()
@@ -21,8 +24,12 @@ function glide(run: Run, metres: number): void {
 
 /** Lets her fall between two decks, where the shield saves her. */
 function loseShield(run: Run): void {
+  // Nothing else may cost it in the same moment.
+  run.course.hazards = []
   run.shield = true
-  run.y = 147
+  // Below the deck behind her as well as the one ahead, whichever is lower.
+  const { decks } = run.course, behind = decks.findLast(({ start }) => start <= run.x)!, ahead = decks.find(({ start }) => start > run.x)!
+  run.y = 147 + Math.max(groundAt(behind, Math.min(run.x, behind.end)), run.x > behind.end ? ahead.y : -Infinity)
   run.step()
   assert.equal(run.events.at(-1), 'save')
 }
@@ -126,6 +133,9 @@ test('a side lane bypasses the barricade that ends a center-lane grind', () => {
     if (lane) run.steer(lane)
     skateTo(run, takeoff - 80)
     run.jump()
+    skateTo(run, barrier - 100)
+    // The stars along the rail may have filled it.
+    run.shield = false
     skateTo(run, barrier + 100)
     assert.ok(run.events.includes('grind'))
     assert.equal(run.crash, lane ? null : 'barrier')
@@ -214,6 +224,7 @@ test('pads throw her over their gap without a jump, and higher if she slams onto
 test('no jump crosses the gap beside a wall, but a ride along it does, from the deck and from the air', () => {
   const jumper = reach('board')
   jumper.run.shield = false
+  jumper.run.course.stars = []
   skateTo(jumper.run, jumper.edge)
   jumper.run.jump()
   for (let t = 0; t < 0.43; t += STEP) jumper.run.step()
@@ -351,6 +362,114 @@ test('tunnels lie at the same place in every course, on one deck without obstacl
   }
 })
 
+test('a shield that is lost over a row of rails carries her onto the next deck at any pace', () => {
+  for (const steps of [0, 3, 8]) for (let seed = 0; seed < 30; seed++) {
+    const run = new Run(seed), player = new Player()
+    run.course.cleanFrom = -steps * PACE_STRETCH * METER - 1
+    while (!run.crash && !(run.grinding && run.elapsed > 6)) {
+      player.act(run)
+      run.step()
+    }
+    if (run.crash) continue
+    run.shield = true
+    run.course.rails = []
+    run.course.hazards = []
+    while (run.shield) run.step()
+    const next = run.course.decks.find(deck => deck.end > run.x)!
+    while (!run.crash && !run.grounded) run.step()
+    assert.equal(run.crash, null, `seed ${seed}, pace ${steps}`)
+    assert.ok(run.x >= next.start - 14 && run.x < next.end, `seed ${seed}, pace ${steps}`)
+  }
+})
+
+test('a huge ramp takes her to the next deck at any pace, with a chance for every one of its tricks', () => {
+  for (const boost of [1, 1.5, 2.4]) {
+    const run = new Run(5)
+    while (!run.course.flights.length) run.course.extend(run.course.decks.at(-1)!.end)
+    const [flight] = run.course.flights
+    run.course.hazards = []
+    run.course.boards = []
+    run.course.stars = []
+    run.x = flight.start - 200
+    run.y = flight.from - 40
+    run.course.cleanFrom = run.x - Math.log(boost) / Math.log(PACE_STEP) * PACE_STRETCH * METER
+    run.boost = boost
+    skateTo(run, flight.start + 1)
+    run.step()
+    assert.equal(run.flight, flight)
+    // Nothing that the player does may drop her into the water.
+    run.slide(true)
+    run.jump()
+    let tricks = 0
+    while (run.flight) {
+      if (run.opening && run.opening.left <= 0) {
+        run.tap()
+        tricks++
+      }
+      run.step()
+    }
+    assert.equal(run.crash, null)
+    assert.deepEqual([tricks, run.streak, run.grounded], [flight.beats.length, flight.beats.length, true])
+  }
+})
+
+test('a loop takes her around once and sets her down in the middle, from any lane and out of the air', () => {
+  for (const lane of [-1, 0, 1]) for (const lift of [0, 200]) {
+    const run = new Run(5)
+    while (!run.course.loops.length) run.course.extend(run.course.decks.at(-1)!.end)
+    const [loop] = run.course.loops
+    run.course.hazards = []
+    run.x = loop.start - 5
+    run.lane = run.targetLane = lane
+    run.y = loop.from - lift
+    skateTo(run, loop.start + 1)
+    run.step()
+    assert.equal(run.loop, loop)
+    let highest = 0, before = run.y, jump = 0, seconds = 0
+    while (run.loop) {
+      run.jump()
+      run.step()
+      seconds += STEP
+      highest = Math.max(highest, loop.from - run.y)
+      jump = Math.max(jump, Math.abs(run.y - before))
+      before = run.y
+    }
+    assert.ok(highest > 2 * loop.radius * 90 && seconds > 2 && seconds < 3.5)
+    assert.ok(jump < 25, `she jumps by ${jump}`)
+    for (let t = 0; t < 0.4; t += STEP) run.step()
+    assert.equal(run.crash, null)
+    assert.ok(run.grounded && Math.abs(run.lane) < 0.01)
+  }
+})
+
+test('a corkscrew rolls her over and sets her down on the next deck at any pace, without a jolt', () => {
+  for (const pace of [0, 4, 8]) for (const lane of [-1, 0, 1]) {
+    const run = new Run(5)
+    run.course.cleanFrom = -pace * PACE_STRETCH * METER - 1
+    let loop: Loop | undefined
+    while (!(loop = run.course.loops.find(({ shape }) => shape === 'corkscrew'))) run.course.extend(run.course.decks.at(-1)!.end)
+    run.course.hazards = []
+    run.x = loop.start - 5
+    run.lane = run.targetLane = lane
+    run.y = loop.from
+    skateTo(run, loop.start + 1)
+    run.step()
+    let highest = 0, before = run.y, jump = 0, seconds = 0
+    while (run.loop) {
+      run.step()
+      seconds += STEP
+      highest = Math.max(highest, Math.min(loop.from, loop.to) - run.y)
+      jump = Math.max(jump, Math.abs(run.y - before))
+      before = run.y
+    }
+    assert.ok(highest > 1.9 * loop.radius * 90 && seconds > 1.8 * loop.turns && seconds < 3.1 * loop.turns, `${highest} high, ${seconds} s`)
+    assert.ok(jump < 25, `she jumps by ${jump}`)
+    for (let t = 0; t < 0.4; t += STEP) run.step()
+    assert.equal(run.crash, null)
+    assert.ok(run.grounded && Math.abs(run.lane) < 0.01)
+  }
+})
+
 test('the shield carries her over the widest gap', () => {
   const { run, edge, next } = reach('board')
   run.shield = true
@@ -364,7 +483,7 @@ test('whatever walks into a lane stands still there long before she arrives', ()
   let movers = 0
   for (let seed = 0; seed < 40; seed++) {
     const { course } = new Run(seed)
-    course.extend(330 * METER)
+    course.extend(700 * METER)
     for (const hazard of course.hazards) {
       if (hazard.from === undefined) continue
       movers++
@@ -375,26 +494,56 @@ test('whatever walks into a lane stands still there long before she arrives', ()
   assert.ok(movers > 0)
 })
 
-test('every stretch without a lost shield raises the pace, and losing one brings the calm pace back', () => {
+test('every stretch raises the pace, and a lost shield slows her for a moment and takes one step', () => {
   const run = new Run(3)
   let before = 0
   for (const steps of [0, 1, 2, 3]) {
-    glide(run, PACE_STRETCH * (steps + 1) - 20)
+    glide(run, PACE_STRETCH * (steps + 1) - 100)
     assert.equal(run.pace, steps)
     assert.ok(run.boost > before * 1.1, `step ${steps} is hardly faster`)
     before = run.boost
   }
   assert.equal(run.events.filter(cue => cue === 'faster').length, 3)
-  const fast = run.speed, lostAt = run.distance
+  const lostAt = run.distance
   loseShield(run)
-  glide(run, lostAt + 60)
-  assert.equal(run.pace, 0)
-  assert.ok(run.speed < fast * 0.75)
-  glide(run, lostAt + PACE_STRETCH + 1)
-  assert.equal(run.pace, 1)
+  for (let t = 0; t < 0.8; t += STEP) run.step()
+  assert.equal(run.pace, 2)
+  assert.ok(run.boost < 1.05, 'she needs time to find a way on')
+  glide(run, lostAt + 95)
+  assert.equal(run.pace, 2)
+  assert.ok(Math.abs(run.boost - PACE_STEP ** 2) < 0.03, 'the pace she kept comes back')
+  // What she had covered of the lost step still counts.
+  glide(run, lostAt + 101)
+  assert.equal(run.pace, 3)
 })
 
-test('a combo counts the stars since the last lost shield, and says when it reaches a stage', () => {
+test('a lost shield costs a step at the highest pace too, however long she has had it, and none before the first', () => {
+  const run = new Run(3)
+  run.course.cleanFrom = run.x - 30 * PACE_STRETCH * METER
+  run.step()
+  assert.equal(run.pace, PACE_LIMIT)
+  loseShield(run)
+  run.step()
+  assert.equal(run.pace, PACE_LIMIT - 1)
+  const slow = new Run(3)
+  skateTo(slow, 200)
+  loseShield(slow)
+  slow.step()
+  assert.equal(slow.pace, 0)
+})
+
+test('a lost shield takes one stage of the combo, and never all of it', () => {
+  for (const [combo, left] of [[0, 0], [60, 30], [99, 49], [100, 50], [149, 50], [150, 125], [299, 175], [300, 250], [400, 350], [900, 350]] as const) {
+    const run = new Run(3)
+    skateTo(run, 200)
+    run.combo = combo
+    loseShield(run)
+    assert.equal(run.combo, left, `from ${combo}`)
+    assert.equal(comboStage(run.combo), Math.max(0, comboStage(combo) - 1))
+  }
+})
+
+test('a combo counts the stars, and says when it reaches a stage', () => {
   const run = new Run(3), [first] = COMBO_STAGES
   const offer = (count: number): void => {
     run.course.stars = Array.from({ length: count }, () => ({ x: run.x + 20, y: run.y - 71, lane: 0, taken: false }))
@@ -408,9 +557,9 @@ test('a combo counts the stars since the last lost shield, and says when it reac
   assert.equal(run.events.filter(cue => cue === 'combo').length, 1)
   run.course.stars = []
   loseShield(run)
-  assert.equal(run.combo, 0)
+  assert.equal(run.combo, first / 2)
   assert.equal(run.stars, first)
-  // The last star and the end of the combo in the same step.
+  // The star that reaches the stage and the lost shield in the same step.
   glide(run, run.distance + 40)
   run.combo = first - 1
   run.course.stars = [{ x: run.x, y: 76, lane: 0, taken: false }]

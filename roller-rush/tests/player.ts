@@ -52,7 +52,7 @@ export class Player {
     if (goal !== undefined && left < LINE_UP && run.targetLane !== goal && !run.course.hazards.some(({ x }) => x > run.x && x < deck.end)) this.changeTo(run, goal)
     if (board) {
       if (run.x > board.start && run.targetLane === board.side) run.steer(board.side)
-    } else if (deck.exit !== 'ramp' && deck.exit !== 'pads' && deck.end !== this.crossed && left < EDGE) {
+    } else if (!['ramp', 'pads', 'mega', 'loop', 'helix', 'corkscrew'].includes(deck.exit) && deck.end !== this.crossed && left < EDGE) {
       this.crossed = deck.end
       run.jump()
       if (deck.exit === 'wide') this.flipAt = run.elapsed + FLIP

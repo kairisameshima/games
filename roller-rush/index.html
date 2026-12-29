@@ -12,6 +12,7 @@
     <symbol id="trophy" viewBox="0 0 32 32"><path d="M7 5H3Q3 16 11 16M25 5H29Q29 16 21 16M16 18V25M9 28H23" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><path d="M7 2H25V10C25 25 7 25 7 10Z M12 23H20V27H12Z" fill="currentColor"/><path d="M12 5V12" stroke="#fff7b0" stroke-width="3"/></symbol>
     <symbol id="sound" viewBox="0 0 32 32"><path d="M3 12H8L16 5V27L8 20H3Z" fill="currentColor"/><path d="M21 11Q26 16 21 21M25 6Q34 16 25 26" stroke="currentColor" stroke-width="3.5" fill="none" stroke-linecap="round"/></symbol>
     <symbol id="mute" viewBox="0 0 32 32"><path d="M3 12H8L16 5V27L8 20H3Z" fill="currentColor"/><path d="M22 12L30 20M30 12L22 20" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></symbol>
+    <symbol id="note" viewBox="0 0 32 32"><path d="M12 24V7L27 4V21" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/><circle cx="8.5" cy="24.5" r="4.5" fill="currentColor"/><circle cx="23.5" cy="21.5" r="4.5" fill="currentColor"/></symbol>
     <symbol id="lens-mark" viewBox="0 0 32 32"><path d="M3 10V6Q3 4 5 4H9M23 4H27Q29 4 29 6V10M29 22V26Q29 28 27 28H23M9 28H5Q3 28 3 26V22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="13" r="3.4" fill="currentColor"/><path d="M10 25Q10 18 16 18T22 25Z" fill="currentColor"/></symbol>
     <symbol id="pause" viewBox="0 0 32 32"><path d="M6 5H13V27H6ZM19 5H26V27H19Z" fill="currentColor"/></symbol>
     <symbol id="go" viewBox="0 0 32 32"><path d="M1 5H10L18 16L10 27H1L9 16ZM14 5H23L31 16L23 27H14L22 16Z" fill="currentColor"/></symbol>
@@ -51,7 +52,7 @@
       <div id="prompt"><svg><use href="#arrow"/></svg><span></span></div>
       <div id="coach"><i class="finger"></i><kbd><svg><use href="#arrow"/></svg><span class="jump">Space</span><span class="trick">X</span></kbd><b></b></div>
       <div id="count"></div>
-      <div id="unlocked"><img alt="" draggable="false"><span>New outfit<b></b></span></div>
+      <div id="unlocked"><img alt="" draggable="false"><span><i>New outfit</i><b></b></span></div>
     </section>
 
     <section id="title" class="screen">
@@ -73,6 +74,10 @@
       <div class="slab">
         <div id="caption" aria-live="polite">
           <h2 id="outfit" class="sticker"></h2>
+          <div id="swatches" role="group" aria-label="Colour">
+            <button type="button" class="swatch"></button>
+            <button type="button" class="swatch"></button>
+          </div>
           <div class="card">
             <p id="task"></p>
             <div id="goal"><svg><use href="#lock"/></svg><i class="bar"></i><span></span></div>
@@ -92,6 +97,7 @@
         <button id="resume" class="go"><span>Resume</span><svg><use href="#go"/></svg></button>
         <button id="restart" class="chip"><svg><use href="#redo"/></svg><span>Restart</span></button>
         <button id="lens" class="toggle" role="switch" aria-label="Near camera"><svg><use href="#lens-mark"/></svg><span>Camera</span><i><b>Far</b><b>Near</b></i></button>
+        <button id="tunes" class="toggle" role="switch" aria-label="Music"><svg><use href="#note"/></svg><span>Music</span><i><b>Off</b><b>On</b></i></button>
       </div>
     </section>
 

@@ -6,14 +6,15 @@ import { Coach } from './coach.ts'
 import { calm, handheld } from './device.ts'
 import { Hud } from './hud.ts'
 import { watchLoading } from './library.ts'
-import { TRICK_NAMES } from './moves.ts'
+import { smooth, TRICK_NAMES } from './moves.ts'
 import type { Outfit } from './outfits.ts'
 import { element } from './page.ts'
 import { Report } from './report.ts'
 import { VENUES, VENUE_NAMES, type Venue } from './route.ts'
 import { clamp } from './course.ts'
-import { comboStage, POINTS, Run, STEP, type Crash, type Cue, type Stage } from './run.ts'
+import { comboStage, POINTS, Run, STEP, type Crash, type Cue } from './run.ts'
 import { Scores } from './scores.ts'
+import { Music } from './music.ts'
 import { Sounds } from './sound.ts'
 import { Swipes, type Way } from './swipes.ts'
 import { Venues } from './venues.ts'
@@ -40,16 +41,17 @@ const PATIENCE = 1.6
 const HIT_RATE = 0.06
 /**
  * Slow motion that shows off a perfect trick, in seconds of the player's time since the tap.
- * She strikes the pose at full speed, and the world slows down while she holds it.
+ * She strikes the pose at full speed, and the world glides into the slow part while she holds it.
  */
-const SHOW_FROM = 0.07
-const SHOW_UNTIL = 0.6
+const SHOW_FROM = 0.04
+const SHOW_SLOW = 0.3
+const SHOW_UNTIL = 0.68
 const SHOW_RATE = 0.2
-/** A slide often follows a jump too closely for that. The run would stop and start. */
-const SHOWN_SLOWLY: ReadonlySet<Stage> = new Set(['air', 'rail', 'wall'])
 /** Milliseconds between frames. Phones with fast displays draw every other frame, which keeps them cool. */
 const SHORTEST_FRAME = handheld ? 10 : 0
 const SOONEST_RELOAD = 10_000
+/** How loud the music is in a tunnel and after a run, as a share. */
+const MUSIC_BEHIND = 0.4
 /** Radians the skater turns per pixel of dragging on the wardrobe screen. */
 const TURN_PER_PIXEL = 0.012
 const hints: Record<Crash, string> = {
@@ -57,7 +59,7 @@ const hints: Record<Crash, string> = {
   gate: 'Slide under the arrows', wall: 'Steer into the open lane', stack: 'Slide through stacks to smash them',
 }
 const tricks: Partial<Record<Cue, string>> = {
-  grind: 'Rail grind!', launch: 'Big air!', shield: 'Shield up!', save: 'Saved!', hop: 'Rail hop!', ride: 'Wall ride!', bounce: 'Bounce!', slam: 'Power slam!', smash: 'Smash!', edge: 'Last second!',
+  grind: 'Rail grind!', launch: 'Big air!', shield: 'Shield up!', save: 'Saved!', hop: 'Rail hop!', ride: 'Wall ride!', bounce: 'Bounce!', slam: 'Power slam!', smash: 'Smash!', mega: 'Mega jump!', loop: 'Loop the loop!', helix: 'Helix!', corkscrew: 'Corkscrew!', edge: 'Last second!',
 }
 
 const canvas = element<HTMLCanvasElement>('canvas')
@@ -67,6 +69,7 @@ const logo = element('.logo')
 const caption = element('#caption')
 const shelf = element('#shelf')
 const lens = element('#lens')
+const tunes = element('#tunes')
 const audio = element('#audio')
 const loading = element('#loading')
 const bestChip = element<HTMLButtonElement>('#best')
@@ -102,6 +105,7 @@ let offered: Outfit | null = null
 let dressing: Outfit | null = null
 
 const sounds = new Sounds()
+const music = new Music(sounds.context)
 const career = new Career(recall('career'), Number(recall('best')))
 const coach = new Coach(recall('coach'))
 const hud = new Hud(coach)
@@ -110,6 +114,8 @@ const board = new Board(scores)
 const report = new Report(share => sounds.tick(share), () => sounds.fanfare())
 const swipes = new Swipes(swipe)
 sounds.muted = recall('mute') === 'true'
+/** Whether there is music. Muting silences it along with everything else. */
+let musical = recall('music') !== 'off'
 /** The low camera right behind her, instead of the wide view from above. */
 let close = recall('camera') === 'close'
 /** The place where runs begin. */
@@ -152,6 +158,12 @@ function updateBest(): void {
 function updateSound(): void {
   audio.querySelector('use')!.setAttribute('href', sounds.muted ? '#mute' : '#sound')
   audio.setAttribute('aria-label', sounds.muted ? 'Enable sound' : 'Mute sound')
+}
+
+function switchMusic(): void {
+  musical = !musical
+  save('music', musical ? 'on' : 'off')
+  tunes.setAttribute('aria-checked', String(musical))
 }
 
 function updateStart(): void {
@@ -286,7 +298,7 @@ function enter(next: Mode): void {
 
 /** Sets up a new run, behind the title or right away. */
 function begin(title: boolean): void {
-  run = new Run(Math.floor(Math.random() * 4294967296))
+  run = new Run(Math.floor(Math.random() * 4294967296), venue)
   view.reset(title)
   hud.reset()
   report.stop()
@@ -339,7 +351,13 @@ function halt(next: 'paused' | 'over'): void {
   hud.hush()
   run.slide(false)
   sounds.roll(0, false, false)
-  if (next === 'paused') sounds.surround(null, false)
+  if (next === 'paused') quiet()
+}
+
+/** Silences the place around her and its music. */
+function quiet(): void {
+  sounds.surround(null, false)
+  music.hush()
 }
 
 function pause(): void {
@@ -505,7 +523,7 @@ function step(): void {
     sounds.play(cue, cue === 'combo' ? stage : cue === 'star' ? run.stars : run.streak)
     if (cue === 'land' && stage) sounds.chime(stage)
     if (cue === 'smash' || cue === 'slam') rate = HIT_RATE
-    if (cue === 'perfect' && SHOWN_SLOWLY.has(run.struck)) shown = 0
+    if (cue === 'perfect') shown = 0
     view.burst(run, cue, clock)
     career.record(cue, run)
     if (cue === 'star' || cue === 'shield') hud.collect(view.spot())
@@ -548,7 +566,7 @@ function render(dt: number): void {
 /** The speed that the world is heading for. */
 function wantedRate(): number {
   if (waited) return LESSON_RATE * Math.exp(-waited / LESSON_FADE)
-  return shown > SHOW_FROM && shown < SHOW_UNTIL ? SHOW_RATE : 1
+  return shown < SHOW_UNTIL ? 1 - (1 - SHOW_RATE) * smooth(SHOW_FROM, SHOW_SLOW, shown) : 1
 }
 
 /** Counts the beats before a paused run goes on. Returns whether it still waits. */
@@ -594,6 +612,8 @@ function tick(now: number): void {
   render(dt)
   const { venue: around, tunnel } = view.whereabouts(run)
   sounds.surround(around, tunnel)
+  const loudness = sounds.muted || !musical ? 0 : tunnel || mode === 'over' ? MUSIC_BEHIND : 1
+  music.follow(around, loudness, tunnel ? VENUES[(VENUES.indexOf(around) + 1) % VENUES.length] : undefined)
 }
 
 function fail(reason: string): void {
@@ -641,6 +661,8 @@ element('#back').addEventListener('click', back)
 element('#reward').addEventListener('click', () => openWardrobe(offered))
 bestChip.addEventListener('click', () => openBoard(mode === 'over' ? 'over' : 'ready'))
 lens.addEventListener('click', switchCamera)
+tunes.setAttribute('aria-checked', String(musical))
+tunes.addEventListener('click', switchMusic)
 audio.addEventListener('click', () => {
   sounds.muted = !sounds.muted
   sounds.unlock()
@@ -666,7 +688,7 @@ window.addEventListener('blur', () => { if (mode === 'playing') pause() })
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return
   if (mode === 'playing') pause()
-  else sounds.surround(null, false)
+  else quiet()
 })
 mode = 'ready'
 // The first frame compiles every shader. Drawn now, the wait falls behind the loading bar and not on a frozen title.
