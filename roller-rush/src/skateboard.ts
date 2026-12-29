@@ -25,6 +25,9 @@ const WHEEL_WIDTH = 0.018
 const TRUCK_SPAN = 0.56
 const TRUCK_WIDTH = 0.13
 
+/** Where the two rear wheels touch the road, seen from the middle of the grip. */
+export const REAR_WHEELS: readonly T.Vector3[] = [-1, 1].map(side => new T.Vector3(side * TRUCK_WIDTH / 2, -DECK_HEIGHT, TRUCK_SPAN / 2))
+
 const UP = new T.Vector3(0, 1, 0)
 const ALONG = new T.Vector3(0, 0, 1)
 

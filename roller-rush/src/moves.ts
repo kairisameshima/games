@@ -632,6 +632,21 @@ const BOARD_FLIP_POSE = pose({
   hipY: 0.04, hipPitch: 26, spinePitch: 24, headPitch: 6, headYaw: 22,
   L: { footY: 0.46, footZ: -0.24, footYaw: -40, knee: 44, swing: 26, out: 92, elbow: 14 }, R: { footY: 0.44, footZ: 0.23, swing: -10, out: 98, elbow: 12 },
 }, BOARD_STANCE)
+/** Start of a kickflip: the front foot has slid up to the nose and flicks off its edge, with the back leg still long below her. The board follows both feet, so it stands steep. */
+const BOARD_FLICK = pose({
+  hipY: 0.02, hipPitch: 14, spinePitch: 14,
+  L: { footX: 0.09, footY: 0.52, footZ: -0.35, footYaw: -30, footPitch: 26, knee: 30, swing: 44, out: 86 }, R: { footY: 0.20, footZ: 0.17, footPitch: 24, swing: -20, out: 92 },
+}, BOARD_FLIP_POSE)
+/** Start of a shove-it: the front foot only rises out of the way, and the back one scoops the tail behind her. */
+const BOARD_SCOOP = pose({
+  hipY: 0.02, hipPitch: 16, spinePitch: 14,
+  L: { footY: 0.48, footZ: -0.27, swing: 40, out: 84 }, R: { footX: 0.05, footY: 0.24, footZ: 0.25, footPitch: 20, swing: -26, out: 92 },
+}, BOARD_FLIP_POSE)
+
+/** Her shape in a flip of the board, `t` of the way (0..1) through it. At the end she stamps it down with long legs. */
+export function boardFlipShape(spin: BoardSpin, t: number): Pose {
+  return mix(mix(spin === 'long' ? BOARD_FLICK : BOARD_SCOOP, BOARD_FLIP_POSE, smooth(0.16, 0.5, t)), BOARD_EXTEND, smooth(0.8, 1, t))
+}
 
 /** Curled up over the board, with the back hand on its edge between her feet. */
 const BOARD_GRAB = pose({

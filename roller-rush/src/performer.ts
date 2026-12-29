@@ -4,7 +4,7 @@ import { facing, newSpot, spotAt } from './coils.ts'
 import { Body, standsOn } from './motion.ts'
 import {
   APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRIND, BOARD_LAND, BOARD_LOOPING, BOARD_POP, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TRICKS, BOARD_TUCK,
-  boardPush, boardPushTime, boardTrickShape, pushing, CARVE_RIGHT, CHANNELS, DUCK, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, strideTime, STYLES, TRICKS, trickShape, trickTurn, TWIRL, QUICK_ULTIMATES, ULTIMATES, waver,
+  boardFlipShape, boardPush, boardPushTime, boardTrickShape, pushing, CARVE_RIGHT, CHANNELS, DUCK, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, strideTime, STYLES, TRICKS, trickShape, trickTurn, TWIRL, QUICK_ULTIMATES, ULTIMATES, waver,
   type Channel, type Pose, type Style, type Trick,
 } from './moves.ts'
 import type { Outfit } from './outfits.ts'
@@ -13,7 +13,7 @@ import type { Rig } from './rig.ts'
 import { clamp, groundAt, HALF_TRACK, HEIGHT, LANE_WIDTH, loopAt, METER } from './course.ts'
 import type { Run, Stage } from './run.ts'
 import type { Skater } from './skater.ts'
-import { createSkateboard, flipOver, flipTime, Flyaway, plantedPose, steer, type Ride, type RideModel } from './skateboard.ts'
+import { createSkateboard, flipOver, flipTime, Flyaway, plantedPose, REAR_WHEELS, steer, type Ride, type RideModel } from './skateboard.ts'
 import { Strands } from './strands.ts'
 import { Tumble, type Terrain } from './tumble.ts'
 import { SEA_LEVEL } from './water.ts'
@@ -311,8 +311,13 @@ export class Performer {
     return new T.Vector3(-Math.sin(this.courseYaw), 0, -Math.cos(this.courseYaw)).multiplyScalar(speed)
   }
 
-  /** World positions under both skates. */
+  /** World positions under both skates, or under the rear wheels of the board. */
   soles(out: readonly T.Vector3[]): void {
+    if (this.board) {
+      const { position, quaternion } = this.board.group
+      for (const [i, wheel] of REAR_WHEELS.entries()) out[i].copy(wheel).applyQuaternion(quaternion).add(position).applyMatrix4(this.root.matrixWorld)
+      return
+    }
     for (const [i, side] of (['L', 'R'] as const).entries()) {
       out[i].copy(this.rig.position(`wheelB${side}`)).lerp(this.rig.position(`wheelF${side}`), 0.5).applyMatrix4(this.root.matrixWorld)
       out[i].y -= 0.031
@@ -467,7 +472,7 @@ export class Performer {
   private styling(base: Pose): Pose {
     const share = smooth(0, 0.2, this.styled) * (1 - smooth(0.68, 1, this.styled)) * this.flair
     if (share === 0) return base
-    const { pose } = this.style
+    const { boardSpin } = this.style, pose = boardSpin ? boardFlipShape(boardSpin, this.flipped) : this.style.pose
     return mix(base, this.hand > 0 ? pose : mirror(pose), share)
   }
 
