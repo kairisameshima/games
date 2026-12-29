@@ -37,4 +37,6 @@ def build() -> Clothes:
     for obj in (belt, buckle):
         sewn_to(body, [obj], 3)
         settle_waist(obj)
-    return Clothes([*pieces, *edges, *tide_cut.straps(), belt, buckle, *dive_knife(), spy_cut.visor()], [*tide_cut.bangles(), *handwear(guards=False)])
+    clothes = Clothes([*pieces, *edges, *tide_cut.straps(), belt, buckle, *dive_knife(), spy_cut.visor()], [*tide_cut.bangles(), *handwear(guards=False)])
+    tide_cut.remove_skin_under_briefs()
+    return clothes

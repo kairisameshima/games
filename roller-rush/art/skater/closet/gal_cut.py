@@ -30,7 +30,7 @@ def hoop_earring() -> bpy.types.Object:
 def build() -> Clothes:
     without_jacket_and_shorts()
     top = halter_top()
-    shorts = tight_shorts(SHORTS_TOP, SHORTS_HEM)
+    shorts = tight_shorts(SHORTS_TOP, SHORTS_HEM, 0.25)
     warmers = leg_warmers(0.400, 0.0110)
     cuffs = sewn_to(warmers, [fluff('legFur', loop, tailor.UP, 0.0140) for loop in tailor.loops(warmers) if loop[:, 2].mean() > 0.3])
     band, pendant = tailor.choker()

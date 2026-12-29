@@ -13,7 +13,7 @@ import parts
 import rig
 import trims
 from outfits import Clothes, sewn_to, without_jacket_and_shorts
-from sew import blend, borrow_weights, join_thighs, settle_waist
+from sew import blend, borrow_weights, hold_waist, join_thighs, remove_skin, settle_waist
 
 # The sarong sits low on her hips. Angles go around her from her left (0) over the back (90) to the front (270).
 SARONG_TOP, SARONG_HEM, KNOT = 0.944, 0.585, -28.0
@@ -22,6 +22,9 @@ SARONG_WAY, SARONG_LENGTHS = [0.0, 0.12, 0.35, 0.62, 0.85, 1.0], [0.40, 0.72, 0.
 SARONG_TURN = 318.0
 FLOWER = -38.0
 STRAP, STRAP_LIFT = 0.0036, 0.0032
+BRIEF_TOP = 0.940
+# How far skin reaches under the legs of the briefs, and under their waist, where both are fixed to the hips. More would show through in a crouch.
+LEG_MARGIN, WAIST_MARGIN = 0.022, 0.004
 
 Bones = dict[str, tuple[str, Vector, Vector]]
 
@@ -34,14 +37,21 @@ def top_edges(co: np.ndarray) -> np.ndarray:
     return np.minimum(upper - z, z - 1.104)
 
 
-def brief_edges(co: np.ndarray) -> np.ndarray:
+def above_legs(co: np.ndarray) -> np.ndarray:
     side, behind = rig.smoothstep(0.018, 0.125, np.abs(co[:, 0])), rig.smoothstep(-0.02, 0.05, co[:, 1])
     # Her crotch is at 0.846 m. The front has to end below it, or no fabric joins the front to the back.
-    low = 0.836 - 0.039 * behind
-    return np.minimum(0.932 - co[:, 2], co[:, 2] - (low + (0.893 - low) * side))
+    low = 0.836 - 0.046 * behind
+    # Behind it reaches further out over the seat, which moves the most when she bends.
+    high = 0.893 - 0.030 * behind
+    return co[:, 2] - (low + (high - low) * side)
+
+
+def brief_edges(co: np.ndarray) -> np.ndarray:
+    return np.minimum(BRIEF_TOP - co[:, 2], above_legs(co))
 
 
 def bikini() -> tuple[list[bpy.types.Object], list[bpy.types.Object]]:
+    hold_waist(BRIEF_TOP)
     top = tailor.fitted('top', 'suit', (rig.CHEST, rig.BELLY, rig.SHOULDER), [], 0.0036, opening=top_edges, frames=0)
     brief = tailor.fitted('brief', 'suit', (rig.BELLY, rig.THIGH), [], 0.0034, opening=brief_edges, frames=0)
     edges = []
@@ -51,6 +61,10 @@ def bikini() -> tuple[list[bpy.types.Object], list[bpy.types.Object]]:
             axis = tailor.UP if abs(middle[0]) < 0.03 else np.array([np.sign(middle[0]) * 0.75, 0.0, 0.66])
             edges += sewn_to(cloth, [tailor.tape('edge', 'collar', loop, axis, 0.0055, 0.0024, 96)])
     return [top, brief], edges
+
+
+def remove_skin_under_briefs() -> None:
+    remove_skin(lambda co: np.minimum(BRIEF_TOP - co[:, 2] - WAIST_MARGIN, above_legs(co) - LEG_MARGIN))
 
 
 def on_skin(tree: BVHTree, points: np.ndarray, away: float) -> tuple[np.ndarray, np.ndarray]:
@@ -200,4 +214,6 @@ def build() -> Clothes:
     join_thighs(bpy.data.objects['body'])
     pieces, edges = bikini()
     wrapped, bones = sarong(pieces[1])
-    return Clothes([*pieces, *edges, *straps(), *wrapped, waist_chain(), brim(), hat_band(), *hibiscus()], bangles(), bones, swinging=wrapped)
+    clothes = Clothes([*pieces, *edges, *straps(), *wrapped, waist_chain(), brim(), hat_band(), *hibiscus()], bangles(), bones, swinging=wrapped)
+    remove_skin_under_briefs()
+    return clothes

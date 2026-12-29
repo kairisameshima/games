@@ -1,7 +1,6 @@
 import sys
 from pathlib import Path
 
-import bmesh
 import bpy
 import numpy as np
 
@@ -12,7 +11,7 @@ import parts
 import rig
 from closet import bunny_cut
 from outfits import sewn_to
-from sew import join_thighs
+from sew import hold_waist, join_thighs, remove_skin
 
 STOCKING_TOP = 0.635
 SHORTS_MARGIN = 0.030
@@ -121,38 +120,18 @@ def fluff(name: str, loop: np.ndarray, axis: np.ndarray, radius: float) -> bpy.t
     return roll
 
 
-def hold_waist(top: float) -> None:
-    """Skin at the waist of low shorts follows the thighs, and would pull the waistband down behind whenever she bends. There it follows the hips alone,
-    and so does everything that is cut from it or lies on it afterwards."""
-    body = bpy.data.objects['body']
-    names, table, co = [g.name for g in body.vertex_groups], rig.weights(body), rig.positions(body.data)
-    z = co[:, 2]
-    # Fades out into the seat below, and upward into the waist like `settle_waist`.
-    grip = np.minimum(rig.smoothstep(top - 0.075, top - 0.020, z), rig.smoothstep(1.1, 0.985, z)) * (np.abs(co[:, 0]) < 0.19)
-    table *= (1 - grip)[:, None]
-    table[:, names.index('hips')] += grip
-    rig.assign(body, names, table)
-
-
-def tight_shorts(top: float, hem: float) -> list[bpy.types.Object]:
-    """Close-fitting shorts with a band at the waist and thin tape at the legs."""
+def tight_shorts(top: float, hem: float, room: float = 1.0) -> list[bpy.types.Object]:
+    """Close-fitting shorts with a band at the waist and thin tape at the legs. With less `room` the cloth follows the seat instead of stretching flat across it."""
     join_thighs(bpy.data.objects['body'])
     hold_waist(top)
-    shorts = tailor.fitted('shorts', 'trousers', (rig.BELLY, rig.THIGH), [tailor.below(top), tailor.above(hem)], 0.0040, hips=0.008, legs=0.006, slack=0.006, bending=9.0, frames=14)
+    shorts = tailor.fitted('shorts', 'trousers', (rig.BELLY, rig.THIGH), [tailor.below(top), tailor.above(hem)], 0.0040, hips=0.008 * room, legs=0.006 * room, slack=0.006, bending=9.0, frames=14)
     bands = [tailor.tape('waistband' if loop[:, 2].mean() > 0.9 else 'legHem', 'belt', loop, tailor.UP, 0.024 if loop[:, 2].mean() > 0.9 else 0.007, 0.0030) for loop in tailor.loops(shorts)]
     return [shorts, *sewn_to(shorts, bands)]
 
 
 def remove_skin_under_shorts(top: float, hem: float) -> None:
-    """Between the legs the usual search for covered skin finds the other thigh, and leaves skin that shows through. Call it once the clothes are cut."""
-    body = bpy.data.objects['body']
-    shape = bmesh.new()
-    shape.from_mesh(body.data)
-    # Skin has to reach under both edges, since the shorts slide when she moves.
-    hidden = [face for face in shape.faces if hem + SHORTS_MARGIN < face.calc_center_median().z < top - SHORTS_MARGIN and abs(face.calc_center_median().x) < 0.2]
-    bmesh.ops.delete(shape, geom=hidden, context='FACES')
-    shape.to_mesh(body.data)
-    shape.free()
+    """Skin has to reach under both edges, since the shorts slide when she moves."""
+    remove_skin(lambda co: np.minimum(co[:, 2] - hem, top - co[:, 2]) - SHORTS_MARGIN)
 
 
 def leg_warmers(top: float, ease: float) -> bpy.types.Object:

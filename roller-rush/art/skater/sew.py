@@ -1,7 +1,9 @@
 """Skin weights for whatever is sewn or strapped to the skater, and removal of the skin underneath."""
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Vector
@@ -63,6 +65,32 @@ def settle_waist(obj: bpy.types.Object) -> None:
     table *= (1 - grip)[:, None]
     table[:, names.index('hips')] += grip
     rig.assign(obj, names, table)
+
+
+def hold_waist(top: float) -> None:
+    """Skin at the waist of low shorts follows the thighs, and would pull the waistband down behind whenever she bends. There it follows the hips alone,
+    and so does everything that is cut from it or lies on it afterwards."""
+    body = bpy.data.objects['body']
+    names, table, co = [g.name for g in body.vertex_groups], rig.weights(body), rig.positions(body.data)
+    z = co[:, 2]
+    # Fades out into the seat below, and upward into the waist like `settle_waist`.
+    grip = np.minimum(rig.smoothstep(top - 0.090, top - 0.034, z), rig.smoothstep(1.1, 0.985, z)) * (np.abs(co[:, 0]) < 0.19)
+    table *= (1 - grip)[:, None]
+    table[:, names.index('hips')] += grip
+    rig.assign(body, names, table)
+
+
+def remove_skin(hidden: Callable[[np.ndarray], np.ndarray]) -> None:
+    """Takes away the skin of the hips where `hidden` is positive. Between the legs the usual search for covered skin finds the other thigh,
+    and leaves skin that shows through. Call it once the clothes are cut."""
+    body = bpy.data.objects['body']
+    shape = bmesh.new()
+    shape.from_mesh(body.data)
+    centres = np.array([face.calc_center_median() for face in shape.faces])
+    doomed = (hidden(centres) > 0) & (np.abs(centres[:, 0]) < 0.2)
+    bmesh.ops.delete(shape, geom=[face for face, gone in zip(shape.faces, doomed) if gone], context='FACES')
+    shape.to_mesh(body.data)
+    shape.free()
 
 
 def join_thighs(body: bpy.types.Object) -> None:
