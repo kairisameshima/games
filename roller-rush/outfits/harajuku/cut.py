@@ -13,7 +13,6 @@ from outfits.shared.headwear import helmet_normal, vent_covers
 from outfits.shared.jewellery import star_charm
 from outfits.shared.suits import on_skin, strap
 from outfits.shared.uniform import bind_edges, covered_briefs, fluff, leg_warmers, skirt_cone, slim_under_sleeves, smooth_skirt, stamp_id, stockings
-from sew import slim_under_skirt
 
 SKIRT_HEM, SKIRT_FLARE = 0.740, 0.50
 # Start, height, depth, waves, phase and room for each of the four tiers: every one sits a step further
@@ -145,8 +144,6 @@ def build() -> Clothes:
     tiers = [obj for start, height, depth, waves, shift, room in LAYERS
              for obj in tier(skirt_cone(top, SKIRT_HEM, SKIRT_FLARE, room), np.ones(len(TURN)), TURN, start, height, depth, waves, shift)]
     chain = sewn_to(bpy.data.objects['body'], [necklace(top)], 1)
-    clothes = Clothes([top, *edges, skirt, *tiers, *chain, *crown(), *covered_briefs('trousers'), *mismatched_legs(), *braces(top)],
-                      [*handwear(guards=False)], bones, swinging=[skirt, *tiers])
+    return Clothes([top, *edges, skirt, *tiers, *chain, *crown(), *covered_briefs('trousers'), *mismatched_legs(), *braces(top)],
+                   [*handwear(guards=False)], bones, swinging=[skirt, *tiers])
     slim_under_sleeves(PUFFED_SHARE)
-    slim_under_skirt(SKIRT_HEM)
-    return clothes

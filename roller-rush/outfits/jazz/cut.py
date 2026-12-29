@@ -10,7 +10,6 @@ from outfits.shared.bodice import bodice, close_waist, helmet_band
 from outfits.shared.frills import on_cone
 from outfits.shared.suits import on_skin, strap
 from outfits.shared.uniform import covered_briefs, feather, skirt_cone, smooth_skirt, stockings
-from sew import slim_under_skirt
 
 SKIRT_HEM, SKIRT_FLARE = 0.775, 0.30
 FRINGE_HEM = 0.700
@@ -75,7 +74,5 @@ def build() -> Clothes:
     string = sewn_to(body, [pearls(top)], 1)
     gloves, bands = long_gloves()
     sewn_to(gloves, bands)
-    clothes = Clothes([top, *edges, *straps, skirt, *rows, sash, *string, *headband(), *covered_briefs('trousers')],
-                      [*stockings('collar'), gloves, *bands, *handwear(guards=False)], bones, swinging=[skirt, *rows])
-    slim_under_skirt(SKIRT_HEM)
-    return clothes
+    return Clothes([top, *edges, *straps, skirt, *rows, sash, *string, *headband(), *covered_briefs('trousers')],
+                   [*stockings('collar'), gloves, *bands, *handwear(guards=False)], bones, swinging=[skirt, *rows])

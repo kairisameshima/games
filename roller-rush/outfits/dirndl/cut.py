@@ -12,7 +12,7 @@ from outfits.shared.bow import back_bow, knot, loop_outline, puffed, ribbon_outl
 from outfits.shared.dresses import apron
 from outfits.shared.frills import helmet_rose, tier
 from outfits.shared.uniform import STOCKING_TOP, covered_briefs, curled_brim, feather, skirt_cone, smooth_skirt, stockings
-from sew import blend, settle_waist, slim_under_skirt
+from sew import blend, settle_waist
 
 SKIRT_HEM, SKIRT_FLARE = 0.735, 0.52
 # The bell of her sleeves: where on the forearm it begins, how far past the wrist it reaches, and its radius at the edge.
@@ -173,10 +173,8 @@ def build() -> Clothes:
     sewn_to(top, edges)
     bow, bow_bones = back_bow(sash)
     legs = stockings('collar')
-    clothes = Clothes(
+    return Clothes(
         [top, *edges, skirt, *petticoat, panel, sash, *bow, *bodice_bow(top), *covered_briefs('trousers'),
          *alpine_hat(), hat_feather(), helmet_rose(40, 0.60, 0.055), *beer_mug(skirt)],
         [*sleeve_bell(top), *legs, *stocking_bow(legs[0]), *ear_bow(), *handwear(guards=False)],
         {**bones, **bow_bones}, swinging=[skirt, *petticoat, panel, *bow], sealed=(rig.UPPER_ARM, rig.FOREARM))
-    slim_under_skirt(SKIRT_HEM)
-    return clothes

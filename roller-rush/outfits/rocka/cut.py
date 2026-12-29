@@ -10,7 +10,6 @@ from outfits.shared.bow import knot, leaf_outline, puffed
 from outfits.shared.frills import tier
 from outfits.shared.suits import straps
 from outfits.shared.uniform import covered_briefs, skirt_cone, smooth_skirt, stockings
-from sew import slim_under_skirt
 
 SKIRT_HEM, SKIRT_FLARE = 0.735, 0.50
 
@@ -34,7 +33,5 @@ def build() -> Clothes:
     band, pendant = tailor.choker()
     parts.label(band, 'belt')
     necklace = [parts.rigid(obj, 'neck') for obj in (band, pendant)]
-    clothes = Clothes([top, *edges, *straps(), skirt, *petticoat, belt, buckle, *necklace, *bandana(), *covered_briefs('trousers')],
+    return Clothes([top, *edges, *straps(), skirt, *petticoat, belt, buckle, *necklace, *bandana(), *covered_briefs('trousers')],
                    [*stockings('collar'), *handwear(guards=False)], bones, swinging=[skirt, *petticoat])
-    slim_under_skirt(SKIRT_HEM)
-    return clothes

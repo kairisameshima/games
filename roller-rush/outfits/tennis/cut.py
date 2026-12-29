@@ -7,7 +7,6 @@ from dressing import Clothes, handwear, without_jacket_and_shorts
 from outfits.shared.arms import wrist_sweatband
 from outfits.shared.bodice import ankle_sock, behind, close_waist, helmet_band
 from outfits.shared.uniform import covered_briefs
-from sew import slim_under_skirt
 
 # Middle of the racket's head and the end of its handle, across her back.
 RACKET_HEAD, RACKET_GRIP = np.array([-0.048, 0, 1.105]), np.array([0.155, 0, 1.385])
@@ -53,7 +52,5 @@ def build() -> Clothes:
     hip = behind(sash, -0.075, tailor.WAIST)
     ball = parts.rigid(tailor.blob('ball', 'duck', [(tuple(hip + [-0.006, 0.020, -0.012]), (0.0270, 0.0270, 0.0270))], 0.0028, 2, 0), 'hips')
     visor = parts.rigid(tailor.peak(), 'head')
-    clothes = Clothes([top, *edges, skirt, sash, ball, racket(top), visor, helmet_band(0.80, 0.030, 'belt'), *covered_briefs('trousers')],
-                      [*ankle_sock(0.292, False), wrist_sweatband(), *handwear(guards=False)], bones, swinging=[skirt])
-    slim_under_skirt(tailor.SKIRT_HEM)
-    return clothes
+    return Clothes([top, *edges, skirt, sash, ball, racket(top), visor, helmet_band(0.80, 0.030, 'belt'), *covered_briefs('trousers')],
+                   [*ankle_sock(0.292, False), wrist_sweatband(), *handwear(guards=False)], bones, swinging=[skirt])

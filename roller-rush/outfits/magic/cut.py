@@ -12,7 +12,7 @@ from outfits.shared.bow import back_bow, bow_wing
 from outfits.shared.jewellery import star_charm
 from outfits.shared.suits import sweetheart
 from outfits.shared.uniform import covered_briefs, smooth_skirt, stockings
-from sew import settle_waist, slim_under_skirt, stiffen
+from sew import settle_waist, stiffen
 
 # The outer skirt, and the ruffled one that shows below it.
 OUTER_HEM, OUTER_FLARE = 0.772, 0.46
@@ -72,7 +72,5 @@ def build() -> Clothes:
     band, pendant = tailor.choker()
     parts.label(band, 'lining')
     necklace = [parts.rigid(obj, 'neck') for obj in (band, pendant)]
-    clothes = Clothes([top, *edges, outer, inner, sash, *bow, *chest_bow(top), wand(top), tiara(), *necklace, *covered_briefs('trousers')],
-                      [*stockings('collar'), gloves, *bands, *handwear(guards=False)], {**bones, **bow_bones}, swinging=[outer, inner, *bow])
-    slim_under_skirt(INNER_HEM)
-    return clothes
+    return Clothes([top, *edges, outer, inner, sash, *bow, *chest_bow(top), wand(top), tiara(), *necklace, *covered_briefs('trousers')],
+                   [*stockings('collar'), gloves, *bands, *handwear(guards=False)], {**bones, **bow_bones}, swinging=[outer, inner, *bow])

@@ -9,7 +9,6 @@ from outfits.shared.bodice import ankle_sock, bodice, close_waist, solid
 from outfits.shared.bow import back_bow
 from outfits.shared.frills import arm_ruffle, tier
 from outfits.shared.uniform import covered_briefs, hanging_panel, skirt_cone, smooth_skirt
-from sew import slim_under_skirt
 
 SKIRT_HEM, SKIRT_FLARE = 0.768, 0.50
 FRILL_HEM, FRILL_FLARE = 0.722, 0.36
@@ -50,7 +49,5 @@ def build() -> Clothes:
     band, pendant = tailor.choker()
     parts.label(band, 'collar')
     necklace = [parts.rigid(obj, 'neck') for obj in (band, pendant)]
-    clothes = Clothes([top, *edges, skirt, *frills, *sepals, sash, *bow, *necklace, *leaf_cap(), *covered_briefs('trousers')],
-                      [*ankle_sock(0.262, True), *arm_ruffle(0.30, 0.050, 0.020), *handwear(guards=False)], {**bones, **bow_bones}, swinging=[skirt, *frills, *sepals, *bow])
-    slim_under_skirt(SKIRT_HEM)
-    return clothes
+    return Clothes([top, *edges, skirt, *frills, *sepals, sash, *bow, *necklace, *leaf_cap(), *covered_briefs('trousers')],
+                   [*ankle_sock(0.262, True), *arm_ruffle(0.30, 0.050, 0.020), *handwear(guards=False)], {**bones, **bow_bones}, swinging=[skirt, *frills, *sepals, *bow])

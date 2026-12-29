@@ -10,11 +10,10 @@ from outfits.shared.arms import long_gloves
 from outfits.shared.frills import on_cone
 from outfits.shared.suits import strap, sweetheart
 from outfits.shared.uniform import covered_briefs, hanging_panel, skirt_cone, stockings
-from sew import settle_waist, slim_under_skirt
+from sew import settle_waist
 
 # The pleats end where the share SKIRT_SHORT of the longest panel does.
 SKIRT_HEM, SKIRT_FLARE, SKIRT_SHORT = 0.470, 0.34, 0.50
-PLEATS_HEM = 0.705
 # Where around her each panel hangs, how far it reaches to both sides, and its share of the full length.
 PANELS = ((90, 24, 1.0), (40, 24, 0.90), (140, 24, 0.90), (-2, 20, 0.74), (182, 20, 0.74))
 HARNESS_HEIGHT = 1.095
@@ -131,7 +130,5 @@ def build() -> Clothes:
     sleeves, bands = long_gloves()
     sewn_to(sleeves, bands)
     legs = stockings('belt')
-    clothes = Clothes([top, *edges, *straps, pleats, *panels, sash, buckle, chain, *necklace, moon(), *covered_briefs('trousers')],
-                      [*legs, *garter_straps(legs[0]), sleeves, *bands, *bat_wing(), *handwear(guards=False)], bones, swinging=[pleats, *panels, chain])
-    slim_under_skirt(PLEATS_HEM)
-    return clothes
+    return Clothes([top, *edges, *straps, pleats, *panels, sash, buckle, chain, *necklace, moon(), *covered_briefs('trousers')],
+                   [*legs, *garter_straps(legs[0]), sleeves, *bands, *bat_wing(), *handwear(guards=False)], bones, swinging=[pleats, *panels, chain])

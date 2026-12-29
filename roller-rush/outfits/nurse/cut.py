@@ -4,7 +4,7 @@ from dressing import Clothes, handwear, sewn_to, without_jacket_and_shorts
 from outfits.shared.dresses import BUTTONED_SHARE, BUTTON_HEIGHTS, buttoned_dress
 from outfits.shared.headwear import folded_cap
 from outfits.shared.uniform import covered_briefs, slim_under_sleeves, smooth_skirt, stockings
-from sew import settle_waist, slim_under_skirt
+from sew import settle_waist
 
 SKIRT_HEM, SKIRT_FLARE = 0.745, 0.30
 
@@ -25,8 +25,6 @@ def build() -> Clothes:
     band, pendant = tailor.choker()
     parts.label(band, 'ribbon')
     necklace = [parts.rigid(obj, 'neck') for obj in (band, pendant)]
-    clothes = Clothes([top, *edges, skirt, sash, buckle, *buttons, *covered_briefs('tights'), *necklace, folded_cap()],
-                      [*stockings('collar'), *handwear(guards=False)], bones, swinging=[skirt])
+    return Clothes([top, *edges, skirt, sash, buckle, *buttons, *covered_briefs('tights'), *necklace, folded_cap()],
+                   [*stockings('collar'), *handwear(guards=False)], bones, swinging=[skirt])
     slim_under_sleeves(BUTTONED_SHARE)
-    slim_under_skirt(SKIRT_HEM)
-    return clothes

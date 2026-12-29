@@ -9,7 +9,7 @@ from dressing import Clothes, sewn_to, without_jacket_and_shorts
 from outfits.shared.bodice import bodice
 from outfits.shared.headwear import vent_covers, white_hat
 from outfits.shared.uniform import covered_briefs, smooth_skirt, stockings
-from sew import settle_waist, slim_under_skirt
+from sew import settle_waist
 
 SKIRT_HEM, SKIRT_FLARE = 0.755, 0.40
 BELT_Z = 0.945
@@ -145,7 +145,5 @@ def build() -> Clothes:
     for obj in covers:
         parts.label(obj, 'trousers')
         parts.rigid(obj, 'head')
-    clothes = Clothes([top, *edges, skirt, *collar, ring, knot, *ends, *studs, sailor_cap(), *covers, *covered_briefs('trousers')],
-                      [*stockings('collar')], bones, swinging=[skirt])
-    slim_under_skirt(SKIRT_HEM)
-    return clothes
+    return Clothes([top, *edges, skirt, *collar, ring, knot, *ends, *studs, sailor_cap(), *covers, *covered_briefs('trousers')],
+                   [*stockings('collar')], bones, swinging=[skirt])

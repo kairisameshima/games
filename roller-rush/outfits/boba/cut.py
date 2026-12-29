@@ -8,7 +8,6 @@ from dressing import Clothes, handwear, sewn_to, without_jacket_and_shorts
 from outfits.shared.bodice import ankle_sock, bodice, close_waist
 from outfits.shared.bow import back_bow
 from outfits.shared.uniform import covered_briefs, skirt_cone, smooth_skirt
-from sew import slim_under_skirt
 
 SKIRT_HEM, SKIRT_FLARE = 0.760, 0.46
 # Share of the way down from the top (0) to the hem (1), bead count and radius: piled thicker and bigger
@@ -69,7 +68,5 @@ def build() -> Clothes:
     band, pendant = tailor.choker()
     parts.label(band, 'collar')
     necklace = [parts.rigid(obj, 'neck') for obj in (band, pendant)]
-    clothes = Clothes([top, *edges, skirt, *beads, sash, *bow, *necklace, *lid_dome(), straw(), *covered_briefs('trousers')],
-                      [*ankle_sock(0.262, True), *handwear(guards=False)], {**bones, **bow_bones}, swinging=[skirt, *bow])
-    slim_under_skirt(SKIRT_HEM)
-    return clothes
+    return Clothes([top, *edges, skirt, *beads, sash, *bow, *necklace, *lid_dome(), straw(), *covered_briefs('trousers')],
+                   [*ankle_sock(0.262, True), *handwear(guards=False)], {**bones, **bow_bones}, swinging=[skirt, *bow])

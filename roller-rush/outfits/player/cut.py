@@ -7,7 +7,6 @@ import parts
 from dressing import Clothes, handwear, sewn_to, without_jacket_and_shorts
 from outfits.shared.bodice import behind, close_waist
 from outfits.shared.uniform import covered_briefs, stockings
-from sew import slim_under_skirt
 
 # Kinds of the plush pieces, for the painter.
 PLUSH, PLUSH_EYE, PLUSH_NOSE, PLUSH_EAR = 0, 1, 2, 3
@@ -61,7 +60,5 @@ def build() -> Clothes:
     band, cup = tailor.headset()
     head = [*(parts.rigid(obj, 'head') for obj in (*band, *tailor.microphone())), *ears()]
     necklace = [parts.rigid(obj, 'neck') for obj in tailor.choker()]
-    clothes = Clothes([top, *edges, *clips, skirt, sash, buckle, chain, *plush_bunny(top), *head, *necklace, *covered_briefs('trousers')],
-                      [*stockings('collar'), *handwear(guards=False), *(parts.rigid(obj, 'head') for obj in cup)], bones, swinging=[skirt, chain])
-    slim_under_skirt(tailor.SKIRT_HEM)
-    return clothes
+    return Clothes([top, *edges, *clips, skirt, sash, buckle, chain, *plush_bunny(top), *head, *necklace, *covered_briefs('trousers')],
+                   [*stockings('collar'), *handwear(guards=False), *(parts.rigid(obj, 'head') for obj in cup)], bones, swinging=[skirt, chain])

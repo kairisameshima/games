@@ -9,12 +9,10 @@ from dressing import Clothes, handwear, sewn_to, without_jacket_and_shorts
 from outfits.shared.frills import arm_ruffle, helmet_rose, on_cone, ruffle, tier
 from outfits.shared.suits import sweetheart
 from outfits.shared.uniform import covered_briefs, skirt_cone, stockings
-from sew import settle_waist, slim_under_skirt
+from sew import settle_waist
 
 # The skirt is long behind and ends high above her knees in front.
 SKIRT_HEM, SKIRT_FLARE, SKIRT_FRONT = 0.455, 0.40, 0.40
-# How high that leaves the hem in front.
-FRONT_HEM = 0.745
 TIERS = ((0.24, 0.26), (0.44, 0.29), (0.68, 0.32))
 
 
@@ -56,7 +54,5 @@ def build() -> Clothes:
     band, pendant = tailor.choker()
     parts.label(band, 'collar')
     necklace = [parts.rigid(obj, 'neck') for obj in (band, pendant)]
-    clothes = Clothes([top, *edges, *cloth, sash, *necklace, helmet_rose(-30, 0.60, 0.060), comb(), *covered_briefs('trousers')],
-                      [*stockings('collar'), *arm_ruffle(0.34, 0.052, 0.020), *handwear(guards=False)], bones, swinging=cloth)
-    slim_under_skirt(FRONT_HEM)
-    return clothes
+    return Clothes([top, *edges, *cloth, sash, *necklace, helmet_rose(-30, 0.60, 0.060), comb(), *covered_briefs('trousers')],
+                   [*stockings('collar'), *arm_ruffle(0.34, 0.052, 0.020), *handwear(guards=False)], bones, swinging=cloth)

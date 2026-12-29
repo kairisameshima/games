@@ -14,7 +14,6 @@ from outfits.shared.cards import card_outline, tag_local
 from outfits.shared.dresses import PUFFED_SHARE, apron, puffed_dress
 from outfits.shared.frills import ruffle, tier
 from outfits.shared.uniform import covered_briefs, skirt_cone, slim_under_sleeves, smooth_skirt, stockings
-from sew import slim_under_skirt
 
 SKIRT_HEM, SKIRT_FLARE = 0.750, 0.50
 # Space between her and the skirt. The apron lies on top of it.
@@ -115,8 +114,6 @@ def build() -> Clothes:
     sewn_to(top, frills, 1)
     head_bow = helmet_bow()
     rabbit = plush_rabbit(sash, skirt)
-    clothes = Clothes([top, *edges, skirt, *petticoat_a, *petticoat_b, panel, sash, *bow, *frills, *head_bow, *rabbit, *covered_briefs('trousers')],
-                      [*stockings('collar'), *handwear(guards=False)], {**bones, **bow_bones}, swinging=[skirt, *petticoat_a, *petticoat_b, panel, *bow])
+    return Clothes([top, *edges, skirt, *petticoat_a, *petticoat_b, panel, sash, *bow, *frills, *head_bow, *rabbit, *covered_briefs('trousers')],
+                   [*stockings('collar'), *handwear(guards=False)], {**bones, **bow_bones}, swinging=[skirt, *petticoat_a, *petticoat_b, panel, *bow])
     slim_under_sleeves(PUFFED_SHARE)
-    slim_under_skirt(SKIRT_HEM)
-    return clothes

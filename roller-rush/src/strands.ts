@@ -99,10 +99,23 @@ const BODY: readonly Obstacle[] = [
   { joint: 'thighR', offset: new T.Vector3(0, -0.1, 0.01), radius: 0.115 },
 ]
 /** What a skirt slides over. */
+const THIGH_RADIUS = 0.09
 const LEGS: readonly Obstacle[] = SIDES.flatMap(side => [
-  { joint: `thigh${side}`, offset: new T.Vector3(0.006 * sideSign(side), -0.01, -0.018), to: new T.Vector3(0.004 * sideSign(side), -0.25, -0.012), radius: 0.09 },
+  { joint: `thigh${side}`, offset: new T.Vector3(0.006 * sideSign(side), -0.01, -0.018), to: new T.Vector3(0.004 * sideSign(side), -0.25, -0.012), radius: THIGH_RADIUS },
   { joint: 'hips', offset: new T.Vector3(0.07 * sideSign(side), -0.03, 0.002), radius: 0.09 },
 ])
+
+// The first free row blends with the fixed waistband. Leave room for that blend and the folds between chains.
+const FOLD_ROOM = 0.01
+const CONTACT_EDGE = 0.02
+const LIFT_START = -0.25
+const LIFT_FULL = 0.2
+// A fold rolls back toward the waist once the raised leg has taken up the slack.
+const FOLD_SLACK = 0.023
+const FOLD_GATHER = 0.56
+// Tight hems need their full flare for clearance. Wider cuts can drape down over a raised knee.
+const HEM_CLEARANCE = Math.sin(Math.PI / 12)
+const HEM_DROP = 0.36
 
 /** Sets `way` to the shortest way out of a solid. False if the point is outside already. */
 function wayOut(point: T.Vector3, { from, along, radius: solid }: Solid, way: T.Vector3, girth = 0): boolean {
@@ -192,20 +205,33 @@ export class Strands {
     }
     this.cape = hanging('cape', 'chest', CAPE)
     this.veil = hanging('veil', 'head', VEIL)
-    const skirt = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter(chain => rig.has(`skirt${chain}_1`)).map(chain => {
+    const skirt: Strand[] = []
+    const seams: Tie[] = []
+    const covers = (joints: string[]): T.Vector3 => rig.rest(joints.at(-1)!).clone().sub(rig.rest('hips')).setY(0).normalize()
+    for (let chain = 1; rig.has(`skirt${chain}_1`); chain++) {
       const joints = [1, 2, 3, 4].map(link => `skirt${chain}_${link}`)
-      return strand(joints, null, 0.055, chain * 0.8, 'hips', SKIRT, rig.rest(joints[3]).clone().sub(rig.rest('hips')).setY(0).normalize())
-    })
-    const ring = skirt.map((chain, i) => tie(skirt.at(i - 1)!, chain))
-    for (const { left, right, spots } of ring) for (const [link, row] of spots.entries()) row.push(...spotsBetween(left, right, link, skirt))
-    this.skirt = { chains: skirt, ties: ring, bunch: 0.6, stretch: 1.5 }
+      skirt.push(strand(joints, null, 0.055, chain * 0.8, 'hips', SKIRT, covers(joints)))
+    }
+    for (const [i, chain] of skirt.entries()) seams.push(tie(skirt.at(i - 1)!, chain))
     this.loose = rig.names.flatMap((name, i) => {
       const [, kind, base] = LOOSE_JOINT.exec(name) ?? []
       if (!kind) return []
       const { feel, hold, girth } = LOOSE[kind as keyof typeof LOOSE], joints = [name]
       for (let link = 2; rig.has(name.replace(/1$/, String(link))); link++) joints.push(name.replace(/1$/, String(link)))
+      if (/^flapHips_(front|behind)[LR]_1$/.test(name)) {
+        skirt.push(strand(joints, null, hold, i * 0.7, 'hips', feel, covers(joints)))
+        return []
+      }
       return [strand(joints, null, hold, i * 0.7, base.toLowerCase() as Strand['base'], feel, null, girth)]
     })
+    // A split dress has two separate sheets. Joining their sides would close the slits.
+    for (const left of skirt) {
+      if (!left.joints[0].endsWith('L_1')) continue
+      const partner = left.joints[0].replace('L_1', 'R_1')
+      seams.push(tie(left, skirt.find(chain => chain.joints[0] === partner)!))
+    }
+    for (const { left, right, spots } of seams) for (const [link, row] of spots.entries()) row.push(...spotsBetween(left, right, link, skirt))
+    this.skirt = { chains: skirt, ties: seams, bunch: 0.6, stretch: 1.5 }
     this.all = [...this.hair, ...this.cape.chains, ...this.veil.chains, ...skirt, ...this.loose]
   }
 
@@ -217,15 +243,15 @@ export class Strands {
    * `facing` maps skater space to world axes. `wind` is air speed and `push` the acceleration felt in the skater's frame.
    */
   update(dt: number, facing: T.Quaternion, wind: T.Vector3, push: T.Vector3): void {
+    const { hair, cape, veil, skirt, loose, body, legs } = this
+    if (skirt.chains.length) this.place(legs, facing)
     for (const strand of this.all) this.follow(strand, facing)
     if (this.fresh) {
       this.fresh = false
       for (const strand of this.all) this.settle(strand)
     }
     this.accumulated = Math.min(this.accumulated + dt, 0.05)
-    const { hair, cape, veil, skirt, loose, body, legs } = this
     this.place(body, facing)
-    if (skirt.chains.length) this.place(legs, facing)
     while (this.accumulated >= SUBSTEP) {
       this.accumulated -= SUBSTEP
       this.time += SUBSTEP
@@ -262,6 +288,7 @@ export class Strands {
     previous[0].copy(nodes[0])
     turn.copy(facing).multiply(rig.turn(base))
     if (!covers) return
+    this.liftWaist(nodes[0], turn, rig.rest(joints[0]))
     upright.copy(rig.turn(base)).invert()
     strand.carried = 0
     for (const side of SIDES) {
@@ -274,6 +301,41 @@ export class Strands {
       strand.carried = Math.min(strand.carried + lift, 1)
     }
     strand.out.copy(covers).applyQuaternion(turn)
+  }
+
+  /** Lift the first free row over the thigh. Nearest-point contact can push it underneath when the knee rises past the belt. */
+  private liftWaist(node: T.Vector3, hips: T.Quaternion, rest: T.Vector3): void {
+    const { direction: axis, hang: up, way, spot } = this
+    const waist = this.rig.rest('hips')
+    let pressure = 0
+    for (const leg of this.legs) {
+      if (!leg.to) continue
+      axis.copy(leg.along).normalize()
+      up.set(0, 1, 0).applyQuaternion(hips)
+      const slope = axis.dot(up)
+      if (slope <= LIFT_START) continue
+      up.addScaledVector(axis, -slope).normalize()
+      way.subVectors(node, leg.from)
+      way.addScaledVector(axis, -T.MathUtils.clamp(way.dot(axis), 0, leg.along.length()))
+      const height = way.dot(up)
+      const across = way.addScaledVector(up, -height).length()
+      const radius = leg.radius + FOLD_ROOM
+      if (across >= radius) continue
+      const rise = Math.sqrt(radius * radius - across * across) - height
+      if (rise <= 0) continue
+      const contact = T.MathUtils.smoothstep(slope, LIFT_START, LIFT_FULL) * T.MathUtils.smoothstep(radius - across, 0, CONTACT_EDGE)
+      const lift = rise * contact
+      node.addScaledVector(up, lift)
+      pressure = Math.max(pressure, lift)
+    }
+    if (!pressure) return
+    // The strip between the sewn edge and the lifted row must pass over the crest too.
+    // Gather at the sides, leaving the centre of the panel free to follow the knee.
+    const side = rest.x - waist.x
+    const edge = T.MathUtils.smoothstep(Math.abs(side), THIGH_RADIUS - CONTACT_EDGE, THIGH_RADIUS + CONTACT_EDGE)
+    const fold = T.MathUtils.smoothstep(pressure, 0, FOLD_SLACK) * edge
+    const back = T.MathUtils.clamp(THIGH_RADIUS - (rest.z - waist.z), 0, THIGH_RADIUS)
+    node.addScaledVector(spot.set(-side * FOLD_GATHER, 0, back).applyQuaternion(hips), fold)
   }
 
   private settle(strand: Strand): void {
@@ -300,6 +362,11 @@ export class Strands {
         // Near the band the hair keeps its combed direction. Toward the tip it only follows.
         const hold = strand.stiffness / (1 + i * 1.6)
         hang.copy(segment).applyQuaternion(turn)
+        const length = segment.length()
+        if (carried && i === segments.length - 1) {
+          const slack = Math.max(0, hang.dot(out) - HEM_CLEARANCE * length)
+          hang.addScaledVector(out, -Math.min(slack, HEM_DROP * length) * carried)
+        }
         b.lerp(direction.addVectors(a, hang), hold)
         for (const solid of solids) if (wayOut(b, solid, way, girth)) b.add(way)
         direction.subVectors(b, a).normalize()
@@ -310,7 +377,7 @@ export class Strands {
           if (sunk > 0) direction.addScaledVector(out, sunk).normalize()
         }
         if (i) keepWithin(direction, before, feel.bend)
-        b.copy(a).addScaledVector(direction, segment.length())
+        b.copy(a).addScaledVector(direction, length)
         before.copy(direction)
       }
     }
@@ -370,7 +437,7 @@ export class Strands {
     this.bend(strand)
     for (const [i, joint] of strand.joints.entries()) {
       // A thigh raised above the belt pushes the cloth further out than its links are long.
-      if (strand.covers && i) this.rig.put(joint, this.spot.copy(strand.nodes[i]).applyQuaternion(inverse))
+      if (strand.covers) this.rig.put(joint, this.spot.copy(strand.nodes[i]).applyQuaternion(inverse))
       this.rig.orient(joint, this.rotation.multiplyQuaternions(inverse, strand.bent[i]))
     }
   }

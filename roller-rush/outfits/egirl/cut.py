@@ -5,7 +5,7 @@ import garments as tailor
 import parts
 import rig
 from dressing import Clothes, handwear, sewn_to, without_jacket_and_shorts
-from sew import join_thighs, settle_waist, slim_under_skirt
+from sew import join_thighs, settle_waist
 
 # Top edge of the thigh-high socks.
 SOCK_TOP = 0.668
@@ -42,7 +42,5 @@ def build() -> Clothes:
     for obj in (*band, *cup, *ears, *mic, hoop):
         parts.rigid(obj, 'head')
     necklace = [parts.rigid(obj, 'neck') for obj in tailor.choker()]
-    clothes = Clothes([tee, *sewn_to(tee, seams), briefs, *sewn_to(briefs, hems), skirt, sash, buckle, chain, *band, *mic, *necklace, hoop],
-                      [sleeves, socks, *sewn_to(socks, cuffs), *handwear(guards=False), *cup, *ears], bones, swinging=[skirt, chain], sealed=(rig.UPPER_ARM,))
-    slim_under_skirt(tailor.SKIRT_HEM)
-    return clothes
+    return Clothes([tee, *sewn_to(tee, seams), briefs, *sewn_to(briefs, hems), skirt, sash, buckle, chain, *band, *mic, *necklace, hoop],
+                   [sleeves, socks, *sewn_to(socks, cuffs), *handwear(guards=False), *cup, *ears], bones, swinging=[skirt, chain], sealed=(rig.UPPER_ARM,))

@@ -10,7 +10,6 @@ from outfits.shared.dresses import BUTTONED_SHARE, BUTTON_HEIGHTS, apron, button
 from outfits.shared.frills import tier
 from outfits.shared.headwear import folded_cap
 from outfits.shared.uniform import covered_briefs, skirt_cone, slim_under_sleeves, smooth_skirt
-from sew import slim_under_skirt
 
 SKIRT_HEM, SKIRT_FLARE = 0.742, 0.50
 CHERRIES = (((0.052, -0.106, 1.640), 0.0165), ((0.082, -0.084, 1.628), 0.0150))
@@ -39,8 +38,6 @@ def build() -> Clothes:
     close_waist(top, [sash], edges)
     sewn_to(top, [*buttons, tag], 0)
     bow, bow_bones = back_bow(sash)
-    clothes = Clothes([top, *edges, skirt, *petticoat, panel, sash, *bow, *buttons, tag, folded_cap(), *cherries(), *covered_briefs('trousers')],
-                      [*ankle_sock(0.262, True), *handwear(guards=False)], {**bones, **bow_bones}, swinging=[skirt, *petticoat, panel, *bow])
+    return Clothes([top, *edges, skirt, *petticoat, panel, sash, *bow, *buttons, tag, folded_cap(), *cherries(), *covered_briefs('trousers')],
+                   [*ankle_sock(0.262, True), *handwear(guards=False)], {**bones, **bow_bones}, swinging=[skirt, *petticoat, panel, *bow])
     slim_under_sleeves(BUTTONED_SHARE)
-    slim_under_skirt(SKIRT_HEM)
-    return clothes

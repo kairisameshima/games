@@ -20,10 +20,6 @@ MARGIN_TIGHT, MARGIN_LOOSE = 0.036, 0.055
 TIGHT = 0.012
 # How far that skin shrinks away from the cloth above it, so that it stays below when she bends.
 TUCK = 0.009
-# Thighs hidden by a skirt are slimmer, or they come through its top when she crouches. The slope starts this far below the hem, where the skirt still shades them,
-# and leads back to her full width at the hips.
-SLIM_BELOW_HEM, SLIM_SLOPE, SLIM_UNTIL = 0.040, 0.050, (0.855, 0.915)
-THIGH_SLIMMED = 0.34
 
 
 def borrow_weights(obj: bpy.types.Object, sources: list[bpy.types.Object], rounds: int = 0) -> None:
@@ -107,26 +103,6 @@ def remove_skin(hidden: Callable[[np.ndarray], np.ndarray]) -> None:
     bmesh.ops.delete(shape, geom=[face for face, gone in zip(shape.faces, doomed) if gone], context='FACES')
     shape.to_mesh(body.data)
     shape.free()
-
-
-def slim_under_skirt(hem: float) -> None:
-    """Draws the thighs in where a skirt down to `hem` hides them, or they come through beside the belt when she crouches. Call it once the clothes are cut."""
-    body = bpy.data.objects['body']
-    co, joints = rig.positions(body.data), rig.joints()
-    low, (still, high) = hem - SLIM_BELOW_HEM, SLIM_UNTIL
-    hidden = rig.smoothstep(low, low + SLIM_SLOPE, co[:, 2]) * rig.smoothstep(high, still, co[:, 2]) * (np.abs(co[:, 0]) < 0.2)
-    hip, knee = np.array(joints['thighL'][1]), np.array(joints['shinL'][1])
-    axis = (knee - hip) / np.linalg.norm(knee - hip)
-    for sign in (1, -1):
-        flip = np.array([sign, 1, 1])
-        leg = (hidden > 0) & (co[:, 0] * sign > 0)
-        q = co[leg] * flip
-        middle = hip + np.outer((q - hip) @ axis, axis)
-        # Only outward and forward, away from the other thigh.
-        outward = rig.smoothstep(-0.02, 0.03, q[:, 0] - middle[:, 0])
-        forward = rig.smoothstep(0.0, -0.04, q[:, 1] - middle[:, 1])
-        co[leg] = (middle + (q - middle) * (1 - THIGH_SLIMMED * hidden[leg] * np.maximum(outward, forward))[:, None]) * flip
-    rig.place(body.data, co)
 
 
 def join_thighs(body: bpy.types.Object) -> None:

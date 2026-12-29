@@ -9,7 +9,7 @@ from outfits.shared.arms import long_gloves
 from outfits.shared.headwear import wide_brim
 from outfits.shared.suits import sweetheart
 from outfits.shared.uniform import covered_briefs, hat_cone, smooth_skirt, stockings
-from sew import settle_waist, slim_under_skirt
+from sew import settle_waist
 
 SKIRT_HEM, SKIRT_FLARE = 0.752, 0.38
 # The middle line of the hat, from inside the brim to its bent tip, and how wide it starts.
@@ -50,7 +50,5 @@ def build() -> Clothes:
     band, pendant = tailor.choker()
     parts.label(band, 'ribbon')
     necklace = [parts.rigid(obj, 'neck') for obj in (band, pendant)]
-    clothes = Clothes([top, *edges, skirt, sash, buckle, *covered_briefs('trousers'), *necklace, *pointed_hat()],
-                      [*stockings('collar'), gloves, *bands, *handwear(guards=False)], bones, swinging=[skirt])
-    slim_under_skirt(SKIRT_HEM)
-    return clothes
+    return Clothes([top, *edges, skirt, sash, buckle, *covered_briefs('trousers'), *necklace, *pointed_hat()],
+                   [*stockings('collar'), gloves, *bands, *handwear(guards=False)], bones, swinging=[skirt])

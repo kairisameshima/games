@@ -5,7 +5,7 @@ import garments as tailor
 import parts
 from dressing import Clothes, handwear, sewn_to, without_jacket_and_shorts
 from outfits.shared.uniform import bind_edges, covered_briefs, smooth_skirt, stockings
-from sew import settle_waist, slim_under_skirt
+from sew import settle_waist
 
 TOP_HEM = 1.095
 SKIRT_HEM, SKIRT_FLARE, SKIRT_ROOM = 0.768, 0.26, 0.0020
@@ -46,7 +46,5 @@ def build() -> Clothes:
     band, pendant = tailor.choker()
     parts.label(band, 'ribbon')
     necklace = [parts.rigid(obj, 'neck') for obj in (band, pendant)]
-    clothes = Clothes([top, *edges, skirt, sash, buckle, *briefs, *necklace, parts.rigid(tailor.peak(), 'head')],
-                      [*arm_covers(), *stockings('collar'), *handwear(guards=False)], bones, swinging=[skirt])
-    slim_under_skirt(SKIRT_HEM)
-    return clothes
+    return Clothes([top, *edges, skirt, sash, buckle, *briefs, *necklace, parts.rigid(tailor.peak(), 'head')],
+                   [*arm_covers(), *stockings('collar'), *handwear(guards=False)], bones, swinging=[skirt])

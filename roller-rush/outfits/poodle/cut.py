@@ -11,7 +11,6 @@ from outfits.shared.dresses import BUTTONED_SHARE, BUTTON_HEIGHTS, buttoned_dres
 from outfits.shared.frills import tier
 from outfits.shared.jewellery import neckerchief
 from outfits.shared.uniform import covered_briefs, skirt_cone, slim_under_sleeves, smooth_skirt
-from sew import slim_under_skirt
 
 SKIRT_HEM, SKIRT_FLARE = 0.625, 0.44
 
@@ -41,8 +40,6 @@ def build() -> Clothes:
     buckle = tailor.aim(tailor.boss('buckle', 0.024, 0.027, 0.007, 0.4), *tailor.front_of(belt, 0.0, tailor.WAIST))
     close_waist(top, [belt, buckle], edges)
     sewn_to(top, buttons, 0)
-    clothes = Clothes([top, *edges, skirt, *petticoat, belt, buckle, *buttons, *neckerchief(), *helmet_bow(), *covered_briefs('trousers')],
-                      [*ankle_sock(0.262, True), *handwear(guards=False)], bones, swinging=[skirt, *petticoat])
+    return Clothes([top, *edges, skirt, *petticoat, belt, buckle, *buttons, *neckerchief(), *helmet_bow(), *covered_briefs('trousers')],
+                   [*ankle_sock(0.262, True), *handwear(guards=False)], bones, swinging=[skirt, *petticoat])
     slim_under_sleeves(BUTTONED_SHARE)
-    slim_under_skirt(SKIRT_HEM)
-    return clothes

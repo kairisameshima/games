@@ -9,7 +9,7 @@ from outfits.shared.bow import back_bow
 from outfits.shared.dresses import PUFFED_SHARE, apron, puffed_dress
 from outfits.shared.frills import shoulder_ruffle
 from outfits.shared.uniform import covered_briefs, skirt_cone, slim_under_sleeves, stockings
-from sew import settle_waist, slim_under_skirt
+from sew import settle_waist
 
 WAISTBAND = 0.050
 
@@ -45,8 +45,6 @@ def build() -> Clothes:
     band, pendant = tailor.choker()
     parts.label(band, 'ribbon')
     necklace = [parts.rigid(obj, 'neck') for obj in (band, pendant)]
-    clothes = Clothes([top, *edges, skirt, panel, sash, *bow, *covered_briefs('tights'), *necklace, *headpiece()],
-                      [ruffle, *stockings('collar'), *handwear(guards=False)], {**bones, **bow_bones}, swinging=[skirt, panel, *bow])
+    return Clothes([top, *edges, skirt, panel, sash, *bow, *covered_briefs('tights'), *necklace, *headpiece()],
+                   [ruffle, *stockings('collar'), *handwear(guards=False)], {**bones, **bow_bones}, swinging=[skirt, panel, *bow])
     slim_under_sleeves(PUFFED_SHARE)
-    slim_under_skirt(tailor.SKIRT_HEM)
-    return clothes
