@@ -11,7 +11,7 @@ export function jettyAt(chunk: number): boolean {
 
 /** Metres along the course. Between two venues lies a tunnel, always at the same places. */
 const FIRST_TUNNEL = 600
-const TUNNEL_SPACING = 540
+const TUNNEL_SPACING = 810
 const TUNNEL_LENGTH = 46
 
 /** Part of the course, in metres. */
