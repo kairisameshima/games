@@ -4,6 +4,7 @@ import { addLightSurface, castLightly, detailReady } from './detail.ts'
 import { loadModel, loadTexture } from './library.ts'
 import type { Dye, Outfit } from './outfits.ts'
 import { Rig, SIDES } from './rig.ts'
+import { pruneForBoard, type Ride } from './skateboard.ts'
 
 const WEAVE_TILE = 0.06
 const SEQUIN = 0.008
@@ -134,7 +135,7 @@ export class Skater {
   readonly height: number
   private readonly face: T.SkinnedMesh
 
-  private constructor(outfit: Outfit, scene: T.Object3D, materials: Record<string, T.Material>, textures: readonly T.Texture[]) {
+  private constructor(outfit: Outfit, scene: T.Object3D, materials: Record<string, T.Material>, textures: readonly T.Texture[], ride: Ride) {
     this.outfit = outfit
     this.root = scene
     this.textures = textures
@@ -147,6 +148,7 @@ export class Skater {
       const kind = (node.material as T.Material).name
       node.material = materials[kind]
       if (kind === 'gear' || kind === 'shell') softenBoots(node)
+      if (kind === 'gear' && ride === 'board') pruneForBoard(node.geometry)
       node.receiveShadow = true
       castLightly(node, addLightSurface(node.geometry))
       node.frustumCulled = false
@@ -179,7 +181,7 @@ export class Skater {
     this.face.morphTargetInfluences![this.face.morphTargetDictionary![expression]] = amount
   }
 
-  static async load(outfit: Outfit): Promise<Skater> {
+  static async load(outfit: Outfit, ride: Ride): Promise<Skater> {
     // An alternate colourway has no model, relief or mask files of its own; it wears its original's.
     const name = `skater_${outfit.base ?? outfit.id}`
     const paint = `skater_${outfit.id}`
@@ -201,7 +203,7 @@ export class Skater {
     return new Skater(outfit, scene, {
       cloth: clothMaterial(wear, outfit.sheer === true), head: skinMaterial(wear, true), limbs: skinMaterial(wear, false), gear: gearMaterial(gear), shell: shellMaterial(gear),
       hair: hairMaterial(outfit.dye, outfit.split ?? outfit.dye), eyes: eyeMaterial(centre, (ball.max.y - ball.min.y) / 2, outfit.eyes),
-    }, [wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks])
+    }, [wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks], ride)
   }
 }
 

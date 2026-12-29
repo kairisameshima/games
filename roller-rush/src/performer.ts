@@ -1,9 +1,10 @@
 import * as T from 'three'
 import { GRINDS } from './clips.ts'
 import { facing, newSpot, spotAt } from './coils.ts'
-import { Body } from './motion.ts'
+import { Body, standsOn } from './motion.ts'
 import {
-  APEX, CARVE_RIGHT, CHANNELS, DUCK, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, strideTime, STYLES, TRICKS, trickShape, trickTurn, TWIRL, QUICK_ULTIMATES, ULTIMATES, waver,
+  APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRIND, BOARD_LAND, BOARD_LOOPING, BOARD_POP, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TRICKS, BOARD_TUCK,
+  boardPush, boardPushTime, boardTrickShape, pushing, CARVE_RIGHT, CHANNELS, DUCK, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, strideTime, STYLES, TRICKS, trickShape, trickTurn, TWIRL, QUICK_ULTIMATES, ULTIMATES, waver,
   type Channel, type Pose, type Style, type Trick,
 } from './moves.ts'
 import type { Outfit } from './outfits.ts'
@@ -12,6 +13,7 @@ import type { Rig } from './rig.ts'
 import { clamp, groundAt, HALF_TRACK, HEIGHT, LANE_WIDTH, loopAt, METER } from './course.ts'
 import type { Run, Stage } from './run.ts'
 import type { Skater } from './skater.ts'
+import { createSkateboard, flipOver, flipTime, Flyaway, plantedPose, steer, type Ride, type RideModel } from './skateboard.ts'
 import { Strands } from './strands.ts'
 import { Tumble, type Terrain } from './tumble.ts'
 import { SEA_LEVEL } from './water.ts'
@@ -62,6 +64,8 @@ LOOSE.headRoll = [3.6, 0.6]
 
 const CARVE_LEFT = mirror(CARVE_RIGHT)
 const RIDE_LEFT = mirror(RIDE_RIGHT)
+const FRONT = new T.Vector3()
+const BACK = new T.Vector3()
 
 function eased(t: number): number {
   return t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2
@@ -78,14 +82,26 @@ export class Performer {
   tumble: Tumble | null = null
   /** Angle at which the player has turned her on the wardrobe screen. */
   heading = 0
+  /** What she rides. Changes only at the far side of a twirl, together with her clothes. */
+  ride: Ride = 'skates'
   private skater: Skater
   private body: Body
   private strands: Strands
   /** Clothes to change into at the far side of a twirl. */
   private next: Skater | null = null
+  private nextRide: Ride = 'skates'
   private twirl = 1
   /** An outfit to free as soon as she has changed out of it. */
   private discarded: Skater | null = null
+  /** The board, when she rides one. */
+  private board: RideModel | null = null
+  /** A board that just left her feet in a crash, flying on its own. */
+  private flyaway: Flyaway | null = null
+  /** How far a flip of the board is, from 0 to 1, and how many seconds it takes. */
+  private flipped = 1
+  private flipping = 1
+  /** 1 while her back foot is off the board, on the road. */
+  private stepped = 0
   private state: State = 'idle'
   private shown: Pose = { ...STAND }
   private readonly offset: Pose = { ...STAND }
@@ -136,13 +152,15 @@ export class Performer {
   private started = 0
   private readonly eyes = new T.Quaternion()
 
-  constructor(skater: Skater) {
+  constructor(skater: Skater, ride: Ride) {
     this.root.rotation.order = 'YXZ'
     this.root.add(skater.root)
     this.skater = skater
     this.rig = skater.rig
     this.body = new Body(this.rig)
     this.strands = new Strands(this.rig)
+    this.nextRide = ride
+    this.equip(ride)
   }
 
   get outfit(): Outfit {
@@ -153,9 +171,10 @@ export class Performer {
     return this.skater.height
   }
 
-  /** Changes clothes. With `twirl` it happens while her back is turned, otherwise at once. */
-  wear(skater: Skater, twirl: boolean): void {
-    this.next = skater === this.skater ? null : skater
+  /** Changes clothes, and with them the ride. With `twirl` it happens while her back is turned, otherwise at once. */
+  wear(skater: Skater, twirl: boolean, ride: Ride): void {
+    this.next = skater === this.skater && ride === this.ride ? null : skater
+    this.nextRide = ride
     if (!twirl) this.change()
   }
 
@@ -179,7 +198,22 @@ export class Performer {
     this.strands = new Strands(this.rig)
     this.discarded?.dispose()
     this.discarded = null
+    this.equip(this.nextRide)
     return true
+  }
+
+  /** Puts the board on, or away, to match `ride`. */
+  private equip(ride: Ride): void {
+    this.ride = ride
+    if (this.board) {
+      this.root.remove(this.board.group)
+      this.board.dispose()
+      this.board = null
+    }
+    if (ride === 'board') {
+      this.board = createSkateboard(this.skater.outfit.wheels)
+      this.root.add(this.board.group)
+    }
   }
 
   /** Back to the start of a run, or to the title screen where she faces the player. */
@@ -188,6 +222,12 @@ export class Performer {
     this.twirl = 1
     this.heading = 0
     this.tumble = null
+    if (this.flyaway) {
+      this.root.remove(this.flyaway.group)
+      this.flyaway.dispose()
+      this.flyaway = null
+    }
+    if (this.ride === 'board' && !this.board) this.equip('board')
     this.state = title ? 'idle' : 'stride'
     this.facing = title ? Math.PI : 0
     this.started = title ? 0 : 1
@@ -203,7 +243,8 @@ export class Performer {
 
   /** Picks the next trick. Each one comes round before any repeats. */
   startTrick(): void {
-    this.trick = TRICKS[this.tricks++ % TRICKS.length]
+    const tricks = this.ride === 'board' ? BOARD_TRICKS : TRICKS
+    this.trick = tricks[this.tricks++ % tricks.length]
   }
 
   /** Shows a trick that fits where she is. After a perfect tap it is complete, with a turn where it has one. */
@@ -212,17 +253,48 @@ export class Performer {
     // Two flips at once would be a mess, and one that is not over at the landing would put her on her head.
     // Curved track is long enough for any of them.
     const roomy = run.loop !== null || run.spin === 0 && this.remaining(run) > STYLE_TIMES[stage] * TURNED
-    do this.style = STYLES[stage][this.rounds[stage]++ % STYLES[stage].length]
+    const styles = this.ride === 'board' ? BOARD_STYLES[stage] : STYLES[stage]
+    do this.style = styles[this.rounds[stage]++ % styles.length]
     while (this.style.trick && !roomy)
     this.hand = run.riding?.side ?? (run.grinding ? this.grindSide : this.jump % 2 ? 1 : -1)
     this.styled = 0
     this.lasting = STYLE_TIMES[stage]
     this.flair = perfect ? 1 : HALF_STYLE
+    if (this.ride === 'board') {
+      // Her left foot is always in front.
+      this.hand = 1
+      if (this.style.boardSpin) {
+        this.flipping = flipTime(this.remaining(run))
+        this.flipped = 0
+        this.lasting = this.flipping * 1.25
+        this.flair = 1
+      }
+    }
+  }
+
+  /** How far her back foot is off the board for a push. */
+  private stepping(run: Run): number {
+    return this.state === 'stride' && run.crouch === 0 ? pushing(this.phase) * (1 - this.turning(run)) : 0
+  }
+
+  /** Lays the board below her feet, or turns it there in a flip. */
+  private placeBoard(run: Run, dt: number): void {
+    const board = this.board!, { position, quaternion } = board.group
+    this.stepped = T.MathUtils.damp(this.stepped, this.stepping(run), 40, dt)
+    plantedPose(standsOn(this.rig, 'L', FRONT), standsOn(this.rig, 'R', BACK), this.stepped, position, quaternion)
+    steer(board, this.lean / 21, this.body.wheelSpin)
+    this.flipped = Math.min(1, this.flipped + dt / this.flipping)
+    if (this.flipped < 1 && this.style.boardSpin) flipOver(this.style.boardSpin, this.flipped, position, quaternion)
   }
 
   /** Makes the trick that she just began an ultimate one: a bigger one if there is time for it before she lands or her rail ends, and otherwise a quick one in the air and the same one on a rail. */
   excel(run: Run): void {
     this.flair = 1
+    // No golden version of a board trick yet: she just holds what she is already doing a little longer.
+    if (this.ride === 'board') {
+      this.lasting = ULTIMATE_TIME
+      return
+    }
     if (run.spin > 0 || run.riding || run.sliding) return
     const left = run.flight ? (run.flight.end - run.x) / run.speed : run.grinding || run.loop ? run.holdsFor : this.remaining(run)
     const short = left < ULTIMATE_TIME * HOPPED
@@ -277,7 +349,8 @@ export class Performer {
 
     // Rising drive early in a run reads as acceleration.
     const drive = clamp((calm - 9.5) / 8 + 0.6 * (1 - smooth(0.4, 2.4, run.elapsed)))
-    if (run.grounded && !run.grinding) this.phase += dt / strideTime(drive) * (1 - 0.75 * run.crouch - 0.35 * clamp(Math.abs(run.lean)))
+    const cycle = this.ride === 'board' ? boardPushTime(drive) : strideTime(drive)
+    if (run.grounded && !run.grinding) this.phase += dt / cycle * (1 - 0.75 * run.crouch - 0.35 * clamp(Math.abs(run.lean)))
     if (!run.grounded && (this.wasGrounded || (run.spin > 0 && !this.wasSpinning))) this.jump++
     if (run.grounded && !this.wasGrounded) {
       this.landing = 0
@@ -304,7 +377,9 @@ export class Performer {
     if (!run.grounded && !this.style.turn && this.stage === 'slide') this.styled = 1
     const state = this.choose(run, ready)
     const pulledIn = Math.sin(Math.PI * this.twirl)
-    const target = ready || rolling < 1 ? mix(mix(this.idle(time), TWIRL, pulledIn), this.ground(run, drive), rolling) : this.shape(run, state, drive, time)
+    const idling = this.ride === 'board' ? this.boardIdle(time) : this.idle(time)
+    const grounding = this.ride === 'board' ? this.boardGround(run, drive) : this.ground(run, drive)
+    const target = ready || rolling < 1 ? mix(mix(idling, TWIRL, pulledIn), grounding, rolling) : this.shape(run, state, drive, time)
     this.blend(state, target, dt)
 
     this.bounceRate += (-150 * this.bounce - 13 * this.bounceRate) * dt
@@ -322,6 +397,7 @@ export class Performer {
     this.face(run, ready, dt, time)
     this.sway(calm, dt)
     this.rig.apply()
+    if (this.board) this.placeBoard(run, dt)
     return changed
   }
 
@@ -335,6 +411,7 @@ export class Performer {
   }
 
   private shape(run: Run, state: State, drive: number, time: number): Pose {
+    if (this.ride === 'board') return this.boardShape(run, state, drive, time)
     if (state === 'trick') return this.styling(trickShape(this.trick, 1 - run.spin))
     if (state === 'air') return this.styling(this.air(run, time))
     if (state === 'grind') return this.styling(this.grind(run, time))
@@ -342,6 +419,45 @@ export class Performer {
     if (state === 'ride') return this.styling(waver({ ...(run.riding!.side > 0 ? RIDE_RIGHT : RIDE_LEFT) }, time, 0.45))
     const out = this.styling(this.ground(run, drive))
     return state === 'duck' ? waver(out, time, 0.2) : out
+  }
+
+  private boardShape(run: Run, state: State, drive: number, time: number): Pose {
+    if (state === 'trick') return boardTrickShape(1 - run.spin)
+    if (state === 'air') return this.styling(this.boardAir(run))
+    if (state === 'grind') return this.styling(waver({ ...BOARD_GRIND }, time, 0.8))
+    if (run.loop) return this.styling(waver({ ...BOARD_LOOPING }, time, 0.4))
+    if (state === 'ride') return this.styling(waver({ ...(run.riding!.side > 0 ? BOARD_RIDE_RIGHT : BOARD_RIDE_LEFT) }, time, 0.35))
+    const out = this.styling(this.boardGround(run, drive))
+    return state === 'duck' ? waver(out, time, 0.2) : out
+  }
+
+  /** How much of a turn she shows, from 0 to 1. */
+  private turning(run: Run): number {
+    return smooth(0.12, 0.75, Math.abs(run.lean))
+  }
+
+  private boardGround(run: Run, drive: number): Pose {
+    // The faster she goes, the lower she stays between two pushes.
+    let out = mix(boardPush(this.phase, drive), BOARD_CROUCH, 0.75 * drive * (1 - pushing(this.phase)))
+    out = mix(out, run.lean > 0 ? BOARD_CARVE_RIGHT : BOARD_CARVE_LEFT, this.turning(run))
+    if (this.landing < LANDING_TIME) out = mix(out, BOARD_LAND, smooth(-0.03, 0.07, this.landing) * (1 - smooth(0.13, LANDING_TIME, this.landing)) * clamp(0.35 + this.impact * 0.75))
+    return mix(out, BOARD_SLIDE, smooth(0.05, 0.9, run.crouch))
+  }
+
+  private boardAir(run: Run): Pose {
+    return mix(mix(BOARD_POP, BOARD_TUCK, smooth(0.06, 0.2, run.airborne)), BOARD_EXTEND, smooth(0.24, 0.05, this.remaining(run)))
+  }
+
+  private boardIdle(time: number): Pose {
+    const breath = Math.sin(time * 1.9)
+    const out = { ...BOARD_STANCE }
+    out.hipY += 0.004 * breath
+    out.spineRoll += 1.1 * Math.sin(time * 0.53)
+    out.headRoll += 1.6 * Math.sin(time * 0.61 + 1)
+    const sway = Math.sin(time * 1.35 - 0.6)
+    out.swingL += 2.4 * sway
+    out.swingR -= 2.4 * sway
+    return out
   }
 
   /** Adds the pose of a well-timed tap. It snaps in and melts away. */
@@ -491,7 +607,8 @@ export class Performer {
       this.position.copy(spot.position).addScaledVector(spot.right, (run.lane - lane) * LANE_WIDTH)
       this.position.y += (y - run.y) / HEIGHT
     }
-    if (run.grinding) spin.multiply(new T.Quaternion().setFromAxisAngle(Y, -this.grindSide * 1.2 * smooth(0, 0.9, run.balance)))
+    // On the board she is sideways as it is.
+    if (run.grinding && this.ride === 'skates') spin.multiply(new T.Quaternion().setFromAxisAngle(Y, -this.grindSide * 1.2 * smooth(0, 0.9, run.balance)))
     this.upright.set(0, 1, 0)
     if (run.loop) this.upright.applyQuaternion(spin)
     if (run.tilt > 0) spin.multiply(new T.Quaternion().setFromAxisAngle(Z, this.wall * RIDE_ANGLE * smooth(0, 1, run.tilt)))
@@ -592,6 +709,15 @@ export class Performer {
     direction.y = -run.vy / HEIGHT
     const terrain = { floor: run.fell ? () => null : ground, water: SEA_LEVEL - base.y, wall: this.stopper(run, base) }
     this.tumble = new Tumble(this.rig, this.root.quaternion, direction, run.crash ?? 'gap', terrain)
+    if (this.board) {
+      const position = this.board.group.position.clone(), quaternion = this.board.group.quaternion.clone()
+      this.root.remove(this.board.group)
+      const velocity = direction.clone().multiplyScalar(0.6).add(new T.Vector3(0, 2.2, 0))
+      const restHeight = (run.fell ? null : ground(0, 0)) ?? position.y - 3
+      this.flyaway = new Flyaway(this.board, position, quaternion, velocity, restHeight)
+      this.root.add(this.flyaway.group)
+      this.board = null
+    }
   }
 
   /** The upright face that ends her flight: a wall in the lane, or the front of the next deck after a missed jump. */
@@ -620,5 +746,6 @@ export class Performer {
     this.skater.express('smile', 0)
     this.skater.express('blink', tumble.impacts.length ? 1 : 0.12)
     this.rig.apply()
+    this.flyaway?.update(dt)
   }
 }

@@ -21,6 +21,7 @@ import { clamp, groundAt, HEIGHT, LANE_WIDTH, METER } from './course.ts'
 import type { Venue } from './route.ts'
 import type { Cue, Run } from './run.ts'
 import { heroFill, Skater } from './skater.ts'
+import type { Ride } from './skateboard.ts'
 import { Sky } from './sky.ts'
 import { spread } from './spread.ts'
 import { Track } from './track.ts'
@@ -57,6 +58,11 @@ const FILL = new T.Color(1, 0.86, 0.78)
 const AWED = 0.32
 const STILL = new T.Vector3()
 
+/** Key for the closet of loaded outfits: the same outfit in a different ride needs its own model. */
+function closetKey(outfit: OutfitId, ride: Ride): string {
+  return `${outfit}:${ride}`
+}
+
 export class ChaseView {
   readonly pointer = new T.Vector2()
   private readonly renderer: T.WebGLRenderer
@@ -92,18 +98,18 @@ export class ChaseView {
   /** 1 when a shield appears, fading as it settles around the skater. */
   private charge = 0
   private readonly pace = new Pace(LADDER.length)
-  /** Loaded outfits, the one used longest ago first. */
-  private readonly closet = new Map<OutfitId, Promise<Skater>>()
-  private wanted: OutfitId
+  /** Loaded outfits, keyed by outfit and ride, the one used longest ago first. */
+  private readonly closet = new Map<string, Promise<Skater>>()
+  private wanted: string
   /** Where runs begin. */
   private first: Venue
 
-  private constructor(renderer: T.WebGLRenderer, kit: Kit, scene: T.Scene, sky: Sky, world: World, track: Track, gadgets: Gadgets, water: Water, skater: Skater, outfit: Outfit, first: Venue) {
+  private constructor(renderer: T.WebGLRenderer, kit: Kit, scene: T.Scene, sky: Sky, world: World, track: Track, gadgets: Gadgets, water: Water, skater: Skater, outfit: Outfit, ride: Ride, first: Venue) {
     this.renderer = renderer
     this.kit = kit
     this.first = first
-    this.wanted = outfit.id
-    this.closet.set(outfit.id, Promise.resolve(skater))
+    this.wanted = closetKey(outfit.id, ride)
+    this.closet.set(this.wanted, Promise.resolve(skater))
     this.scene = scene
     this.sky = sky
     this.world = world
@@ -115,7 +121,7 @@ export class ChaseView {
     this.glow = new Glow(this.effects)
     this.track = track
     this.gadgets = gadgets
-    this.performer = new Performer(skater)
+    this.performer = new Performer(skater, ride)
     const { shadow } = this.sun
     this.sun.castShadow = true
     shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE)
@@ -129,13 +135,13 @@ export class ChaseView {
     this.resize()
   }
 
-  static async load(canvas: HTMLCanvasElement, outfit: Outfit, venue: Venue): Promise<ChaseView> {
+  static async load(canvas: HTMLCanvasElement, outfit: Outfit, venue: Venue, ride: Ride = 'skates'): Promise<ChaseView> {
     const renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' })
     renderer.shadowMap.enabled = true
     renderer.toneMapping = T.NoToneMapping
     renderer.info.autoReset = false
     const [kit, skater, water, clouds, court, courtSurface, planks, planksSurface] = await Promise.all([
-      Kit.load(), Skater.load(outfit), Water.load(), loadTexture('clouds', 'data'),
+      Kit.load(), Skater.load(outfit, ride), Water.load(), loadTexture('clouds', 'data'),
       loadTexture('court_c', 'color', true), loadTexture('court_n', 'data', true), loadTexture('planks_c', 'color', true), loadTexture('planks_n', 'data', true),
     ])
     // Drawn close to one texel per pixel, and its horizon mapping would confuse mip selection.
@@ -147,35 +153,42 @@ export class ChaseView {
     // The first picture compiles whatever it shows, behind the loading bar.
     await world.open(venue, new T.PerspectiveCamera(), () => Promise.resolve())
     world.reset(venue)
-    return new ChaseView(renderer, kit, scene, sky, world, new Track(kit, ground), gadgets, water, skater, outfit, venue)
+    return new ChaseView(renderer, kit, scene, sky, world, new Track(kit, ground), gadgets, water, skater, outfit, ride, venue)
   }
 
-  /** Fetches an outfit ahead of time. */
-  prepare(outfit: Outfit): Promise<Skater> {
+  /** Fetches an outfit ahead of time, in a ride if given, or in the one last worn. */
+  prepare(outfit: Outfit, ride: Ride = this.ride): Promise<Skater> {
     const { closet } = this
-    const skater = closet.get(outfit.id) ?? this.unpack(outfit)
+    const key = closetKey(outfit.id, ride)
+    const skater = closet.get(key) ?? this.unpack(outfit, ride)
     // Moves it to the end, away from the next one to go.
-    closet.delete(outfit.id)
-    closet.set(outfit.id, skater)
+    closet.delete(key)
+    closet.set(key, skater)
     // A failed download may succeed next time.
-    skater.catch(() => closet.delete(outfit.id))
+    skater.catch(() => closet.delete(key))
     return skater
   }
 
-  private async unpack(outfit: Outfit): Promise<Skater> {
-    const skater = await Skater.load(outfit)
+  private async unpack(outfit: Outfit, ride: Ride): Promise<Skater> {
+    const skater = await Skater.load(outfit, ride)
     await this.send(skater.textures)
     return skater
   }
 
-  /** Changes her clothes, with a twirl if she is on screen facing the player. Of several quick requests only the last one counts. */
-  async wear(outfit: Outfit, twirl: boolean): Promise<void> {
-    this.wanted = outfit.id
-    const skater = await this.prepare(outfit)
-    if (this.wanted !== outfit.id) return
-    this.performer.wear(skater, twirl)
+  /** What she rides right now. */
+  get ride(): Ride {
+    return this.performer.ride
+  }
+
+  /** Changes her clothes, with a twirl if she is on screen facing the player. Of several quick requests only the last one counts. `ride` defaults to whatever she already rides. */
+  async wear(outfit: Outfit, twirl: boolean, ride: Ride = this.ride): Promise<void> {
+    this.wanted = closetKey(outfit.id, ride)
+    const skater = await this.prepare(outfit, ride)
+    if (this.wanted !== closetKey(outfit.id, ride)) return
+    this.performer.wear(skater, twirl, ride)
     this.tidy()
   }
+
 
   /** Lets go of outfits that were not used for a while. */
   private tidy(): void {

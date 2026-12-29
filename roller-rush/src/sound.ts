@@ -1,5 +1,6 @@
 import type { Venue } from './route.ts'
 import type { Cue } from './run.ts'
+import type { Ride } from './skateboard.ts'
 
 /** Tones that glide from one pitch to another, in hertz. */
 const TONES: Partial<Record<Cue, readonly [from: number, to: number]>> = {
@@ -34,6 +35,8 @@ const SCALE = [0, 2, 4, 7, 9]
 
 export class Sounds {
   muted = false
+  /** What she rides: lower and rougher wheels, and a wooden knock instead of a tone for the pop of a jump. */
+  ride: Ride = 'skates'
   /** The music plays through the same one, because it is the one that the player's first tap opens. */
   readonly context?: AudioContext
   private wheels?: GainNode
@@ -115,16 +118,43 @@ export class Sounds {
 
   roll(speed: number, grind: boolean, slide: boolean): void {
     if (!this.context || !this.wheels || !this.rumble) return
-    const now = this.context.currentTime
-    const level = !speed || this.muted ? 0 : grind ? 0.19 : slide ? 0.094 : 0.044
+    const now = this.context.currentTime, board = this.ride === 'board'
+    const level = !speed || this.muted ? 0 : grind ? 0.19 : slide ? 0.094 : board ? 0.068 : 0.044
     this.wheels.gain.setTargetAtTime(level, now, 0.027)
-    this.rumble.frequency.setTargetAtTime(grind ? 2550 : slide ? 1250 : speed * 0.73, now, 0.05)
+    this.rumble.frequency.setTargetAtTime(grind ? 2550 : slide ? 1250 : speed * (board ? 0.4 : 0.73), now, 0.05)
+    this.rumble.Q.setTargetAtTime(board ? 0.55 : 1, now, 0.15)
+  }
+
+  /** A wooden knock: the pop of an ollie, a low thump with a short grain of a click on top. */
+  private wood(): void {
+    const audio = this.context
+    if (!audio || this.muted) return
+    const now = audio.currentTime, thump = audio.createGain(), osc = audio.createOscillator()
+    thump.gain.setValueAtTime(0.0001, now)
+    thump.gain.exponentialRampToValueAtTime(0.5, now + 0.004)
+    thump.gain.exponentialRampToValueAtTime(0.0001, now + 0.09)
+    osc.type = 'triangle'
+    osc.frequency.setValueAtTime(230, now)
+    osc.frequency.exponentialRampToValueAtTime(85, now + 0.08)
+    osc.connect(thump).connect(this.out!)
+    osc.start(now)
+    osc.stop(now + 0.1)
+    const click = audio.createBufferSource(), filter = audio.createBiquadFilter(), clickGain = audio.createGain()
+    click.buffer = this.buffer!
+    filter.type = 'bandpass'
+    filter.frequency.value = 1500
+    filter.Q.value = 2
+    clickGain.gain.setValueAtTime(0.32, now)
+    clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.03)
+    click.connect(filter).connect(clickGain).connect(this.out!)
+    click.start(now, 0, 0.03)
   }
 
   /** `count` raises the pitch: stars so far, the stage of the combo, or how many tricks in a row were timed well. */
   play(cue: Cue, count: number): void {
     const tone = TONES[cue], hit = HITS[cue], drum = DRUMS[cue]
-    if (tone) this.note(tone[0], tone[1], 0, cue === 'shield' ? SHIELD_TIME : TONE_TIME)
+    if (cue === 'pop' && this.ride === 'board') this.wood()
+    else if (tone) this.note(tone[0], tone[1], 0, cue === 'shield' ? SHIELD_TIME : TONE_TIME)
     if (hit) this.hit(hit[0], hit[1])
     if (drum) this.drum(drum[0], drum[1], drum[2])
     if (cue === 'star') {

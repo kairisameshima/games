@@ -17,6 +17,7 @@ import { comboStage, POINTS, Run, STEP, type Crash, type Cue } from './run.ts'
 import { Scores } from './scores.ts'
 import { Music } from './music.ts'
 import { Sounds } from './sound.ts'
+import type { Ride } from './skateboard.ts'
 import { Swipes, type Way } from './swipes.ts'
 import { Venues } from './venues.ts'
 import { ChaseView } from './view.ts'
@@ -127,6 +128,9 @@ let dressing: Outfit | null = null
 const sounds = new Sounds()
 const music = new Music(sounds.context)
 const career = new Career(recall('career'), Number(recall('best')))
+// For a scripted test run: an address that asks for a ride overrides what was saved.
+const urlRide = new URLSearchParams(location.search).get('ride')
+if (urlRide === 'board' || urlRide === 'skates') career.useRide(urlRide)
 const coach = new Coach(recall('coach'))
 const hud = new Hud(coach)
 const scores = new Scores(recall('scores'))
@@ -500,6 +504,24 @@ async function change(outfit: Outfit): Promise<void> {
   updateStart()
 }
 
+/** The wardrobe switches rides; the run, course and scoring stay exactly as they are. */
+async function changeRide(ride: Ride): Promise<void> {
+  const outfit = wardrobe.shown
+  dressing = outfit
+  updateStart()
+  try {
+    await view.wear(outfit, true, ride)
+    if (dressing === outfit) sounds.swish()
+  } catch (error) {
+    unavailable(error)
+  }
+  if (dressing !== outfit) return
+  dressing = null
+  sounds.ride = ride
+  remember()
+  updateStart()
+}
+
 function unavailable(error: unknown): void {
   console.warn('This outfit did not load', error)
 }
@@ -736,13 +758,14 @@ element('#version').textContent = `v${version}`
 showAngle()
 updateBest()
 updateSound()
-const wardrobe = new Wardrobe(career, change)
+const wardrobe = new Wardrobe(career, change, changeRide)
 watchLoading(share => loading.style.setProperty('--share', String(share)))
-const view = await ChaseView.load(canvas, career.worn, venue).catch((error: unknown) => {
+const view = await ChaseView.load(canvas, career.worn, venue, career.ride).catch((error: unknown) => {
   const supported = document.createElement('canvas').getContext('webgl2') !== null
   fail(supported ? 'The game did not load. Check your connection' : 'This game needs WebGL 2, which this browser lacks')
   throw error
 })
+sounds.ride = career.ride
 view.film(angle, true)
 venues.mark(venue, 'ready')
 for (const place of VENUES) if (place !== venue) venues.mark(place, 'loading')

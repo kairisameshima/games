@@ -1,5 +1,6 @@
 import { OUTFITS, outfitNamed, TALLIES, type Outfit, type OutfitId, type Tally } from './outfits.ts'
 import type { Cue, Run } from './run.ts'
+import type { Ride } from './skateboard.ts'
 
 /** What adds to which total. The star that fills the shield is only reported as a shield. */
 const COUNTED: Partial<Record<Cue, Tally>> = {
@@ -18,6 +19,7 @@ export class Career {
   /** Unlocked outfits that were already announced. */
   private readonly announced: Set<OutfitId>
   private chosen: OutfitId = 'classic'
+  private chosenRide: Ride = 'skates'
   private flipping = false
   /** Metres of the current run that are already counted. */
   private walked = 0
@@ -37,11 +39,12 @@ export class Career {
     this.announced = new Set(OUTFITS.filter(outfit => this.owns(outfit)).map(outfit => outfit.id))
     const worn = OUTFITS.find(outfit => outfit.id === stored.worn)
     if (worn && this.owns(worn)) this.chosen = worn.id
+    if (stored.ride === 'board') this.chosenRide = 'board'
   }
 
   serialize(): string {
     const { best: _, ...counts } = this.totals
-    return JSON.stringify({ ...counts, seen: [...this.seen], worn: this.chosen })
+    return JSON.stringify({ ...counts, seen: [...this.seen], worn: this.chosen, ride: this.chosenRide })
   }
 
   /** Counts what just happened in a run. */
@@ -108,5 +111,13 @@ export class Career {
     if (!this.owns(outfit)) throw new Error(`${outfit.name} is still locked`)
     this.chosen = outfit.id
     this.look(outfit)
+  }
+
+  get ride(): Ride {
+    return this.chosenRide
+  }
+
+  useRide(ride: Ride): void {
+    this.chosenRide = ride
   }
 }

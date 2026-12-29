@@ -177,3 +177,11 @@ export class Body {
     this.rig.bend(`thumbTip${side}`, q2.setFromAxisAngle(Z, -sign * curl * 0.5 * DEGREES))
   }
 }
+
+/** The point on the ground below the middle of a foot, where the wheels of a skate would touch it. */
+export function standsOn(rig: Rig, side: Side, out: T.Vector3): T.Vector3 {
+  const front = rig.position(`wheelF${side}`), back = rig.position(`wheelB${side}`)
+  out.addVectors(front, back).multiplyScalar(0.5)
+  out.y = Math.min(front.y, back.y) - WHEEL_RADIUS
+  return out
+}
