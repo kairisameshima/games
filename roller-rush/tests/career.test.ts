@@ -124,7 +124,7 @@ test('the next goal is the locked outfit that is closest', () => {
   const { target: stars } = outfitNamed('disco').goal!, { target: flips } = outfitNamed('stunt').goal!
   assert.equal(new Career(JSON.stringify({ stars: stars * 0.6, flips: flips * 0.2 }), 0).next()?.id, 'disco')
   assert.equal(new Career(JSON.stringify({ stars: stars * 0.6, flips: flips * 0.9 }), 0).next()?.id, 'stunt')
-  const everything = Object.fromEntries(OUTFITS.flatMap(({ goal }) => (goal ? [[goal.tally, goal.target]] : [])))
+  const everything = Object.fromEntries(TALLIES.map(tally => [tally, Math.max(0, ...OUTFITS.flatMap(({ goal }) => (goal?.tally === tally ? [goal.target] : [])))]))
   // "best" is a run record, not a stored total: it comes from the highest target anyone sets on that tally, original or alternate.
   const best = Math.max(...OUTFITS.flatMap(({ goal }) => (goal?.tally === 'best' ? [goal.target] : [])))
   assert.equal(new Career(JSON.stringify(everything), best).next(), null)

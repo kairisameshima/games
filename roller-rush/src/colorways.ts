@@ -57,4 +57,10 @@ export const COLORWAYS: Record<BaseId, Colorway> = {
   flamenco: { name: 'Emerald Night', goal: { tally: 'streak', target: 35, task: 'Time 35 tricks in a row' }, dye: [0x1a0c08, 0x4a2014, 0x9a4a28], wheels: 0x3ae0a0 },
   bride: { name: 'Till Death', goal: { tally: 'best', target: 5_000, task: 'Skate 5,000 m in one run' }, dye: [0x0a080c, 0x1c1420, 0x6a0c20], eyes: 0xb01830, wheels: 0xff3a4a },
   goth: { name: 'Soft Grave', goal: { tally: 'combo', target: 666, task: 'Reach a 666 combo' }, dye: [0x8a6ab8, 0xc0a0e8, 0xe8d8ff], split: [0x58b8a0, 0x98e8d0, 0xd8fff0], eyes: 0xa880e8, wheels: 0xb8ffe4, trail: [0xb8ffe4, 0xc8a0ff] },
+  strawberry: { name: 'Blueberry Muffin', goal: { tally: 'stars', target: 1_500, task: 'Collect 1,500 stars' }, dye: [0x1c2468, 0x4a62d0, 0xb0c4ff], wheels: 0x7a94ff },
+  diner: { name: 'Cherry Cola', goal: { tally: 'smashes', target: 130, task: 'Smash 130 stacks' }, dye: [0x140c0c, 0x2e1a1a, 0x5a3230], wheels: 0x8affe0 },
+  ice: { name: 'Northern Lights', goal: { tally: 'rides', target: 90, task: 'Ride 90 walls' }, dye: [0x0c2a3a, 0x1c8a7a, 0x9affc8], eyes: 0x3ae0a0, wheels: 0x7affc0, trail: [0x7affc0, 0x9a5aff] },
+  jazz: { name: 'Absinthe Hour', goal: { tally: 'streak', target: 22, task: 'Time 22 tricks in a row' }, dye: [0x4a1408, 0xa83a18, 0xe87a40], wheels: 0x7affb0 },
+  tennis: { name: 'Night Match', goal: { tally: 'perfects', target: 220, task: 'Hit 220 perfect tricks' }, dye: [0x140e0c, 0x2e201a, 0x6a4a34], wheels: 0xd8ff3a },
+  player: { name: 'Glitch Mode', goal: { tally: 'shields', target: 35, task: 'Use up 35 shields' }, dye: [0x0a0c0e, 0x161a1e, 0x303a40], split: [0x0a6a4a, 0x2aff9a, 0xb8ffd8], wheels: 0x4affaa },
 }

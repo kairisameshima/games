@@ -13,7 +13,7 @@ export type Tally = (typeof TALLIES)[number]
 export type Goal = { tally: Tally; target: number; task: string }
 
 /** The outfits that are modelled from scratch. Every one of them has an alternate colourway. */
-export type BaseId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate' | 'flamenco' | 'bride' | 'goth'
+export type BaseId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate' | 'flamenco' | 'bride' | 'goth' | 'strawberry' | 'diner' | 'ice' | 'jazz' | 'tennis' | 'player'
 
 /** An alternate shares its original's id with `-alt` after it. */
 export type OutfitId = BaseId | `${BaseId}-alt`
@@ -94,6 +94,12 @@ const BASES: readonly Original[] = [
   { id: 'flamenco', name: 'Heel Turn', goal: { tally: 'streak', target: 14, task: 'Time 14 tricks in a row' }, dye: [0x0c080c, 0x1e1218, 0x4a1a22], wheels: 0xff5a3a },
   { id: 'bride', name: 'Cold Feet', goal: { tally: 'best', target: 1500, task: 'Skate 1,500 m in one run' }, dye: [0x4a2a18, 0x8a5430, 0xd8a468], wheels: 0xffd8e0, sheer: true, hearts: true },
   { id: 'goth', name: 'Dead Serious', goal: { tally: 'combo', target: 220, task: 'Reach a 220 combo' }, dye: [0x08070a, 0x121016, 0x1e1a24], split: [0xa8a4ac, 0xe4e0e6, 0xffffff], eyes: 0x8a90a8, wheels: 0xd8dcf0, sheer: true, trail: [0xe8ecff, 0x4a3a6a] },
+  { id: 'strawberry', name: 'Short & Sweet', goal: { tally: 'stars', target: 400, task: 'Collect 400 stars' }, dye: [0x7a1c2c, 0xe04a64, 0xffb8c4], wheels: 0xff6a7e, hearts: true },
+  { id: 'diner', name: 'Order Up', goal: { tally: 'smashes', target: 25, task: 'Smash 25 stacks' }, dye: [0x5a2410, 0xb8481e, 0xf08a48], wheels: 0xff8a8e },
+  { id: 'ice', name: 'First Frost', goal: { tally: 'rides', target: 20, task: 'Ride 20 walls' }, dye: [0x7aa8d0, 0xc8e4f8, 0xffffff], eyes: 0x4aa8e8, wheels: 0xa8e4ff, glitters: true, sheer: true, trail: [0xd8f4ff, 0x5aa0ff] },
+  { id: 'jazz', name: 'Speakeasy', goal: { tally: 'streak', target: 10, task: 'Time 10 tricks in a row' }, dye: [0x120c0a, 0x2a1a14, 0x5a3a24], wheels: 0xffd88a, glitters: true },
+  { id: 'tennis', name: 'Match Point', goal: { tally: 'perfects', target: 60, task: 'Hit 60 perfect tricks' }, dye: [0x7a4a1c, 0xd8a040, 0xffe8a0], wheels: 0xdcff5a },
+  { id: 'player', name: 'Player Two', goal: { tally: 'shields', target: 10, task: 'Use up 10 shields' }, dye: [0x0c0a0e, 0x1c181e, 0x3a323c], split: [0x9a0c24, 0xff2e4e, 0xff94a4], wheels: 0xff4a64, hearts: true },
 ]
 
 /** In the order a new player is likely to unlock them. For the wardrobe grid and stepping. */
