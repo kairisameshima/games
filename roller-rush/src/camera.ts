@@ -204,7 +204,7 @@ export class ChaseCamera {
     if (this.closing === 0) this.lowering = 0
     else if (this.angle !== 'wide') this.lowering = clamp(this.lowering + (this.angle === 'low' ? dt : -dt) / SWITCH_TIME)
     if (this.closing > 0) {
-      const shot = this.filmer.film(run, lens.aspect, portrait, eased(this.lowering), speed, this.surge, dt), share = eased(this.closing)
+      const shot = this.filmer.film(run, lens.aspect, portrait, eased(this.lowering), speed, this.surge, dt, performer.lifted), share = eased(this.closing)
       chase.lerp(shot.eye, share)
       focus.lerp(shot.look, share)
       chaseFov = lerp(chaseFov, shot.fov, share)

@@ -98,6 +98,8 @@ export type Still = {
 export class Performer {
   readonly root = new T.Group()
   rig: Rig
+  /** Metres that a trick throws her above her path. */
+  lifted = 0
   /** Centre of the body in world space, for the camera, motion blur and effects. */
   readonly middle = new T.Vector3()
   /** Away from whatever she skates on. */
@@ -768,9 +770,10 @@ export class Performer {
     }
     if (this.styled < 1 && this.style.hop) {
       // Up from the track, which can be any direction.
-      const t = clamp(this.styled / HOPPED)
-      this.root.position.addScaledVector(new T.Vector3(0, 1, 0).applyQuaternion(spin), this.style.hop * this.flair * 4 * t * (1 - t))
-    }
+      const t = clamp(this.styled / HOPPED), way = new T.Vector3(0, 1, 0).applyQuaternion(spin).multiplyScalar(this.style.hop * this.flair * 4 * t * (1 - t))
+      this.root.position.add(way)
+      this.lifted = way.y
+    } else this.lifted = 0
     this.root.updateMatrixWorld(true)
     this.middle.set(0, CENTRE_OF_MASS - run.crouch * 0.35, 0).applyMatrix4(this.root.matrixWorld)
 

@@ -133,24 +133,27 @@ export class Filmer {
     this.hills.reset()
   }
 
-  /** `portrait` is 1 on upright phones and 0 on wide screens, `low` 1 at the height of her knees, `speed` runs from 0 to 1 and beyond at a raised pace, and `surge` is a burst of speed. */
-  film(run: Run, aspect: number, portrait: number, low: number, speed: number, surge: number, dt: number): Shot {
+  /**
+   * `portrait` is 1 on upright phones and 0 on wide screens, `low` 1 at the height of her knees, `speed` runs from 0 to 1 and beyond at a raised pace, and `surge` is a burst of speed.
+   * `lifted` are the metres that a trick throws her above her path.
+   */
+  film(run: Run, aspect: number, portrait: number, low: number, speed: number, surge: number, dt: number, lifted = 0): Shot {
     const { shot } = this
     const setup = (key: keyof typeof WIDE): number => lerp(lerp(WIDE[key], UPRIGHT[key], portrait), lerp(LOW_WIDE[key], LOW_UPRIGHT[key], portrait), low)
-    this.move(run, setup, portrait, 0.15 * speed + 0.3 * surge, dt)
+    this.move(run, setup, portrait, 0.15 * speed + 0.3 * surge, dt, lifted)
     shot.fov = setup('fov') + 6 * speed + 7 * surge + 5 * run.crouch
     shot.roll = -0.05 * (this.sway * run.lean + this.swing.value)
     // Flips and grinds bring her to the middle. On an upright phone every jump does, or a trick would throw her head out of the narrow picture.
     const centred = 1 - 0.5 * Math.max(clamp(Math.abs(this.swing.value) / SHOW), portrait * this.air)
     const coming = run.course.hazards.some(({ kind, x, lane, span }) => x > run.x && x < run.x + run.speed * NOTICE && (kind === 'wall' || Math.abs(lane - run.lane) < (span + 1) / 2)) ? 1 : 0
     this.room = this.fresh ? coming : damp(this.room, coming, 4, dt)
-    this.aim(run, aspect, centred * lerp(setup('aside'), setup('yield'), this.room), centred * ASIDE_LIMIT, dt)
+    this.aim(run, aspect, centred * lerp(setup('aside'), setup('yield'), this.room), centred * ASIDE_LIMIT, dt, lifted)
     this.fresh = false
     return shot
   }
 
   /** Brings the lens to its place. `further` is added to its distance, in metres. */
-  private move(run: Run, setup: (key: keyof typeof WIDE) => number, portrait: number, further: number, dt: number): void {
+  private move(run: Run, setup: (key: keyof typeof WIDE) => number, portrait: number, further: number, dt: number, lifted: number): void {
     const { crane, orbit, swing, reach } = this
     const s = run.x / METER + run.ahead, lane = run.lane * LANE_WIDTH
     this.chooseSide(run)
@@ -163,7 +166,7 @@ export class Filmer {
     const distance = setup('distance') + further + 0.35 * this.air - SLIDE_CLOSER * run.crouch
     // She falls faster than the camera, which leaves it above her with the landing in view.
     const lead = (run.vy < 0 ? LEAD.up : LEAD.down) * run.vy / HEIGHT
-    const level = Math.max(heightOf(run), DEEPEST) - lead + this.hills.follow(run, dt) + setup('eye') - setup('duck') * run.crouch - 0.3 * this.grind
+    const level = Math.max(heightOf(run), DEEPEST) + lifted - lead + this.hills.follow(run, dt) + setup('eye') - setup('duck') * run.crouch - 0.3 * this.grind
     if (this.fresh) {
       crane.jump(level)
       orbit.jump(shoulder)
@@ -179,9 +182,9 @@ export class Filmer {
   }
 
   /** Looks down the road for as long as that keeps all of her in the picture. `aside` and `asideLimit` are shares of half the width. */
-  private aim(run: Run, aspect: number, aside: number, asideLimit: number, dt: number): void {
+  private aim(run: Run, aspect: number, aside: number, asideLimit: number, dt: number, lifted: number): void {
     const { shot } = this, { eye, look } = shot
-    const s = run.x / METER + run.ahead, lane = run.lane * LANE_WIDTH - Math.sign(run.lane) * INWARD * run.tilt, height = heightOf(run)
+    const s = run.x / METER + run.ahead, lane = run.lane * LANE_WIDTH - Math.sign(run.lane) * INWARD * run.tilt, height = heightOf(run) + lifted
     let half = Math.tan(shot.fov / 2 * DEG2RAD)
     const width = (share: number): number => Math.atan(share * half * aspect), tall = (share: number): number => Math.atan(share * half)
     // The outer limits hold even while it catches up.
