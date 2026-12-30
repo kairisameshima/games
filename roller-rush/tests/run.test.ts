@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { calmPace, GATE_HEIGHT, groundAt, type Hazard, HEIGHT, laneOf, type Loop, METER, PACE_LIMIT, PACE_STEP, PACE_STRETCH, tunnelDeck } from '../src/course.ts'
+import { calmPace, GATE_HEIGHT, GRAVITY, groundAt, type Hazard, HEIGHT, laneOf, type Loop, METER, PACE_LIMIT, PACE_STEP, PACE_STRETCH, tunnelDeck } from '../src/course.ts'
 import { tunnelAfter, VENUES } from '../src/route.ts'
 import { BEAT, COMBO_STAGES, comboStage, type Cue, NOTICE, Run, type Stage, STEP } from '../src/run.ts'
 import { findWay } from './pathfinder.ts'
@@ -288,7 +288,7 @@ test('a tap counts at the moment of a jump and on the beat of a rail, once each'
   perfect.tap()
   assert.deepEqual([perfect.combo, perfect.score], [5, score])
   assert.equal(tapAt(0.12).events.at(-1), 'good')
-  const early = tapAt(0.3)
+  const early = tapAt(0.25)
   assert.deepEqual([early.events.at(-1), early.combo, early.streak], ['miss', 0, 0])
   assert.notEqual(tapAt(0.45).events.at(-1), 'miss', 'a tap long before the moment is not meant for it')
   const rider = new Run(3)
@@ -305,11 +305,11 @@ test('a tap counts at the moment of a jump and on the beat of a rail, once each'
   assert.equal(rider.streak, 3)
 })
 
-test('every ring is announced equally early on every surface, and stays until a late tap has passed', () => {
+test('every ring is announced early enough on every surface, and stays until a late tap has passed', () => {
   const surfaces = new Set<string>()
   for (const pace of [0, 5]) for (let seed = 0; seed < 25; seed++) {
     const run = new Run(seed), player = new Player()
-    let first = 0, last: number | null = null
+    let first = 0, last: number | null = null, needed = NOTICE
     while (!run.crash && run.distance < 3000) {
       run.course.cleanFrom = run.x - pace * PACE_STRETCH * METER - 1
       player.act(run)
@@ -320,12 +320,16 @@ test('every ring is announced equally early on every surface, and stays until a 
       if (run.events.includes('flip') || run.events.includes('save')) last = null
       run.events.length = 0
       if (last !== null && (left === null || left > last)) {
-        assert.ok(first > NOTICE - 3 * STEP, `${where}: announced only ${first} s before`)
+        assert.ok(first > needed - 3 * STEP, `${where}: announced only ${first} s before`)
         assert.ok(last < 0, `${where}: gone ${last} s before its moment`)
         last = null
       }
       if (opening && left !== null && left <= NOTICE + STEP) {
-        if (last === null) first = left
+        if (last === null) {
+          first = left
+          // A jump is announced from the push to the top. The shortest one with a trick is her second in the air.
+          needed = opening.stage === 'air' && !run.flight ? 0.37 : NOTICE
+        }
         last = left
         surfaces.add(run.loop?.shape ?? (run.flight ? 'mega' : opening.stage))
       }
@@ -333,6 +337,58 @@ test('every ring is announced equally early on every surface, and stays until a 
     assert.equal(run.crash, null)
   }
   assert.deepEqual([...surfaces].sort(), ['air', 'corkscrew', 'helix', 'loop', 'mega', 'rail', 'slide', 'wall'])
+})
+
+test('a tap right after a push changes nothing, because it was meant for what came before', () => {
+  const run = flat()
+  run.jump()
+  run.step()
+  for (let t = 0; t < 0.1; t += STEP) run.step()
+  run.tap()
+  while (run.opening!.left > 0) run.step()
+  // She flips at the top, and the tap for that top comes a little too late.
+  run.jump()
+  run.step()
+  for (let t = 0; t < 0.05; t += STEP) run.step()
+  run.tap()
+  assert.ok(!run.events.includes('miss'))
+  tapNear(run, 'air', 0)
+  assert.deepEqual([run.events.at(-1), run.streak], ['perfect', 1])
+})
+
+test('a trick in the air is due at the top, whatever took her up', () => {
+  const seen = new Set<string>()
+  for (let seed = 0; seed < 40; seed++) {
+    const run = new Run(seed), player = new Player()
+    let push = '', due = false, atTop = 0, tricks = 0
+    while (!run.crash && run.distance < 3000) {
+      player.act(run)
+      // The player only flips over wide gaps.
+      if (push === 'pop' && seed % 2 && run.airborne > 0.3) run.jump()
+      const flight = run.flight
+      run.step()
+      push = run.events.find(cue => ['pop', 'flip', 'launch', 'bounce', 'slam'].includes(cue)) ?? push
+      if (run.grounded || run.events.includes('save')) push = ''
+      run.events.length = 0
+      const left = run.opening?.stage === 'air' ? run.opening.left : null, now = left !== null && left <= 0, level = Math.abs(run.vy) < 3 * GRAVITY * STEP
+      if (now && !due) {
+        if (run.flight) {
+          tricks++
+          if (level) atTop++
+        } else if (push) {
+          assert.ok(level, `seed ${seed} at ${run.distance} m: moves with ${run.vy.toFixed(0)} at the moment of a ${push}`)
+          seen.add(push)
+        }
+      }
+      due = now
+      if (flight && !run.flight) {
+        assert.deepEqual([tricks, atTop], [3, 1], `seed ${seed} at ${run.distance} m`)
+        seen.add('mega')
+        tricks = atTop = 0
+      }
+    }
+  }
+  assert.deepEqual([...seen].sort(), ['bounce', 'flip', 'launch', 'mega', 'pop'])
 })
 
 /** She rolls along one long deck with nothing on it. */

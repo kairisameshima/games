@@ -73,10 +73,11 @@ const RAIL_OVER = 48
 const RAIL_TOP = 52
 /** Most rails in a row. */
 const RAIL_SERIES = 3
-/** Seconds that she flies off a huge ramp, how high she gets above the straight line, and the shares of the way at which a trick is due. */
+/** Seconds that she flies off a huge ramp, and how high she gets above the straight line. */
 const MEGA_TIME = 2.9
 const MEGA_PEAK = 560
-const MEGA_BEATS = [0.28, 0.58, 0.88] as const
+/** Shares of the way at which the first trick is due at the soonest, so that there is time to announce it, from one to the next, and at which the last one is due at the latest. */
+const MEGA_BEATS = { first: 0.173, step: 0.28, last: 0.88 }
 /** Seconds that a loop should take, its least and largest radius in metres, and how far its two ends lie apart, in radii. */
 const LOOP_TIME = 2.9
 const LOOP_RADIUS = { min: 6.2, max: 9 }
@@ -199,6 +200,12 @@ export function flightAt({ start, end, from, to }: Flight, x: number): { y: numb
 /** How much a flight bends, for whoever wants to know where it leads. */
 export function flightBend({ start, end }: Flight): number {
   return 8 * MEGA_PEAK / (end - start) ** 2
+}
+
+/** Shares of a flight at which its three tricks are due. One is at the top, and the others are before and behind that, or both behind it where she flies far down. */
+function flightBeats(from: number, to: number): number[] {
+  const { first, step, last } = MEGA_BEATS, top = 0.5 - (to - from) / (8 * MEGA_PEAK)
+  return top - step >= first ? [top - step, top, top + step] : [top, (top + last) / 2, last]
 }
 
 /** Radians from the beginning of a loop, helix or corkscrew to its end. */
@@ -563,8 +570,8 @@ export class Course {
 
   /** A flight over a gap that nothing else could cross. */
   private layFlight(last: Deck, y: number, { speed }: Tempo): { start: number; clear: number } {
-    const start = last.end, end = start + speed * MEGA_TIME
-    const flight: Flight = { start, end, from: this.y - RAMPS.mega!.height, to: y, beats: MEGA_BEATS.map(t => start + (end - start) * t), golden: last.golden }
+    const start = last.end, end = start + speed * MEGA_TIME, from = this.y - RAMPS.mega!.height
+    const flight: Flight = { start, end, from, to: y, beats: flightBeats(from, y).map(t => start + (end - start) * t), golden: last.golden }
     this.flights.push(flight)
     for (let i = 1; i <= 14; i++) {
       const x = start + (end - start) * i / 15

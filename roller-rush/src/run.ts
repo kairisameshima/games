@@ -53,12 +53,14 @@ const LOOP_CATCH = 1.25
 const PERFECT = 0.07
 const GOOD = 0.15
 export const BEAT = 0.9
-/** Seconds for which every trick is announced before its moment, wherever she is. No moment comes sooner than that after a push, a landing or the beginning of a slide. */
+/** Seconds for which a trick is announced before its moment. None comes sooner than that after a landing or the beginning of a slide. In the air it is due at the top, and announced for as long as she rises if that takes less. */
 export const NOTICE = 0.5
 /** Seconds from the beginning of a grind, a ride or curved track to its first beat. */
 const FIRST_BEAT = 0.6
-/** Seconds before a trick from which on a tap is meant for it. */
+/** Seconds before a trick from which on a tap is meant for it. A push that takes her up for less than that has none, because nobody could get ready for it. */
 const MEANT = 0.36
+/** Seconds after a push in which a tap was still meant for what came before it, and changes nothing. */
+const AFTER_PUSH = 0.14
 /** The shortest slide. It lasts until a late tap for its trick has passed. */
 const SLIDE_TIME = 0.75
 /** What a well-timed trick adds to the combo. */
@@ -195,8 +197,10 @@ export class Run {
   private tapped = -1
   /** What carries her, or what threw her into the air, is golden. */
   private gilded = false
-  /** When the trick of this jump is due. There is one for every push that lasts long enough. */
+  /** When the trick of this jump is due, which is at its top. There is one for every push that lasts long enough. */
   private airDue = -Infinity
+  /** When she pushed off last. */
+  private pushed = -Infinity
   /** Where the last tap was made that had something to time. */
   struck: Stage = 'air'
   /** When the slide on the ground began, and whether it had its tap already. */
@@ -335,7 +339,7 @@ export class Run {
     return this.opening?.left ?? null
   }
 
-  /** The next chance for an extra trick: every beat on a rail, a wall or curved track, around the top of a flight, and once in a slide. */
+  /** The next chance for an extra trick: every beat on a rail, a wall or curved track, at the top of a jump, a few times in a flight, and once in a slide. */
   get opening(): Opening | null {
     if (this.flight) {
       const trick = this.nextTrick
@@ -381,7 +385,7 @@ export class Run {
     const { opening } = this
     if (!opening || this.crash) return
     const { stage, left } = opening, off = Math.abs(left)
-    if (left > MEANT) return
+    if (left > MEANT || this.elapsed - this.pushed < AFTER_PUSH) return
     this.struck = stage
     if (stage === 'slide') this.slideTapped = true
     else if (this.flight) this.tapped = this.nextTrick
@@ -577,7 +581,9 @@ export class Run {
     this.grounded = false
     this.grinding = false
     this.slammed = false
-    this.airDue = 2 * force / GRAVITY < NOTICE + GOOD ? -Infinity : this.elapsed + Math.max(NOTICE, force / GRAVITY)
+    const rise = force / GRAVITY
+    this.pushed = this.elapsed
+    this.airDue = rise < MEANT ? -Infinity : this.elapsed + rise
     this.jumps++
     this.grace = 0
     this.jumpBuffer = 0
