@@ -739,7 +739,7 @@ export class Run {
     this.events = this.events.filter(cue => cue !== 'combo')
     this.course.slowDown(this.x)
     this.protection = 0.85
-    this.rescue = 1
+    if (!this.chill) this.rescue = 1
     if (reason === 'wall') this.shift(openingAt(this.course.hazards, x))
     else if (reason === 'gate') this.slideTime = 0.6
     else {
@@ -753,7 +753,7 @@ export class Run {
     this.events.push('save')
   }
 
-  /** The shield carries her over to the next deck. It always lifts her equally high, so a wide gap only takes longer. */
+  /** Carries her over to the next deck, by the shield or in a chill ride without one. It always lifts her equally high, so a wide gap only takes longer. */
   private float(): void {
     const next = this.course.decks.find(deck => deck.end > this.x)!
     // She slows down first and then regains her pace, so how long it takes to get there has to be tried out.

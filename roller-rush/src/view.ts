@@ -310,7 +310,7 @@ export class ChaseView {
         this.charge = 1
       } else {
         if (performer.outfit.hearts) effects.hearts(middle, travel, 12)
-        if (!run.chill) camera.shake(0.7)
+        camera.shake(0.7)
       }
       performer.cheer(1)
     } else if (cue === 'land') {

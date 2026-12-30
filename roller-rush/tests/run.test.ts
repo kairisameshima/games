@@ -713,6 +713,7 @@ test('a chill ride goes on without stars, points or a rising pace, even for some
         still = run.x > last ? 0 : still + 1
         last = Math.max(last, run.x)
         assert.equal(run.crash, null)
+        assert.ok(!run.shield && run.rescue === 0)
         assert.ok(still < 120 * 4 && Number.isFinite(run.y), `seed ${seed} from ${first} is stuck at ${run.distance} m`)
         assert.ok(!run.events.some(cue => cue === 'star' || cue === 'faster' || cue === 'combo' || cue === 'shield'))
         run.events.length = 0

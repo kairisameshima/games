@@ -636,6 +636,8 @@ function step(): void {
   run.step()
   const stage = comboStage(run.combo), inRow = run.streak > 1 ? ` x${run.streak}` : '!'
   for (const cue of run.events) {
+    // A mistake in a chill ride passes without a sound or a flash.
+    if (run.chill && cue === 'save') continue
     sounds.play(cue, cue === 'combo' ? stage : cue === 'star' ? run.stars : run.streak)
     if (cue === 'land' && stage) sounds.chime(stage)
     if (cue === 'smash' || cue === 'slam') rate = HIT_RATE
