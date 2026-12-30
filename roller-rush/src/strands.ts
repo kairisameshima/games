@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { SIDES, sideSign, type Rig } from './rig.ts'
+import { DECK_LENGTH, DECK_WIDTH } from './skateboard.ts'
 
 const SUBSTEP = 1 / 120
 const GRAVITY = 9.8
@@ -98,6 +99,13 @@ const BODY: readonly Obstacle[] = [
   { joint: 'thighL', offset: new T.Vector3(0, -0.1, 0.01), radius: 0.115 },
   { joint: 'thighR', offset: new T.Vector3(0, -0.1, 0.01), radius: 0.115 },
 ]
+/** How far above the deck cloth lies on it, how deep below it cloth is still lifted back up, and how gently that begins beyond its edges, in metres. */
+const DECK_ROOM = 0.015
+const DECK_DEPTH = 0.6
+const DECK_EDGE = 0.05
+/** Where the skateboard is, in her own space. */
+export type Deck = { position: T.Vector3; quaternion: T.Quaternion }
+
 /** What a skirt slides over. */
 const THIGH_RADIUS = 0.09
 const LEGS: readonly Obstacle[] = SIDES.flatMap(side => [
@@ -240,9 +248,9 @@ export class Strands {
   }
 
   /**
-   * `facing` maps skater space to world axes. `wind` is air speed and `push` the acceleration felt in the skater's frame.
+   * `facing` maps skater space to world axes. `wind` is air speed and `push` the acceleration felt in the skater's frame. `deck` is a board under her feet.
    */
-  update(dt: number, facing: T.Quaternion, wind: T.Vector3, push: T.Vector3): void {
+  update(dt: number, facing: T.Quaternion, wind: T.Vector3, push: T.Vector3, deck: Deck | null = null): void {
     const { hair, cape, veil, skirt, loose, body, legs } = this
     if (this.rig.has('briefL')) this.fitBriefs()
     if (skirt.chains.length) this.place(legs, facing)
@@ -262,6 +270,7 @@ export class Strands {
       this.wave(veil, wind, push, body)
       this.wave(skirt, wind, push, legs)
       this.clear(skirt, legs)
+      if (deck) this.drape(skirt, deck, facing)
     }
     const inverse = facing.clone().invert()
     for (const strand of this.all) this.pose(strand, inverse)
@@ -430,6 +439,27 @@ export class Strands {
             b.addScaledVector(way, share / whole)
           }
         }
+      }
+    }
+  }
+
+  /**
+   * Lays a skirt on the board where it hangs down that far. The nose and the tail are longer than a skirt is wide, so cloth above them cannot slip past, only up.
+   * This comes last and may shorten the links, because a tucked rider leaves less room above the deck than a long dress needs.
+   */
+  private drape({ chains }: Sheet, { position, quaternion }: Deck, facing: T.Quaternion): void {
+    const { spot, way, rotation, upright } = this
+    rotation.multiplyQuaternions(facing, quaternion)
+    upright.copy(rotation).invert()
+    way.copy(position).applyQuaternion(facing)
+    const above = this.hang.set(0, 1, 0).applyQuaternion(rotation)
+    for (const { nodes } of chains) {
+      for (let link = 1; link < nodes.length; link++) {
+        spot.subVectors(nodes[link], way).applyQuaternion(upright)
+        const sunk = DECK_ROOM - spot.y
+        if (sunk <= 0 || sunk > DECK_DEPTH) continue
+        const beside = Math.max(Math.abs(spot.x) - DECK_WIDTH / 2, Math.abs(spot.z) - DECK_LENGTH / 2)
+        nodes[link].addScaledVector(above, sunk * (1 - T.MathUtils.smoothstep(beside, 0, DECK_EDGE)))
       }
     }
   }

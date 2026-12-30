@@ -812,6 +812,12 @@ const BERT = pose({
   L: { swing: -9, out: 62, elbow: 3, wrist: -40, fist: 0 },
   R: { swing: 40, out: 104, elbow: 12 },
 }, BOARD_STANCE)
+/** Laid out behind the sliding board with long legs, the back hand on the road. */
+const LAYBACK = pose({
+  hipX: 0, hipY: -0.68, hipZ: 0.52, hipPitch: -50, hipYaw: 6, spinePitch: -24, spineYaw: -16, spineRoll: -9, headPitch: 34, headYaw: -4,
+  L: { swing: 62, out: 46, elbow: 10, wrist: -14, fist: 8, footX: 0.215, footZ: 0, footYaw: 14, knee: 10 },
+  R: { swing: -90, out: 38, elbow: 0, wrist: -50, fist: 0, footX: 0.215, footZ: 0, footYaw: 8, knee: 10 },
+}, BOARD_STANCE)
 /** A powerslide with the back hand planted behind the board. */
 const COLEMAN = pose({
   hipX: 0, hipY: -0.66, hipZ: 0.17, hipPitch: -12, hipYaw: 14, hipRoll: -32, spinePitch: -7, spineYaw: -11, spineRoll: -32, headPitch: -34, headYaw: -14,
@@ -855,7 +861,7 @@ export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Styl
     { name: 'invert', turn: 'plant', pose: INVERT }, { name: 'wall kickflip', pose: BOARD_FLIP_POSE, boardSpin: FLICKED },
   ],
   slide: [
-    { name: 'layback', pose: pose({ hipZ: 0.22, L: { swing: 120, out: 60, elbow: 8 } }, BOARD_SLIDE) },
+    { name: 'layback', pose: LAYBACK },
     { name: 'coleman slide', pose: COLEMAN },
     { name: 'slide 360', turn: 'spin', pose: pose({ hipY: -0.54, L: { swing: 30, out: 104, elbow: 6 }, R: { swing: -20, out: 104, elbow: 6 } }, BOARD_SLIDE) },
   ],

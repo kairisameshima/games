@@ -16,7 +16,7 @@ const DEG = Math.PI / 180
 /** Degrees the trucks turn under a hard lean. */
 const TRUCK_TURN = 20
 export const DECK_WIDTH = 0.205
-const LENGTH = 0.8
+export const DECK_LENGTH = 0.8
 const THICKNESS = 0.012
 /** Half the flat middle of the deck, beyond which the nose and tail curl up. */
 const FLAT = 0.27
@@ -95,7 +95,7 @@ function graphicTexture(color: number): T.CanvasTexture {
 
 /** A deck with round ends that curl up, slightly hollow across. */
 function deckGeometry(): T.BufferGeometry {
-  const geometry = new T.BoxGeometry(DECK_WIDTH, THICKNESS, LENGTH, 10, 1, 64), position = geometry.getAttribute('position'), straight = LENGTH / 2 - DECK_WIDTH / 2
+  const geometry = new T.BoxGeometry(DECK_WIDTH, THICKNESS, DECK_LENGTH, 10, 1, 64), position = geometry.getAttribute('position'), straight = DECK_LENGTH / 2 - DECK_WIDTH / 2
   for (let i = 0; i < position.count; i++) {
     const z = position.getZ(i), round = Math.sqrt(Math.max(0, 1 - (Math.max(0, Math.abs(z) - straight) / (DECK_WIDTH / 2)) ** 2)), x = position.getX(i) * round
     const beyond = Math.max(0, Math.abs(z) - FLAT)

@@ -414,9 +414,9 @@ export class Performer {
     this.body.solve(this.shown, this.lean, Math.min(0, this.bounce) * give + 0.4 * Math.max(0, this.bounce))
     this.place(run, s, dt)
     this.face(run, ready, dt, time)
+    if (this.board) this.placeBoard(run, dt)
     this.sway(calm, dt)
     this.rig.apply()
-    if (this.board) this.placeBoard(run, dt)
     return changed
   }
 
@@ -707,7 +707,7 @@ export class Performer {
     wind.x -= this.velocity.x * 0.5
     const still = 1 - clamp(speed / 4)
     wind.x += still * 1.6
-    this.strands.update(dt, this.root.quaternion, wind, this.acceleration)
+    this.strands.update(dt, this.root.quaternion, wind, this.acceleration, this.board && (this.flipped === 1 || !this.style.boardSpin) ? this.board.group : null)
     this.rig.bend('eyeL', this.eyes)
     this.rig.bend('eyeR', this.eyes)
   }

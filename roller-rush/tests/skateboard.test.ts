@@ -4,7 +4,8 @@ import { BufferAttribute, BufferGeometry, Quaternion, Vector3 } from 'three'
 import { Body, standsOn } from '../src/motion.ts'
 import { APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_GRABS, BOARD_GRIND, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, STYLES, TRICKS, ULTIMATES, boardPush, pushing, type Pose } from '../src/moves.ts'
 import { Run, STEP } from '../src/run.ts'
-import { DECK_HEIGHT, DECK_WIDTH, flipOver, flipTime, plantedPose, pruneForBoard } from '../src/skateboard.ts'
+import { DECK_HEIGHT, DECK_LENGTH, DECK_WIDTH, flipOver, flipTime, plantedPose, pruneForBoard } from '../src/skateboard.ts'
+import { Strands } from '../src/strands.ts'
 import { skeleton } from './skeleton.ts'
 
 const body = new Body(skeleton())
@@ -106,7 +107,7 @@ test('in every grab a hand is on the board', () => {
 })
 
 test('a hand touches down in the slides that lean on it', () => {
-  for (const { name, pose: shape } of [BOARD_STYLES.wall[2], BOARD_STYLES.slide[1]]) {
+  for (const { name, pose: shape } of [BOARD_STYLES.wall[2], BOARD_STYLES.slide[0], BOARD_STYLES.slide[1]]) {
     stand(shape, 0)
     const height = Math.min(...(['L', 'R'] as const).map(side => body.rig.position(`middle${side}`).y))
     assert.ok(height > 0 && height < 0.06, `${name}: the hand is ${Math.round(height * 1000)} mm above the ground`)
@@ -143,4 +144,19 @@ test('drops the wheels and plates of a skate, keeping only what is above the sol
   geometry.setIndex([0, 1, 2, 3, 4, 5])
   pruneForBoard(geometry)
   assert.deepEqual([...geometry.getIndex()!.array], [3, 4, 5])
+})
+
+test('a long dress lies on the board instead of hanging through it', () => {
+  const dressed = new Body(skeleton('flamenco')), { rig } = dressed, cloth = new Strands(rig)
+  for (const { name, pose: shape } of BOARD_STYLES.loop) {
+    dressed.solve(shape, 0, 0)
+    const position = new Vector3(), quaternion = new Quaternion()
+    plantedPose(standsOn(rig, 'L', new Vector3()), standsOn(rig, 'R', new Vector3()), 0, position, quaternion)
+    cloth.reset()
+    for (let frame = 0; frame < 60; frame++) cloth.update(1 / 60, new Quaternion(), new Vector3(0, 0, 8), new Vector3(), { position, quaternion })
+    for (const joint of rig.names.filter(joint => /^skirt\d+_[234]$/.test(joint))) {
+      const { x, y, z } = rig.position(joint).clone().sub(position).applyQuaternion(quaternion.clone().invert())
+      if (Math.abs(x) < DECK_WIDTH / 2 && Math.abs(z) < DECK_LENGTH / 2) assert.ok(y > 0, `${name}: ${joint} is ${Math.round(-y * 1000)} mm below the grip`)
+    }
+  }
 })
