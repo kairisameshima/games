@@ -5,6 +5,8 @@ import { atmosphere } from './atmosphere.ts'
 const LIFE = 0.55
 /** Samples per ribbon, enough for `LIFE` on a display that shows 120 frames per second. */
 const LENGTH = 68
+/** Seconds between two samples at least. In slow motion there are many more frames than that, and one for each would use them all up on the spot. */
+const SPACING = LIFE / LENGTH
 /** Metres. Something that moves further than this in one frame was put somewhere else. */
 const LEAP = 4
 
@@ -120,12 +122,15 @@ export class Trail {
     for (const [source, path] of this.paths.entries()) {
       if (path.length && path[0].at.distanceTo(sources[source]) > LEAP) path.length = 0
       for (const sample of path) sample.age += dt
-      const spent = path.length === LENGTH || (path.length > 0 && path[path.length - 1].age > LIFE)
-      const latest = spent ? path.pop()! : { at: new T.Vector3(), age: 0, air: 0 }
+      if (path.length < 2 || path[1].age >= SPACING) {
+        const spent = path.length === LENGTH || (path.length > 0 && path[path.length - 1].age > LIFE)
+        path.unshift(spent ? path.pop()! : { at: new T.Vector3(), age: 0, air: 0 })
+      }
+      // Until the next one is due, the latest goes along with its source.
+      const [latest] = path
       latest.at.copy(sources[source])
       latest.age = 0
       latest.air = this.air
-      path.unshift(latest)
       for (let i = 0; i < LENGTH; i++) {
         // Places that are not needed yet repeat the last one, which draws nothing.
         const { at, age, air } = path[Math.min(i, path.length - 1)]
