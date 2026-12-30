@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { SIDES, type Rig } from './rig.ts'
+import type { Outfit } from './outfits.ts'
+import { Spats } from './spats.ts'
 
 // The fitted surface has a common set of points across outfits. Each panel point and
 // its binding share a correction, even where UV seams split them into several vertices.
@@ -37,6 +39,41 @@ class Surface {
       }
     }
     return slot
+  }
+
+  /** Transfer the bend field once, not every frame. The shorts have a different
+   * cut from the briefs, so blend nearby body samples and fade at the boundary. */
+  drape(geometry: T.BufferGeometry, data: Model) {
+    const { position } = geometry.attributes
+    const indices = new Uint16Array(position.count)
+    const stride = BEND * 6, first = 1 + data.panel, start = first + data.skin
+    const basis = new Int16Array(position.count * stride)
+    const sum = new Float64Array(stride), p = this.points
+    let count = 0
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i), y = position.getY(i), z = position.getZ(i)
+      if (z < -0.039) continue
+      sum.fill(0)
+      let total = 0
+      const cell = key(Math.floor(x / CELL), Math.floor(y / CELL), Math.floor(z / CELL))
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (let c = -2; c <= 2; c++) {
+        const bucket = this.cells.get(cell + key(a, b, c))
+        if (!bucket) continue
+        for (const j of bucket) {
+          const d = (x - p[j]) ** 2 + (y - p[j + 1]) ** 2 + (z - p[j + 2]) ** 2
+          if (d >= 4 * CELL * CELL) continue
+          const w = (1 - d / (4 * CELL * CELL)) ** 3
+          total += w
+          const at = (p[j + 3] - first) * stride
+          for (let k = 0; k < stride; k++) sum[k] += w * data.body[at + k]
+        }
+      }
+      if (!total) continue
+      indices[i] = start + count
+      for (let k = 0; k < stride; k++) basis[count * stride + k] = Math.round(sum[k] / Math.max(1, total))
+      count++
+    }
+    return { indices, basis, count }
   }
 }
 
@@ -79,6 +116,7 @@ function model(buffer: ArrayBuffer): Model {
 }
 
 let shared: Promise<Model> | undefined
+let drape: ReturnType<Surface['drape']> | undefined
 
 async function load(): Promise<Model> {
   const response = await fetch(new URL('./assets/hip-fit.bin', import.meta.url))
@@ -90,6 +128,8 @@ async function load(): Promise<Model> {
 const PER_ROW = 64
 
 export class HipFit {
+  readonly spats: Spats
+  private readonly shorts: ReturnType<Surface['drape']>
   private readonly data: Model
   private readonly pixels: Float32Array
   private readonly texture: T.DataTexture
@@ -104,16 +144,22 @@ export class HipFit {
   private readonly garment: Uint16Array
   private bent = false
 
-  static async create(scene: T.Object3D): Promise<HipFit> {
+  static async create(scene: T.Object3D, outfit: Outfit): Promise<HipFit> {
     shared ??= load().catch(error => { shared = undefined; throw error })
-    return new HipFit(await shared, scene)
+    const [data, spats] = await Promise.all([shared, Spats.create(scene, outfit)])
+    return new HipFit(data, scene, spats)
   }
 
-  private constructor(data: Model, scene: T.Object3D) {
+  private constructor(data: Model, scene: T.Object3D, spats: Spats) {
     this.data = data
-    const rows = Math.ceil((1 + data.panel + data.skin) / PER_ROW)
+    this.spats = spats
+    this.shorts = drape ??= data.surfaces[0].drape(spats.mesh.geometry, data)
+    spats.mesh.geometry.setAttribute('fitIndex', new T.BufferAttribute(this.shorts.indices, 1))
+    const rows = Math.ceil((1 + data.panel + data.skin + this.shorts.count) / PER_ROW)
     this.pixels = new Float32Array(rows * PER_ROW * 8)
     this.texture = new T.DataTexture(this.pixels, PER_ROW * 2, rows, T.RGBAFormat, T.FloatType)
+    this.texture.needsUpdate = true
+    this.shade(spats.mesh.material)
     const used = new Uint8Array(1 + data.panel + data.skin)
     for (const name of ['limbs', 'cloth']) {
       const mesh = scene.getObjectByName(name) as T.SkinnedMesh
@@ -164,6 +210,7 @@ export class HipFit {
 
   update(rig: Rig): void {
     const { pose, weights, rotation, data, pixels } = this
+    const briefs = !this.spats.mesh.visible
     const hips = rig.turn('hips')
     this.inverse.copy(hips).invert()
     let straight = -1, j = 0
@@ -176,23 +223,31 @@ export class HipFit {
     }
     // The straighter knee limits the correction, so one high kick does not round the seat.
     const bend = 1 - T.MathUtils.smoothstep(straight, -0.10, 0.82)
-    const count = bend ? MODES : ELASTIC
+    // The shorts use the leg and hip joints, not the elastic panel or its bindings.
+    if (!briefs && !bend && !this.bent) return
+    const first = briefs ? 0 : ELASTIC
+    const count = briefs ? (bend ? MODES : ELASTIC) : ELASTIC + BEND
     weights.fill(0)
     const { poses } = data
     for (let i = 0; i < poses.length; i += FEATURES + MODES) {
       let distance = 0
       for (let k = 0; k < FEATURES; k++) distance += (pose[k] - poses[i + k]) ** 2
       const influence = Math.exp(-0.32 * distance)
-      for (let k = 0; k < count; k++) weights[k] += influence * poses[i + FEATURES + k]
+      for (let k = first; k < count; k++) weights[k] += influence * poses[i + FEATURES + k]
     }
-    for (let k = 0; k < count; k++) weights[k] *= k < ELASTIC ? 0.6 : bend
+    for (let k = first; k < count; k++) weights[k] *= k < ELASTIC ? 0.6 : bend
     rotation.makeRotationFromQuaternion(hips)
     if (!bend && this.bent) pixels.fill(0)
     this.bent = bend > 0
-    for (const i of this.panel) this.combine(data.stretch, i * ELASTIC * 3, 3, 0, (i + 1) * 8)
+    if (briefs) for (const i of this.panel) this.combine(data.stretch, i * ELASTIC * 3, 3, 0, (i + 1) * 8)
     if (bend) {
       for (const i of this.body) this.combine(data.body, i * BEND * 6, 6, ELASTIC, (data.panel + 1 + i) * 8)
-      for (const i of this.garment) this.combine(data.garment, i * BEND * 6, 6, ELASTIC + BEND, data.seams[i] * 8)
+      if (briefs) {
+        for (const i of this.garment) this.combine(data.garment, i * BEND * 6, 6, ELASTIC + BEND, data.seams[i] * 8)
+      } else {
+        const firstShort = data.panel + 1 + data.skin
+        for (let i = 0; i < this.shorts.count; i++) this.combine(this.shorts.basis, i * BEND * 6, 6, ELASTIC, (firstShort + i) * 8)
+      }
     }
     this.texture.needsUpdate = true
   }

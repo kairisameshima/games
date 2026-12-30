@@ -110,6 +110,7 @@ export class Performer {
   /** What she rides. Changes only at the far side of a twirl, together with her clothes. */
   ride: Ride = 'skates'
   private skater: Skater
+  private briefs = false
   private body: Body
   private strands: Strands
   /** Clothes to change into at the far side of a twirl. */
@@ -206,6 +207,11 @@ export class Performer {
     return this.skater.height
   }
 
+  setBriefs(enabled: boolean): void {
+    this.briefs = enabled
+    this.skater.fit?.spats.setBriefs(enabled)
+  }
+
   /** Changes clothes, and with them the ride. With `twirl` it happens while her back is turned, otherwise at once. */
   wear(skater: Skater, twirl: boolean, ride: Ride): void {
     this.next = skater === this.skater && ride === this.ride ? null : skater
@@ -225,6 +231,8 @@ export class Performer {
     this.root.remove(this.skater.root)
     this.root.add(this.next.root)
     this.skater = this.next
+    // Apply the current preference at handoff, even for a cached or mid-twirl outfit.
+    this.skater.fit?.spats.setBriefs(this.briefs)
     this.next = null
     this.rig = this.skater.rig
     const { wheelSpin } = this.body

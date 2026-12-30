@@ -24,6 +24,7 @@ type Inside = {
     trick: Trick
     style: Style
     styled: number
+    lasting: number
     flair: number
     hand: number
     wall: number
@@ -31,6 +32,7 @@ type Inside = {
     boardIdle: (time: number) => Pose
     ride: Ride
     flipped: number
+    flipping: number
     stepping: (run: Run) => number
     upended: (run: Run) => boolean
     update: (run: Run, time: number, dt: number, ready: boolean, gaze: T.Vector2) => boolean
@@ -48,7 +50,7 @@ export type Anchor = {
 }
 export type Aim = { yaw: number; pitch: number; distance: number; target: [number, number, number] }
 
-const SURFACES: Record<string, string> = { cloth: 'clothing', limbs: 'skin', head: 'head', gear: 'gear', shell: 'helmet and hard parts', hair: 'hair', eyes: 'eyes' }
+const SURFACES: Record<string, string> = { cloth: 'clothing', spats: 'safety shorts', limbs: 'skin', head: 'head', gear: 'gear', shell: 'helmet and hard parts', hair: 'hair', eyes: 'eyes' }
 const NEAREST = 0.32
 const FARTHEST = 9
 const STEEPEST = 1.45
@@ -76,6 +78,9 @@ export class Figure {
     const { performer, camera, look, scene } = this.inside
     const idle = performer.idle.bind(performer)
     performer.idle = performer.boardIdle = () => this.move.shape ? this.move.shape(this.playhead) : idle(this.playhead)
+    // The playhead owns both turns. Advancing them again during a settle step
+    // would leave the cloth ahead of the rider when a paused frame is drawn.
+    performer.lasting = performer.flipping = Infinity
     performer.stepping = () => this.move.board?.stepped?.(this.playhead) ?? 0
     performer.upended = () => this.move.board?.over === true
     camera.update = () => this.place()
@@ -208,7 +213,7 @@ export class Figure {
     const ray = new T.Raycaster()
     ray.setFromCamera(new T.Vector2(x, y), lens)
     const meshes: T.SkinnedMesh[] = []
-    performer.root.traverse(node => {
+    performer.root.traverseVisible(node => {
       if (!(node instanceof T.SkinnedMesh)) return
       // Both are kept from the pose in which they were first needed.
       node.boundingSphere = null as unknown as T.Sphere

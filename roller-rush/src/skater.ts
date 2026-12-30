@@ -152,13 +152,15 @@ export class Skater {
     let height = 0
     scene.traverse(node => {
       if (node instanceof T.Bone) bones.set(node.name, node)
-      if (!(node instanceof T.SkinnedMesh)) return
+      if (!(node instanceof T.SkinnedMesh) || node === fit?.spats.mesh) return
       const kind = (node.material as T.Material).name
       node.material = materials[kind]
       if (kind === 'gear' || kind === 'shell') softenBoots(node)
       if (kind === 'gear' && ride === 'board') pruneForBoard(node.geometry)
       node.receiveShadow = true
-      castLightly(node, addLightSurface(node.geometry))
+      const detail = addLightSurface(node.geometry)
+      castLightly(node, detail)
+      if (kind === 'cloth' || kind === 'limbs') fit?.spats.cover(node.geometry, detail, kind === 'cloth')
       node.frustumCulled = false
       if (kind === 'head') face = node
       node.geometry.computeBoundingBox()
@@ -204,7 +206,7 @@ export class Skater {
       loadTexture(`${paint}_gear_c`, 'color'), loadTexture(`${name}_gear_n`, 'data'), loadTexture(`${name}_gear_m`, 'data'), sharedWeave(),
     ])
     const { scene } = model
-    const fit = scene.getObjectByName('briefL') ? await HipFit.create(scene) : undefined
+    const fit = scene.getObjectByName('briefL') ? await HipFit.create(scene, outfit) : undefined
     // Size of the whole clothing atlas, for tiling fabric detail at its true size.
     const metres = { value: scene.getObjectByName('rig')!.userData.metres as number }
     const sparkles = { uGlitter: { value: outfit.glitters ? 1 : 0 }, uMetres: metres }

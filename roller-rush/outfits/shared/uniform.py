@@ -116,11 +116,16 @@ def fluff(name: str, loop: np.ndarray, axis: np.ndarray, radius: float) -> bpy.t
     return roll
 
 
-def tight_shorts(top: float, hem: float, room: float = 1.0) -> list[bpy.types.Object]:
-    """Close-fitting shorts with a band at the waist and thin tape at the legs. With less `room` the cloth follows the seat instead of stretching flat across it."""
+def shorts_panel(name: str, top: float, hem: float, room: float = 1.0) -> bpy.types.Object:
+    """With less `room` the cloth follows the seat instead of stretching flat across it."""
     join_thighs(bpy.data.objects['body'])
     hold_waist(top)
-    shorts = tailor.fitted('shorts', 'trousers', (rig.BELLY, rig.THIGH), [tailor.below(top), tailor.above(hem)], 0.0040, hips=0.008 * room, legs=0.006 * room, slack=0.006, bending=9.0, frames=14)
+    return tailor.fitted(name, 'trousers', (rig.BELLY, rig.THIGH), [tailor.below(top), tailor.above(hem)], 0.0040, hips=0.008 * room, legs=0.006 * room, slack=0.006, bending=9.0, frames=14)
+
+
+def tight_shorts(top: float, hem: float, room: float = 1.0) -> list[bpy.types.Object]:
+    """Close-fitting shorts with a band at the waist and thin tape at the legs."""
+    shorts = shorts_panel('shorts', top, hem, room)
     bands = [tailor.tape('waistband' if loop[:, 2].mean() > 0.9 else 'legHem', 'belt', loop, tailor.UP, 0.024 if loop[:, 2].mean() > 0.9 else 0.007, 0.0030) for loop in tailor.loops(shorts)]
     return [shorts, *sewn_to(shorts, bands)]
 

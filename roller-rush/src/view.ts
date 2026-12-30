@@ -180,6 +180,10 @@ export class ChaseView {
     return skater
   }
 
+  setBriefs(enabled: boolean): void {
+    this.performer.setBriefs(enabled)
+  }
+
   /** What she rides right now. */
   get ride(): Ride {
     return this.performer.ride
@@ -568,7 +572,11 @@ export class ChaseView {
   /** Shows everything that waits for its moment, so that the first frame also compiles the shaders of the light effects. */
   private unveil(): T.Object3D[] {
     const hidden: T.Object3D[] = []
-    this.scene.traverse(part => { if (!part.visible) hidden.push(part) })
+    for (const root of this.scene.children) {
+      // A hidden garment is a player choice, not an effect waiting to appear.
+      if (root === this.performer.root) continue
+      root.traverse(part => { if (!part.visible) hidden.push(part) })
+    }
     for (const part of hidden) {
       part.visible = true
       // Outside the picture it would be skipped. They are never far from her anyway.

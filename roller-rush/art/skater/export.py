@@ -256,6 +256,10 @@ def _support_gusset(names: list[str], weights: np.ndarray, co: np.ndarray, body:
     weights[:, names.index('thighR')] += strip * (1 - pelvis) * (1 - left)
 
 
+# A shared garment with no per-outfit gusset bones of its own, rounded and weighted the same way as the body.
+BODY_LIKE = ('body', 'spats')
+
+
 def support_hip_bend(obj: bpy.types.Object, gusseted: bool) -> None:
     """Give the upper thigh and the layers sewn to it the same correction before packing."""
     names = [group.name for group in obj.vertex_groups]
@@ -266,7 +270,7 @@ def support_hip_bend(obj: bpy.types.Object, gusseted: bool) -> None:
     hip, waist = 0.915, 0.98
     if co[:, 2].max() <= lower_thigh or co[:, 2].min() >= waist:
         return
-    if gusseted and (obj.name == 'body' or obj.name.startswith('briefs')):
+    if gusseted and (obj.name in BODY_LIKE or obj.name.startswith('briefs')):
         _round_upper_thighs(obj, co)
         if obj.name.startswith('briefsHem'):
             # _ease_openings assigns all rows directly from the finished panel.
@@ -294,8 +298,8 @@ def support_hip_bend(obj: bpy.types.Object, gusseted: bool) -> None:
             selected = side & (support > 0)
             weights[selected] *= 1 - support[selected, None]
             weights[selected, names.index(bone)] += support[selected]
-    if gusseted and (obj.name == 'body' or obj.name.startswith('briefs')):
-        _support_gusset(names, weights, co, obj.name == 'body')
+    if gusseted and (obj.name in BODY_LIKE or obj.name.startswith('briefs')):
+        _support_gusset(names, weights, co, obj.name in BODY_LIKE)
     rig.assign(obj, names, weights)
 
 
@@ -554,7 +558,12 @@ def main() -> None:
         joined.modifiers.new('rig', 'ARMATURE').object = armature
         finals.append(joined)
 
-    # Stand on the wheels and face the way the game runs.
+    pack_skinned(armature, finals, GLB)
+    rig.save('final')
+
+
+def pack_skinned(armature: bpy.types.Object, finals: list[bpy.types.Object], path: Path) -> None:
+    """Stand on the wheels and face the way the game runs, even for separate garments."""
     move = Matrix.Rotation(np.pi, 4, 'Z') @ Matrix.Translation((0, 0, gear.SOLE_DROP))
     armature.data.transform(move)
     for obj in finals:
@@ -569,16 +578,16 @@ def main() -> None:
     for obj in (armature, *finals):
         obj.select_set(True)
     bpy.context.view_layer.objects.active = armature
-    GLB.parent.mkdir(parents=True, exist_ok=True)
-    raw = Path(bpy.app.tempdir) / GLB.name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    raw = Path(bpy.app.tempdir) / path.name
     bpy.ops.export_scene.gltf(filepath=str(raw), export_format='GLB', use_selection=True, export_apply=False, export_animations=False, export_skins=True,
                               export_influence_nb=4, export_morph=True, export_morph_normal=True, export_try_sparse_sk=True, export_vertex_color='ACTIVE',
                               export_all_vertex_colors=False, export_image_format='NONE', export_rest_position_armature=True, export_extras=True, export_yup=True)
     # The helmet and boots are glossy enough to show coarse normals.
-    kit.pack(raw, GLB, position_bits=16, normal_bits=12)
+    kit.pack(raw, path, position_bits=16, normal_bits=12)
     triangles = {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in finals}
-    print('S exported', GLB.stat().st_size // 1024, 'KB', triangles, sum(triangles.values()))
-    rig.save('final')
+    print('S exported', path.stat().st_size // 1024, 'KB', triangles, sum(triangles.values()))
 
 
-main()
+if __name__ == '__main__':
+    main()
