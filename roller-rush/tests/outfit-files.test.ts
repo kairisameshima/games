@@ -1,7 +1,31 @@
 import assert from 'node:assert/strict'
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
+import type { Mesh } from 'three'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { ORIGINALS } from '../src/outfits.ts'
+
+test('the skin under the briefs has no open edges between the thighs and waistband, even on phones', async () => {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  for (const file of ['spats.glb', 'spats_lite.glb']) {
+    const bytes = readFileSync(new URL(`../src/assets/${file}`, import.meta.url))
+    const { scene } = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '')
+    const { index, attributes: { position } } = (scene.getObjectByName('inset') as Mesh).geometry
+    // Adjacent faces traverse a common edge in opposite directions. The only
+    // unpaired edges should be in the overlaps, never beside the leg binding.
+    const boundary = new Set<number>()
+    for (let i = 0; i < index!.count; i += 3) {
+      for (let j = 0; j < 3; j++) {
+        const a = index!.getX(i + j), b = index!.getX(i + (j + 1) % 3)
+        if (!boundary.delete(b * position.count + a)) boundary.add(a * position.count + b)
+      }
+    }
+    const heights = Array.from(boundary, edge => position.getY(edge % position.count))
+    assert.ok(Math.min(...heights) < 0.878 && Math.max(...heights) > 1.106, `${file} does not overlap the legs and waist`)
+    for (const y of heights) assert.ok(y < 0.878 || y > 1.106, `${file} has a hole in the skin at ${y} m`)
+  }
+})
 
 const FOLDER = new URL('../outfits/', import.meta.url)
 /** Drawings that one outfit is painted from. */

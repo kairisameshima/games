@@ -1,6 +1,6 @@
 import numpy as np
 
-from atlas import HELMET, Atlas, blend, fractal, rgb, star, step, stitches
+from atlas import COLORWAY, HELMET, Atlas, blend, fractal, rgb, star, step, stitches
 from designs import Figure, creases, edge, flat, line, rim_line
 from outfits.shared.uniform_paint import plain
 from recipes import SkatePaint, fill_shell, paint_gloves, paint_helmet_lining, paint_scrunchie, paint_skate, paint_skin
@@ -94,7 +94,7 @@ def paint(wear: Atlas, gear: Atlas) -> None:
     cardigan(wear)
     tartan(wear)
     leather(wear, gear)
-    plain(wear, 'trousers', INK, 0.81)
+    plain(wear, 'trousers', rgb(0xFFFFFF) if COLORWAY == 'alt' else INK, 0.81)
     at, p, n, _ = wear.select('sock')
     rib = np.cos(Figure(p, n).turn * 58)
     z = p[:, 2]

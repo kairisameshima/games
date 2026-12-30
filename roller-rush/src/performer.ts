@@ -13,6 +13,7 @@ import type { Rig } from './rig.ts'
 import { clamp, groundAt, HALF_TRACK, HEIGHT, LANE_WIDTH, loopAt, METER } from './course.ts'
 import type { Run, Stage } from './run.ts'
 import type { Skater } from './skater.ts'
+import type { Clothing } from './underlayer.ts'
 import { carry, createSkateboard, flipOver, flipTime, Flyaway, plantedPose, REAR_WHEELS, steer, upend, type Ride, type RideModel } from './skateboard.ts'
 import { Strands } from './strands.ts'
 import { Tumble, type Terrain } from './tumble.ts'
@@ -110,7 +111,7 @@ export class Performer {
   /** What she rides. Changes only at the far side of a twirl, together with her clothes. */
   ride: Ride = 'skates'
   private skater: Skater
-  private briefs = false
+  private clothing: Clothing = 'shorts'
   private body: Body
   private strands: Strands
   /** Clothes to change into at the far side of a twirl. */
@@ -207,9 +208,9 @@ export class Performer {
     return this.skater.height
   }
 
-  setBriefs(enabled: boolean): void {
-    this.briefs = enabled
-    this.skater.fit?.spats.setBriefs(enabled)
+  setClothing(choice: Clothing): void {
+    this.clothing = choice
+    this.skater.fit?.underlayer.setClothing(choice)
   }
 
   /** Changes clothes, and with them the ride. With `twirl` it happens while her back is turned, otherwise at once. */
@@ -232,7 +233,7 @@ export class Performer {
     this.root.add(this.next.root)
     this.skater = this.next
     // Apply the current preference at handoff, even for a cached or mid-twirl outfit.
-    this.skater.fit?.spats.setBriefs(this.briefs)
+    this.skater.fit?.underlayer.setClothing(this.clothing)
     this.next = null
     this.rig = this.skater.rig
     const { wheelSpin } = this.body

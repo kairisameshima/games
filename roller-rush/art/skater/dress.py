@@ -45,9 +45,7 @@ def add_bones(armature: bpy.types.Object, extra: dict[str, tuple[str, Vector, Ve
             bone.parent = edit['foot' + side]
     for side in 'LR':
         if 'briefs' in bpy.data.objects:
-            thigh = edit['thigh' + side]
-            bend = edit.new('brief' + side)
-            bend.head, bend.tail, bend.parent = thigh.head, thigh.tail, edit['hips']
+            rig.add_brief_bone(armature, side)
         co = rig.positions(bpy.data.objects['eye' + side].data)
         centre = (co.max(0) + co.min(0)) / 2
         bone = edit.new('eye' + side)

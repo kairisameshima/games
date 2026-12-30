@@ -236,6 +236,14 @@ def nails(p: np.ndarray, n: np.ndarray) -> np.ndarray:
     return mask
 
 
+def skin_base(p: np.ndarray, tone: Complexion) -> np.ndarray:
+    return blend(np.broadcast_to(tone.base, p.shape), tone.shade, 0.32 * (fractal(p, 16, 3) - 0.4))
+
+
+def skin_folds(color: np.ndarray, ao: np.ndarray, tone: Complexion) -> np.ndarray:
+    return blend(color, color * tone.fold, 0.35 * (1 - ao))
+
+
 def paint_skin(atlas: Atlas, zinc: np.ndarray | None = None, socks: np.ndarray | None = None, top: np.ndarray | None = None, look: MakeUp | None = None,
                tone: Complexion = Complexion()) -> None:
     """`zinc` is sun cream on the nose and the cheeks. `socks` show between long trousers and the boots, and a `top` in the armholes of a vest."""
@@ -243,8 +251,7 @@ def paint_skin(atlas: Atlas, zinc: np.ndarray | None = None, socks: np.ndarray |
     x, y, z = p.T
     ax = np.abs(x)
     face = z > 1.36
-    color = np.broadcast_to(tone.base, p.shape).copy()
-    color = blend(color, tone.shade, 0.32 * (fractal(p, 16, 3) - 0.4))
+    color = skin_base(p, tone)
     mirror = np.stack([ax, y, z], 1)
     cheek = bell(np.linalg.norm(mirror - [0.058, -0.108, 1.468], axis=1), 0.027) * face
     tip = bell(np.linalg.norm(p - NOSE, axis=1), 0.013) * face
@@ -289,8 +296,7 @@ def paint_skin(atlas: Atlas, zinc: np.ndarray | None = None, socks: np.ndarray |
     polish = nails(p, n) if look else np.zeros(len(p))
     if look:
         color = blend(make_up(color, p, look, tone), look.polish, polish)
-    ao = atlas.occlusion[at]
-    color = blend(color, color * tone.fold, 0.35 * (1 - ao))
+    color = skin_folds(color, atlas.occlusion[at], tone)
     pores = 0.00022 * (fractal(p, 620, 2, 2) - 0.5) * (1 - lips)
     crease = 0.0005 * np.abs(np.sin(x * 900 + 3 * noise(p, 200))) * lips
     rough = 0.5 - 0.1 * face * bell(np.linalg.norm(p - [0, -0.13, 1.5], axis=1), 0.035) - 0.2 * lips - 0.32 * polish + 0.08 * (fractal(p, 90, 2) - 0.5)

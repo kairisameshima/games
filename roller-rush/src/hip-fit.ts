@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { SIDES, type Rig } from './rig.ts'
 import type { Outfit } from './outfits.ts'
-import { Spats } from './spats.ts'
+import { Underlayer } from './underlayer.ts'
+import { HoldFit } from './hold-fit.ts'
 
 // The fitted surface has a common set of points across outfits. Each panel point and
 // its binding share a correction, even where UV seams split them into several vertices.
@@ -52,7 +53,8 @@ class Surface {
     let count = 0
     for (let i = 0; i < position.count; i++) {
       const x = position.getX(i), y = position.getY(i), z = position.getZ(i)
-      if (z < -0.039) continue
+      // The support cage fully replaces skinning between the two overlaps.
+      if (z < -0.039 || (y >= 0.948 && y <= 1.072)) continue
       sum.fill(0)
       let total = 0
       const cell = key(Math.floor(x / CELL), Math.floor(y / CELL), Math.floor(z / CELL))
@@ -81,6 +83,7 @@ const ELASTIC = 8, BEND = 10, FEATURES = 18
 const MODES = ELASTIC + 2 * BEND
 
 type Model = {
+  keys: Float32Array
   poses: Float32Array
   surfaces: Surface[]
   stretch: Int16Array
@@ -94,7 +97,7 @@ type Model = {
 /** Trained deformation asset, little endian. Each pose stores the two hip-relative
  * thigh matrices followed by the coefficients for elastic, skin and cloth modes.
  * The signed 16-bit basis scales are already folded into those coefficients. */
-function model(buffer: ArrayBuffer): Model {
+function model(buffer: ArrayBuffer, keys: Float32Array): Model {
   const [samples, panel, skin, cloth, ...counts] = new Uint32Array(buffer, 0, 8)
   let offset = 32
   function floats(n: number): Float32Array {
@@ -112,25 +115,33 @@ function model(buffer: ArrayBuffer): Model {
   const stretch = basis(panel * ELASTIC * 3)
   const body = basis(skin * BEND * 6), garment = basis(cloth * BEND * 6)
   const seams = new Uint16Array(buffer, offset, cloth)
-  return { poses, surfaces, stretch, body, garment, seams, panel, skin }
+  return { poses, surfaces, stretch, body, garment, seams, panel, skin, keys }
 }
 
 let shared: Promise<Model> | undefined
 let drape: ReturnType<Surface['drape']> | undefined
 
 async function load(): Promise<Model> {
-  const response = await fetch(new URL('./assets/hip-fit.bin', import.meta.url))
-  if (!response.ok) throw new Error(`Cannot load hip fit: ${response.status}`)
-  return model(await response.arrayBuffer())
+  async function read(url: URL) {
+    const response = await fetch(url)
+    if (!response.ok) throw new Error(`Cannot load ${url.pathname}: ${response.status}`)
+    return response.arrayBuffer()
+  }
+  const [fit, keys] = await Promise.all([
+    read(new URL('./assets/hip-fit.bin', import.meta.url)),
+    read(new URL('./assets/holds.bin', import.meta.url)),
+  ])
+  return model(fit, new Float32Array(keys))
 }
 
 // Two RGBA texels per point: displacement and normal change. Index zero is stationary.
 const PER_ROW = 64
 
 export class HipFit {
-  readonly spats: Spats
+  readonly underlayer: Underlayer
   private readonly shorts: ReturnType<Surface['drape']>
   private readonly data: Model
+  private readonly holds: HoldFit
   private readonly pixels: Float32Array
   private readonly texture: T.DataTexture
   private readonly pose = new Float64Array(FEATURES)
@@ -144,22 +155,28 @@ export class HipFit {
   private readonly garment: Uint16Array
   private bent = false
 
-  static async create(scene: T.Object3D, outfit: Outfit): Promise<HipFit> {
+  static async create(scene: T.Object3D, outfit: Outfit, inset: (skin: T.Data3DTexture) => T.Material): Promise<HipFit> {
     shared ??= load().catch(error => { shared = undefined; throw error })
-    const [data, spats] = await Promise.all([shared, Spats.create(scene, outfit)])
-    return new HipFit(data, scene, spats)
+    const holds = new HoldFit()
+    const [data, underlayer] = await Promise.all([shared, Underlayer.create(scene, outfit, skin => {
+      const material = inset(skin)
+      holds.shade(material, 'inset')
+      return material
+    })])
+    return new HipFit(data, scene, underlayer, holds)
   }
 
-  private constructor(data: Model, scene: T.Object3D, spats: Spats) {
+  private constructor(data: Model, scene: T.Object3D, underlayer: Underlayer, holds: HoldFit) {
     this.data = data
-    this.spats = spats
-    this.shorts = drape ??= data.surfaces[0].drape(spats.mesh.geometry, data)
-    spats.mesh.geometry.setAttribute('fitIndex', new T.BufferAttribute(this.shorts.indices, 1))
+    this.holds = holds
+    this.underlayer = underlayer
+    this.shorts = drape ??= data.surfaces[0].drape(underlayer.shorts.geometry, data)
+    underlayer.shorts.geometry.setAttribute('fitIndex', new T.BufferAttribute(this.shorts.indices, 1))
     const rows = Math.ceil((1 + data.panel + data.skin + this.shorts.count) / PER_ROW)
     this.pixels = new Float32Array(rows * PER_ROW * 8)
     this.texture = new T.DataTexture(this.pixels, PER_ROW * 2, rows, T.RGBAFormat, T.FloatType)
     this.texture.needsUpdate = true
-    this.shade(spats.mesh.material)
+    this.shade(underlayer.shorts.material, 'shorts')
     const used = new Uint8Array(1 + data.panel + data.skin)
     for (const name of ['limbs', 'cloth']) {
       const mesh = scene.getObjectByName(name) as T.SkinnedMesh
@@ -175,7 +192,9 @@ export class HipFit {
         const slot = data.surfaces[tile].nearest(x, y, z)
         if (tile && !slot) throw new Error('Unbound garment vertex')
         indices[i] = slot
-        used[slot] = 1
+        // The panel still needs its tag for cut selection. Generate old bend
+        // corrections only where the two deformation fields actually overlap.
+        if (y < 0.948 || (!tile && y > 1.072)) used[slot] = 1
       }
       mesh.geometry.setAttribute('fitIndex', new T.BufferAttribute(indices, 1))
     }
@@ -187,7 +206,7 @@ export class HipFit {
   }
 
   /** Apply both corrections after skinning, in the same space as the posed joints. */
-  shade(material: T.Material): void {
+  shade(material: T.Material, surface: 'limbs' | 'briefs' | 'shorts'): void {
     const compile = material.onBeforeCompile, key = material.customProgramCacheKey()
     material.customProgramCacheKey = () => `${key}-fitted`
     material.onBeforeCompile = (shader, renderer) => {
@@ -202,6 +221,7 @@ export class HipFit {
         .replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\nif (fitIndex > 0.0) objectNormal += correction(1);')
         .replace('#include <skinning_vertex>', '#include <skinning_vertex>\nif (fitIndex > 0.0) transformed += correction(0);')
     }
+    if (surface !== 'limbs') this.holds.shade(material, surface)
   }
 
   dispose(): void {
@@ -210,7 +230,8 @@ export class HipFit {
 
   update(rig: Rig): void {
     const { pose, weights, rotation, data, pixels } = this
-    const briefs = !this.spats.mesh.visible
+    const cut = this.underlayer.clothing
+    const briefs = cut === 'briefs'
     const hips = rig.turn('hips')
     this.inverse.copy(hips).invert()
     let straight = -1, j = 0
@@ -221,9 +242,10 @@ export class HipFit {
       this.relative.copy(thigh).invert().multiply(rig.turn(`shin${side}`))
       straight = Math.max(straight, this.axis.set(0, 1, 0).applyQuaternion(this.relative).y)
     }
-    // The straighter knee limits the correction, so one high kick does not round the seat.
+    this.holds.update(rig, pose, briefs, data.keys)
+    // The straighter knee limits the underlying bend at the leg overlap.
     const bend = 1 - T.MathUtils.smoothstep(straight, -0.10, 0.82)
-    // The shorts use the leg and hip joints, not the elastic panel or its bindings.
+    // Only the original briefs use the elastic panel and its bindings.
     if (!briefs && !bend && !this.bent) return
     const first = briefs ? 0 : ELASTIC
     const count = briefs ? (bend ? MODES : ELASTIC) : ELASTIC + BEND
@@ -244,7 +266,7 @@ export class HipFit {
       for (const i of this.body) this.combine(data.body, i * BEND * 6, 6, ELASTIC, (data.panel + 1 + i) * 8)
       if (briefs) {
         for (const i of this.garment) this.combine(data.garment, i * BEND * 6, 6, ELASTIC + BEND, data.seams[i] * 8)
-      } else {
+      } else if (cut === 'shorts') {
         const firstShort = data.panel + 1 + data.skin
         for (let i = 0; i < this.shorts.count; i++) this.combine(this.shorts.basis, i * BEND * 6, 6, ELASTIC, (firstShort + i) * 8)
       }

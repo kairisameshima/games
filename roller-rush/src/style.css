@@ -101,13 +101,14 @@ button.chip:active::before { box-shadow: 0 .08rem 0 var(--night) }
 .toggle[aria-checked=true] > i::after { translate: calc(100% - .02rem) }
 .toggle b { padding: .68rem 1.1rem; text-align: center; color: var(--lilac); transition: color .16s }
 .toggle[aria-checked=false] b:first-child, .toggle[aria-checked=true] b:last-child { color: var(--ink) }
-/* The camera has three places instead of two. */
-#lens > i { grid-template-columns: repeat(3, 1fr) }
-#lens > i::after { right: calc(200% / 3) }
-#lens[data-angle=close] > i::after { translate: calc(100% + .07rem) }
-#lens[data-angle=low] > i::after { translate: calc(200% + .14rem) }
+/* Three choices share a sliding highlight. */
+:is(#lens, #clothing) > i { grid-template-columns: repeat(3, 1fr) }
+:is(#lens, #clothing) > i::after { right: calc(200% / 3) }
+:is(#lens[data-angle=close], #clothing[data-clothing=briefs]) > i::after { translate: calc(100% + .07rem) }
+:is(#lens[data-angle=low], #clothing[data-clothing=thong]) > i::after { translate: calc(200% + .14rem) }
 #lens b { padding-inline: .7rem }
-#lens[data-angle=wide] b:first-child, #lens[data-angle=close] b:nth-child(2), #lens[data-angle=low] b:last-child { color: var(--ink) }
+#lens[data-angle=wide] b:first-child, #lens[data-angle=close] b:nth-child(2), #lens[data-angle=low] b:last-child,
+#clothing[data-clothing=shorts] b:first-child, #clothing[data-clothing=briefs] b:nth-child(2), #clothing[data-clothing=thong] b:last-child { color: var(--ink) }
 
 kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75em; padding: 0 .5em; font: inherit; font-size: .93em; color: var(--ink); background: var(--paper); border-radius: .35em; box-shadow: 0 .2em 0 #b293af }
 kbd svg { width: 1em; height: 1em }
@@ -358,8 +359,9 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 #rest .chip { width: 100%; font-size: 1.35rem }
 #rest .chip::before { background: var(--plum) }
 #rest .toggle { margin-top: .5rem }
-#briefs[hidden] { display: none }
-#briefs b { padding-inline: .7rem }
+#clothing[hidden] { display: none }
+#clothing b { padding-inline: .34rem }
+#clothing > i { font-size: .9rem; letter-spacing: .015em }
 
 /* Results. */
 #over .slab { display: grid; grid-template-columns: auto 1fr; align-content: center; gap: .85rem 1.4rem }
@@ -453,8 +455,8 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   body[data-mode=paused] #legend ul::before { display: none }
   body[data-mode=wardrobe] #legend { visibility: hidden; opacity: 0 }
   #rest .slab { padding-bottom: calc(var(--bottom) + 6.2rem) }
-  #rest .slab:has(#briefs:not([hidden])) { gap: .7rem }
-  #rest .slab:has(#briefs:not([hidden])) .toggle { margin-top: 0 }
+  #rest .slab:has(#clothing:not([hidden])) { gap: .7rem }
+  #rest .slab:has(#clothing:not([hidden])) .toggle { margin-top: 0 }
   #points { font-size: 3.3rem }
   /* Right above the button, within reach of the thumb. */
   #venues { width: min(86vw, 25rem); gap: .6rem; margin-top: auto }
@@ -544,7 +546,7 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   #board h1, #rest h1, #outfit { margin: -.6rem 0 1.7rem 8.8rem; font-size: 2.2rem }
   #headline { margin: -.6rem 0 0 11.6rem }
   #board .slab, #rest .slab, #closet .slab, #over .slab { padding-top: 2.4rem }
-  #rest .slab:has(#briefs:not([hidden])) { padding-right: 5.4rem }
+  #rest .slab:has(#clothing:not([hidden])) { padding-right: 5.4rem }
   #rest .toggle { margin-top: -.15rem }
   /* The score and its rank matter most; everything around them gives way. */
   #reached b { font-size: 2.6rem }
@@ -559,15 +561,15 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 
 /* Short screens need the two actions side by side to keep all four switches full size. */
 @media (max-height: 540px) {
-  #rest .slab:has(#briefs:not([hidden])) {
+  #rest .slab:has(#clothing:not([hidden])) {
     display: grid; grid-template-columns: 1.2fr 1fr; grid-template-rows: var(--touch) auto repeat(5, var(--touch));
     align-content: start; align-items: center; gap: clamp(2px, (100vh - 306px) / 6, 1rem) 1rem; padding-block: var(--top) .5rem;
   }
-  #rest .slab:has(#briefs:not([hidden])) h1 { grid-column: 1 / -1; margin: 0 auto; font-size: 2.7rem }
-  #rest .slab:has(#briefs:not([hidden])) :is(#so-far, .toggle) { grid-column: 1 / -1; margin: 0 }
-  #rest .slab:has(#briefs:not([hidden])) .go { font-size: 1.5rem; min-height: var(--touch) }
-  #rest .slab:has(#briefs:not([hidden])) .chip { font-size: 1.15rem }
-  body[data-mode=paused]:has(#briefs:not([hidden])) #legend { visibility: hidden; opacity: 0 }
+  #rest .slab:has(#clothing:not([hidden])) h1 { grid-column: 1 / -1; margin: 0 auto; font-size: 2.7rem }
+  #rest .slab:has(#clothing:not([hidden])) :is(#so-far, .toggle) { grid-column: 1 / -1; margin: 0 }
+  #rest .slab:has(#clothing:not([hidden])) .go { font-size: 1.5rem; min-height: var(--touch) }
+  #rest .slab:has(#clothing:not([hidden])) .chip { font-size: 1.15rem }
+  body[data-mode=paused]:has(#clothing:not([hidden])) #legend { visibility: hidden; opacity: 0 }
 }
 
 @media (prefers-reduced-motion: no-preference) {

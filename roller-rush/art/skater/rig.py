@@ -96,6 +96,14 @@ def joints() -> dict[str, tuple[str | None, Vector, Vector]]:
     return bones
 
 
+def add_brief_bone(armature: bpy.types.Object, side: str) -> None:
+    """In edit mode, give the hip its half-angle support at the thigh pivot."""
+    edit = armature.data.edit_bones
+    thigh = edit['thigh' + side]
+    bend = edit.new('brief' + side)
+    bend.head, bend.tail, bend.parent = thigh.head, thigh.tail, edit['hips']
+
+
 def append_base(gender: str) -> tuple[bpy.types.Object, dict[str, bpy.types.Object]]:
     """Brings in one stylized body and its eyes, centred on the floor with transforms applied.
 

@@ -3,11 +3,13 @@ import type { Stage } from './run.ts'
 
 // Angles are in degrees and distances in metres. `Out` values point away from the body on both sides.
 const BODY = ['hipX', 'hipY', 'hipZ', 'hipPitch', 'hipYaw', 'hipRoll', 'spinePitch', 'spineYaw', 'spineRoll', 'headPitch', 'headYaw', 'headRoll'] as const
-const LIMBS = ['swing', 'out', 'twist', 'elbow', 'wrist', 'palm', 'fist', 'shrug', 'footX', 'footY', 'footZ', 'footPitch', 'footYaw', 'footRoll', 'knee'] as const
+const LIMBS = ['swing', 'out', 'twist', 'elbow', 'wrist', 'palm', 'fist', 'shrug', 'footX', 'footY', 'footZ', 'footPitch', 'footYaw', 'footRoll', 'knee', 'hoist'] as const
 type Limb = (typeof LIMBS)[number]
 export type Channel = (typeof BODY)[number] | `${Limb}${'L' | 'R'}`
 export type Pose = Record<Channel, number>
 export const CHANNELS = [...BODY, ...LIMBS.flatMap(limb => [`${limb}L`, `${limb}R`] as const)] as readonly Channel[]
+/** A hoist is the path into a hand-held skate, not a tracked joint. */
+export const TRACKS = CHANNELS.filter(channel => channel !== 'hoistL' && channel !== 'hoistR')
 
 type Values = Partial<Record<(typeof BODY)[number], number>> & { L?: Partial<Record<Limb, number>>; R?: Partial<Record<Limb, number>>; both?: Partial<Record<Limb, number>> }
 
@@ -434,7 +436,7 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
     // Back arched until one skate meets the hand behind her head.
     { name: 'scorpion', pose: pose({
       hipY: 0.03, hipPitch: 20, spinePitch: -32, headPitch: -34,
-      L: { footX: 0.079, footY: 1.505, footZ: 0.362, footPitch: 150, swing: 150, out: 40, elbow: 8, fist: 6, shrug: 8 },
+      L: { footX: 0.079, footY: 1.505, footZ: 0.362, footPitch: 150, hoist: 1, swing: 150, out: 40, elbow: 8, fist: 6, shrug: 8 },
       R: { footX: 0.05, footY: 0.1, footZ: 0.1, footPitch: 56, swing: 158, out: -29, elbow: 110, twist: 40, fist: 40 },
     }) },
     { name: 'gainer', trick: 'gainer', pose: GAINER },
@@ -480,7 +482,7 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
     // One leg pulled up behind her head with both hands, as figure skaters do it.
     { name: 'biellmann', pose: pose({
       hipY: -0.03, hipPitch: 34, spinePitch: -40, headPitch: -20,
-      L: { footX: 0.048, footY: 1.745, footZ: 0.347, footPitch: 170, swing: 179, out: 0, elbow: 71, twist: 3, fist: 50 },
+      L: { footX: 0.048, footY: 1.745, footZ: 0.347, footPitch: 170, hoist: 1, swing: 179, out: 0, elbow: 71, twist: 3, fist: 50 },
       R: { footX: 0, footZ: 0, footYaw: 8, knee: 6, swing: 185, out: 1, elbow: 67, twist: 25, fist: 50 },
     }) },
     // Sitting on one heel, the other leg and both arms straight ahead.

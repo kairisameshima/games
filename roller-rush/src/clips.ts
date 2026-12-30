@@ -1,8 +1,8 @@
 import grinds from './assets/grinds.json' with { type: 'json' }
-import { CHANNELS, mix, RAIL_POSES, smooth, STAND, type Channel, type Pose } from './moves.ts'
+import { mix, RAIL_POSES, smooth, STAND, TRACKS, type Pose } from './moves.ts'
 
-/** Recorded motion, as evenly spaced keys for every channel. */
-export type Clip = { seconds: number; tracks: Record<Channel, number[]> }
+/** Recorded motion, as evenly spaced keys for every captured channel. */
+export type Clip = { seconds: number; tracks: Record<(typeof TRACKS)[number], number[]> }
 
 /** Seconds in which she drops into the low grind. She was recorded taking her time, and a rail lasts about one second. */
 const ENTER_TIME = 0.36
@@ -10,7 +10,7 @@ const ENTER_TIME = 0.36
 function play({ seconds, tracks }: Clip, time: number): Pose {
   const out = { ...STAND }, last = tracks.hipX.length - 1
   const at = time / seconds * last, key = Math.min(Math.floor(at), last - 1), share = at - key
-  for (const channel of CHANNELS) out[channel] = tracks[channel][key] + (tracks[channel][key + 1] - tracks[channel][key]) * share
+  for (const channel of TRACKS) out[channel] = tracks[channel][key] + (tracks[channel][key + 1] - tracks[channel][key]) * share
   return out
 }
 

@@ -3,8 +3,9 @@ import test from 'node:test'
 import { Quaternion, Vector3 } from 'three'
 import { Body } from '../src/motion.ts'
 import { GRINDS } from '../src/clips.ts'
-import { pose, stride } from '../src/moves.ts'
+import { APEX, mirror, mix, pose, REACH, stride, STYLES } from '../src/moves.ts'
 import { SIDES, sideSign } from '../src/rig.ts'
+import { Strands } from '../src/strands.ts'
 import { skeleton } from './skeleton.ts'
 
 const WHEEL_RADIUS = 0.031
@@ -46,6 +47,32 @@ test('a boot that points sideways stays where it is when it starts to tilt', () 
       return SIDES.map(side => body.ankles[side].clone())
     })
     for (const [i, side] of SIDES.entries()) assert.ok(flat[i].distanceTo(tilted[i]) < 0.001, `${side} jumps ${(flat[i].distanceTo(tilted[i]) * 1000).toFixed(0)} mm at ${footYaw} degrees`)
+  }
+})
+
+test('lifting either skate behind the head carries the knee and hip support around without flipping', () => {
+  const rig = skeleton('egirl'), body = new Body(rig), strands = new Strands(rig)
+  const facing = new Quaternion(), still = new Vector3()
+  const lifts = [
+    { style: STYLES.air.find(s => s.name === 'scorpion')!, bases: [REACH, ...APEX] },
+    { style: STYLES.rail.find(s => s.name === 'biellmann')!, bases: GRINDS.map(grind => grind.shape(1)) },
+  ]
+  for (const { style, bases } of lifts) for (const base of bases) for (const side of SIDES) {
+    const lastKnee = new Vector3(), lastTurn = new Quaternion()
+    for (let step = 0; step <= 100; step++) {
+      const entry = mix(base, style.pose, step / 100)
+      body.solve(side === 'L' ? entry : mirror(entry), 0, 0)
+      strands.update(0, facing, still, still)
+      const knee = rig.position(`shin${side}`), turn = rig.turn(`brief${side}`)
+      if (step) {
+        const when = `${side} skate entering ${style.name} at ${step}%`
+        assert.ok(knee.distanceTo(lastKnee) < 0.10, `knee jumps: ${when}`)
+        assert.ok(turn.angleTo(lastTurn) * DEGREES < 12, `support flips: ${when}`)
+      }
+      lastKnee.copy(knee)
+      lastTurn.copy(turn)
+    }
+    assert.ok(lastKnee.z > rig.position(`thigh${side}`).z + 0.2, `${style.name} knee must finish behind the hip`)
   }
 })
 

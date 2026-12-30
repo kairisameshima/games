@@ -92,10 +92,14 @@ export class Body {
     // Close to a straight-forward leg the pole and the leg line up, so lift the pole.
     knee.y += 0.35
     const target = this.ankles[side], hip = rig.position(`thigh${side}`)
-    // The front of a leg that is raised behind her faces the ground, as the toes do.
-    const raised = T.MathUtils.smoothstep(p[`footY${side}`] + ankleHeight - hip.y, -0.3, 0.05) * T.MathUtils.smoothstep(p[`footZ${side}`] - hip.z, 0.2, 0.5)
+    // A straight blend to a skate behind the head goes through the hip and
+    // reverses the knee. Swing low and out first, then follow the lifted boot.
+    const hoist = p[`hoist${side}`]
+    const sweep = T.MathUtils.smoothstep(hoist, 0, 0.38) * (1 - T.MathUtils.smoothstep(hoist, 0.48, 1))
+    const drop = T.MathUtils.smoothstep(hoist, 0, 0.19) * (1 - T.MathUtils.smoothstep(hoist, 0.33, 0.77))
+    const behind = T.MathUtils.smoothstep(p[`footY${side}`] + ankleHeight - hip.y, -0.3, 0.05) * T.MathUtils.smoothstep(p[`footZ${side}`] - hip.z, 0.2, 0.5)
+    const raised = Math.max(behind, T.MathUtils.smoothstep(hoist, 0.18, 0.48))
     if (raised > 0) knee.lerp(v1.set(0, 0, -1).applyQuaternion(level), raised)
-    this.clearance[side] = p[`footY${side}`]
     // The boot leans with the shin, and where the shin goes depends on how the boot leans.
     let roll = 0
     for (let round = 0; round < SETTLE_ROUNDS; round++) {
@@ -117,13 +121,21 @@ export class Body {
       target.set(sign * p[`footX${side}`], p[`footY${side}`] - lowest, p[`footZ${side}`] + 0.044 + drift * 0.75)
       // The wheels stay on their line, and the ankle leans in over them.
       target.sub(v1.set(ankleHeight * Math.sin(roll * DEGREES), 0, 0).applyQuaternion(heading))
+      if (sweep) {
+        target.y += drop * (Math.max(ankleHeight + 0.05, hip.y - 0.36) - target.y)
+        target.z += sweep * (hip.z + 0.52 - target.z)
+        target.x += sweep * (hip.x + sign * 0.14 - target.x)
+      }
       // A push that is too long for the leg ends sooner, and does not lift the skate off the road.
       const away = v1.set(target.x - hip.x, 0, target.z - hip.z), longest = Math.sqrt(Math.max(0, this.legLength ** 2 - (hip.y - target.y) ** 2))
       if (away.length() > longest) {
         away.setLength(longest)
         target.set(hip.x + away.x, target.y, hip.z + away.z)
       }
-      if (round === SETTLE_ROUNDS - 1) break
+      if (round === SETTLE_ROUNDS - 1) {
+        this.clearance[side] = target.y + lowest
+        break
+      }
       const { second } = rig.bow(`thigh${side}`, `shin${side}`, `foot${side}`, target, knee)
       roll = stiff(Math.asin(v1.copy(second).applyQuaternion(q1.copy(level).invert()).x) / DEGREES, ANKLE_GIVE) - sign * p[`footRoll${side}`]
     }

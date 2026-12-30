@@ -18,6 +18,7 @@ import { Scores } from './scores.ts'
 import { Music } from './music.ts'
 import { Sounds } from './sound.ts'
 import type { Ride } from './skateboard.ts'
+import { CLOTHING, type Clothing } from './underlayer.ts'
 import { Swipes, type Way } from './swipes.ts'
 import { Venues } from './venues.ts'
 import { ChaseView } from './view.ts'
@@ -87,6 +88,7 @@ const caption = element('#caption')
 const shelf = element('#shelf')
 const lens = element('#lens')
 const ANGLE_NAMES: Record<Angle, string> = { wide: 'Far', close: 'Near', low: 'Low' }
+const CLOTHING_NAMES: Record<Clothing, string> = { shorts: 'Shorts', briefs: 'Briefs', thong: 'V-Cut' }
 const tunes = element('#tunes')
 const marvels = element('#marvels')
 const audio = element('#audio')
@@ -95,7 +97,7 @@ const loading = element('#loading')
 const bestChip = element<HTMLButtonElement>('#best')
 const cover = element('#cover')
 const versionLabel = element('#version')
-const briefs = element<HTMLButtonElement>('#briefs')
+const clothingButton = element<HTMLButtonElement>('#clothing')
 
 let mode: Mode = 'loading'
 let run = new Run(7)
@@ -156,9 +158,10 @@ let angle: Angle = ANGLES.find(name => name === recall('camera')) ?? 'wide'
 let venue: Venue = VENUES.find(name => name === recall('venue')) ?? VENUES[0]
 /** The initials she had last time, kept as the default. */
 let lastInitials = recall('initials') ?? 'YOU'
-/** No saved choice until the player unlocks the switch. Unlocking alone keeps the shorts. */
-const clothing = recall('clothing')
-let briefsOn = clothing === 'briefs'
+/** Only a recognised saved choice unlocks the control. */
+const savedClothing = recall('clothing')
+const unlockedClothing = CLOTHING.find(choice => choice === savedClothing)
+let clothing: Clothing = unlockedClothing ?? 'shorts'
 let versionTaps = 0
 const venues = new Venues(venue, pickVenue)
 
@@ -230,19 +233,24 @@ function switchUltimates(): void {
 }
 
 function tapVersion(): void {
-  if (!briefs.hidden || ++versionTaps !== 7) return
-  briefs.hidden = false
+  if (!clothingButton.hidden || ++versionTaps !== 7) return
+  clothingButton.hidden = false
   save('clothing', 'shorts')
   const note = element('#clothing-note')
   note.textContent = 'Clothing unlocked! Pause a run to change it.'
   setTimeout(() => { note.textContent = '' }, 4500)
 }
 
-function switchBriefs(): void {
-  briefsOn = !briefsOn
-  save('clothing', briefsOn ? 'briefs' : 'shorts')
-  briefs.setAttribute('aria-checked', String(briefsOn))
-  view.setBriefs(briefsOn)
+function showClothing(): void {
+  clothingButton.dataset.clothing = clothing
+  clothingButton.setAttribute('aria-label', `Clothing: ${CLOTHING_NAMES[clothing]}`)
+}
+
+function switchClothing(): void {
+  clothing = CLOTHING[(CLOTHING.indexOf(clothing) + 1) % CLOTHING.length]
+  save('clothing', clothing)
+  showClothing()
+  view.setClothing(clothing)
   if (mode === 'paused') render(0)
 }
 
@@ -853,9 +861,9 @@ document.body.dataset.input = handheld ? 'touch' : 'keys'
 versionLabel.textContent = `v${version}`
 versionLabel.addEventListener('click', tapVersion)
 versionLabel.addEventListener('keydown', event => { if (event.repeat && event.key === 'Enter') event.preventDefault() })
-briefs.hidden = !briefsOn && clothing !== 'shorts'
-briefs.setAttribute('aria-checked', String(briefsOn))
-briefs.addEventListener('click', switchBriefs)
+clothingButton.hidden = !unlockedClothing
+clothingButton.addEventListener('click', switchClothing)
+showClothing()
 showAngle()
 updateBest()
 updateSound()
@@ -868,7 +876,7 @@ const view = await ChaseView.load(canvas, career.worn, venue, career.ride).catch
 })
 sounds.ride = career.ride
 view.film(angle, true)
-view.setBriefs(briefsOn)
+view.setClothing(clothing)
 venues.mark(venue, 'ready')
 for (const place of VENUES) if (place !== venue) venues.mark(place, 'loading')
 for (const button of document.querySelectorAll('.go')) button.addEventListener('click', start)

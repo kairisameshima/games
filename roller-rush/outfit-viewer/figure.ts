@@ -50,7 +50,7 @@ export type Anchor = {
 }
 export type Aim = { yaw: number; pitch: number; distance: number; target: [number, number, number] }
 
-const SURFACES: Record<string, string> = { cloth: 'clothing', spats: 'safety shorts', limbs: 'skin', head: 'head', gear: 'gear', shell: 'helmet and hard parts', hair: 'hair', eyes: 'eyes' }
+const SURFACES: Record<string, string> = { cloth: 'clothing', spats: 'safety shorts', inset: 'fitted underlayer', limbs: 'skin', head: 'head', gear: 'gear', shell: 'helmet and hard parts', hair: 'hair', eyes: 'eyes' }
 const NEAREST = 0.32
 const FARTHEST = 9
 const STEEPEST = 1.45

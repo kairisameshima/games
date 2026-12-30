@@ -1,0 +1,159 @@
+import * as T from 'three'
+import { weather } from './atmosphere.ts'
+import { addLightSurface, castLightly, detailReady, type Detail } from './detail.ts'
+import { loadModel } from './library.ts'
+import type { Outfit } from './outfits.ts'
+
+export const CLOTHING = ['shorts', 'briefs', 'thong'] as const
+export type Clothing = typeof CLOTHING[number]
+
+type Pattern = { geometry: T.BufferGeometry; joints: string[]; detail: Detail }
+type Patterns = { shorts: Pattern; inset: Pattern }
+let patterns: Promise<Patterns> | undefined
+const skins = new Map<string, Promise<T.Data3DTexture>>()
+
+/** Linear colour and ambient occlusion, shared across both cuts and colourways. */
+async function loadSkin(url: URL): Promise<T.Data3DTexture> {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`Cannot load ${url.pathname}: ${response.status}`)
+  const texture = new T.Data3DTexture(new Uint8Array(await response.arrayBuffer()), 30, 25, 20)
+  texture.magFilter = texture.minFilter = T.LinearFilter
+  texture.needsUpdate = true
+  return texture
+}
+
+function sharedSkin(outfit: Outfit): Promise<T.Data3DTexture> {
+  const url = (outfit.base ?? outfit.id) === 'darkelf'
+    ? new URL('./assets/skin-dusk.bin', import.meta.url)
+    : new URL('./assets/skin.bin', import.meta.url)
+  let skin = skins.get(url.href)
+  if (!skin) {
+    skin = loadSkin(url).catch(error => { skins.delete(url.href); throw error })
+    skins.set(url.href, skin)
+  }
+  return skin
+}
+
+async function load(): Promise<Patterns> {
+  const [{ scene }] = await Promise.all([loadModel('spats'), detailReady])
+  function pattern(name: string): Pattern {
+    const { geometry, skeleton } = scene.getObjectByName(name) as T.SkinnedMesh
+    geometry.computeBoundingBox()
+    return { geometry, joints: skeleton.bones.map(bone => bone.name), detail: addLightSurface(geometry) }
+  }
+  return { shorts: pattern('spats'), inset: pattern('inset') }
+}
+
+function knit(outfit: Outfit, hem: number): T.MeshStandardMaterial {
+  const trim = new T.Color(outfit.wheels)
+  const ink = new T.Color(0x181827).lerp(trim, 0.018)
+  return weather(new T.MeshStandardMaterial({ color: ink, side: T.DoubleSide, roughness: 0.87 }), {
+    key: 'skater-spats', uniforms: { uTrim: { value: trim }, uHem: { value: hem } },
+    vertexPars: 'uniform float uHem; varying vec3 vCut;',
+    displace: 'vCut = vec3(abs(position.x), position.y - uHem, position.z);',
+    fragmentPars: 'uniform vec3 uTrim; varying vec3 vCut;',
+    surface: /* glsl */`
+      float sidePanel = smoothstep(0.11, 0.14, vCut.x) * (1.0 - smoothstep(0.024, 0.027, abs(vCut.z)));
+      float aa = max(0.0005, 0.5 * fwidth(vCut.y));
+      float tape = 1.0 - smoothstep(0.002 - aa, 0.002 + aa, abs(vCut.y - 0.009));
+      diffuseColor.rgb *= 1.0 + 0.52 * sidePanel;
+      diffuseColor.rgb = mix(diffuseColor.rgb, uTrim, tape * 0.55 * min(1.0, 0.003 / aa));
+    `,
+  })
+}
+
+/** Move hidden triangles to the end, once, before uploading the index. */
+function partition(index: T.TypedArray, start: number, length: number, covered: (a: number, b: number, c: number) => boolean): number {
+  let end = start + length, i = start
+  while (i < end) {
+    const a = index[i], b = index[i + 1], c = index[i + 2]
+    if (covered(a, b, c)) {
+      end -= 3
+      index[i] = index[end]
+      index[i + 1] = index[end + 1]
+      index[i + 2] = index[end + 2]
+      index[end] = a
+      index[end + 1] = b
+      index[end + 2] = c
+    } else i += 3
+  }
+  return end - start
+}
+
+type Inset = (skin: T.Data3DTexture) => T.Material
+
+/** Accessories change bone order, so bind the shared cut to this skater's skeleton. */
+function bind(source: Pattern, cloth: T.SkinnedMesh, name: string, material: T.Material) {
+  const geometry = source.geometry.clone()
+  const { skinIndex, skinWeight } = geometry.attributes
+  const joints = source.joints.map(joint => cloth.skeleton.bones.findIndex(bone => bone.name === joint))
+  for (let i = 0; i < skinIndex.count; i++) for (let k = 0; k < 4; k++) {
+    const bone = skinIndex.getComponent(i, k), mapped = joints[bone]
+    if (mapped < 0 && skinWeight.getComponent(i, k)) throw new Error(`Missing ${name} joint ${source.joints[bone]}`)
+    skinIndex.setComponent(i, k, Math.max(0, mapped))
+  }
+  const mesh = new T.SkinnedMesh(geometry, material)
+  mesh.name = name
+  mesh.receiveShadow = true
+  mesh.frustumCulled = false
+  mesh.bind(cloth.skeleton, cloth.bindMatrix)
+  castLightly(mesh, source.detail)
+  cloth.parent!.add(mesh)
+  return mesh
+}
+
+export class Underlayer {
+  readonly shorts: ReturnType<typeof bind>
+  readonly skin: T.Data3DTexture
+  private readonly bindInset: () => ReturnType<typeof bind>
+  private inset?: ReturnType<typeof bind>
+  private panel!: { geometry: T.BufferGeometry; active: Detail; original: Detail; hidden: Detail }
+  private choice: Clothing = 'shorts'
+
+  static async create(scene: T.Object3D, outfit: Outfit, inset: Inset): Promise<Underlayer> {
+    patterns ??= load().catch(error => { patterns = undefined; throw error })
+    const [source, skin] = await Promise.all([patterns, sharedSkin(outfit)])
+    return new Underlayer(source, scene.getObjectByName('cloth') as T.SkinnedMesh, outfit, skin, inset)
+  }
+
+  private constructor(source: Patterns, cloth: T.SkinnedMesh, outfit: Outfit, skin: T.Data3DTexture, inset: Inset) {
+    this.skin = skin
+    this.shorts = bind(source.shorts, cloth, 'spats', knit(outfit, source.shorts.geometry.boundingBox!.min.y))
+    this.bindInset = () => bind(source.inset, cloth, 'inset', inset(skin))
+  }
+
+  get clothing(): Clothing {
+    return this.choice
+  }
+
+  /** Outfits can have skin trimmed for an older, wider cut. Always replace
+   * that region, keeping the thigh and waist overlaps for both new surfaces.
+   * Only the fabric panel switches in and out of the two draw ranges. */
+  cover(geometry: T.BufferGeometry, active: Detail, cloth: boolean): void {
+    const { position, fitIndex } = geometry.attributes
+    const { min, max } = this.shorts.geometry.boundingBox!
+    const hem = min.y + 0.024, waist = max.y - 0.006
+    const covered = cloth
+      ? (a: number, b: number, c: number) => !!(fitIndex.getX(a) || fitIndex.getX(b) || fitIndex.getX(c))
+      : (a: number, b: number, c: number) => {
+          const y = (position.getY(a) + position.getY(b) + position.getY(c)) / 3
+          return y > hem && y < waist && Math.abs(position.getX(a)) < 0.20
+        }
+    const index = geometry.index!.array
+    const hidden = { full: partition(index, 0, active.full, covered), light: partition(index, active.full, active.light, covered) }
+    if (cloth) this.panel = { geometry, active, original: { ...active }, hidden }
+    Object.assign(active, hidden)
+    geometry.setDrawRange(0, active.full)
+  }
+
+  setClothing(choice: Clothing): void {
+    if (choice === this.choice) return
+    this.choice = choice
+    this.shorts.visible = choice === 'shorts'
+    if (choice !== 'shorts') this.inset ??= this.bindInset()
+    if (this.inset) this.inset.visible = choice !== 'shorts'
+    const { geometry, active, original, hidden } = this.panel
+    Object.assign(active, choice === 'briefs' ? original : hidden)
+    geometry.setDrawRange(0, active.full)
+  }
+}

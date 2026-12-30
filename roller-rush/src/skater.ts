@@ -141,8 +141,8 @@ export class Skater {
   private constructor(outfit: Outfit, scene: T.Object3D, materials: Record<string, T.Material>, textures: readonly T.Texture[], ride: Ride, fit: HipFit | undefined) {
     this.fit = fit
     if (fit) {
-      fit.shade(materials.cloth)
-      fit.shade(materials.limbs)
+      fit.shade(materials.cloth, 'briefs')
+      fit.shade(materials.limbs, 'limbs')
     }
     this.outfit = outfit
     this.root = scene
@@ -152,7 +152,7 @@ export class Skater {
     let height = 0
     scene.traverse(node => {
       if (node instanceof T.Bone) bones.set(node.name, node)
-      if (!(node instanceof T.SkinnedMesh) || node === fit?.spats.mesh) return
+      if (!(node instanceof T.SkinnedMesh) || node === fit?.underlayer.shorts) return
       const kind = (node.material as T.Material).name
       node.material = materials[kind]
       if (kind === 'gear' || kind === 'shell') softenBoots(node)
@@ -160,7 +160,7 @@ export class Skater {
       node.receiveShadow = true
       const detail = addLightSurface(node.geometry)
       castLightly(node, detail)
-      if (kind === 'cloth' || kind === 'limbs') fit?.spats.cover(node.geometry, detail, kind === 'cloth')
+      if (kind === 'cloth' || kind === 'limbs') fit?.underlayer.cover(node.geometry, detail, kind === 'cloth')
       node.frustumCulled = false
       if (kind === 'head') face = node
       node.geometry.computeBoundingBox()
@@ -206,11 +206,11 @@ export class Skater {
       loadTexture(`${paint}_gear_c`, 'color'), loadTexture(`${name}_gear_n`, 'data'), loadTexture(`${name}_gear_m`, 'data'), sharedWeave(),
     ])
     const { scene } = model
-    const fit = scene.getObjectByName('briefL') ? await HipFit.create(scene, outfit) : undefined
     // Size of the whole clothing atlas, for tiling fabric detail at its true size.
     const metres = { value: scene.getObjectByName('rig')!.userData.metres as number }
     const sparkles = { uGlitter: { value: outfit.glitters ? 1 : 0 }, uMetres: metres }
     const wear = { uColor: { value: wearColor }, uRelief: { value: wearRelief }, uMasks: { value: wearMasks }, uWeave: { value: weave }, ...sparkles }
+    const fit = scene.getObjectByName('briefL') ? await HipFit.create(scene, outfit, skin => insetMaterial(skin, outfit)) : undefined
     const gear = { uColor: { value: gearColor }, uRelief: { value: gearRelief }, uMasks: { value: gearMasks }, uWheels: { value: new T.Color(outfit.wheels) }, ...sparkles }
     await detailReady
     const eye = scene.getObjectByName('eyeL')!
@@ -218,7 +218,7 @@ export class Skater {
     scene.updateMatrixWorld(true)
     const centre = eye.getWorldPosition(new T.Vector3())
     return new Skater(outfit, scene, {
-      cloth: clothMaterial(wear, outfit, !!fit), head: skinMaterial(wear, true), limbs: skinMaterial(wear, false), gear: gearMaterial(gear), shell: shellMaterial(gear),
+      cloth: clothMaterial(wear, outfit, !!fit), head: skinMaterial(wear, true), limbs: skinMaterial(wear, false, fit), gear: gearMaterial(gear), shell: shellMaterial(gear),
       hair: hairMaterial(outfit.dye, outfit.split ?? outfit.dye), eyes: eyeMaterial(centre, (ball.max.y - ball.min.y) / 2, outfit.eyes),
     }, [wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks], ride, fit)
   }
@@ -279,15 +279,30 @@ function clothMaterial(uniforms: Textures, outfit: Outfit, fitted: boolean): T.M
   })
 }
 
-function skinMaterial(uniforms: Textures, head: boolean): T.Material {
+// art/skater/skin.py: a 12 mm grid in the unposed model, independent of the
+// garment UVs. The inset and both overlap bands read exactly the same field.
+const skinVolume = /* glsl */`
+  uniform highp sampler3D uSkin;
+  varying vec3 vSkinPoint;
+  vec4 skinAtRest() {
+    return texture(uSkin, (vSkinPoint - vec3(-0.180, 0.830, -0.135)) / vec3(0.360, 0.300, 0.240));
+  }
+`
+
+function skinMaterial(uniforms: Textures, head: boolean, fit?: HipFit): T.Material {
   const material = new T.MeshPhysicalMaterial({ ior: 1.42 })
+  const overlap = fit && {
+    uSkin: { value: fit.underlayer.skin },
+    uShorts: { get value() { return fit.underlayer.clothing === 'shorts' } },
+  }
   return weather(material, {
-    key: `skater-skin-${head}`, uniforms: { ...uniforms, ...heroFill },
+    key: `skater-skin-${head}-${!!fit}`, uniforms: { ...uniforms, ...heroFill, ...overlap },
     vertexPars: `${atlasVertex}
+      ${fit ? 'varying vec3 vSkinPoint;' : ''}
       varying float vHair;
       attribute vec4 color;`,
-    displace: `${atlasPlace} vHair = color.b;`,
-    fragmentPars: `${atlas} ${fillPars} varying float vHair;`,
+    displace: `${atlasPlace} vHair = color.b; ${fit ? 'vSkinPoint = position;' : ''}`,
+    fragmentPars: `${atlas} ${fillPars} varying float vHair; ${fit ? skinVolume + 'uniform bool uShorts;' : ''}`,
     finish: fill,
     surface: /* glsl */`
       vec3 packed = texture2D(uRelief, vAtlas).rgb;
@@ -296,6 +311,15 @@ function skinMaterial(uniforms: Textures, head: boolean): T.Material {
       slope = slopeOf(packed.rg);
       slopeUv = vAtlas;
       surfaceRoughness = packed.b;
+      ${fit ? `
+      if (!uShorts && abs(vSkinPoint.x) < 0.20 && vTall > 0.796 && vTall < 1.145) {
+        float lap = smoothstep(0.796, 0.846, vTall) * (1.0 - smoothstep(1.111, 1.145, vTall));
+        vec4 skin = skinAtRest();
+        diffuseColor.rgb = mix(diffuseColor.rgb, skin.rgb, lap);
+        occlusion = mix(occlusion, skin.a, lap);
+        slope *= 1.0 - lap;
+        surfaceRoughness = mix(surfaceRoughness, 0.50, lap);
+      }` : ''}
       if (vHair > 0.25) {
         diffuseColor.rgb = vHair > 0.75 ? vec3(0.012, 0.006, 0.012) : vec3(0.055, 0.02, 0.045);
         slope = vec2(0.0);
@@ -303,6 +327,34 @@ function skinMaterial(uniforms: Textures, head: boolean): T.Material {
         surfaceRoughness = 0.6;
       }`,
     lighting: skinLighting,
+  })
+}
+
+/** Skin under the separate briefs panel, or skin and the inlaid V-Cut. */
+function insetMaterial(skin: T.Data3DTexture, outfit: Outfit): T.Material {
+  const trim = new T.Color(outfit.wheels)
+  const knit = new T.Color(0x181827).lerp(trim, 0.035)
+  return weather(new T.MeshPhysicalMaterial({ ior: 1.42, side: T.DoubleSide }), {
+    key: 'skater-inset', uniforms: { ...heroFill, uSkin: { value: skin }, uTrim: { value: trim }, uKnit: { value: knit } },
+    vertexPars: 'varying vec3 vSkinPoint; varying float vEdge;',
+    displace: 'vSkinPoint = position; vEdge = uv.x;',
+    fragmentPars: `${skinVolume} ${fillPars} uniform bool uBriefs; uniform vec3 uKnit, uTrim; varying float vEdge;`,
+    surface: /* glsl */`
+      vec4 skin = skinAtRest();
+      diffuseColor.rgb = skin.rgb;
+      occlusion = skin.a;
+      surfaceRoughness = 0.50;
+      if (!uBriefs) {
+        float aa = clamp(0.5 * fwidth(vEdge), 0.00035, 0.005);
+        float cloth = smoothstep(-aa, aa, vEdge);
+        float piping = 1.0 - smoothstep(0.001 - aa, 0.001 + aa, abs(vEdge - 0.002));
+        vec3 fabric = mix(uKnit, uTrim, 0.55 * piping * min(1.0, 0.001 / aa));
+        diffuseColor.rgb = mix(skin.rgb, fabric, cloth);
+        occlusion = mix(skin.a, 0.88, cloth);
+        surfaceRoughness = mix(0.50, 0.87, cloth);
+      }`,
+    lighting: skinLighting,
+    finish: fill,
   })
 }
 

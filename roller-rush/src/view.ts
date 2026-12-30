@@ -21,6 +21,7 @@ import { clamp, groundAt, HEIGHT, LANE_WIDTH, METER } from './course.ts'
 import type { Venue } from './route.ts'
 import type { Cue, Run } from './run.ts'
 import { heroFill, Skater } from './skater.ts'
+import type { Clothing } from './underlayer.ts'
 import type { Ride } from './skateboard.ts'
 import { Reel } from './replay.ts'
 import { Sky } from './sky.ts'
@@ -180,8 +181,8 @@ export class ChaseView {
     return skater
   }
 
-  setBriefs(enabled: boolean): void {
-    this.performer.setBriefs(enabled)
+  setClothing(choice: Clothing): void {
+    this.performer.setClothing(choice)
   }
 
   /** What she rides right now. */

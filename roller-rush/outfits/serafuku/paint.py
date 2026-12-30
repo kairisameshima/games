@@ -1,6 +1,6 @@
 import numpy as np
 
-from atlas import HELMET, Atlas, blend, rgb, step, stitches
+from atlas import COLORWAY, HELMET, Atlas, blend, rgb, step, stitches
 from designs import Figure, creases, edge, flat, line, rim_line
 from outfits.shared.uniform_paint import plain
 from recipes import SkatePaint, fill_shell, paint_gloves, paint_helmet_lining, paint_scrunchie, paint_skate, paint_skin
@@ -88,7 +88,7 @@ def pleats(wear: Atlas) -> None:
     at, p, _, _ = wear.select('belt')
     seam = line(np.abs(p[:, 2] - 1.004) - 0.012, 0.0014)
     wear.fill(at, blend(flat(INK, p), SKIRT, 0.76 * seam), 0.0006 * seam, 0.75)
-    plain(wear, 'trousers', INK, 0.83)
+    plain(wear, 'trousers', INK if COLORWAY == 'alt' else rgb(0xFFFFFF), 0.83)
 
 
 def helmet(gear: Atlas) -> None:

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { Euler, Quaternion, Vector3 } from 'three'
 import type { Clip } from '../src/clips.ts'
 import { Body } from '../src/motion.ts'
-import { CHANNELS, mirror, STAND, type Pose } from '../src/moves.ts'
+import { mirror, STAND, TRACKS, type Pose } from '../src/moves.ts'
 import { SIDES, sideSign, type Rig, type Side } from '../src/rig.ts'
 import { skeleton } from '../tests/skeleton.ts'
 
@@ -181,7 +181,7 @@ function bake(body: Body, folder: string, source: Source): Clip {
     const pose = poses[Math.round(i / count * (poses.length - 1))]
     return source.end === 'L' ? pose : mirror(pose)
   })
-  const tracks = Object.fromEntries(CHANNELS.map(channel => {
+  const tracks = Object.fromEntries(TRACKS.map(channel => {
     const digits = /^(hip|foot)[XYZ][LR]?$/.test(channel) ? 3 : 1
     return [channel, keys.map(key => Number(key[channel].toFixed(digits)) + 0)]
   })) as Clip['tracks']
@@ -194,6 +194,6 @@ const body = new Body(skeleton())
 const clips = Object.fromEntries(SOURCES.map(source => [source.name, bake(body, folder, source)]))
 writeFileSync(new URL('../src/assets/grinds.json', import.meta.url), `${JSON.stringify(clips)}\n`)
 for (const [name, { seconds, tracks }] of Object.entries(clips)) {
-  const range = (channel: keyof Pose): string => `${Math.min(...tracks[channel])}..${Math.max(...tracks[channel])}`
+  const range = (channel: keyof typeof tracks): string => `${Math.min(...tracks[channel])}..${Math.max(...tracks[channel])}`
   console.log(name, `${seconds} s`, (['hipX', 'hipY', 'hipZ', 'hipYaw', 'headYaw', 'footYawL', 'footYawR', 'footXL', 'footZL', 'footXR', 'footZR', 'kneeL', 'kneeR', 'swingL', 'outL', 'swingR', 'outR', 'twistL', 'twistR'] as const).map(c => `${c} ${range(c)}`).join(', '))
 }
