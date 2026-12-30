@@ -168,6 +168,68 @@ test('a worn alternate survives save and load', () => {
   assert.equal(again.worn.id, discoAlt.id)
 })
 
+test('hidden goals accrue without advertising a look or allowing it to be worn', () => {
+  const festival = outfitNamed('midnight')
+  const redline = alternateOf(festival)
+  const career = new Career(JSON.stringify({ streak: festival.goal!.target - 1 }), 0)
+  assert.ok(!career.next()?.afterDark)
+  career.reach({ streak: festival.goal!.target, distance: 0, combo: 0, score: 0 })
+  assert.ok(!career.claim().some(outfit => outfit.afterDark))
+  assert.throws(() => career.wear(festival))
+  assert.ok(!career.owns(outfitNamed('disconight')))
+  career.revealAfterDark()
+  assert.ok(career.owns(outfitNamed('disconight')))
+  assert.ok(career.isNew(festival))
+  assert.deepEqual(career.claim(), [])
+  assert.ok(!career.owns(redline))
+  career.reach({ streak: redline.goal!.target, distance: 0, combo: 0, score: 0 })
+  assert.ok(career.claim().includes(redline))
+  assert.deepEqual(career.claim(), [])
+  career.wear(redline)
+  const again = new Career(career.serialize(), 0)
+  assert.ok(again.afterDark)
+  assert.equal(again.worn, redline)
+  assert.ok(!again.isNew(redline))
+})
+
+test('only an earned, equipped festival outfit migrates a pre-collection save into After Dark', () => {
+  for (const id of ['bloomnight', 'midnight'] as const) {
+    const original = outfitNamed(id)
+    for (const outfit of [original, alternateOf(original)]) {
+      const { tally, target } = outfit.goal!
+      const saved = { worn: outfit.id, [tally]: target }
+      const migrated = new Career(JSON.stringify(saved), 0)
+      assert.equal(migrated.worn, outfit)
+      assert.ok(migrated.afterDark)
+      for (const invalid of [{ ...saved, [tally]: target - 1 }, { ...saved, afterDark: 'true' }, { ...saved, afterDark: false }]) {
+        const career = new Career(JSON.stringify(invalid), 0)
+        assert.ok(!career.afterDark)
+        assert.equal(career.worn.id, 'classic')
+      }
+    }
+  }
+  assert.ok(!new Career('{"worn":"disconight"}', 0).afterDark)
+})
+
+test('the secret survives saving in an ordinary outfit and gates both colours of each design', () => {
+  const career = new Career(null, 0)
+  const unlock = new Career(null, 0)
+  unlock.revealAfterDark()
+  const again = new Career(unlock.serialize(), 0)
+  assert.equal(again.worn.id, 'classic')
+  assert.ok(again.afterDark)
+  for (const original of OUTFITS.filter(o => !o.base && o.afterDark)) {
+    const alt = alternateOf(original)
+    const { tally, target } = alt.goal!
+    career.totals[tally] = target
+    again.totals[tally] = target - 1
+    assert.ok(!career.owns(original) && !career.owns(alt), original.name)
+    assert.ok(again.owns(original) && !again.owns(alt), original.name)
+    again.totals[tally]++
+    assert.ok(again.owns(alt), alt.name)
+  }
+})
+
 test('an old save from before alternates existed loads unchanged', () => {
   const before = JSON.stringify({ stars: 500, falls: 5, seen: ['sea', 'disco'], worn: 'disco' })
   const career = new Career(before, 0)

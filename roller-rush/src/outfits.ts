@@ -13,7 +13,14 @@ export type Tally = (typeof TALLIES)[number]
 export type Goal = { tally: Tally; target: number; task: string }
 
 /** The outfits that are modelled from scratch. Every one of them has an alternate colourway. */
-export type BaseId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate' | 'flamenco' | 'bride' | 'goth' | 'strawberry' | 'diner' | 'ice' | 'jazz' | 'tennis' | 'player' | 'panda' | 'ballet' | 'boba' | 'rocka' | 'poodle' | 'harajuku' | 'army' | 'fire' | 'aerobics' | 'sailor' | 'alice' | 'wonder' | 'dirndl' | 'campus' | 'serafuku' | 'bloom' | 'bloomnight' | 'mainstage' | 'midnight'
+export type BaseId =
+  | 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide'
+  | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel'
+  | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate'
+  | 'flamenco' | 'bride' | 'goth' | 'strawberry' | 'diner' | 'ice' | 'jazz' | 'tennis' | 'player' | 'panda' | 'ballet' | 'boba' | 'rocka'
+  | 'poodle' | 'harajuku' | 'army' | 'fire' | 'aerobics' | 'sailor' | 'alice' | 'wonder' | 'dirndl' | 'campus' | 'serafuku' | 'bloom' | 'mainstage'
+  | 'disconight' | 'bloomnight' | 'midnight' | 'cowgirlnight' | 'cybernight' | 'bridenight' | 'kitsunenight' | 'idolnight' | 'gothnight'
+  | 'racenight' | 'flamenconight' | 'angelnight' | 'balletnight' | 'dragonnight' | 'piratenight' | 'witchnight' | 'spynight' | 'galnight'
 
 /** An alternate shares its original's id with `-alt` after it. */
 export type OutfitId = BaseId | `${BaseId}-alt`
@@ -24,8 +31,9 @@ export type Dye = readonly [root: number, middle: number, tip: number]
 export type Outfit = {
   id: OutfitId
   name: string
-  /** What unlocks it. Null for the one she starts in. */
+  /** Null for the first outfit in each collection. */
   goal: Goal | null
+  afterDark?: true
   dye: Dye
   /** Dye of her left half, where it differs. */
   split?: Dye
@@ -116,25 +124,47 @@ const BASES: readonly Original[] = [
   { id: 'campus', name: 'Honor Roll', goal: { tally: 'perfects', target: 12, task: 'Hit 12 perfect tricks' }, dye: [0x201522, 0x4a2830, 0x9c523d], wheels: 0xff5366, trail: [0xffda84, 0xe63452] },
   { id: 'serafuku', name: 'Serafuku', goal: { tally: 'hops', target: 15, task: 'Hop to 15 rails' }, dye: [0x10101f, 0x24203c, 0x534269], wheels: 0xff6475, trail: [0xffdfec, 0xff4960] },
   { id: 'bloom', name: 'Bass Bloom', goal: { tally: 'bounces', target: 24, task: 'Bounce 24 times' }, dye: [0x9d1d59, 0xfd5558, 0xffac66], eyes: 0x50c8ee, wheels: 0xcaff25, glitters: true, trail: [0xeaff76, 0xff258f] },
-  { id: 'bloomnight', name: 'Bass Bloom After Dark', goal: { tally: 'combo', target: 128, task: 'Reach a 128 combo' }, dye: [0x941748, 0xf7425b, 0xff9867], eyes: 0x50c8ee, wheels: 0xcaff25, glitters: true, trail: [0xff8632, 0xff1679] },
   { id: 'mainstage', name: 'Mainstage', goal: { tally: 'grinds', target: 24, task: 'Land 24 rail grinds' }, dye: [0x371260, 0x9140c6, 0xe4a8ff], wheels: 0x48f4f8, trail: [0x48f4f8, 0x9748fc] },
-  { id: 'midnight', name: 'Mainstage After Dark', goal: { tally: 'streak', target: 8, task: 'Time 8 tricks in a row' }, dye: [0x29113f, 0x923ac9, 0xf2b5ff], wheels: 0x48f4f8, glitters: true, trail: [0x48f4f8, 0xd160ff] },
 ]
 
-/** In the order a new player is likely to unlock them. For the wardrobe grid and stepping. */
-export const ORIGINALS: readonly Outfit[] = BASES
+const NIGHT: readonly Original[] = [
+  { id: 'disconight', name: 'Glitterball After Dark', goal: null, dye: [0x302341, 0x9b8bbd, 0xeaf9ff], wheels: 0x9dfbff, glitters: true, trail: [0xe6ffff, 0xad6bff] },
+  { id: 'bloomnight', name: 'Bass Bloom After Dark', goal: { tally: 'combo', target: 128, task: 'Reach a 128 combo' }, dye: [0x941748, 0xf7425b, 0xff9867], eyes: 0x50c8ee, wheels: 0xcaff25, glitters: true, trail: [0xff8632, 0xff1679] },
+  { id: 'midnight', name: 'Mainstage After Dark', goal: { tally: 'streak', target: 8, task: 'Time 8 tricks in a row' }, dye: [0x29113f, 0x923ac9, 0xf2b5ff], wheels: 0x48f4f8, glitters: true, trail: [0x48f4f8, 0xd160ff] },
+  { id: 'cowgirlnight', name: 'High Noon After Dark', goal: { tally: 'smashes', target: 150, task: 'Smash 150 stacks' }, dye: [0x371425, 0xb4512b, 0xf9b263], wheels: 0x45ecce, glitters: true, trail: [0x61f5dc, 0xd96531] },
+  { id: 'cybernight', name: 'Overclock After Dark', goal: { tally: 'rides', target: 125, task: 'Ride 125 walls' }, dye: [0x0b143b, 0x14629e, 0x49fff7], split: [0x230e41, 0xd21693, 0xff7ac9], eyes: 0x54ffff, wheels: 0x2cffff, trail: [0x35ffff, 0xff29ae] },
+  { id: 'bridenight', name: 'Cold Feet After Dark', goal: { tally: 'best', target: 2_500, task: 'Skate 2,500 m in one run' }, dye: [0x160f26, 0x46385b, 0xada6c9], wheels: 0xf3e7ff, sheer: true, hearts: true },
+  { id: 'kitsunenight', name: 'Fox Fire After Dark', goal: { tally: 'combo', target: 175, task: 'Reach a 175 combo' }, dye: [0x210c1e, 0x90172d, 0xff6c31], eyes: 0xfda637, wheels: 0xffcc41, trail: [0xffca58, 0xf12017] },
+  { id: 'idolnight', name: 'Encore After Dark', goal: { tally: 'perfects', target: 720, task: 'Hit 720 perfect tricks' }, dye: [0x291346, 0x7b35d7, 0xe3cdff], wheels: 0xd6a0ff, glitters: true, hearts: true, trail: [0xc371ff, 0x4ee6ff] },
+  { id: 'gothnight', name: 'Dead Serious After Dark', goal: { tally: 'combo', target: 300, task: 'Reach a 300 combo' }, dye: [0x100815, 0x241530, 0x603048], split: [0x36081d, 0xb80c27, 0xff304d], eyes: 0xbc1742, wheels: 0xff3062, sheer: true, trail: [0xd41242, 0x641745] },
+  { id: 'racenight', name: 'Pole Position After Dark', goal: { tally: 'metres', target: 30_000, task: 'Skate 30 km in all' }, dye: [0x20101d, 0xae192a, 0xfa4440], wheels: 0xff4148, trail: [0xff4545, 0xffd978] },
+  { id: 'flamenconight', name: 'Heel Turn After Dark', goal: { tally: 'streak', target: 20, task: 'Time 20 tricks in a row' }, dye: [0x150818, 0x520d1c, 0xcd1337], wheels: 0xff342b, sheer: true, trail: [0xffb336, 0xf10b31] },
+  { id: 'angelnight', name: 'Halo Effect After Dark', goal: { tally: 'shields', target: 55, task: 'Use up 55 shields' }, dye: [0x302440, 0x9b7a5c, 0xffde92], eyes: 0xffc043, wheels: 0xffdd73, glitters: true, trail: [0xffda82, 0x7e58c0] },
+  { id: 'balletnight', name: 'On Pointe After Dark', goal: { tally: 'perfects', target: 90, task: 'Hit 90 perfect tricks' }, dye: [0x100c28, 0x1c325c, 0x47aaad], eyes: 0x48afc5, wheels: 0x6aeeff, sheer: true, glitters: true },
+  { id: 'dragonnight', name: 'Jade Dragon After Dark', goal: { tally: 'streak', target: 12, task: 'Time 12 tricks in a row' }, dye: [0x0b171f, 0x125044, 0x25ce8a], wheels: 0x51ffaf, trail: [0x2ae594, 0xeeba4b] },
+  { id: 'piratenight', name: 'Black Flag After Dark', goal: { tally: 'rides', target: 240, task: 'Ride 240 walls' }, dye: [0x220e17, 0x802128, 0xe76231], wheels: 0xffaf63, trail: [0xeb973d, 0xcd2148] },
+  { id: 'witchnight', name: 'Hex Appeal After Dark', goal: { tally: 'hops', target: 55, task: 'Hop to 55 rails' }, dye: [0x220831, 0x702094, 0xc762ff], eyes: 0xdf8bff, wheels: 0xc478ff, sheer: true, trail: [0xa459ff, 0xffbf46] },
+  { id: 'spynight', name: 'Deep Cover After Dark', goal: { tally: 'metres', target: 60_000, task: 'Skate 60 km in all' }, dye: [0x100d24, 0x2c3654, 0x336cb3], wheels: 0x57cbff, trail: [0x37beff, 0x254af9] },
+  { id: 'galnight', name: 'Sugar Rush After Dark', goal: { tally: 'stars', target: 1_250, task: 'Collect 1,250 stars' }, dye: [0x673415, 0xe99356, 0xffe194], wheels: 0xff5299, hearts: true, glitters: true, trail: [0xff58af, 0xffcd45] },
+]
+
+for (const outfit of NIGHT) outfit.afterDark = true
+const originals = [...BASES, ...NIGHT]
+
+/** All models, in wardrobe order within each collection. */
+export const ORIGINALS: readonly Outfit[] = originals
 
 /** Builds the alternate colourway of an original. It wears the original's model, relief and mask files. */
 function alternate(original: Original): Outfit {
   const colorway = COLORWAYS[original.id]
   return {
     id: `${original.id}-alt`, name: colorway.name, goal: colorway.goal, dye: colorway.dye, split: colorway.split, eyes: colorway.eyes,
-    wheels: colorway.wheels, glitters: original.glitters, sheer: original.sheer, hearts: original.hearts, trail: colorway.trail, base: original.id,
+    wheels: colorway.wheels, glitters: original.glitters, sheer: original.sheer, hearts: original.hearts, trail: colorway.trail, base: original.id, afterDark: original.afterDark,
   }
 }
 
 /** Every original, followed by its alternate colourway. For lookups, saving and unlocking. */
-export const OUTFITS: readonly Outfit[] = BASES.flatMap(original => [original, alternate(original)])
+export const OUTFITS: readonly Outfit[] = originals.flatMap(original => [original, alternate(original)])
 
 export function outfitNamed(id: OutfitId): Outfit {
   return OUTFITS.find(outfit => outfit.id === id)!

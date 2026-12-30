@@ -1,12 +1,13 @@
 import * as T from 'three'
 import { classicPrints } from './classic-prints.ts'
 import { fablePrints } from './fable-prints.ts'
+import { nightPrints } from './night-prints.ts'
 import { stagePrints } from './stage-prints.ts'
 import { streetPrints } from './street-prints.ts'
 import { ABOVE, HEIGHT, Pen, WIDTH, type Design, type Finish } from './thread.ts'
 import type { Outfit, OutfitId } from './outfits.ts'
 
-const designs: Partial<Record<OutfitId, Design>> = { ...classicPrints, ...stagePrints, ...fablePrints, ...streetPrints }
+const designs: Partial<Record<OutfitId, Design>> = { ...classicPrints, ...stagePrints, ...fablePrints, ...streetPrints, ...nightPrints }
 
 // Roughness, fibre strength, metal content of the thread, relief of the print.
 const finishes: Record<Finish, T.Vector4> = {

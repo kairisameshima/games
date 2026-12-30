@@ -11,6 +11,8 @@ function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0
 }
 
+const DAYTIME = OUTFITS.filter(outfit => !outfit.afterDark)
+
 /** Everything that outlives a run: totals, unlocked outfits and the one she wears. */
 export class Career {
   readonly totals: Record<Tally, number>
@@ -18,6 +20,7 @@ export class Career {
   private readonly seen: Set<OutfitId>
   /** Unlocked outfits that were already announced. */
   private readonly announced: Set<OutfitId>
+  private revealed: boolean
   private chosen: OutfitId = 'classic'
   private chosenRide: Ride = 'skates'
   private flipping = false
@@ -36,15 +39,19 @@ export class Career {
     this.totals = Object.fromEntries(TALLIES.map(tally => [tally, count(tally === 'best' ? best : stored[tally])])) as Record<Tally, number>
     const names: unknown[] = Array.isArray(stored.seen) ? stored.seen : []
     this.seen = new Set(OUTFITS.filter(outfit => names.includes(outfit.id)).map(outfit => outfit.id))
-    this.announced = new Set(OUTFITS.filter(outfit => this.owns(outfit)).map(outfit => outfit.id))
     const worn = OUTFITS.find(outfit => outfit.id === stored.worn)
+    // Before the collections split, either festival look could already be equipped.
+    const model = worn?.base ?? worn?.id
+    this.revealed = stored.afterDark === true || (stored.afterDark === undefined && !!worn
+      && (model === 'bloomnight' || model === 'midnight') && this.earned(worn))
+    this.announced = new Set(this.catalogue.filter(outfit => this.earned(outfit)).map(outfit => outfit.id))
     if (worn && this.owns(worn)) this.chosen = worn.id
     if (stored.ride === 'board') this.chosenRide = 'board'
   }
 
   serialize(): string {
     const { best: _, ...counts } = this.totals
-    return JSON.stringify({ ...counts, seen: [...this.seen], worn: this.chosen, ride: this.chosenRide })
+    return JSON.stringify({ ...counts, seen: [...this.seen], worn: this.chosen, ride: this.chosenRide, afterDark: this.revealed })
   }
 
   /** Counts what just happened in a run. */
@@ -72,8 +79,29 @@ export class Career {
     totals.streak = Math.max(totals.streak, streak)
   }
 
-  owns({ goal }: Outfit): boolean {
+  get afterDark(): boolean {
+    return this.revealed
+  }
+
+  /** Hidden goals still accrue, but never appear in a reward or the next challenge. */
+  private get catalogue(): readonly Outfit[] {
+    return this.revealed ? OUTFITS : DAYTIME
+  }
+
+  revealAfterDark(): void {
+    this.revealed = true
+    // Show earned looks as new in the wardrobe, not as a flood of rewards on the next run.
+    for (const outfit of OUTFITS) {
+      if (outfit.afterDark && this.earned(outfit)) this.announced.add(outfit.id)
+    }
+  }
+
+  private earned({ goal }: Outfit): boolean {
     return !goal || this.totals[goal.tally] >= goal.target
+  }
+
+  owns(outfit: Outfit): boolean {
+    return (!outfit.afterDark || this.revealed) && this.earned(outfit)
   }
 
   /** From 0 to 1. */
@@ -83,14 +111,14 @@ export class Career {
 
   /** Outfits unlocked since the last time this was asked. */
   claim(): Outfit[] {
-    const fresh = OUTFITS.filter(outfit => this.owns(outfit) && !this.announced.has(outfit.id))
+    const fresh = this.catalogue.filter(outfit => this.earned(outfit) && !this.announced.has(outfit.id))
     for (const { id } of fresh) this.announced.add(id)
     return fresh
   }
 
   /** The locked outfit that is closest to its goal. An alternate is never offered before its original is owned. */
   next(): Outfit | null {
-    const locked = OUTFITS.filter(outfit => !this.owns(outfit) && (!outfit.base || this.owns(outfitNamed(outfit.base))))
+    const locked = this.catalogue.filter(outfit => !this.earned(outfit) && (!outfit.base || this.earned(outfitNamed(outfit.base))))
     return locked.length ? locked.reduce((a, b) => (this.progress(b) > this.progress(a) ? b : a)) : null
   }
 

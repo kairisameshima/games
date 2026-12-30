@@ -123,6 +123,8 @@ export class Glow {
   }
 
   reset(): void {
+    this.feet.reset()
+    this.hands.reset()
     this.stage = this.power = this.flare = this.owed = 0
     this.waveAge = 1
   }
@@ -173,7 +175,8 @@ export class Glow {
     this.flare = T.MathUtils.damp(this.flare, 0, 5, dt)
     const { look, power, flare } = this
     const lit = look && { ...look, brightness: look.brightness * power * (1 + 0.6 * flare) }
-    this.feet.update(dt, feet, !run.grounded, lit ?? (own ? { near: own[0], far: own[1], width: 0.026, spread: 0, length: 1, brightness: 1, rainbow: 0 } : null))
+    // Changing a stationary pose or outfit must not draw a streak between the old and new boots.
+    this.feet.update(dt, feet, !run.grounded, lit ?? (own && run.speed > 0 ? { near: own[0], far: own[1], width: 0.026, spread: 0, length: 1, brightness: 1, rainbow: 0 } : null))
     this.hands.update(dt, hands, true, lit && look.hands ? { ...lit, width: 0.035, spread: 0, length: 0.32, brightness: lit.brightness * 0.6 } : null)
     if (look?.rainbow) this.tint.setHSL(run.elapsed * 0.7 % 1, 1, 0.55)
     else this.tint.setHex(look?.near ?? 0)

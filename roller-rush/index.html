@@ -33,6 +33,7 @@
     <symbol id="shield" viewBox="0 0 32 32"><path d="M16 1.500L28 6V15C28 23 22.500 28 16 30.500C9.500 28 4 23 4 15V6Z" fill="currentColor"/><path d="M16 6V25.500C20 23.500 23.500 20.500 23.500 15V9Z" fill="#fff" opacity=".38"/></symbol>
     <symbol id="hanger" viewBox="0 0 32 32"><path d="M12 8.5A4 4 0 1 1 17.5 12.2Q16 13 16 15L29 23.2Q31 26 27.6 26H4.4Q1 26 3 23.2L16 15" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="lock" viewBox="0 0 32 32"><path d="M9.5 15V10.5A6.5 6.5 0 0 1 22.5 10.5V15" fill="none" stroke="currentColor" stroke-width="3.6"/><rect x="5" y="14" width="22" height="15" rx="4" fill="currentColor"/></symbol>
+    <symbol id="moon" viewBox="0 0 32 32"><path fill="currentColor" d="M16 2A14 14 0 1 0 30 20A12 12 0 0 1 16 2ZM24 2L26 8L32 10L26 12L24 18L22 12L16 10L22 8Z"/></symbol>
     <symbol id="gold" viewBox="0 0 32 32"><path d="M16 1L21 11L32 12L24 20L26 31L16 26L6 31L8 20L0 12L11 11Z" fill="#ffcf26" stroke="#fff399" stroke-linejoin="round"/></symbol>
     <!-- A fingertip and where it goes: once, twice, or to either side. -->
     <symbol id="flick" viewBox="0 0 32 48"><path d="M16 2L28 16H21L19.500 33H12.500L11 16H4Z" fill="var(--gold)"/><circle cx="16" cy="38" r="7.500" fill="var(--paper)"/></symbol>
@@ -86,7 +87,7 @@
     <section id="closet" class="screen">
       <div class="slab">
         <div id="caption" aria-live="polite">
-          <h2 id="outfit" class="sticker"></h2>
+          <h2><button type="button" id="outfit" class="sticker" aria-description="Hold for two seconds to reveal a secret"></button></h2>
           <div id="swatches" role="group" aria-label="Colour">
             <button type="button" class="swatch"></button>
             <button type="button" class="swatch"></button>
@@ -98,6 +99,10 @@
           </div>
         </div>
         <div id="shelf">
+          <div id="collections" role="tablist" aria-label="Collection" hidden>
+            <button type="button" role="tab" id="originals" aria-controls="rail"><svg><use href="#hanger"/></svg>Originals</button>
+            <button type="button" role="tab" id="after-dark" aria-controls="rail"><svg><use href="#moon"/></svg>After Dark</button>
+          </div>
           <div id="rail"></div>
           <button id="skate" class="go"><span>Start run</span><svg><use href="#go"/></svg></button>
         </div>

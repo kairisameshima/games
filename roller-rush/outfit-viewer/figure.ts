@@ -10,6 +10,7 @@ import { MOVES, turnedBoard, type Move } from './poses.ts'
 
 /** Parts of the game's view that the game keeps to itself. */
 type Inside = {
+  cut: () => void
   scene: T.Scene
   sky: { dome: T.Object3D }
   water: { mesh: T.Object3D }
@@ -146,6 +147,7 @@ export class Figure {
 
   /** Lets hair, skirts and arms come to rest in the pose, as if she had held it for a second. */
   settle(): void {
+    this.inside.cut()
     const { performer } = this.inside
     for (let i = 0; i < SETTLE_STEPS; i++) {
       this.situate()

@@ -87,7 +87,7 @@ body[data-input=touch] #replay .keys, body:not([data-input=touch]) #replay .touc
 button.chip:active { translate: 0 .16rem }
 button.chip:active::before { box-shadow: 0 .08rem 0 var(--night) }
 /* Something behind this button has not been looked at yet. */
-.new:is(.chip, .outfit)::after { content: ''; position: absolute; top: -.35rem; right: -.35rem; width: 1.05rem; height: 1.05rem; background: var(--coral); border: .2rem solid var(--paper); border-radius: 50% }
+.new:is(.chip, .outfit, [role=tab])::after { content: ''; position: absolute; top: -.35rem; right: -.35rem; width: 1.05rem; height: 1.05rem; background: var(--coral); border: .2rem solid var(--paper); border-radius: 50% }
 
 .bar { display: block; height: .55rem; border-radius: .18rem; background: var(--hollow); overflow: hidden; transform: skewX(var(--slant)) }
 .bar::before { content: ''; display: block; height: 100%; width: calc(var(--share, 0) * 100%); background: var(--gold) }
@@ -311,10 +311,18 @@ body.chill #rest .slab::before { border-color: #ffffff2e; background: #120b2861;
 body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 
 /* Wardrobe. */
-#outfit { font-size: 4rem; white-space: nowrap }
-#outfit.long { font-size: min(2.25rem, 8vw) }
+#outfit { display: block; font-size: min(4rem, 45rem / var(--letters)); white-space: nowrap }
+#outfit:disabled { opacity: 1; cursor: default; pointer-events: none; -webkit-text-fill-color: currentColor }
+#outfit.holding::after { content: ''; position: absolute; inset: auto 0 -.48rem; height: .3rem; border-radius: .2rem; background: linear-gradient(90deg, #c981ff, var(--teal)); box-shadow: 0 0 .55rem #ad56ff; transform-origin: left; animation: reveal var(--hold) linear }
+@keyframes reveal { from { transform: scaleX(0) } }
+#shelf:has(#collections:not([hidden])) { gap: .8rem }
+#collections:not([hidden]) { display: flex; flex: none; border-radius: .65rem; background: var(--night); padding: .24rem; gap: max(.6rem, 8px); transform: skewX(var(--slant)) }
+#collections button { position: relative; flex: 1; min-height: var(--touch); display: flex; gap: .45rem; align-items: center; justify-content: center; border-radius: .44rem; font-size: 1.07rem; letter-spacing: .025em; color: var(--lilac); white-space: nowrap }
+#collections button[aria-selected=true] { background: var(--gold); color: var(--night) }
+#collections #after-dark[aria-selected=true] { background: linear-gradient(110deg, #ad89ff, #f8acfa); color: var(--night) }
+#closet:has(#after-dark[aria-selected=true]) { --coral: #bf64ff; --gold: #8df9ff; --plum: #45316f; --ink: #1b133a }
 /* The two colourways of the shown outfit. */
-#swatches { display: flex; gap: .7rem; margin-top: .9rem }
+#swatches { display: flex; gap: .7rem; margin-top: 1.15rem }
 .swatch { position: relative; width: 4.4rem; aspect-ratio: .94; border: .24rem solid var(--night); border-radius: .75rem; background: linear-gradient(#a98be0, #ffab7a); box-shadow: 0 .24rem 0 var(--night); transition: translate .14s }
 .swatch img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 10%; border-radius: .5rem }
 .swatch svg, .swatch .bar { display: none; position: absolute }
@@ -479,17 +487,25 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   #banner span { font-size: 2.7rem }
   #prompt { top: 33.5% }
   #unlocked { left: 50%; margin-left: -10.5rem; width: 21rem }
-  #outfit { margin: 0 auto; font-size: min(4rem, 13.2vw) }
-  #swatches { justify-content: center; margin: .6rem auto 0 }
-  /* Name and task stand above her head, the outfits below her skates. */
+  /* Colours and goals share a row to leave space between the caption and the shelf for the skater. */
   #closet .slab { inset: 0; padding: 0; justify-content: space-between }
   #closet .slab::before { display: none }
-  #caption { padding-top: calc(var(--top) + var(--touch) + .8rem) }
-  #caption .card { position: relative; isolation: isolate; width: fit-content; min-width: 17rem; margin: 1.1rem auto 0; padding: .7rem 1.4rem .75rem; text-align: center }
+  #caption { display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr); gap: 1.25rem 1rem; width: min(100%, 28rem); margin-inline: auto; padding: calc(var(--top) + var(--touch) + 1.2rem) 1.35rem 0 }
+  #caption h2 { grid-column: 1 / -1 }
+  #outfit { margin: 0 auto; font-size: min(3.3rem, 11vw, 155vw / var(--letters), 45rem / var(--letters)) }
+  #swatches { margin: 0 }
+  .swatch { width: max(3.55rem, 44px) }
+  #caption .card { position: relative; isolation: isolate; padding: .65rem .82rem .4rem; text-align: center }
   #caption .card::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: .6rem; background: #21183feb; transform: skewX(-6deg) }
-  #task { margin-top: 0; font-size: 1.1rem }
-  #goal { justify-content: center; margin-top: .45rem; font-size: 1rem }
+  #task { margin-top: 0; font-size: max(.95rem, 12px); text-wrap: balance }
+  #goal { justify-content: center; margin-top: .35rem; gap: .45rem; font-size: .95rem }
+  #ride { width: 100%; margin-top: .15rem }
+  #ride :is(svg, span) { display: none }
+  #ride i { flex: 1; font-size: 1rem }
+  #ride b { padding-inline: .4rem }
   #shelf { position: relative; isolation: isolate; flex: none; gap: 1.1rem }
+  #shelf:has(#collections:not([hidden])) { padding-top: 1.25rem; gap: .5rem }
+  #collections:not([hidden]) + #rail { grid-template-rows: auto; grid-auto-columns: 4.6rem }
   /* Two rows that slide sideways under the thumb, so that most of the screen is left for her. */
   #rail { flex: none; margin: 0 -1.7rem; padding: .8rem 1.7rem .5rem; grid-template: repeat(2, auto) / none; grid-auto-flow: column; grid-auto-columns: 4.5rem; gap: .9rem .65rem; border: 0; overflow: auto hidden; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #0000, #000 1.7rem calc(100% - 1.7rem), #0000); mask-image: linear-gradient(90deg, #0000, #000 1.7rem calc(100% - 1.7rem), #0000) }
   #rail::after { display: none }
@@ -504,6 +520,15 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   #board h1 { font-size: 3.5rem }
   #ranks { max-height: 62vh }
 }
+
+/* On a short landscape screen the tabs share the action row, leaving room for the rail. */
+@media (max-height: 540px) and (aspect-ratio > 1) {
+  #shelf:has(#collections:not([hidden])) { display: grid; grid-template: minmax(0, 1fr) auto / 1.3fr 1fr }
+  #collections:not([hidden]) + #rail { grid-row: 1; grid-column: 1 / -1 }
+  #collections button { flex-direction: column; font-size: var(--fine); gap: .25rem }
+  #collections:not([hidden]) ~ #skate { font-size: 1.5rem; padding-inline: .4rem }
+}
+
 @media (max-height: 460px) and (min-aspect-ratio: 1/1) {
   .slab { gap: .6rem; padding-block: 6.3rem 1rem; justify-content: flex-start }
   #over .slab { gap: .3rem; padding-top: 6.4rem }
@@ -521,7 +546,7 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   #enter p b { font-size: 1.5rem }
   #starts { margin-top: .8rem }
   #task { margin-top: .5rem }
-  #outfit { font-size: 2.6rem }
+  #outfit { font-size: min(2.6rem, 45rem / var(--letters)) }
   .outfit { aspect-ratio: .98 }
   /* Fades out where the list goes on. */
   #rail { padding-bottom: 1.6rem; -webkit-mask-image: linear-gradient(#000 calc(100% - 2.2rem), #0000); mask-image: linear-gradient(#000 calc(100% - 2.2rem), #0000) }
@@ -550,7 +575,7 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   #starts { margin-top: .5rem; font-size: 2.2rem }
   /* No room below the buttons at the top, but beside them. */
   #board h1, #rest h1, #outfit { margin: -.6rem 0 1.7rem 8.8rem; font-size: 2.2rem }
-  #outfit.long { font-size: 1.8rem }
+  #outfit { font-size: min(2.2rem, 36rem / var(--letters)) }
   #swatches { margin-left: 8.8rem }
   #headline { margin: -.6rem 0 0 11.6rem }
   #board .slab, #rest .slab, #closet .slab, #over .slab { padding-top: 2.4rem }

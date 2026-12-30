@@ -102,13 +102,20 @@ export class Trail {
     this.mesh.frustumCulled = false
   }
 
+  /** A cut can put a boot nearby without it having travelled the intervening distance. */
+  reset(): void {
+    this.mesh.visible = false
+    this.air = 0
+    for (const path of this.paths) path.length = 0
+  }
+
   /** Call once per frame with where the sources are now. Without a look there is no light. */
   update(dt: number, sources: readonly T.Vector3[], airborne: boolean, look: Ribbon | null): void {
-    this.mesh.visible = look !== null
     if (!look) {
-      for (const path of this.paths) path.length = 0
+      if (this.mesh.visible) this.reset()
       return
     }
+    this.mesh.visible = true
     // Turns over a few frames, or a landing would leave a tear in the ribbon.
     this.air = T.MathUtils.damp(this.air, airborne ? 1 : 0, 16, dt)
     const { geometry, material: { uniforms } } = this.mesh

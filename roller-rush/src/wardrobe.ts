@@ -6,6 +6,7 @@ import type { Ride } from './skateboard.ts'
 
 /** Milliseconds. */
 const ANNOUNCEMENT = 3200
+const SECRET_HOLD = 2000
 const PICTURES = import.meta.glob<string>('../outfits/*/*.webp', { eager: true, query: '?url', import: 'default' })
 
 export function picture(outfit: Outfit): string {
@@ -23,6 +24,12 @@ function fill(bar: HTMLElement, share: number): void {
   bar.style.setProperty('--share', String(share))
 }
 
+function collection(selector: string, night: boolean) {
+  const tab = element<HTMLButtonElement>(selector)
+  const outfits = ORIGINALS.filter(outfit => !!outfit.afterDark === night)
+  return { tab, outfits, last: outfits[0] }
+}
+
 /** The screen where outfits are tried on, and the row under the results that leads to it. */
 export class Wardrobe {
   /** What she has on, or is about to. Locked outfits can be tried on too. */
@@ -34,7 +41,12 @@ export class Wardrobe {
   private readonly buttons = new Map<Outfit, HTMLButtonElement>()
   /** The original and the alternate, in that order. */
   private readonly swatches: readonly HTMLButtonElement[]
-  private readonly name = element('#outfit')
+  private readonly name = element<HTMLButtonElement>('#outfit')
+  private readonly tabs = element('#collections')
+  private readonly day = collection('#originals', false)
+  private readonly night = collection('#after-dark', true)
+  private readonly collections = [this.day, this.night]
+  private hold = 0
   private readonly task = element('#task')
   private readonly goal = element('#goal')
   private readonly open = element('#outfits')
@@ -45,19 +57,25 @@ export class Wardrobe {
   private readonly ride = element<HTMLButtonElement>('#ride')
 
   /** `change` is called with every outfit the player picks, `changeRide` with the switch below. */
-  constructor(career: Career, change: (outfit: Outfit) => void, changeRide: (ride: Ride) => void) {
+  constructor(career: Career, change: (outfit: Outfit) => void, changeRide: (ride: Ride) => void, discovered: () => void) {
     this.career = career
     this.change = change
     this.shown = this.worn = career.worn
-    const { rail } = this
-    for (const outfit of ORIGINALS) {
-      const button = document.createElement('button')
-      button.className = 'outfit'
-      button.innerHTML = '<img alt="" draggable="false" loading="lazy"><svg><use href="#lock"/></svg><i class="bar"></i>'
-      button.querySelector('img')!.src = picture(outfit)
-      button.addEventListener('click', () => this.pick(outfit))
-      this.buttons.set(outfit, button)
-      rail.append(button)
+    if (career.afterDark) this.showTabs()
+    else this.listenForHold(discovered)
+    for (const group of this.collections) {
+      group.tab.addEventListener('click', () => this.pick(group.last))
+      group.tab.addEventListener('keydown', event => {
+        const other = group === this.day ? this.night : this.day
+        const target = event.key === 'Home' ? this.day : event.key === 'End' ? this.night
+          : event.key === 'ArrowLeft' || event.key === 'ArrowRight' ? other : null
+        if (!target) return
+        event.preventDefault()
+        event.stopPropagation()
+        if (event.repeat) return
+        this.pick(target.last)
+        target.tab.focus()
+      })
     }
     this.swatches = [...element('#swatches').querySelectorAll('button')]
     this.swatches.forEach((button, i) => {
@@ -73,11 +91,88 @@ export class Wardrobe {
     this.refresh()
   }
 
+  private get current() {
+    return this.shown.afterDark ? this.night : this.day
+  }
+
+  private showTabs(): void {
+    this.name.disabled = true
+    this.name.removeAttribute('aria-description')
+    this.tabs.hidden = false
+    this.rail.setAttribute('role', 'tabpanel')
+  }
+
+  /** A single continuous hold, separate from the version tap secret. */
+  private listenForHold(discovered: () => void): void {
+    const { name, cancelHold } = this
+    const controller = new AbortController()
+    const options = { signal: controller.signal }
+    const begin = (keys: boolean): void => {
+      if (this.hold) return
+      name.classList.add('holding')
+      this.hold = window.setTimeout(() => {
+        cancelHold()
+        if (document.body.dataset.mode !== 'wardrobe') return
+        controller.abort()
+        this.career.revealAfterDark()
+        this.showTabs()
+        this.pick(this.night.last)
+        if (keys) this.night.tab.focus()
+        discovered()
+      }, SECRET_HOLD)
+    }
+    name.style.setProperty('--hold', `${SECRET_HOLD}ms`)
+    name.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0) return
+      name.setPointerCapture(event.pointerId)
+      begin(false)
+    }, options)
+    name.addEventListener('pointermove', event => {
+      if (!this.hold || !name.hasPointerCapture(event.pointerId)) return
+      const { left, right, top, bottom } = name.getBoundingClientRect()
+      if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) cancelHold()
+    }, options)
+    name.addEventListener('contextmenu', event => event.preventDefault(), options)
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur', 'keyup']) name.addEventListener(type, cancelHold, options)
+    name.addEventListener('keydown', event => {
+      if (event.code !== 'Space' && event.code !== 'Enter') return
+      event.preventDefault()
+      if (!event.repeat) begin(true)
+    }, options)
+    window.addEventListener('blur', cancelHold, options)
+    document.addEventListener('visibilitychange', cancelHold, options)
+  }
+
+  private readonly cancelHold = (): void => {
+    if (!this.hold) return
+    clearTimeout(this.hold)
+    this.hold = 0
+    this.name.classList.remove('holding')
+  }
+
+  /** Mount just this collection, keeping its buttons for the next visit. */
+  private fillRail(): void {
+    this.rail.replaceChildren()
+    for (const outfit of this.current.outfits) {
+      let button = this.buttons.get(outfit)
+      if (!button) {
+        button = document.createElement('button')
+        button.className = 'outfit'
+        button.innerHTML = '<img alt="" draggable="false" loading="lazy"><svg><use href="#lock"/></svg><i class="bar"></i>'
+        button.querySelector('img')!.src = picture(outfit)
+        button.addEventListener('click', () => this.pick(outfit))
+        this.buttons.set(outfit, button)
+      }
+      this.rail.append(button)
+    }
+  }
+
   private refreshRide(): void {
     this.ride.setAttribute('aria-checked', String(this.career.ride === 'board'))
   }
 
   pick(outfit: Outfit): void {
+    this.cancelHold()
     if (this.career.owns(outfit)) this.career.wear(outfit)
     const changed = outfit !== this.shown
     this.shown = outfit
@@ -89,11 +184,13 @@ export class Wardrobe {
   /** Moves between originals, whichever colourway of the current one is shown. */
   step(direction: -1 | 1): void {
     const current = originalOf(this.shown)
-    this.pick(ORIGINALS[(ORIGINALS.indexOf(current) + direction + ORIGINALS.length) % ORIGINALS.length])
+    const { outfits } = this.current
+    this.pick(outfits[(outfits.indexOf(current) + direction + outfits.length) % outfits.length])
   }
 
   /** Puts a locked outfit back. */
   leave(): void {
+    this.cancelHold()
     if (!this.career.owns(this.shown)) this.pick(this.career.worn)
   }
 
@@ -122,17 +219,40 @@ export class Wardrobe {
   }
 
   refresh(): void {
-    const { career, shown } = this
+    const { career, shown, current } = this
     const original = originalOf(shown)
     this.refreshRide()
-    for (const [outfit, button] of this.buttons) {
-      const owned = career.owns(outfit)
-      button.classList.toggle('locked', !owned)
-      button.classList.toggle('new', career.isNew(outfit) || career.isNew(alternateOf(outfit)))
-      button.setAttribute('aria-pressed', String(outfit === original))
-      button.setAttribute('aria-label', owned ? outfit.name : `${outfit.name}, locked. ${outfit.goal!.task}, ${tally(career, outfit)}`)
-      fill(button.querySelector<HTMLElement>('.bar')!, career.progress(outfit))
+    current.last = shown
+    if (!this.buttons.get(original)?.isConnected) this.fillRail()
+    if (career.afterDark) this.rail.setAttribute('aria-labelledby', current.tab.id)
+    let total = 0, owned = 0, anyNew = false
+    for (const group of this.collections) {
+      if (group === this.night && !career.afterDark) continue
+      const active = group === current
+      let count = 0, fresh = false
+      for (const outfit of group.outfits) {
+        const unlocked = career.owns(outfit)
+        if (unlocked) count++
+        const unseen = career.isNew(outfit) || career.isNew(alternateOf(outfit))
+        fresh ||= unseen
+        if (!active) continue
+        const button = this.buttons.get(outfit)!
+        button.classList.toggle('locked', !unlocked)
+        button.classList.toggle('new', unseen)
+        button.setAttribute('aria-pressed', String(outfit === original))
+        button.setAttribute('aria-label', unlocked ? outfit.name : `${outfit.name}, locked. ${outfit.goal!.task}, ${tally(career, outfit)}`)
+        fill(button.querySelector<HTMLElement>('.bar')!, career.progress(outfit))
+      }
+      group.tab.tabIndex = active ? 0 : -1
+      group.tab.setAttribute('aria-selected', String(active))
+      group.tab.classList.toggle('new', fresh && !active)
+      if (active) this.rail.dataset.owned = `${count}/${group.outfits.length}`
+      total += group.outfits.length
+      owned += count
+      anyNew ||= fresh
     }
+    this.open.classList.toggle('new', anyNew)
+    this.owned.textContent = `${owned}/${total}`
     const pair = [original, alternateOf(original)]
     this.swatches.forEach((button, i) => {
       const outfit = pair[i]
@@ -144,13 +264,11 @@ export class Wardrobe {
       fill(button.querySelector<HTMLElement>('.bar')!, career.progress(outfit))
     })
     this.name.textContent = shown.name
-    this.name.classList.toggle('long', shown.name.length > 16)
-    this.task.textContent = shown.goal ? shown.goal.task : 'Yours from the start'
+    this.name.style.setProperty('--letters', String(shown.name.length))
+    this.task.textContent = shown.goal ? shown.goal.task : shown.afterDark ? 'After Dark unlocked' : 'Yours from the start'
     this.goal.classList.toggle('done', !this.locked)
     this.goal.querySelector('span')!.textContent = this.locked ? tally(career, shown) : shown.goal ? 'Unlocked' : ''
     fill(this.goal.querySelector<HTMLElement>('.bar')!, career.progress(shown))
-    this.open.classList.toggle('new', ORIGINALS.some(outfit => career.isNew(outfit) || career.isNew(alternateOf(outfit))))
-    this.owned.textContent = this.rail.dataset.owned = `${ORIGINALS.filter(outfit => career.owns(outfit)).length}/${ORIGINALS.length}`
   }
 
   /** Shows an outfit that was unlocked in the middle of a run. */

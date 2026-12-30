@@ -78,6 +78,7 @@ const play = element<HTMLButtonElement>('#play')
 const chill = element<HTMLButtonElement>('#chill')
 const skate = element<HTMLButtonElement>('#skate')
 const logo = element('.logo')
+const navigation = element('nav')
 const caption = element('#caption')
 const shelf = element('#shelf')
 const ANGLE_NAMES: Record<Angle, string> = { wide: 'Far', close: 'Near', low: 'Low' }
@@ -288,14 +289,21 @@ function topOf(part: HTMLElement): number {
   return part.offsetTop + (part.offsetParent instanceof HTMLElement ? topOf(part.offsetParent) : 0)
 }
 
-/** Upright screens stack the interface above and below the skater, so the camera needs to know how much room is left between. */
+/** Fit the skater between the stacked controls, or below the outfit button on a wide title screen. */
 function frameTitle(): void {
   if (mode !== 'ready' && mode !== 'wardrobe') return
   const { clientWidth: width, clientHeight: height } = canvas
   // A page in the background may have no size for a while.
   if (!height) return
+  if (width > height) {
+    // Leave room above tall hats on the title and below the skates for the wardrobe controls.
+    view.frameTitle(mode === 'ready'
+      ? { top: (topOf(navigation) + navigation.offsetHeight) / height + 0.035, bottom: 0.92 }
+      : { top: 0.1, bottom: 0.87 })
+    return
+  }
   const [above, below, gap] = mode === 'ready' ? [logo, venues.root, 0.02] : [caption, shelf, 0.045]
-  view.frameTitle(width <= height ? { top: (topOf(above) + above.offsetHeight) / height + 0.015, bottom: topOf(below) / height - gap } : null)
+  view.frameTitle({ top: (topOf(above) + above.offsetHeight) / height + 0.015, bottom: topOf(below) / height - gap })
 }
 
 /** Opens the leaderboard, from the title or from the results. */
@@ -871,7 +879,10 @@ lens.show(angle)
 slowness.show(slow.strength)
 updateBest()
 updateSound()
-const wardrobe = new Wardrobe(career, change, changeRide)
+const wardrobe = new Wardrobe(career, change, changeRide, () => {
+  remember()
+  sounds.fanfare()
+})
 watchLoading(share => loading.style.setProperty('--share', String(share)))
 const view = await ChaseView.load(canvas, career.worn, venue, career.ride).catch((error: unknown) => {
   const supported = document.createElement('canvas').getContext('webgl2') !== null
@@ -938,6 +949,6 @@ render(0)
 document.body.dataset.mode = mode
 // Both also call back once right away. The second one covers the logo and the fonts, which can arrive late.
 new ResizeObserver(resize).observe(canvas)
-for (const part of [logo, play, caption, shelf, venues.root]) new ResizeObserver(frameTitle).observe(part)
+for (const part of [navigation, logo, play, caption, shelf, venues.root]) new ResizeObserver(frameTitle).observe(part)
 requestAnimationFrame(tick)
 void openPlaces()
