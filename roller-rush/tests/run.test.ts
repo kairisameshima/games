@@ -122,6 +122,44 @@ test('carving away from the star trail misses pickups without changing forward m
   assert.equal(outside.lane, 1)
 })
 
+test('the short steps of slow motion lead to the same places as the long ones', () => {
+  /** Metres that a jump and a loop take, how high the jump goes, and the seconds in the loop. */
+  const ride = (seconds: number): number[] => {
+    const jumping = new Run(7)
+    skateTo(jumping, 530)
+    const from = jumping.x, ground = jumping.y
+    let top = 0
+    jumping.jump()
+    do {
+      jumping.step(seconds)
+      top = Math.max(top, ground - jumping.y)
+    } while (!jumping.grounded)
+    const looping = new Run(3)
+    const loop: Loop = { shape: 'corkscrew', start: 600, end: 1400, from: looping.course.decks[0].y, to: looping.course.decks[0].y, lane: 0, turns: 1, radius: 3, side: 1, golden: false }
+    looping.course.decks = [{ ...looping.course.decks[0], end: 1e6 }]
+    looping.course.hazards = looping.course.rails = []
+    looping.course.loops = [loop]
+    while (!looping.loop) looping.step()
+    const since = looping.elapsed
+    while (looping.loop) looping.step(seconds)
+    return [(jumping.x - from) / METER, top / HEIGHT, looping.elapsed - since]
+  }
+  const long = ride(STEP), short = ride(STEP / 14)
+  for (const [i, value] of long.entries()) assert.ok(Math.abs(value - short[i]) < 0.1, `${value.toFixed(2)} and ${short[i].toFixed(2)}`)
+})
+
+test('in slow motion she still changes lanes at her own pace, and nothing else goes on', () => {
+  const run = new Run(7)
+  skateTo(run, 530)
+  run.jump()
+  for (let i = 0; i < 10; i++) run.step()
+  const { x, y, vy, elapsed } = run
+  run.steer(1)
+  for (let i = 0; i < 20; i++) run.sidestep(1 / 60)
+  assert.equal(run.lane, 1)
+  assert.deepEqual([run.x, run.y, run.vy, run.elapsed], [x, y, vy, elapsed])
+})
+
 test('a side lane bypasses the barricade that ends a center-lane grind', () => {
   for (const lane of [-1, 0, 1] as const) {
     const run = approachSign()

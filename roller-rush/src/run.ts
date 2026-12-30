@@ -100,8 +100,8 @@ function smooth(t: number): number {
 }
 
 /** Speeds up over a second or two, and drops back at once. */
-function nextBoost(boost: number, wanted: number): number {
-  return boost + (wanted - boost) * STEP * (wanted > boost ? 1.6 : 4)
+function nextBoost(boost: number, wanted: number, seconds: number): number {
+  return boost + (wanted - boost) * seconds * (wanted > boost ? 1.6 : 4)
 }
 
 /** What a lost shield leaves of a combo: she falls to the middle of the stage below, and before the first stage she keeps half. */
@@ -303,13 +303,18 @@ export class Run {
     return this.course.decks.find(deck => x >= deck.start - LIP && x <= deck.end + LIP)
   }
 
-  private carve(): void {
+  /** Goes on to the lane that she steers to while the rest of the world is slower than she is, `seconds` further than it. */
+  sidestep(seconds: number): void {
+    if (seconds > 0 && !this.loop && !this.riding && !this.crash) this.carve(seconds)
+  }
+
+  private carve(seconds: number): void {
     const span = this.targetLane - this.laneOrigin
-    this.carveTime = Math.min(1, this.carveTime + STEP / (LANE_TIME * Math.max(1, Math.abs(span) * 0.75)))
+    this.carveTime = Math.min(1, this.carveTime + seconds / (LANE_TIME * Math.max(1, Math.abs(span) * 0.75)))
     const t = this.carveTime
     this.lane = this.laneOrigin + span * t * t * (3 - 2 * t)
     const bank = clamp(4 * t * (1 - t) * span, -1, 1)
-    this.lean += (bank - this.lean) * 0.17
+    this.lean += (bank - this.lean) * (1 - 0.83 ** (seconds / STEP))
   }
 
   private overlaps(h: Hazard): boolean {
@@ -409,46 +414,47 @@ export class Run {
     return this.gilded || this.course.hazards.some(({ golden, x, half, lane, span }) => golden && Math.abs(x - this.x) < half + this.speed * GOLD_REACH && Math.abs(this.targetLane - lane) < span / 2 + 0.06)
   }
 
-  step(): void {
+  /** Goes on by one step. `seconds` are fewer in slow motion, where longer steps at a lower rate would show as a stutter. */
+  step(seconds = STEP): void {
     if (this.crash) return
-    this.elapsed += STEP
-    this.hurry()
+    this.elapsed += seconds
+    this.hurry(seconds)
     this.speed = this.course.calmAt(this.x) * this.boost * Math.min(1, 0.36 + this.elapsed * 1.1)
     this.topSpeed = Math.max(this.topSpeed, this.speed)
-    this.protection -= STEP
-    this.impact = Math.max(0, this.impact - STEP * 4.6)
-    this.rescue = Math.max(0, this.rescue - STEP * 1.8)
-    this.slideTime -= STEP
-    this.grace -= STEP
-    this.reachTime -= STEP
-    if (this.spin > 0) this.spin = Math.max(0, this.spin - STEP / 0.51)
+    this.protection -= seconds
+    this.impact = Math.max(0, this.impact - seconds * 4.6)
+    this.rescue = Math.max(0, this.rescue - seconds * 1.8)
+    this.slideTime -= seconds
+    this.grace -= seconds
+    this.reachTime -= seconds
+    if (this.spin > 0) this.spin = Math.max(0, this.spin - seconds / 0.51)
     if (!this.flight && !this.loop) this.board()
     this.sliding = !this.riding && !this.flight && !this.loop && (this.slideHeld || this.slideTime > 0 || this.x < this.gateEnd)
-    this.crouch = clamp(this.crouch + (this.sliding ? 17 : -8) * STEP)
-    this.balance = clamp(this.balance + (this.grinding ? 8 : -6) * STEP)
-    this.tilt = clamp(this.tilt + (this.riding ? 6 : -5) * STEP)
+    this.crouch = clamp(this.crouch + (this.sliding ? 17 : -8) * seconds)
+    this.balance = clamp(this.balance + (this.grinding ? 8 : -6) * seconds)
+    this.tilt = clamp(this.tilt + (this.riding ? 6 : -5) * seconds)
     if (this.flight) this.twist()
     else if (this.jumpBuffer > 0 && this.jumps < 2 && this.x >= this.gateEnd && !this.loop) this.spring()
-    this.jumpBuffer -= STEP
+    this.jumpBuffer -= seconds
     if (this.reachTime > 0) this.mount()
-    if (this.loop) this.circle(this.loop)
-    else this.x += this.speed * STEP
+    if (this.loop) this.circle(this.loop, seconds)
+    else this.x += this.speed * seconds
     this.course.multiplier = this.multiplier
     this.course.extend(this.x)
-    if (this.loop) this.lean *= 0.9
-    else if (this.flight) this.fly(this.flight)
-    else if (this.riding) this.ride(this.riding)
+    if (this.loop) this.lean *= 0.9 ** (seconds / STEP)
+    else if (this.flight) this.fly(this.flight, seconds)
+    else if (this.riding) this.ride(this.riding, seconds)
     else {
-      this.carve()
+      this.carve(seconds)
       const oldY = this.y
-      this.vy += this.pull * STEP
-      this.y += this.vy * STEP
+      this.vy += this.pull * seconds
+      this.y += this.vy * seconds
       this.moveOverGround(oldY)
     }
-    this.airborne = this.grounded || this.riding ? 0 : this.airborne + STEP
+    this.airborne = this.grounded || this.riding ? 0 : this.airborne + seconds
     this.keepLow()
     if (!this.loop) this.collide()
-    if (!this.chill) this.points += (this.speed / METER * METRE_POINTS + (this.grinding || this.riding || this.loop ? HOLD_POINTS : 0)) * STEP * this.multiplier
+    if (!this.chill) this.points += (this.speed / METER * METRE_POINTS + (this.grinding || this.riding || this.loop ? HOLD_POINTS : 0)) * seconds * this.multiplier
     const leg = legAt(this.x / METER)
     if (leg > this.leg) this.mark('arrive')
     this.leg = leg
@@ -492,8 +498,8 @@ export class Run {
     if (this.onGold) this.mark('ultimate')
   }
 
-  private fly(flight: Flight): void {
-    this.carve()
+  private fly(flight: Flight, seconds: number): void {
+    this.carve(seconds)
     const { y, slope } = flightAt(flight, this.x), length = flight.end - flight.start
     this.y = y + this.caught.lift * (1 - smooth((this.x - this.caught.x) / (length * CATCH)))
     this.vy = slope * this.speed
@@ -512,9 +518,9 @@ export class Run {
     return clamp(loopLength(loop) * loopPace(loop) * METER / this.speed, min * loop.turns, max * loop.turns)
   }
 
-  private circle(loop: Loop): void {
+  private circle(loop: Loop, seconds: number): void {
     const full = loopLength(loop), time = this.turnTime(loop)
-    this.around = Math.min(full, this.around + full * STEP / time)
+    this.around = Math.min(full, this.around + full * seconds / time)
     const { x, y, lane } = loopAt(loop, this.around), share = smooth(this.around / LOOP_CATCH)
     this.x = x
     this.y = y + this.caught.lift * (1 - share)
@@ -542,13 +548,13 @@ export class Run {
     }
   }
 
-  private hurry(): void {
+  private hurry(seconds: number): void {
     const pace = this.course.paceAt(this.x)
     if (pace > this.pace) this.mark('faster')
     this.pace = pace
     // Right after a lost shield she is as slow as at the start, so that there is time to find a way on.
     const wanted = this.protection > 0 ? 1 : PACE_STEP ** pace
-    this.boost = nextBoost(this.boost, wanted)
+    this.boost = nextBoost(this.boost, wanted, seconds)
   }
 
   /** A jump from the ground, a rail or a wall, or the one more that she has in the air. */
@@ -615,14 +621,14 @@ export class Run {
     return from + (to - from) * clamp((this.x - start) / (end - start))
   }
 
-  private ride(board: Board): void {
+  private ride(board: Board, seconds: number): void {
     const along = clamp((this.x - board.start) / (board.end - board.start)), high = WALL_LOW + (WALL_HIGH - WALL_LOW) * Math.sin(Math.PI * along)
     // Glides up to where a ride belongs, however she got onto the wall.
-    const settle = Math.min(1, STEP * 13)
+    const settle = Math.min(1, seconds * 13)
     this.y += (this.wallLine(board) - high - this.y) * settle
     const out = board.side * (WALL_LANE + (this.wallLine(board) - this.y) * WALL_LEAN)
     this.lane += (out - this.lane) * settle
-    this.lean += (-0.35 * board.side - this.lean) * 0.1
+    this.lean += (-0.35 * board.side - this.lean) * (1 - 0.9 ** (seconds / STEP))
     if (this.x < board.end) return
     this.dismount()
     this.vy = -260
@@ -780,7 +786,7 @@ export class Run {
     const calm = this.course.calmAt(this.x), kept = PACE_STEP ** this.course.paceAt(this.x)
     let time = 0, boost = this.boost
     for (let x = this.x; x < next.start; x += calm * boost * STEP) {
-      boost = nextBoost(boost, time < this.protection ? 1 : kept)
+      boost = nextBoost(boost, time < this.protection ? 1 : kept, STEP)
       time += STEP
     }
     // The share of the flight after which she is down at the height of that deck, which may be far below.

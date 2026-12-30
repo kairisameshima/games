@@ -42,6 +42,12 @@ const JUMP_ALONG = 0.55
 const FLIGHT_ALONG = 0.92
 /** On its way around her in an ultimate trick: metres from her on a wide screen and on an upright one, height above her as a share of that, the share of the way in which it comes up to her and falls back again, metres around her in which nothing is cut away, and how much of the way down to the ground may be cut away. */
 const AROUND = { distance: [2.5, 2.8], height: 0.08, near: 0.16, room: 1.25, floor: 0.92 } as const
+/**
+ * On the way down from a huge ramp it swings over her and looks at where she lands, as in the snowboarding games. Tangents of the angles at which
+ * she and the middle of the picture are above it in the end, which work at any distance, the shares of the flight in which it swings there, and how
+ * quickly it settles after the landing.
+ */
+const SOARING = { her: -0.5, middle: -0.36, swings: [0.42, 0.96], pace: 3 } as const
 /** In the replay of a crash it is beside her: metres from her on a wide screen and on an upright one, height above her, degrees from right behind her at the beginning and at the end, its angle of view, and how fast it follows her tumble. */
 const REPLAY = { distance: [3.1, 3.9], height: 0.45, around: [128, 72], fov: 48, pace: 9 } as const
 /** Metres above the sea that it never goes below. */
@@ -84,6 +90,8 @@ export class ChaseCamera {
   private track: { loop: Loop; angle: number } | null = null
   /** How far it has come on its way around her in an ultimate trick, from 0 to 1. */
   orbit = 0
+  /** How far it has swung over her on a flight off a huge ramp. */
+  private soaring = 0
   private readonly rideEye = new T.Vector3()
   private readonly spot = newSpot()
   private readonly rideTurn = new T.Quaternion()
@@ -132,6 +140,7 @@ export class ChaseCamera {
   reset(title: boolean): void {
     this.lane = this.lift = this.grade = this.floor = this.air = this.dip = this.dipRate = this.roll = this.trauma = this.surge = this.kicked = this.wreck = 0
     this.track = null
+    this.soaring = 0
     this.blend = title ? 0 : 1
     this.reveal = title ? 1 : 0
     this.band = null
@@ -154,6 +163,7 @@ export class ChaseCamera {
     this.kicked = Math.max(this.kicked, amount)
   }
 
+  /** `dt` are the seconds that the camera has to move, whatever happens to the time of the world. */
   update(run: Run, performer: Performer, dt: number, time: number, ready: boolean): void {
     const { lens } = this
     const s = run.x / METER + run.ahead
@@ -200,6 +210,8 @@ export class ChaseCamera {
       chaseFov = lerp(chaseFov, shot.fov, share)
       roll = lerp(roll, shot.roll, share)
     } else this.filmer.reset()
+
+    if (!calm) this.soar(run, performer.middle, chase, focus, dt)
 
     if (run.loop) this.track = { loop: run.loop, angle: run.around }
     else if (this.track) this.track.angle = loopLength(this.track.loop) + (run.x - this.track.loop.end) / METER / loopPace(this.track.loop)
@@ -302,6 +314,14 @@ export class ChaseCamera {
   private groundFrom(height: number, below: number, distance: number): number {
     const half = this.lens.fov / 2 * DEG2RAD
     return AROUND.floor * height * Math.cos(half) / Math.sin(Math.atan2(below, distance) + half)
+  }
+
+  /** Raises its place and lowers what it looks at on the way down from a huge ramp. */
+  private soar({ flight, x }: Run, her: T.Vector3, eye: T.Vector3, look: T.Vector3, dt: number): void {
+    this.soaring = flight ? smoothstep((x - flight.start) / (flight.end - flight.start), ...SOARING.swings) : damp(this.soaring, 0, SOARING.pace, dt)
+    if (this.soaring < 0.001) return
+    eye.y = lerp(eye.y, her.y - Math.hypot(eye.x - her.x, eye.z - her.z) * SOARING.her, this.soaring)
+    look.y = lerp(look.y, eye.y + Math.hypot(look.x - eye.x, look.z - eye.z) * SOARING.middle, this.soaring)
   }
 
   /** How close it is to her in an ultimate trick, from 0 to 1. */

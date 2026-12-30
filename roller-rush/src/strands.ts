@@ -2,6 +2,7 @@ import * as T from 'three'
 import { SIDES, sideSign, type Rig } from './rig.ts'
 import { DECK_LENGTH, DECK_WIDTH } from './skateboard.ts'
 
+/** Seconds of the longest substep. In slow motion they are shorter than that, or hair would hang still and jump. */
 const SUBSTEP = 1 / 120
 const GRAVITY = 9.8
 const SOLVES = 4
@@ -11,7 +12,7 @@ type Feel = {
   drag: number
   /** Share of her own acceleration it feels. */
   jolt: number
-  /** Share of its speed left after one substep. */
+  /** Share of its speed left after one full substep. */
   glide: number
   /** Furthest a segment turns away from where it hangs at rest, and from the segment before it, in radians. */
   swing: number
@@ -182,6 +183,8 @@ export class Strands {
   private readonly rotation = new T.Quaternion()
   private readonly upright = new T.Quaternion()
   private accumulated = 0
+  /** Seconds of the last substep. How far a node moved in it is its speed. */
+  private last = SUBSTEP
   private time = 0
   private fresh = true
 
@@ -268,16 +271,18 @@ export class Strands {
     }
     this.accumulated = Math.min(this.accumulated + dt, 0.05)
     this.place(body, facing)
-    while (this.accumulated >= SUBSTEP) {
-      this.accumulated -= SUBSTEP
-      this.time += SUBSTEP
-      for (const strand of hair) this.advance(strand, wind, push, body)
-      for (const strand of loose) this.advance(strand, wind, push, body)
-      this.wave(cape, wind, push, body)
-      this.wave(veil, wind, push, body)
-      this.wave(skirt, wind, push, legs)
+    const substep = Math.min(SUBSTEP, dt)
+    while (dt > 0 && this.accumulated >= substep) {
+      this.accumulated -= substep
+      this.time += substep
+      for (const strand of hair) this.advance(strand, wind, push, body, substep)
+      for (const strand of loose) this.advance(strand, wind, push, body, substep)
+      this.wave(cape, wind, push, body, substep)
+      this.wave(veil, wind, push, body, substep)
+      this.wave(skirt, wind, push, legs, substep)
       this.clear(skirt, legs)
       if (deck) this.drape(skirt, deck, facing)
+      this.last = substep
     }
     const inverse = facing.clone().invert()
     for (const strand of this.all) this.pose(strand, inverse)
@@ -303,8 +308,8 @@ export class Strands {
     }
   }
 
-  private wave(sheet: Sheet, wind: T.Vector3, push: T.Vector3, solids: readonly Solid[]): void {
-    for (const chain of sheet.chains) this.advance(chain, wind, push, solids)
+  private wave(sheet: Sheet, wind: T.Vector3, push: T.Vector3, solids: readonly Solid[], substep: number): void {
+    for (const chain of sheet.chains) this.advance(chain, wind, push, solids, substep)
     this.knit(sheet)
   }
 
@@ -371,24 +376,24 @@ export class Strands {
     for (const [i, node] of strand.nodes.entries()) strand.previous[i].copy(node)
   }
 
-  private advance(strand: Strand, wind: T.Vector3, push: T.Vector3, solids: readonly Solid[]): void {
-    const { nodes, previous, segments, feel, girth, turn, out, carried } = strand
+  private advance(strand: Strand, wind: T.Vector3, push: T.Vector3, solids: readonly Solid[], substep: number): void {
+    const { nodes, previous, segments, feel, girth, turn, out, carried } = strand, share = substep / SUBSTEP, glide = feel.glide ** share * substep / this.last
     const gust = 1 + 0.42 * Math.sin(this.time * 6.1 + strand.phase) + 0.26 * Math.sin(this.time * 14.3 + strand.phase * 2.3)
     for (let i = 1; i < nodes.length; i++) {
-      const velocity = this.velocity.subVectors(nodes[i], previous[i]).multiplyScalar(feel.glide)
+      const velocity = this.velocity.subVectors(nodes[i], previous[i]).multiplyScalar(glide)
       this.force.copy(wind).multiplyScalar(feel.drag * gust)
       this.force.x += wind.length() * 0.42 * Math.sin(this.time * 7.7 + strand.phase * 0.6 - i * 0.95)
       this.force.y += wind.length() * 0.2 * Math.sin(this.time * 9.9 + strand.phase * 0.7 - i * 1.2) - GRAVITY
       this.force.addScaledVector(push, -feel.jolt)
       previous[i].copy(nodes[i])
-      nodes[i].add(velocity).addScaledVector(this.force, SUBSTEP * SUBSTEP)
+      nodes[i].add(velocity).addScaledVector(this.force, substep * (substep + this.last) / 2)
     }
     const { hang, direction, before, way } = this
     for (let solve = 0; solve < SOLVES; solve++) {
       for (const [i, segment] of segments.entries()) {
         const a = nodes[i], b = nodes[i + 1]
         // Near the band the hair keeps its combed direction. Toward the tip it only follows.
-        const hold = strand.stiffness / (1 + i * 1.6)
+        const hold = 1 - (1 - strand.stiffness / (1 + i * 1.6)) ** share
         hang.copy(segment).applyQuaternion(turn)
         const length = segment.length()
         if (carried && i === segments.length - 1) {

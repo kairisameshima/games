@@ -408,7 +408,6 @@ export class ChaseView {
       performer.strike(run, perfect)
       this.beat.judge(perfect ? 2 : 1)
       effects.burst(middle, travel, perfect ? GOLD : TEAL, perfect ? 22 : 8)
-      if (perfect) camera.kick(0.5)
       performer.cheer(perfect ? 1 : 0.6)
     } else if (cue === 'ultimate') {
       performer.excel(run)
@@ -493,14 +492,16 @@ export class ChaseView {
     shield.material.uniforms.uStrength.value = breaking ? 3.5 : 0.34 + 4.2 * this.charge
   }
 
-  draw(run: Run, time: number, dt: number, ready: boolean): void {
+  /** `dt` are the seconds that pass in the world, and `passed` those of the player, which are more in slow motion. */
+  draw(run: Run, time: number, dt: number, ready: boolean, passed = dt): void {
     const { camera, performer, effects } = this
     if (performer.update(run, time, dt, ready, this.pointer) && ready) {
       this.shower(STILL, 26)
       effects.burst(performer.middle, STILL, GOLD, 16)
     }
     camera.orbit = this.orbit
-    camera.update(run, performer, dt, time, ready)
+    // The camera moves in the time of the player. Only a crash slows it down with her.
+    camera.update(run, performer, run.crash ? dt : passed, time, ready)
     const { tumble } = performer
     if (tumble) {
       for (const { at, speed } of tumble.impacts) {
@@ -512,7 +513,7 @@ export class ChaseView {
         effects.splash(tumble.splash.clone().add(performer.root.position))
       }
     }
-    this.picture(run, time, dt)
+    this.picture(run, time, dt, passed)
     if (!ready && !run.chill) {
       this.reel.keep(time, run.crash !== null, spare => ({
         run: run.still(), her: performer.still(spare?.her), splash: tumble?.splash ? tumble.splash.clone().add(performer.root.position) : null,
@@ -521,7 +522,7 @@ export class ChaseView {
   }
 
   /** Draws the world around her, with her and the lens where they are. */
-  private picture(run: Run, time: number, dt: number): void {
+  private picture(run: Run, time: number, dt: number, passed = dt): void {
     const { camera, performer, look, effects } = this
     const s = run.x / METER
     this.world.update(s, time, dt, camera.lens, { anchor: s - lookedBack(run), lift: at => liftAt(run.course, at), gaps: () => gapsOf(run.course), peaks: () => peaksOf(run.course) })
@@ -539,7 +540,7 @@ export class ChaseView {
       const spot = goldenSpot(run)
       if (spot) effects.twinkle(spot, GOLD)
     }
-    this.beat.update(run, this.offersTricks && !this.replaying, performer.middle, camera.lens, camera.closeness, dt)
+    this.beat.update(run, this.offersTricks && !this.replaying, performer.middle, camera.lens, camera.closeness, passed)
     if ((run.grinding && !run.loop) || run.riding) effects.sparks(new T.Vector3(center(s) + run.lane * LANE_WIDTH, -run.y / HEIGHT + 0.02, -s), performer.travel(run.speed / METER), Math.round(dt * (run.riding ? 90 : 260)))
     if (run.pace && !run.crash) {
       this.gusts += Math.min(run.pace, 5) * 8 * dt
@@ -557,7 +558,8 @@ export class ChaseView {
     look.bloom = this.world.bloom
     heroFill.uFill.value.copy(FILL).multiplyScalar(0.07 + 0.3 * Math.max(camera.reveal, camera.awe) + 0.13 * camera.closeness)
     look.speed = speed * (1 - camera.reveal)
-    look.shutter = dt > 0 ? Math.min(0.9, 0.42 / 60 / Math.max(dt, 1 / 240)) * (1 - camera.reveal) * (1 - camera.awe) * this.world.blur : 0
+    // Slow motion must not smear what the camera passes.
+    look.shutter = dt > 0 ? Math.min(0.9, 0.42 / 60 / Math.max(passed, 1 / 240)) * (1 - camera.reveal) * (1 - camera.awe) * this.world.blur : 0
     // Soft enough for the title to stand out, sharp enough to tell the places apart.
     look.aperture = Math.max(camera.titleWeight * 0.6, camera.awe * AWED)
     look.rider.copy(performer.middle)

@@ -7,7 +7,6 @@ import { Coach } from './coach.ts'
 import { calm, handheld } from './device.ts'
 import { Hud } from './hud.ts'
 import { watchLoading } from './library.ts'
-import { smooth } from './moves.ts'
 import type { Outfit } from './outfits.ts'
 import { element } from './page.ts'
 import { Report } from './report.ts'
@@ -15,6 +14,7 @@ import { VENUES, VENUE_NAMES, type Venue } from './route.ts'
 import { clamp } from './course.ts'
 import { comboStage, POINTS, Run, STEP, type Crash, type Cue } from './run.ts'
 import { Scores } from './scores.ts'
+import { SlowMotion } from './slow-motion.ts'
 import { Music } from './music.ts'
 import { Sounds } from './sound.ts'
 import type { Ride } from './skateboard.ts'
@@ -52,15 +52,8 @@ const LESSON_FADE = 0.7
 const PATIENCE = 1.6
 /** Speed of the world as she smashes through something or slams down. It is back to normal within a tenth of a second, just long enough to feel the hit. */
 const HIT_RATE = 0.06
-/**
- * Slow motion that shows off a perfect trick, in seconds of the player's time since the tap.
- * She strikes the pose at full speed, and the world glides into the slow part while she holds it, and back out of it.
- */
-const SHOW_FROM = 0.04
-const SHOW_SLOW = 0.3
-const SHOW_HELD = 0.7
-const SHOW_UNTIL = 1.25
-const SHOW_RATE = 0.2
+/** How fast she changes lanes in slow motion, as a share of her own pace. Any faster would tear the camera along with her. */
+const SIDESTEP = 0.6
 /** Milliseconds between frames. Phones with fast displays draw every other frame, which keeps them cool. */
 const SHORTEST_FRAME = handheld ? 10 : 0
 const SOONEST_RELOAD = 10_000
@@ -108,8 +101,8 @@ let accumulated = 0
 let rate = 1
 /** Seconds that a lesson has been waiting for an answer. */
 let waited = 0
-/** Seconds since the last perfect trick. */
-let shown = SHOW_UNTIL
+/** Slow motion for well-timed tricks, and for those on something golden. */
+const slow = new SlowMotion()
 const ultimate = new Ultimate()
 let stoppedAt = 0
 /** When she crashed, and whether that is being replayed. */
@@ -410,7 +403,7 @@ function begin(title: boolean, chill = false): void {
   hud.reset()
   report.stop()
   fresh = []
-  shown = SHOW_UNTIL
+  slow.reset()
   ultimate.reset()
 }
 
@@ -708,7 +701,8 @@ function worth(name: string, cue: Cue): string {
 }
 
 function step(): void {
-  run.step()
+  // In slow motion a step gets shorter instead of rarer. What moves with the steps, like the camera in a loop, would stand still and jump otherwise.
+  run.step(STEP * rate)
   const stage = comboStage(run.combo), inRow = run.streak > 1 ? ` x${run.streak}` : '!'
   for (const cue of run.events) {
     // A mistake in a chill ride passes without a sound or a flash.
@@ -716,7 +710,8 @@ function step(): void {
     sounds.play(cue, cue === 'combo' ? stage : cue === 'star' ? run.stars : run.streak)
     if (cue === 'land' && stage) sounds.chime(stage)
     if (cue === 'smash' || cue === 'slam') rate = HIT_RATE
-    if (cue === 'perfect') shown = 0
+    // A golden trick stops the world anyway.
+    if ((cue === 'perfect' || cue === 'good') && !(awed && run.events.includes('ultimate'))) slow.begin(run, cue === 'perfect')
     view.burst(run, cue, clock)
     if (run.chill) {
       if (cue === 'ultimate') marvel()
@@ -755,14 +750,14 @@ function step(): void {
   if (run.crash) finish(run.crash)
 }
 
-/** Draws her where she is between two steps. In slow motion a step lasts for several frames, and she would stutter. */
-function render(dt: number): void {
+/** Draws her where she is between two steps. `passed` are the seconds of the player. */
+function render(dt: number, passed = dt): void {
   const { x, y } = run
-  run.x += run.speed * accumulated
-  if (!run.grounded && !run.riding) run.y += run.vy * accumulated
+  run.x += run.speed * accumulated * rate
+  if (!run.grounded && !run.riding) run.y += run.vy * accumulated * rate
   view.offersTricks = !coach.busy && !ultimate.active
   view.orbit = ultimate.turn
-  view.draw(run, clock, dt, mode === 'ready' || mode === 'wardrobe' || (mode === 'board' && boardFrom === 'ready'))
+  view.draw(run, clock, dt, mode === 'ready' || mode === 'wardrobe' || (mode === 'board' && boardFrom === 'ready'), passed)
   run.x = x
   run.y = y
 }
@@ -771,7 +766,7 @@ function render(dt: number): void {
 function wantedRate(): number {
   if (ultimate.active) return ultimate.rate
   if (waited) return LESSON_RATE * Math.exp(-waited / LESSON_FADE)
-  return shown < SHOW_UNTIL ? 1 - (1 - SHOW_RATE) * smooth(SHOW_FROM, SHOW_SLOW, shown) * (1 - smooth(SHOW_HELD, SHOW_UNTIL, shown)) : 1
+  return slow.rate
 }
 
 /** Counts the beats before a paused run goes on. Returns whether it still waits. */
@@ -812,7 +807,7 @@ function tick(now: number): void {
   if (mode === 'loading' || mode === 'failed' || mode === 'paused' || (mode === 'playing' && holds(now, passed)) || waits(now)) return
   if (mode !== 'over' && mode !== 'crashed') view.adapt(passed)
   waited = mode === 'playing' && coach.firstTime ? waited + passed : 0
-  shown += passed
+  slow.pass(passed)
   ultimate.pass(passed)
   document.body.classList.toggle('ultimate', ultimate.active && mode === 'playing')
   if (waited > PATIENCE) coach.skip()
@@ -821,7 +816,9 @@ function tick(now: number): void {
   const dt = Math.min(0.075, passed) * rate
   clock += dt
   if (mode === 'playing') {
-    accumulated += dt
+    // Slow motion leaves time to steer, so she answers to that far sooner than the world.
+    if (!waited && !ultimate.active) run.sidestep((Math.min(0.075, passed) - dt) * SIDESTEP)
+    accumulated += Math.min(0.075, passed)
     while (accumulated >= STEP && !run.crash) {
       accumulated -= STEP
       step()
@@ -833,7 +830,7 @@ function tick(now: number): void {
     }
   }
   if (mode === 'crashed' && now - crashedAt > REPLAYED) replay(Math.min(0.075, passed))
-  else render(dt)
+  else render(dt, Math.min(0.075, passed))
   const { venue: around, tunnel } = view.whereabouts(run)
   sounds.surround(around, tunnel)
   const loudness = sounds.muted || !musical ? 0 : ultimate.active ? MUSIC_HELD : tunnel || mode === 'over' || mode === 'crashed' ? MUSIC_BEHIND : 1
