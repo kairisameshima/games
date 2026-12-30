@@ -15,7 +15,7 @@ PACKER = ART.parent / 'node_modules' / '.bin' / 'gltfpack'
 # How far the surface may move in the light copies for phones, relative to the largest object in the file.
 # Sealife spans a tiny lanternfish and an 8 m whale shark in one file; the tolerance is absolute (a share
 # of the largest object), so it has to be small enough that the smallest objects survive simplification.
-LITE_ERROR = {'shops': 0.003, 'props': 0.003, 'rides': 0.002, 'track': 0.003, 'people': 0.008, 'skater': 0.002, 'spats': 0.012, 'school': 0.003, 'brooklyn': 0.003, 'skyline': 0.002, 'autumn': 0.003, 'students': 0.008, 'aquarium': 0.003, 'sealife': 0.0004, 'gadgets': 0.003}
+LITE_ERROR = {'shops': 0.003, 'props': 0.003, 'rides': 0.002, 'track': 0.003, 'people': 0.008, 'skater': 0.002, 'spats': 0.012, 'school': 0.003, 'brooklyn': 0.003, 'skyline': 0.002, 'resort': 0.003, 'autumn': 0.003, 'students': 0.008, 'aquarium': 0.003, 'sealife': 0.0004, 'gadgets': 0.003}
 LITE_SHARE = 0.25
 
 # Metres covered by one repeat of each tiling texture. The runtime uses the same table.
@@ -371,6 +371,20 @@ def studio(dusk: bool = False) -> None:
     sun.data.angle = 0.02
     sun.rotation_euler = Euler((math.radians(62), 0, math.radians(-38)))
     scene.collection.objects.link(sun)
+
+
+def preview(builders: Sequence[Callable[[], bpy.types.Object]], folder: Path) -> None:
+    """A picture of every model on its own, without baking anything, and its number of triangles."""
+    reset()
+    objects = [build() for build in builders]
+    print('TRIS', triangles(objects), file=sys.stderr)
+    folder.mkdir(parents=True, exist_ok=True)
+    studio()
+    for shown in objects:
+        for other in objects:
+            other.hide_render = other is not shown
+        middle = sum((Vector(corner) for corner in shown.bound_box), Vector()) / 8
+        render(str(folder / f'{shown.name}.png'), tuple(middle), 1.5 + max(shown.dimensions) * 1.35, azimuth=32, elevation=9, lens=38, size=(620, 500), samples=16)
 
 
 def render(path: str, target: Point, distance: float, azimuth: float = -30, elevation: float = 12, lens: float = 50,

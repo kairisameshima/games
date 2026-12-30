@@ -1,4 +1,4 @@
-"""Graphics atlas for shop signage, menu boards, interior stock and the Venice mural.
+"""Graphics atlas for shop signage, menu boards and interior stock.
 
 Run with the Pillow/numpy env: /tmp/rr-art/py/bin/python art/signs.py
 `RECTS` (pixel boxes in a 2048x2048 canvas) is also imported by shops.py for UV lookup,
@@ -20,18 +20,14 @@ RECTS = {
     'taco_back':       (1024, 0, 2048, 576),
     'arcade_back':     (0, 576, 1536, 1024),
     'cream_back':      (1536, 576, 2048, 1024),
-    'mural':           (0, 1024, 1024, 1792),
     'taco_menu':       (1024, 1024, 1536, 1536),
     'kiosk_display':   (1536, 1024, 2048, 1536),
-    'ghost_ad':        (1024, 1536, 1536, 1792),
-    'hotel_deco':      (1536, 1536, 2048, 1792),
     'surf_ext_sign':   (0, 1792, 512, 2048),
     'open_sign':       (512, 1792, 768, 2048),
     'poster_surf':     (768, 1792, 1024, 1984),
     'poster_taco':     (1024, 1792, 1280, 1984),
     'poster_arcade':   (1280, 1792, 1536, 1984),
     'poster_cream':    (1536, 1792, 1792, 1984),
-    'poster_hotel':    (1792, 1792, 2048, 1984),
 }
 
 
@@ -208,62 +204,6 @@ def main() -> None:
             sx, sy = rng.uniform(x0 + 20, x1 - 20), rng.uniform(y0 + 110, case_top - 10)
             draw.ellipse((sx, sy, sx + 5, sy + 5), fill=rng.choice([(255, 120, 150), (120, 200, 255), (255, 210, 90)]))
 
-    def mural():
-        x0, y0, x1, y1 = box('mural')
-        w, h = x1 - x0, y1 - y0
-        top = Image.new('RGB', (w, h))
-        td = ImageDraw.Draw(top)
-        for row in range(h):
-            t = row / h
-            c = tuple(int(a + (b - a) * t) for a, b in zip((255, 150, 120), (120, 80, 170)))
-            td.line([(0, row), (w, row)], fill=c)
-        cx, cy, r = w * 0.5, h * 0.42, h * 0.22
-        for i in range(14):
-            rr = r * (1 + i * 0.09)
-            a0 = i * (2 * math.pi / 14)
-            a1 = a0 + math.pi / 14
-            td.pieslice((cx - rr, cy - rr, cx + rr, cy + rr), math.degrees(a0), math.degrees(a1),
-                        fill=(255, 150 + (i % 2) * 40, 90))
-        td.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(255, 225, 140))
-        waterline = h * 0.62
-        td.rectangle((0, waterline, w, h), fill=(40, 60, 110))
-        for i in range(6):
-            yy = waterline + 14 + i * 20
-            amp = 10 + i * 2
-            pts = [(xx, yy + amp * math.sin(xx / 46 + i)) for xx in range(0, w + 20, 10)]
-            td.line(pts, fill=(80 + i * 12, 150 + i * 8, 200), width=5)
-        for px, s in [(w * 0.1, 1.0), (w * 0.86, 0.8), (w * 0.95, 0.5)]:
-            trunk_h = h * 0.3 * s
-            bx = px
-            by = waterline
-            for seg in range(10):
-                t = seg / 10
-                sway = math.sin(t * 2.2) * 14 * s
-                td.line([(bx + sway * t, by - trunk_h * t), (bx + sway * (t + 0.1), by - trunk_h * (t + 0.1))],
-                        fill=(70, 45, 40), width=int(10 * s * (1 - 0.5 * t)))
-            tipx, tipy = bx + sway, by - trunk_h
-            for k in range(7):
-                ang = k * (2 * math.pi / 7) + 0.3
-                lx = tipx + math.cos(ang) * 60 * s
-                ly = tipy + math.sin(ang) * 36 * s - 20 * s
-                td.line([(tipx, tipy), (lx, ly)], fill=(40, 120, 70), width=int(14 * s))
-        skx = w * 0.62
-        sky = waterline - 2
-        td.ellipse((skx - 10, sky - 54, skx + 10, sky - 34), fill=(30, 20, 25))
-        td.line([(skx, sky - 34), (skx, sky)], fill=(30, 20, 25), width=8)
-        td.line([(skx - 24, sky - 16), (skx + 2, sky - 26)], fill=(30, 20, 25), width=7)
-        td.line([(skx + 24, sky - 10), (skx - 2, sky - 22)], fill=(30, 20, 25), width=7)
-        f = font(DISPLAY, int(h * 0.1))
-        tdctx = ImageDraw.Draw(top)
-        tdctx.text((w * 0.5, h * 0.86), 'VENICE', font=f, fill=(255, 250, 235), anchor='mm',
-                   stroke_width=int(h * 0.012), stroke_fill=(210, 70, 90))
-        top = top.filter(ImageFilter.GaussianBlur(0.6))
-        arr = np.asarray(top, dtype=np.float32)
-        rng = np.random.default_rng(42)
-        grain = rng.normal(0, 4.0, arr.shape[:2] + (1,))
-        arr = np.clip(arr + grain, 0, 255).astype(np.uint8)
-        canvas.paste(Image.fromarray(arr), (x0, y0))
-
     def taco_menu():
         x0, y0, x1, y1 = box('taco_menu')
         rect(x0, y0, x1, y1, (40, 30, 26))
@@ -307,31 +247,6 @@ def main() -> None:
             draw.ellipse((cx - 32, cy - 44, cx + 32, cy + 6), fill=c)
         f = font(DISPLAY, 36)
         centered_text((x0 + x1) / 2, y1 - 40, 'SUN & SHADE', f, (60, 50, 40))
-
-    def ghost_ad():
-        x0, y0, x1, y1 = box('ghost_ad')
-        rect(x0, y0, x1, y1, (176, 160, 140))
-        noise_tile(x0, y0, x1, y1, 10, 5)
-        f1 = font(DISPLAY, 56)
-        f2 = font(BODY, 30)
-        fade = (150, 128, 108)
-        centered_text((x0 + x1) / 2, y0 + 90, 'ICE COLD', f1, fade)
-        centered_text((x0 + x1) / 2, y0 + 150, 'DRINKS', f1, fade)
-        centered_text((x0 + x1) / 2, y0 + 210, '* since 1962 *', f2, fade)
-        arr = np.asarray(canvas.crop((x0, y0, x1, y1))).astype(np.float32)
-        rng = np.random.default_rng(9)
-        streaks = (rng.random((y1 - y0, x1 - x0)) > 0.985).astype(np.float32)[:, :, None] * 40
-        arr = np.clip(arr - streaks, 0, 255).astype(np.uint8)
-        canvas.paste(Image.fromarray(arr), (x0, y0))
-
-    def hotel_deco():
-        x0, y0, x1, y1 = box('hotel_deco')
-        rect(x0, y0, x1, y1, (255, 225, 190))
-        for i in range(4):
-            sx = x0 + i * (x1 - x0) / 4
-            draw.rectangle((sx, y0, sx + (x1 - x0) / 4 - 8, y1), fill=(255, 225, 190) if i % 2 == 0 else (235, 110, 110))
-        f = font(DISPLAY, 34)
-        centered_text((x0 + x1) / 2, y1 - 30, 'OCEANVIEW ROOMS', f, (60, 40, 70))
 
     def surf_ext_sign():
         x0, y0, x1, y1 = box('surf_ext_sign')
@@ -402,24 +317,8 @@ def main() -> None:
             draw.polygon([(cx - 35 + i * 55, y1 - 20), (cx - 15 + i * 55, y1 - 20), (cx - 25 + i * 55, y1)], fill=(220, 185, 140))
         draw.rectangle((x0 + 8, y0 + 8, x1 - 8, y1 - 8), outline=(235, 110, 140), width=3)
 
-    def poster_hotel():
-        x0, y0, x1, y1 = box('poster_hotel')
-        w, h = x1 - x0, y1 - y0
-        for row in range(h):
-            t = row / h
-            c = tuple(int(a + (b - a) * t) for a, b in zip((255, 170, 140), (150, 100, 180)))
-            draw.line([(x0, y0 + row), (x1, y0 + row)], fill=c)
-        cx, cy, r = x0 + w * 0.5, y0 + h * 0.4, h * 0.3
-        draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(255, 225, 150))
-        draw.rectangle((x0, y0 + h * 0.68, x1, y1), fill=(30, 60, 110))
-        f1, f2 = font(DISPLAY, 30), font(BODY, 16)
-        centered_text(cx, y0 + h * 0.8, 'VENICE BEACH', f1, (255, 250, 235), stroke_width=3, stroke_fill=(200, 70, 90))
-        centered_text(cx, y1 - 22, 'GREETINGS FROM', f2, (255, 235, 210))
-        draw.rectangle((x0 + 10, y0 + 10, x1 - 10, y1 - 10), outline=(255, 250, 235), width=4)
-
-    for fn in (surf_back, taco_back, arcade_back, cream_back, mural, taco_menu, kiosk_display, ghost_ad,
-               hotel_deco, surf_ext_sign, open_sign, poster_surf, poster_taco, poster_arcade, poster_cream,
-               poster_hotel):
+    for fn in (surf_back, taco_back, arcade_back, cream_back, taco_menu, kiosk_display,
+               surf_ext_sign, open_sign, poster_surf, poster_taco, poster_arcade, poster_cream):
         fn()
 
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)

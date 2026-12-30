@@ -3,11 +3,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { groundLighting, LAMP, weather } from './atmosphere.ts'
 import { Crowd, VISITORS } from './crowd.ts'
 import { handheld } from './device.ts'
+import { Edges } from './edges.ts'
 import { finishGeometry, part, Stamp, type Kit } from './kit.ts'
 import { center, heading } from './path.ts'
 import { METER, seeded } from './course.ts'
 import { BOARDWALK_CHUNK as CHUNK, jettyAt, type Stretch } from './route.ts'
 import { FLOOR, type Frame } from './scenery.ts'
+import { SkyRide } from './skyride.ts'
 import { sweep } from './sweep.ts'
 
 /** The visible stretch is laid out again each time the skater has covered this many metres. */
@@ -24,21 +26,29 @@ const SHOP_LINE = 12.3
 const LEFT = Math.PI / 2
 const TOWARD_TRACK = -Math.PI / 2
 
-/** Paint jobs for repeated buildings. Multiplied over the model's own colours. */
+/** Paint jobs for repeated shops and houses. Multiplied over the model's own colours. */
 const TINTS = [new T.Color(1, 1, 1), new T.Color(1.22, 0.92, 0.74), new T.Color(0.74, 1.04, 1.16), new T.Color(1.12, 1.06, 0.72), new T.Color(1.12, 0.82, 0.98)]
 
-type Lot = { name: string; width: number; setback?: number }
-// Front row, repeated with a shuffle per block so neighbours differ from one stretch to the next.
+const SHADES = [new T.Color(1, 1, 1), new T.Color(1.05, 0.97, 0.9), new T.Color(0.92, 1, 1.05), new T.Color(1.04, 1.02, 0.88)]
+
+type Lot = { name: string; width: number; plain?: boolean }
+// Front row, repeated with a shuffle per block so neighbours differ from one stretch to the next. Those with a big figure on the roof keep their colours.
 const FRONTS: readonly Lot[] = [
   { name: 'shop_surf', width: 8.9 }, { name: 'shop_cream', width: 7.0 }, { name: 'shop_taco', width: 7.0 }, { name: 'shop_arcade', width: 10.1 },
+  { name: 'shop_donut', width: 7.4, plain: true }, { name: 'shop_skates', width: 8.0, plain: true }, { name: 'shop_crab', width: 7.8, plain: true }, { name: 'shop_candy', width: 7.3, plain: true },
 ]
-const BACKS: readonly Lot[] = [{ name: 'block_hotel', width: 15.4 }, { name: 'block_brick', width: 14.6 }]
+/** The houses behind the shops, one every 14 m. */
+const BACKS = ['hotel_ocean', 'pelican_house', 'motel_surf', 'palace', 'flats_beach', 'hotel_ocean', 'motel_surf', 'flats_beach', 'pelican_house', 'palace', 'flats_beach'] as const
+const HOUSE = 14
+const BACK_LINE = 22
 
 /** Most copies of each asset that can be inside the visible stretch at once. */
 const LIMITS: Readonly<Record<string, number>> = {
-  shop_surf: 26, shop_cream: 26, shop_taco: 26, shop_arcade: 26, kiosk: 26, block_hotel: 26, block_brick: 26,
+  shop_surf: 26, shop_cream: 26, shop_taco: 26, shop_arcade: 26, shop_donut: 26, shop_skates: 26, shop_crab: 26, shop_candy: 26, kiosk: 26, ride_booth: 12,
+  hotel_ocean: 8, pelican_house: 8, motel_surf: 8, palace: 8, flats_beach: 9,
   palm_fan_a: 52, palm_fan_b: 52, palm_fan_c: 52, palm_date: 52, planter: 40, hedge: 40, lamp_post: 28, bench: 40, bin: 28, bollard: 100, bike: 28, boardrack: 40,
   parasol: 52, cooler: 16, cart: 16, railing: 48, string_pole: 28, tower: 8,
+  pier_flag: 28, tide_board: 12, photo_wall: 12, telescope: 20,
 }
 
 function timber(width: number, height: number, depth: number, x: number, y: number, z: number, tint: number): T.BufferGeometry {
@@ -133,6 +143,8 @@ export class Boardwalk {
   private readonly ground: T.Material
   private readonly bays: Bay[] = []
   private readonly crowd: Crowd
+  private readonly ride: SkyRide
+  private readonly edges: Edges
   /** Where the part that is laid out begins, and what it has to stay within. */
   private start = Number.NaN
   private stretch: Stretch = { from: 0, to: 0 }
@@ -141,18 +153,28 @@ export class Boardwalk {
     this.ground = groundMaterial(ground)
     this.crowd = new Crowd(kit, FLOOR, VISITORS)
     this.root.add(this.crowd.root)
-    const painted = new Set([...FRONTS, ...BACKS].map(lot => lot.name))
+    const painted = new Set<string>([...FRONTS.filter(({ plain }) => !plain).map(({ name }) => name), ...BACKS])
     for (const [name, limit] of Object.entries(LIMITS)) this.stamps.set(name, new Stamp(kit.asset(name), limit, this.root, { tinted: painted.has(name) }))
     this.stamps.set('bay', new Stamp({ name: 'bay', parts: [part(bay(8, 3.5, 1), kit.solid)], origin: new T.Vector3(), data: {} }, 112, this.root))
     this.stamps.set('jetty', new Stamp({ name: 'jetty', parts: [part(bay(4.3, 3.5, -1), kit.solid)], origin: new T.Vector3(), data: {} }, 112, this.root))
     this.stamps.set('festoon', new Stamp({ name: 'festoon', parts: [part(festoon(6.15, 7), kit.solid)], origin: new T.Vector3(), data: {} }, 60, this.root, { shadows: false }))
+    this.ride = new SkyRide(kit, this.root)
+    this.edges = new Edges(kit, this.root, {
+      rail: 'rope_rail', across: 4.4, post: 'life_post', sign: 'pier_name', drop: 0.62,
+      // On the side of the sea there is only something to stand on where a platform is.
+      sides: ({ from, to }) => jettyAt(Math.floor(from / CHUNK)) && jettyAt(Math.floor(to / CHUNK)) ? [-1, 1] : [1],
+      others: { no_diving: 26 },
+      furnish: ({ from, to }, put) => put('no_diving', (from + to) / 2, 4.62, FLOOR, 0),
+    })
   }
 
-  update({ s, time, stretch }: Frame): void {
+  update({ s, time, stretch, gaps }: Frame): void {
     const start = Math.floor((s - BEHIND) / STEP) * STEP
     if (stretch !== this.stretch) this.move(stretch)
     if (start !== this.start) this.lay(start, s + AHEAD)
     this.crowd.stroll(Math.max(s - BEHIND, stretch.from + MARGIN), Math.min(s + AHEAD, stretch.to - MARGIN), time, this.nearEnd)
+    this.ride.run(s - BEHIND, s + AHEAD, stretch, time, this.nearEnd)
+    this.edges.update(gaps(), this.start, this.nearEnd, stretch)
   }
 
   private move(stretch: Stretch): void {
@@ -186,6 +208,7 @@ export class Boardwalk {
     }
     for (const stamp of this.stamps.values()) stamp.commit()
     this.crowd.commit()
+    this.ride.lay(start, end, this.stretch, this.nearEnd)
   }
 
   private pave(k: number): void {
@@ -215,6 +238,7 @@ export class Boardwalk {
     for (let i = 0; i < CHUNK / LAMP.spacing; i++) {
       const s = start + LAMP.offset + i * LAMP.spacing
       this.put('lamp_post', s, LAMP.across)
+      this.put('pier_flag', s, LAMP.across, TOWARD_TRACK)
       this.put('string_pole', s + LAMP.spacing / 2, 11)
       this.put('festoon', s, LAMP.across, 0, 1, FLOOR + 4.05)
     }
@@ -236,6 +260,7 @@ export class Boardwalk {
       if (random() < 0.4) this.put('bike', s + 3.4, 10.1 + random() * 0.4, LEFT + 0.3 * (random() - 0.5) + (i ? 0.2 : Math.PI))
       if (random() < 0.45) this.put('hedge', s + 6.2, 11.35, LEFT)
     }
+    this.attractions(k, start, random)
     for (let i = 0; i < 7; i++) this.put('bollard', start + i * 4 + 1.4, 4.5, 0, 0.72)
     this.gather(start, nearPalms, random)
     if (jettyAt(k)) this.jetty(start, random)
@@ -265,18 +290,27 @@ export class Boardwalk {
       if (cursor + lot.width > start + CHUNK - 0.4 || lot.name === previous) continue
       previous = lot.name
       const s = cursor + lot.width / 2
-      this.put(lot.name, s, SHOP_LINE, TOWARD_TRACK, 1, FLOOR, TINTS[Math.floor(random() * TINTS.length)])
+      const tint = TINTS[Math.floor(random() * TINTS.length)]
+      this.put(lot.name, s, SHOP_LINE, TOWARD_TRACK, 1, FLOOR, lot.plain ? undefined : tint)
       if (random() < 0.7) this.put('parasol', s + lot.width * 0.2, SHOP_LINE - 1.5, random() * 6)
       if (lot.name === 'shop_surf' && random() < 0.8) this.put('boardrack', cursor + lot.width - 0.6, SHOP_LINE - 0.9, TOWARD_TRACK + 0.2)
       cursor += lot.width + 0.5 + random() * 1.4
     }
     const spare = start + CHUNK - cursor
-    if (spare > 3.4) this.put('kiosk', cursor + spare / 2, SHOP_LINE + 0.6, TOWARD_TRACK)
+    if (spare > 3.4) this.put(k % 2 ? 'ride_booth' : 'kiosk', cursor + spare / 2, SHOP_LINE + 0.6, TOWARD_TRACK)
     else if (spare > 1.8) this.put('cart', cursor + spare / 2, SHOP_LINE + 0.4, TOWARD_TRACK)
     for (let i = 0; i < 2; i++) {
-      const lot = BACKS[(k + i) % 2 === 0 ? 0 : 1]
-      this.put(lot.name, start + 7 + i * 14, 21 + random() * 3, TOWARD_TRACK, 0.94 + random() * 0.18, FLOOR, TINTS[Math.floor(random() * TINTS.length)])
+      const house = k * 2 + i, name = BACKS[((house % BACKS.length) + BACKS.length) % BACKS.length]
+      this.put(name, start + (i + 0.5) * HOUSE, BACK_LINE + random() * 1.6, TOWARD_TRACK, 1, FLOOR, SHADES[Math.floor(random() * SHADES.length)])
     }
+  }
+
+  /** Something to stop for now and then: the report of the waves, or a wall to put one's head through. */
+  private attractions(k: number, start: number, random: () => number): void {
+    if (k % 3 === 0) this.put('tide_board', start + 13.4, 10.3, -0.55)
+    if (k % 3 !== 2) return
+    this.put('photo_wall', start + 13.2, 10.4, -0.75)
+    this.crowd.stand(Math.floor(random() * 7), start + 11.2, 9.1, Math.PI - 0.7, random, start + 11 > this.nearEnd)
   }
 
   /** Small platforms on the sea side. They carry the trees whose shadows cross the track. */
@@ -294,6 +328,7 @@ export class Boardwalk {
     if (random() < 0.6) this.put('tower', start + 18.6, -6.2, LEFT)
     else this.put('boardrack', start + 18, -6.6, 0.5)
     this.put('cooler', start + 9.8, -7, LEFT)
+    for (const s of [start + 5.6, start + 20.6]) this.put('telescope', s, -7.95, TOWARD_TRACK)
   }
 }
 

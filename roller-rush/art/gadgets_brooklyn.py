@@ -183,7 +183,7 @@ def build_wall_a() -> bpy.types.Object:
     stripes(b, -1.05, 1.05, 0.46, 0.18, -0.52, 0.05)
     for x in (-0.72, 0.72):
         b.lathe('rubber', IRON, [(0.2, -0.2), (0.38, -0.17), (0.38, 0.17), (0.2, 0.2)], center=(x, 0.1, 0.38), steps=22, axis='X')
-        b.lathe('steel', STEEL, [(0.0, -0.205), (0.19, -0.205)], center=(x, 0.1, 0.38), steps=14, axis='X', caps=False)
+        b.lathe('steel', STEEL, [(0.0, -0.206), (0.19, -0.205)], center=(x, 0.1, 0.38), steps=14, axis='X', caps=False)
     b.box('rubber', IRON, (0, 0.2, 0.62), (1.9, 0.7, 0.18), bevel=0.02)
     return b.finish()
 
@@ -338,8 +338,8 @@ def build_mover() -> bpy.types.Object:
     b.loft('paint', srgb(0x3A3540), [[(math.cos(a) * r, y, z + math.sin(a) * r * 0.7) for a in (2 * math.pi * i / 8 for i in range(8))] for y, z, r in ((-0.70, 0.95, 0.055), (-0.82, 0.925, 0.035), (-0.88, 0.89, 0.008))])
     b.lathe('paint', WHITE, [(0, -0.03), (0.045, -0.01), (0.045, 0.02), (0, 0.035)], center=(0, -0.71, 1.0), steps=10)
     for side in (-1, 1):
-        b.lathe('gloss', srgb(0xFF7A1E), [(0.058, 0), (0.05, 0.03 * side), (0, 0.045 * side)], center=(side * 0.158, -0.61, 1.0), steps=14, axis='X')
-        b.lathe('gloss', srgb(0x120E16), [(0.028, 0), (0.022, 0.014 * side), (0, 0.02 * side)], center=(side * 0.196, -0.615, 1.0), steps=10, axis='X')
+        b.lathe('gloss', srgb(0xFF7A1E), [(0.058, 0), (0.05, 0.03 * side), (0, 0.045 * side)][::side], center=(side * 0.158, -0.61, 1.0), steps=14, axis='X')
+        b.lathe('gloss', srgb(0x120E16), [(0.028, 0), (0.022, 0.014 * side), (0, 0.02 * side)][::side], center=(side * 0.196, -0.615, 1.0), steps=10, axis='X')
         for shift, tint, scale in ((0, PIGEON_LIGHT, 1.0), (0.05, PIGEON_DARK, 0.78)):
             outline = [(-0.34, 0.60), (-0.12, 0.70), (0.16, 0.66), (0.44, 0.56), (0.62, 0.47), (0.30, 0.40), (0.0, 0.32), (-0.22, 0.36), (-0.36, 0.46)]
             points = [(side * (0.405 + shift * 0.3 - 0.10 * abs(y) ** 1.5 + (0.008 if shift else 0)), y * scale + (0.12 if shift else 0), 0.52 + (z - 0.52) * scale) for y, z in outline]
@@ -360,7 +360,7 @@ def build_mover() -> bpy.types.Object:
     b.quad('paint', srgb(0xF6C44A), [(-0.13, -0.84, 0.86), (0.13, -0.84, 0.86), (0.0, -0.88, 0.60)])
     b.box('paint', srgb(0xB4702C), (0, -0.85, 0.875), (0.3, 0.06, 0.05), bevel=0.02)
     for x, z in ((-0.05, 0.80), (0.05, 0.77), (0.0, 0.70)):
-        b.lathe('paint', RED, [(0.026, -0.008), (0, -0.012)], center=(x, -0.872 - (0.86 - z) * 0.15, z), steps=8, axis='Y')
+        b.lathe('paint', RED, [(0, -0.012), (0.026, -0.008)], center=(x, -0.872 - (0.86 - z) * 0.15, z), steps=8, axis='Y')
     body = b.finish(sharp=60)
     for side, x in (('left', -0.17), ('right', 0.17)):
         leg = Build(f'brooklyn_mover_{side}')
@@ -383,7 +383,7 @@ def build_arch() -> bpy.types.Object:
         b.box('paint', GREEN_DARK, (x, 0, 3.1), (0.36, 0.08, 6.4), bevel=0.01)
         for i in range(9):
             for dx in (-0.26, 0.26):
-                b.lathe('paint', GREEN, [(0.03, 0), (0.024, 0.016 * (1 if dx > 0 else -1)), (0, 0.024 * (1 if dx > 0 else -1))], center=(x + dx * 0.95, -0.17, 0.4 + i * 0.68), steps=6, axis='X')
+                b.lathe('paint', GREEN, [(0.03, 0), (0.024, 0.016 * (1 if dx > 0 else -1)), (0, 0.024 * (1 if dx > 0 else -1))][::1 if dx > 0 else -1], center=(x + dx * 0.95, -0.17, 0.4 + i * 0.68), steps=6, axis='X')
         # A curved bracket from the column to the girder.
         b.tube('paint', GREEN, [(x - side * (0.25 + 1.5 * math.sin(a)), 0, 4.65 + 1.55 * (1 - math.cos(a))) for a in (math.pi / 2 * i / 7 for i in range(8))], 0.07, steps=8)
         b.lathe('lamp', srgb(0xFFE2A0), [(0.05, 0), (0.17, 0.08), (0.2, 0.2), (0.17, 0.32), (0, 0.4)], center=(x, -0.55, 3.3), steps=16)

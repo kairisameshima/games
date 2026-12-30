@@ -1,5 +1,5 @@
-"""Roller Rush storefront kit: surf shop, taco stand, arcade, ice cream parlour, sunglasses
-kiosk and two background blocks. Front faces -Y, origin at ground-contact front-centre.
+"""Roller Rush storefront kit: surf shop, taco stand, arcade, ice cream parlour and sunglasses
+kiosk. Front faces -Y, origin at ground-contact front-centre.
 
 Run: /Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 3 --python art/shops.py -- [mode]
 Modes: 'preview' (fast, no bake, quick renders), anything else = full (bake + contact sheets + export).
@@ -329,42 +329,6 @@ def outline_cone(scale: float = 0.28) -> list:
         pts.append((y, scale * 0.15 + bump))
     pts.append(tip)
     return pts
-
-
-def window_reveal_y(b: Build, y0: float, x: float, z: float, w: float, h: float, depth: float, frame_tint,
-                     pane_finish: str, pane_tint, sill: bool = True) -> None:
-    """Window on a wall whose outward normal is -Y, at y=y0. A projecting lintel and sill (both proud of the
-    wall, the lintel further out) throw the shadow that reads as a deep reveal without needing a thick wall."""
-    cheek = 0.05
-    b.box('plaster', tint_var(frame_tint, spread=0.03, seed=1), (x, y0 - depth * 0.55, z + h / 2 + cheek / 2),
-          (w + 0.14, depth, cheek), segments=1)
-    rect_panel(b, pane_finish, pane_tint, Vector((x - (w - 0.1) / 2, y0 - 0.018, z - (h - 0.1) / 2)),
-               Vector((1, 0, 0)), Vector((0, 0, 1)), w - 0.1, h - 0.1)
-    if sill:
-        b.box('plaster', tint_var(frame_tint, spread=0.05, seed=5), (x, y0 - depth * 0.65, z - h / 2 - 0.045),
-              (w + 0.16, depth * 0.85, 0.05), segments=1)
-
-
-def window_reveal_x(b: Build, xw: float, y: float, z: float, w: float, h: float, depth: float, frame_tint,
-                     pane_finish: str, pane_tint, sill: bool = True) -> None:
-    """Window on a wall whose outward normal is +X, at x=xw. Mirrors window_reveal_y onto the side wall."""
-    cheek = 0.05
-    b.box('plaster', tint_var(frame_tint, spread=0.03, seed=1), (xw + depth * 0.55, y, z + h / 2 + cheek / 2),
-          (depth, w + 0.14, cheek), segments=1)
-    rect_panel(b, pane_finish, pane_tint, Vector((xw + 0.018, y - (w - 0.1) / 2, z - (h - 0.1) / 2)),
-               Vector((0, 1, 0)), Vector((0, 0, 1)), w - 0.1, h - 0.1)
-    if sill:
-        b.box('plaster', tint_var(frame_tint, spread=0.05, seed=5), (xw + depth * 0.65, y, z - h / 2 - 0.045),
-              (depth * 0.85, w + 0.16, 0.05), segments=1)
-
-
-def baluster_rail(b: Build, tint, cx: float, y: float, z_top: float, width: float, height: float = 0.5,
-                   n: int = 10, radius: float = 0.016) -> None:
-    b.box('metal', tint, (cx, y, z_top), (width, 0.03, 0.035), segments=1)
-    b.box('metal', tint, (cx, y, z_top - height), (width, 0.03, 0.035), segments=1)
-    for i in range(n):
-        x = cx - width / 2 + width * (i + 0.5) / n
-        b.tube('metal', tint, [(x, y, z_top - height + 0.02), (x, y, z_top - 0.02)], radius, steps=5)
 
 
 def blade_sign(b: Build, bracket_tint, panel_tint, xw: float, y: float, z: float, project: float = 1.0,
@@ -751,138 +715,6 @@ def build_kiosk() -> bpy.types.Object:
     return obj
 
 
-# --------------------------------------------------------------------------- block_hotel
-
-def build_hotel() -> bpy.types.Object:
-    W, D, H = 14.0, 8.0, 15.0
-    R = 0.5
-    b = Build('block_hotel')
-    body = srgb(0xFCD9BE)
-    rng = random.Random(4)
-
-    # Shell: back and -X side walls stay simple; the front/+X corner is rounded art-deco style.
-    b.box('plaster', body, (-W / 2 + 0.08, D / 2, H / 2), (0.16, D, H))
-    b.box('plaster', body, (W / 2 - 0.08, R + (D - R) / 2, H / 2), (0.16, D - R, H))
-    b.box('plaster', tint_var(body, seed=8), (0, D - 0.08, H / 2), (W - 0.3, 0.16, H))
-    b.box('plaster', tint_var(body, seed=9), (-R / 2, 0.08, H / 2), (W - R, 0.16, H))
-    quarter_round(b, 'plaster', body, (W / 2 - R, R), R, 0.0, H, 1.5 * math.pi, 2 * math.pi, steps=10)
-    parapet(b, srgb(0xE8C79A), 0, D / 2, H + 0.05, W + 0.3, D + 0.3)
-    rect_panel(b, 'signs', WHITE, Vector((-W / 2 + 0.4, -0.02, 0.2)), Vector((1, 0, 0)), Vector((0, 0, 1)),
-               W - 1.6, 1.3, uv_name='hotel_deco')
-
-    floors = 5
-    floor_h = H / floors
-    front_cols = [-W / 2 + 0.9 + c * ((W - R) - 1.8) / 4 for c in range(5)]
-    side_cols = [R + 0.9 + c * (D - R - 1.8) / 2 for c in range(3)]
-    for f in range(1, floors):
-        z = f * floor_h
-        b.box('plaster', tint_var(body, seed=f), (0, -0.25, z), (W - R - 0.6, 0.5, 0.1))
-        baluster_rail(b, srgb(0xBFE8E2), 0, -0.47, z + 0.85, W - R - 0.6, height=0.8, n=13)
-        b.box('plaster', tint_var(body, seed=f + 20), (W / 2 + 0.1, D * 0.4, z), (0.12, D * 0.5, 0.08), segments=1)
-    for f in range(floors):
-        z0 = f * floor_h + 1.55
-        for x in front_cols:
-            lit = rng.random() < 0.4
-            pane = srgb(0xFFDFA0) if lit else srgb(0x335064)
-            window_reveal_y(b, 0.0, x, z0, 1.0, 1.4, 0.15, tint_var(body, spread=0.02, seed=int(x * 10)),
-                             'window' if lit else 'glass', pane)
-        for y in side_cols:
-            lit = rng.random() < 0.35
-            pane = srgb(0xFFDFA0) if lit else srgb(0x335064)
-            window_reveal_x(b, W / 2, y, z0, 0.95, 1.3, 0.15, tint_var(body, spread=0.02, seed=int(y * 10) + 50),
-                             'window' if lit else 'glass', pane)
-    ac_unit(b, srgb(0xE0E0DA), W / 2, R + 1.0, floor_h * 1.5 + 0.3, size=(0.4, 0.5, 0.36))
-    ac_unit(b, srgb(0xE0E0DA), W / 2, D - 1.2, floor_h * 3.5 + 0.3, size=(0.4, 0.5, 0.36))
-    for x in (-W / 2 + 2.2, W / 2 - R - 1.5):
-        sloped_awning(b, [CORAL], x + 0.7, 1.4, 1, 2.1, 0.35, 0.5)
-
-    # Vertical neon HOTEL blade sign on the +X wall, facing the approaching street.
-    blade_h = 2.4
-    b.box('paint', srgb(0x2A1E14), (W / 2 + 0.1, 1.1, H - blade_h / 2 - 0.4), (0.14, 0.85, blade_h))
-    letters = 'HOTEL'
-    letter_tints = [ROSE, GOLD]
-    for i, ch in enumerate(letters):
-        z = H - 0.75 - i * (blade_h / len(letters))
-        add_text(b, ch, 0.32, 0.05, 0.008, 'neon', letter_tints[i % 2],
-                  Matrix.Translation((W / 2 + 0.18, 1.1, z)) @ Euler((math.radians(90), 0, math.radians(90))).to_matrix().to_4x4())
-
-    obj = b.finish()
-    if not PREVIEW_MODE:
-        kit.bake_occlusion([obj], floor=True)
-    return obj
-
-
-# --------------------------------------------------------------------------- block_brick
-
-def build_brick() -> bpy.types.Object:
-    W, D, H = 12.0, 8.0, 11.0
-    b = Build('block_brick')
-    brick = srgb(0xC06A42)
-    rng = random.Random(14)
-
-    b.box('plaster', brick, (0, D / 2, H / 2), (W, D, H))
-    parapet(b, srgb(0x8A8A82), 0, D / 2, H + 0.04, W + 0.2, D + 0.2)
-    for z in (3.6, 7.2):
-        b.box('plaster', tint_var(brick, spread=0.03, seed=20), (0, -0.03, z), (W, 0.06, 0.1), segments=1)
-        b.box('plaster', tint_var(brick, spread=0.03, seed=21), (W / 2 + 0.03, D / 2, z), (0.06, D, 0.1), segments=1)
-
-    mural_w = 9.0
-    mural_h = mural_w * (768 / 1024)
-    rect_panel(b, 'signs', WHITE, Vector((-mural_w / 2, -0.02, 1.0)), Vector((1, 0, 0)), Vector((0, 0, 1)),
-               mural_w, mural_h, uv_name='mural')
-    for sx in (-1, 1):
-        b.box('plaster', tint_var(brick, spread=0.02, seed=22), (sx * (mural_w / 2 + 0.22), -0.02, (1.0 + mural_h / 2)),
-              (0.3, 0.06, mural_h + 0.3), segments=1)
-    rect_panel(b, 'signs', WHITE, Vector((W / 2 + 0.02, D - 3.0, 1.2)), Vector((0, 1, 0)), Vector((0, 0, 1)),
-               2.0, 4.0, uv_name='ghost_ad')
-
-    # Windows above and beside the mural on the front face.
-    for x in (-mural_w / 2 - 0.75, mural_w / 2 + 0.75):
-        lit = rng.random() < 0.4
-        pane = srgb(0xFFDFA0) if lit else srgb(0x335064)
-        window_reveal_y(b, 0.0, x, 1.0 + mural_h * 0.5, 0.7, mural_h * 0.55, 0.12, brick,
-                         'window' if lit else 'glass', pane)
-    for x in (-3.0, -1.0, 1.0, 3.0):
-        lit = rng.random() < 0.4
-        pane = srgb(0xFFDFA0) if lit else srgb(0x335064)
-        window_reveal_y(b, 0.0, x, mural_h + 2.1, 0.85, 1.1, 0.12, brick, 'window' if lit else 'glass', pane)
-
-    # +X side wall: a window-and-AC grid, matching the belt courses wrapping from the front.
-    for row in range(2):
-        z = 4.2 + row * 3.4
-        for y in (1.2, 7.0):
-            lit = rng.random() < 0.4
-            pane = srgb(0xFFDFA0) if lit else srgb(0x335064)
-            window_reveal_x(b, W / 2, y, z, 0.85, 1.15, 0.12, brick, 'window' if lit else 'glass', pane)
-    ac_unit(b, srgb(0xC9C9BE), W / 2, 1.2, 2.0, size=(0.4, 0.5, 0.36))
-    ac_unit(b, srgb(0xC9C9BE), W / 2, 7.0, 7.6, size=(0.4, 0.5, 0.36))
-
-    # Fire escape on the +X side: platforms, rails and a connecting ladder.
-    steel = srgb(0x4A4A50)
-    for z in (2.5, 5.5, 8.5):
-        b.box('steel', steel, (W / 2 + 0.5, D - 3.0, z), (1.0, 1.4, 0.06))
-        b.tube('steel', steel, [(W / 2 + 0.05, D - 3.6, z), (W / 2 + 0.05, D - 3.6, z + 0.9)], 0.02, steps=6)
-        b.tube('steel', steel, [(W / 2 + 0.95, D - 3.6, z), (W / 2 + 0.95, D - 3.6, z + 0.9)], 0.02, steps=6)
-    for z0, z1 in ((2.5, 5.5), (5.5, 8.5)):
-        b.tube('steel', srgb(0x3A3A40), [(W / 2 + 1.0, D - 2.0, z0), (W / 2 + 0.5, D - 2.0, z1)], 0.025, steps=6)
-
-    # Roof water tank on angled legs.
-    tank_x, tank_y = -W / 4, D / 2
-    tank_wood = srgb(0x8A8F78)
-    b.lathe('corrugated', tank_wood, [(0, 0), (0.9, 0), (0.9, 1.6), (0, 1.6)], center=(tank_x, tank_y, H + 0.5), steps=16)
-    b.lathe('metal', tank_wood, [(0.9, 0), (0, 0.7)], center=(tank_x, tank_y, H + 2.1), steps=16)
-    for ang in range(4):
-        a = ang * math.pi / 2 + math.pi / 4
-        x, y = tank_x + 0.75 * math.cos(a), tank_y + 0.75 * math.sin(a)
-        b.tube('steel', srgb(0x55554A), [(x, y, H + 0.05), (tank_x + (x - tank_x) * 0.3, tank_y + (y - tank_y) * 0.3, H + 0.5)],
-               0.03, steps=6)
-
-    obj = b.finish()
-    if not PREVIEW_MODE:
-        kit.bake_occlusion([obj], floor=True)
-    return obj
-
-
 def game_cam(target_z: float, distance: float, cam_height: float = 2.4) -> float:
     """Elevation (degrees) that puts the camera at an absolute height, matching the in-game chase camera."""
     return math.degrees(math.asin(max(-0.99, min(0.99, (cam_height - target_z) / distance))))
@@ -890,7 +722,7 @@ def game_cam(target_z: float, distance: float, cam_height: float = 2.4) -> float
 
 def main() -> None:
     kit.reset()
-    objects = [build_surf(), build_taco(), build_arcade(), build_cream(), build_kiosk(), build_hotel(), build_brick()]
+    objects = [build_surf(), build_taco(), build_arcade(), build_cream(), build_kiosk()]
     for o in objects:
         print('TRIS', o.name, kit.triangles([o]), file=sys.stderr)
         dim = o.dimensions
@@ -904,9 +736,7 @@ def main() -> None:
             for j, other in enumerate(objects):
                 other.hide_render = i != j
             size = o.dimensions
-            tall = size.z > 8
-            target_z = min(4.5, size.z * 0.35) if tall else min(2.5, size.z * 0.5)
-            distance = max(28.0, size.z * 3.1) if tall else max(10.0, size.z * 1.9 + size.x * 0.35)
+            target_z, distance = min(2.5, size.z * 0.5), max(10.0, size.z * 1.9 + size.x * 0.35)
             kit.render(str(PREVIEW / f'{o.name}_{tag}.png'), (0, size.y * 0.3, target_z), distance,
                        -32, game_cam(target_z, distance), samples=24 if PREVIEW_MODE else 48)
         for o in objects:

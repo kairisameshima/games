@@ -3,10 +3,11 @@ import { groundLighting, LAMP, weather } from './atmosphere.ts'
 import { METER, seeded } from './course.ts'
 import { Crowd, VISITORS } from './crowd.ts'
 import { handheld } from './device.ts'
+import { Edges } from './edges.ts'
 import { Stamp, type Kit } from './kit.ts'
 import { center, heading } from './path.ts'
 import type { Stretch } from './route.ts'
-import { FLOOR, type Frame, type Gap, type Scenery } from './scenery.ts'
+import { FLOOR, type Frame, type Scenery } from './scenery.ts'
 import { skyline } from './skyline.ts'
 import { sweep } from './sweep.ts'
 import { SEA_LEVEL } from './water.ts'
@@ -72,12 +73,6 @@ const LIMITS: Readonly<Record<string, number>> = {
   bk_lamp: 32, signal: 8, subway_entrance: 8, hydrant: 16, mailbox: 16, news_boxes: 16, hotdog_cart: 8, trash_bags: 24, traffic_drum: 24,
   bench: 40, bin: 24, planter: 40, bike: 24, hedge: 40, railing: 60, ginkgo_green: 48, ginkgo_a: 56, ginkgo_b: 48, ginkgo_c: 48,
 }
-/** What belongs to the entrances of the subway, which are laid out with the gaps in the track. */
-const STATION: Readonly<Record<string, number>> = { subway_rail: 420, subway_globe: 100, station_sign: 26, station_plate: 60, ticket_machine: 30 }
-const PANEL = 2
-/** Metres from the middle of the track to the railing of an entrance. */
-const RAILING = 4.38
-
 /** Lanes of the street: metres across, and metres per second along the course. */
 const LANES = [{ across: -7.7, pace: 7.5 }, { across: -10.2, pace: 11 }, { across: -12.8, pace: -10.5 }, { across: -15.4, pace: -7 }] as const
 const VEHICLES = { taxi: 40, car: 48, bus: 14 } as const
@@ -248,7 +243,7 @@ type Bay = { meshes: T.Mesh[]; chunk: number }
 export class Brooklyn implements Scenery {
   readonly root = new T.Group()
   private readonly stamps = new Map<string, Stamp>()
-  private readonly station = new Map<string, Stamp>()
+  private readonly entrances: Edges
   private readonly street: T.Material
   private readonly hall: T.Material
   private readonly bays: Bay[] = []
@@ -257,7 +252,6 @@ export class Brooklyn implements Scenery {
   private readonly skyline = skyline()
   private stretch: Stretch = { from: 0, to: 0 }
   private start = Number.NaN
-  private entrances = ''
 
   private constructor(kit: Kit, ground: Record<string, T.IUniform>) {
     this.street = streetMaterial(ground)
@@ -265,7 +259,14 @@ export class Brooklyn implements Scenery {
     this.crowd = new Crowd(kit, FLOOR, VISITORS)
     this.root.add(this.crowd.root, this.skyline)
     for (const [name, limit] of Object.entries(LIMITS)) this.stamps.set(name, new Stamp(kit.asset(name), limit, this.root, { tinted: PAINTED.has(name) }))
-    for (const [name, limit] of Object.entries(STATION)) this.station.set(name, new Stamp(kit.asset(name), limit, this.root))
+    this.entrances = new Edges(kit, this.root, {
+      rail: 'subway_rail', across: 4.38, post: 'subway_globe', sign: 'station_sign', drop: 0.68, sides: () => [-1, 1],
+      others: { station_plate: 60, ticket_machine: 30 },
+      furnish: ({ from, to }, put) => {
+        for (const side of [-1, 1]) put('station_plate', (from + to) / 2, side * (EDGE - 0.03), SEA_LEVEL + 1.55, side > 0 ? TOWARD_TRACK : LEFT)
+        if (to - from > 5) put('ticket_machine', from + 2, -EDGE + 0.55, SEA_LEVEL, LEFT)
+      },
+    })
     this.traffic = new Traffic(kit, this.root)
   }
 
@@ -278,7 +279,7 @@ export class Brooklyn implements Scenery {
     const start = Math.floor((s - BEHIND) / STEP) * STEP
     if (stretch !== this.stretch) this.move(stretch)
     if (start !== this.start) this.lay(start, s + AHEAD)
-    this.dig(gaps())
+    this.entrances.update(gaps(), this.start, this.nearEnd, stretch)
     this.skyline.rotation.y = heading(s)
     const from = Math.max(s - BEHIND, stretch.from + MARGIN), to = Math.min(s + AHEAD, stretch.to - MARGIN)
     this.crowd.stroll(from, to, time, this.nearEnd)
@@ -450,32 +451,5 @@ export class Brooklyn implements Scenery {
       if (random() < 0.7) this.crowd.sit(s + 0.4, QUAY + 2.1, LEFT, random, s > this.nearEnd)
       this.crowd.stand(Math.floor(random() * 7), s + 4, QUAY + 1.1, TOWARD_TRACK, random, s > this.nearEnd)
     }
-  }
-
-  /** Railings, globes and signs around every gap in the track, and what stands down there. */
-  private dig(gaps: readonly Gap[]): void {
-    const { from, to } = this.stretch, key = `${from} ${this.start} ${gaps.map(gap => gap.from.toFixed(1)).join()}`
-    if (key === this.entrances) return
-    this.entrances = key
-    for (const stamp of this.station.values()) stamp.clear()
-    const size = new T.Vector3(1, 1, 1)
-    const add = (name: string, s: number, across: number, height: number, yaw: number): void => this.place(this.station.get(name)!, s, across, height, yaw, size)
-    for (const gap of gaps) {
-      if (gap.from < Math.max(this.start, from) + MARGIN || gap.to > to - MARGIN) continue
-      const length = gap.to - gap.from, panels = Math.max(1, Math.round(length / PANEL))
-      for (const side of [-1, 1] as const) {
-        const yaw = side > 0 ? TOWARD_TRACK : LEFT
-        add('station_plate', gap.from + length / 2, side * (EDGE - 0.03), SEA_LEVEL + 1.55, yaw)
-        // The wall that she rides stands where the railing would be.
-        if (gap.wall === side) continue
-        size.x = length / panels / PANEL
-        for (let i = 0; i < panels; i++) add('subway_rail', gap.from + (i + 0.5) * length / panels, side * RAILING, FLOOR, yaw)
-        size.x = 1
-        for (const s of [gap.from - 0.1, gap.to + 0.1]) add('subway_globe', s, side * RAILING, FLOOR, yaw)
-      }
-      add('station_sign', gap.to - 0.1, 0, gap.height - 0.68, 0)
-      if (length > 5) add('ticket_machine', gap.from + 2, -EDGE + 0.55, SEA_LEVEL, LEFT)
-    }
-    for (const stamp of this.station.values()) stamp.commit()
   }
 }

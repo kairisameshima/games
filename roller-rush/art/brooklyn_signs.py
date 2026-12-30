@@ -5,7 +5,6 @@ from pathlib import Path
 
 ART = Path(__file__).parent
 OUTPUT = ART.parent / 'src' / 'assets' / 'tex' / 'brooklyn_signs_c.webp'
-FONTS = Path('/tmp/rr-art/fonts')
 SIZE = 2048
 
 # Named regions in the atlas, pixel (x0, y0, x1, y1), origin top-left.
@@ -48,42 +47,13 @@ def uv(name: str) -> tuple[float, float, float, float]:
 
 
 def main() -> None:
-    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+    from PIL import Image, ImageDraw
     import numpy as np
 
-    canvas = Image.new('RGB', (SIZE, SIZE), (40, 34, 46))
-    draw = ImageDraw.Draw(canvas)
-    BLOCK, HEAVY, ROUND, BRUSH = 'Bungee-Regular.ttf', 'Poppins-ExtraBold.ttf', 'DelaGothicOne-Regular.ttf', 'PottaOne-Regular.ttf'
+    from painting import BLOCK, BRUSH, HEAVY, ROUND, Board
 
-    def fitted(face: str, text: str, width: float, height: float):
-        size = int(height)
-        while size > 8:
-            font = ImageFont.truetype(str(FONTS / face), size)
-            left, top, right, bottom = font.getbbox(text)
-            if right - left <= width and bottom - top <= height:
-                return font
-            size -= 2
-        return font
-
-    def lettering(center, text, face, width, height, fill, edge=None, stroke=0, shadow=None, on=draw):
-        font = fitted(face, text, width, height)
-        if shadow:
-            on.text((center[0] + shadow[1], center[1] + shadow[1]), text, font=font, fill=shadow[0], anchor='mm', stroke_width=stroke, stroke_fill=shadow[0])
-        on.text(center, text, font=font, fill=fill, anchor='mm', stroke_width=stroke, stroke_fill=edge)
-
-    def ramp(name, top, bottom):
-        x0, y0, x1, y1 = RECTS[name]
-        for y in range(y0, y1):
-            t = (y - y0) / (y1 - y0)
-            draw.line([(x0, y), (x1 - 1, y)], fill=tuple(round(a + (b - a) * t) for a, b in zip(top, bottom)))
-        return x0, y0, x1, y1
-
-    def wear(name, amount, seed):
-        x0, y0, x1, y1 = RECTS[name]
-        rng = np.random.default_rng(seed)
-        region = np.asarray(canvas.crop((x0, y0, x1, y1)), dtype=np.float32)
-        noise = rng.normal(0, amount, (*region.shape[:2], 1))
-        canvas.paste(Image.fromarray(np.clip(region + noise, 0, 255).astype(np.uint8)), (x0, y0))
+    board = Board(RECTS, SIZE, (40, 34, 46))
+    canvas, draw, lettering, ramp, wear = board.canvas, board.draw, board.lettering, board.ramp, board.wear
 
     def bullet(cx, cy, r, letter, tint):
         draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=tint)
@@ -311,9 +281,7 @@ def main() -> None:
     small()
     for i, name in enumerate(('sign_deli', 'sign_pizza', 'sign_records', 'sign_coffee', 'mural', 'posters', 'shed_sign')):
         wear(name, 3.5, i)
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    canvas.save(OUTPUT, quality=90, method=6)
-    print(f'ATLAS {OUTPUT.name} {OUTPUT.stat().st_size // 1024}KB', file=sys.stderr)
+    board.save(OUTPUT)
 
 
 if __name__ == '__main__':

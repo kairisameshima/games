@@ -2,6 +2,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { atmosphere, skyModel } from './atmosphere.ts'
 import { finishGeometry, Stamp, type Kit } from './kit.ts'
+import { Dolphins, Floats, Lighthouses, Plane } from './offshore.ts'
 import { center } from './path.ts'
 import { FLOOR, type Frame } from './scenery.ts'
 import { SEA_LEVEL } from './water.ts'
@@ -108,6 +109,10 @@ export class Coast {
   private readonly gulls: Gull[]
   private readonly bodies: Stamp
   private readonly wings: Stamp[]
+  private readonly plane: Plane
+  private readonly dolphins: Dolphins
+  private readonly floats: Floats
+  private readonly lighthouses: Lighthouses
   private parkIndex = Number.NaN
 
   constructor(kit: Kit) {
@@ -150,9 +155,14 @@ export class Coast {
     this.gulls = Array.from({ length: GULLS }, (_, i) => ({ radius: 7 + (i * 5.3) % 16, height: 5.5 + (i * 2.7) % 9, speed: 0.22 + (i * 0.037) % 0.16, phase: i * 2.4, drift: 18 + (i * 13) % 70 }))
     this.bodies = new Stamp(kit.asset('gull'), GULLS, this.root, { shadows: false })
     this.wings = ['gull_wing_l', 'gull_wing_r'].map(name => new Stamp(kit.asset(name), GULLS, this.root, { shadows: false }))
+    this.plane = new Plane(kit, this.root)
+    this.dolphins = new Dolphins(kit, this.root)
+    this.floats = new Floats(kit, this.root)
+    this.lighthouses = new Lighthouses(kit, this.root)
   }
 
-  update({ s, time }: Frame): void {
+  update(frame: Frame): void {
+    const { s, time } = frame
     const index = Math.max(0, Math.round((s - PARK_START) / PARK_SPACING + 0.12))
     if (index !== this.parkIndex) {
       this.parkIndex = index
@@ -171,6 +181,12 @@ export class Coast {
     this.ring.position.y = 2 + 16.4 * climb * (1 - (fall < 0.7 ? fall * fall / 0.7 : 0.7 + 0.3 * (1 - ((1 - fall) / 0.3) ** 2)))
     this.sail(s, time)
     this.fly(s, time)
+    // The fun park stands on piles right beside the track.
+    const park = PARK_START + index * PARK_SPACING, occupied = (at: number): boolean => Math.abs(at - park) < PARK_LENGTH / 2 + 10
+    this.plane.update(frame)
+    this.dolphins.update(frame, occupied)
+    this.floats.update(frame, occupied)
+    this.lighthouses.update(frame)
   }
 
   private swingCabins(time: number): void {
