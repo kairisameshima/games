@@ -1,5 +1,5 @@
 import grinds from './assets/grinds.json' with { type: 'json' }
-import { CHANNELS, GRIND, mix, smooth, STAND, type Channel, type Pose } from './moves.ts'
+import { CHANNELS, mix, RAIL_POSES, smooth, STAND, type Channel, type Pose } from './moves.ts'
 
 /** Recorded motion, as evenly spaced keys for every channel. */
 export type Clip = { seconds: number; tracks: Record<Channel, number[]> }
@@ -20,10 +20,10 @@ function low(time: number): Pose {
   return mix(play(grinds.enter, time / ENTER_TIME * grinds.enter.seconds), held, smooth(0.6 * ENTER_TIME, ENTER_TIME, time))
 }
 
-/** Ways to ride a rail, by the seconds since she landed on it. Each comes round before any repeats. All have the end of the rail to her left. */
-export const GRINDS: readonly ((time: number) => Pose)[] = [
-  low,
+/** Ways to ride a rail, by the seconds since she landed on it. Each comes round before any repeats. All have the end of the rail to her left, and the `backward` one, which is the last, behind her. */
+export const GRINDS: readonly { name: string; shape: (time: number) => Pose; backward?: boolean }[] = [
+  { name: 'low grind', shape: low },
   // Down on her heels, the arm behind her thrown high.
-  time => play(grinds.raised, time % grinds.raised.seconds),
-  () => ({ ...GRIND }),
+  { name: 'hand-high grind', shape: time => play(grinds.raised, time % grinds.raised.seconds) },
+  ...RAIL_POSES.map(({ name, pose, backward }) => ({ name, shape: () => ({ ...pose }), backward })),
 ]

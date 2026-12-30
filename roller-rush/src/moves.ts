@@ -229,6 +229,43 @@ export const GRIND = pose({
   R: { footX: 0.25, footZ: 0.097, footYaw: 10, knee: 22, swing: -20, out: 84, elbow: 38, fist: 8, wrist: -16, shrug: 6 },
 })
 
+// The rail runs 1.2 rad to her left, so a skate that is `d` metres along it is 0.932 `d` to the left and 0.362 `d` ahead.
+/** The back skate lies across the rail, the front one points along it, and she sits deep between them. */
+const SOUL = pose({
+  hipX: 0, hipY: -0.36, hipZ: 0.04, hipPitch: 20, hipYaw: 26, spinePitch: 16, spineYaw: 16, headYaw: 26, headPitch: -14,
+  L: { footX: 0.296, footZ: -0.156, footYaw: 66, knee: 4, swing: 34, out: 76, elbow: 16, fist: 8, wrist: -14 },
+  R: { footX: 0.17, footZ: 0.066, footYaw: 16, knee: 30, swing: -34, out: 84, elbow: 14, fist: 8, wrist: -14, shrug: 4 },
+})
+/** All her weight on one bent leg, the other skate floating beside the rail. */
+const MAKIO = pose({
+  hipX: 0.01, hipY: -0.4, hipZ: 0.1, hipPitch: 30, hipRoll: 4, spinePitch: 20, spineYaw: 18, headYaw: 40, headPitch: -22,
+  L: { footX: 0.1, footY: 0.24, footZ: -0.52, footPitch: -14, footYaw: 14, knee: 16, swing: 20, out: 96, elbow: 10, fist: 6, wrist: -14 },
+  R: { footX: 0, footZ: 0, footYaw: 8, knee: 14, swing: -24, out: 100, elbow: 12, fist: 6, wrist: -14 },
+})
+/** Ankles crossed, both skates across the rail, one hand high. */
+const UNITY = pose({
+  hipX: 0, hipY: -0.3, hipZ: 0.07, hipPitch: 20, spinePitch: 12, spineYaw: 20, headYaw: 40, headPitch: -12,
+  L: { footX: -0.13, footZ: 0.05, footYaw: 10, knee: 26, swing: 10, out: 134, elbow: 12, fist: 6, shrug: 10 },
+  R: { footX: -0.13, footZ: -0.05, footYaw: 10, knee: 26, swing: -14, out: 72, elbow: 24, fist: 8, wrist: -14 },
+})
+/** Low over the back skate, the front leg stretched out along the rail just above it. */
+const BACKSLIDE = pose({
+  hipX: 0.1, hipY: -0.52, hipZ: 0.14, hipPitch: 28, hipRoll: 6, spinePitch: 22, spineRoll: -8, spineYaw: 14, headYaw: 44, headPitch: -20,
+  L: { footX: 0.72, footY: 0.07, footZ: -0.28, footPitch: -10, footYaw: 40, knee: 20, swing: 40, out: 84, elbow: 6, fist: 6 },
+  R: { footX: 0.11, footZ: 0.043, footYaw: 12, knee: 36, swing: -30, out: 118, elbow: 8, fist: 6, shrug: 8 },
+})
+/** Her back to where the rail leads, and her chest to whoever follows her. */
+const REVERSED = pose({
+  hipY: -0.24, hipPitch: 8, spinePitch: 4, spineYaw: 30, headYaw: 30, headPitch: -8,
+  L: { footX: 0.25, footZ: -0.097, footYaw: 14, knee: 24, swing: 14, out: 110, elbow: 14, fist: 6, wrist: -12, shrug: 4 },
+  R: { footX: 0.25, footZ: 0.097, footYaw: 14, knee: 24, swing: -20, out: 76, elbow: 22, fist: 8, wrist: -14 },
+})
+/** Still poses for a rail, after those that move. */
+export const RAIL_POSES: readonly { name: string; pose: Pose; backward?: boolean }[] = [
+  { name: 'tightrope', pose: GRIND }, { name: 'soul grind', pose: SOUL }, { name: 'makio', pose: MAKIO }, { name: 'unity', pose: UNITY }, { name: 'backslide', pose: BACKSLIDE },
+  { name: 'backward grind', pose: REVERSED, backward: true },
+]
+
 /** On a wall to her right: low and wide, the right hand skims the boards behind her, the left arm leads. Her head stays closer to upright than her body. */
 export const RIDE_RIGHT = pose({
   hipX: 0.03, hipY: -0.34, hipZ: 0.05, hipPitch: 24, hipYaw: 14, hipRoll: 4, spinePitch: 22, spineYaw: 16, spineRoll: 12, headPitch: -26, headYaw: -18, headRoll: -24,
@@ -303,20 +340,36 @@ const SPIRE = pose({
   R: { footX: -0.03, footY: 0.08, footZ: 0.08, footPitch: 54, footYaw: 4, knee: 4, swing: 172, out: 10, elbow: 26, fist: 8, shrug: 14 },
 })
 
-export type Trick = 'front' | 'back' | 'spin' | 'cork' | 'side' | 'twist' | 'superman' | 'misty' | 'pike' | 'layout' | 'webster' | 'flat' | 'spire'
+/** Chest down with wide wings, one leg high behind her. In a butterfly twist the legs change places on the way. */
+const BUTTERFLY = pose({
+  hipY: 0.03, hipPitch: -8, spinePitch: -22, headPitch: -26,
+  L: { footX: 0.42, footY: 0.42, footZ: 0.5, footPitch: 74, footYaw: 16, knee: 8, swing: 6, out: 100, elbow: 8, fist: 6, wrist: -10, shrug: 6 },
+  R: { footX: 0.34, footY: 0.1, footZ: -0.22, footPitch: 44, footYaw: 14, knee: 12, swing: 30, out: 92, elbow: 10, fist: 6, wrist: -10, shrug: 6 },
+})
+
+/** One leg kicked straight up ahead, the other long behind, arms thrown over her head. */
+const GAINER = pose({
+  hipY: 0.04, hipPitch: -8, spinePitch: -18, headPitch: -22,
+  L: { footX: 0.09, footY: 0.98, footZ: -0.72, footPitch: -34, knee: 2, swing: 150, out: 34, elbow: 8, fist: 6, shrug: 10 },
+  R: { footX: 0.09, footY: 0.1, footZ: 0.2, footPitch: 60, knee: 4, swing: 150, out: 34, elbow: 8, fist: 6, shrug: 10 },
+})
+
+export type Trick = 'front' | 'back' | 'spin' | 'cork' | 'side' | 'twist' | 'superman' | 'misty' | 'pike' | 'layout' | 'webster' | 'flat' | 'spire' | 'butterfly' | 'gainer'
 /** In the order she shows them, so that two alike never follow each other. */
-export const TRICKS: readonly Trick[] = ['front', 'spin', 'side', 'back', 'webster', 'spire', 'layout', 'superman', 'pike', 'cork', 'twist', 'flat', 'misty']
+export const TRICKS: readonly Trick[] = ['front', 'spin', 'side', 'back', 'webster', 'spire', 'layout', 'superman', 'pike', 'cork', 'twist', 'flat', 'misty', 'butterfly', 'gainer']
 export const TRICK_NAMES: Readonly<Record<Trick, string>> = {
   front: 'Front flip!', spin: '360 grab!', side: 'Side flip!', back: 'Backflip!', superman: 'Superman roll!', cork: 'Cork 720!', twist: 'Full twist!', misty: 'Misty flip!',
-  pike: 'Pike flip!', layout: 'Layout flip!', webster: 'Webster!', flat: 'Flat spin!', spire: '720 spin!',
+  pike: 'Pike flip!', layout: 'Layout flip!', webster: 'Webster!', flat: 'Flat spin!', spire: '720 spin!', butterfly: 'Butterfly twist!', gainer: 'Gainer!',
 }
 
-/** How the whole body turns in a trick: around itself, over the hands with a stop upside down, or sideways like a wheel. */
-export type Turn = 'spin' | 'plant' | 'wheel'
-/** How the board turns below her, in whole turns: `roll` around its length, backward in a heelflip, and `yaw` upright, half a turn in a shove-it. */
-export type BoardSpin = { roll: number; yaw: number }
+/** How the whole body turns in a trick: around itself, over the hands with a stop upside down, sideways like a wheel, or half around on a rail to go on backward. */
+export type Turn = 'spin' | 'plant' | 'wheel' | 'switch'
+/** How the board turns below her, in whole turns: `roll` around its length, backward in a heelflip, `yaw` upright, half a turn in a shove-it, and `wrap` around her back foot. */
+export type BoardSpin = { roll: number; yaw: number; wrap?: number }
+/** A board away from her feet. The point `at` on it is in her `hand`, or on the ground below her without one. The angles are its own, in her space. */
+export type Hold = { hand?: 'L' | 'R'; at: readonly [x: number, y: number, z: number]; pitch: number; yaw: number; roll: number }
 /** What she shows for a well-timed tap. One with a trick turns like that trick of a double jump, only faster. `hop` is how many metres she leaves curved track for it. */
-export type Style = { name: string; pose: Pose; turn?: Turn; trick?: Trick; hop?: number; boardSpin?: BoardSpin }
+export type Style = { name: string; pose: Pose; turn?: Turn; trick?: Trick; hop?: number; boardSpin?: BoardSpin; hold?: Hold }
 
 const TWIRLING: Style = {
   // Arms over her head, one foot at the knee.
@@ -378,6 +431,19 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
       both: { footX: 0.74, footY: 0.36, footZ: 0.08, footPitch: 38, footYaw: 46, knee: 46, swing: -6, out: 136, elbow: 4, fist: 4, wrist: -10, shrug: 14 },
     }) },
     { name: 'misty flip', trick: 'misty', pose: mix(TUCK, GRAB, 0.35) },
+    // Back arched until one skate meets the hand behind her head.
+    { name: 'scorpion', pose: pose({
+      hipY: 0.03, hipPitch: 20, spinePitch: -32, headPitch: -34,
+      L: { footX: 0.079, footY: 1.505, footZ: 0.362, footPitch: 150, swing: 150, out: 40, elbow: 8, fist: 6, shrug: 8 },
+      R: { footX: 0.05, footY: 0.1, footZ: 0.1, footPitch: 56, swing: 158, out: -29, elbow: 110, twist: 40, fist: 40 },
+    }) },
+    { name: 'gainer', trick: 'gainer', pose: GAINER },
+    // Folded forward between wide straight legs, a hand on each skate.
+    { name: 'russian split', pose: pose({
+      hipY: 0.04, hipPitch: 56, spinePitch: 39, headPitch: -50,
+      both: { footX: 0.66, footY: 0.95, footZ: -0.5, footPitch: -20, footYaw: 40, knee: 30, swing: 178, out: 76, elbow: 2, twist: 15, fist: 14 },
+    }) },
+    { name: 'butterfly twist', trick: 'butterfly', pose: BUTTERFLY },
   ],
   rail: [
     // The leading leg held high along the rail.
@@ -400,6 +466,34 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
       hipX: 0.03, hipY: -0.03, hipPitch: 52, spinePitch: -8, spineYaw: 10, headPitch: -44, headYaw: 20,
       L: { footX: 0.07, footY: 0.94, footZ: 0.94, footPitch: 104, footYaw: 6, knee: 6, swing: 60, out: 92, elbow: 6, fist: 6, wrist: -14 },
       R: { footX: 0.03, footZ: -0.02, footYaw: 8, knee: 6, swing: 30, out: 96, elbow: 6, fist: 6, wrist: -14 },
+    }) },
+    // Deep on one skate, the other out to the side in her hand.
+    { name: 'fishbrain', pose: pose({
+      hipX: 0.02, hipY: -0.5, hipZ: 0.08, hipPitch: 34, hipRoll: 10, spinePitch: 46, headPitch: -40, headYaw: 30,
+      L: { footX: 0.479, footY: 0.419, footZ: -0.3, footPitch: -20, footYaw: 50, knee: 30, swing: 91, out: 70, elbow: 40, twist: -40, fist: 40 },
+      R: { footX: 0, footZ: 0, footYaw: 10, knee: 30, swing: -20, out: 130, elbow: 10, fist: 6, shrug: 10 },
+    }) },
+    { name: 'switch-up', turn: 'switch', hop: 0.35, pose: pose({
+      hipY: -0.05, hipPitch: 16, spinePitch: 18, headPitch: -10,
+      both: { footX: 0.12, footY: 0.3, footPitch: 26, knee: 18, swing: 24, out: 70, elbow: 40, fist: 20 },
+    }) },
+    // One leg pulled up behind her head with both hands, as figure skaters do it.
+    { name: 'biellmann', pose: pose({
+      hipY: -0.03, hipPitch: 34, spinePitch: -40, headPitch: -20,
+      L: { footX: 0.048, footY: 1.745, footZ: 0.347, footPitch: 170, swing: 179, out: 0, elbow: 71, twist: 3, fist: 50 },
+      R: { footX: 0, footZ: 0, footYaw: 8, knee: 6, swing: 185, out: 1, elbow: 67, twist: 25, fist: 50 },
+    }) },
+    // Sitting on one heel, the other leg and both arms straight ahead.
+    { name: 'shoot the duck', pose: pose({
+      hipX: 0, hipY: -0.56, hipZ: 0.17, hipPitch: 20, spinePitch: 26, headPitch: -34, headYaw: 20,
+      L: { footX: 0.07, footY: 0.22, footZ: -0.7, footPitch: -20, footYaw: 4, swing: 78, out: 14, elbow: 6, fist: 6 },
+      R: { footX: 0, footZ: 0, footYaw: 4, knee: 18, swing: 78, out: 14, elbow: 6, fist: 6 },
+    }) },
+    // Over onto both hands on the rail, legs in a wide split.
+    { name: 'rail handstand', turn: 'plant', pose: pose({
+      hipY: 0.03, hipPitch: -8, hipYaw: -12, spinePitch: -10, spineYaw: -15, headPitch: -30,
+      L: { footX: 0.62, footY: 0.36, footZ: -0.1, footPitch: 50, footYaw: 30, knee: 14, swing: 173, out: -1, elbow: 4, wrist: -60, shrug: 14 },
+      R: { footX: 0.62, footY: 0.36, footZ: 0.1, footPitch: 50, footYaw: 30, knee: 14, swing: 151, out: -10, elbow: 4, wrist: -60, shrug: 14 },
     }) },
   ],
   wall: [
@@ -431,6 +525,11 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
       L: { footX: 0.07, footY: 0, footZ: 0.02, footPitch: 0, knee: 20, swing: -52, out: 40, elbow: 10, fist: 6, wrist: -30 },
       R: { footX: 0.12, footY: 0.16, footZ: -0.72, footPitch: -12, footYaw: 6, knee: 0, swing: -40, out: 70, elbow: 8, fist: 6, wrist: -30 },
     }) },
+    // One skate far up the wall and one far down, sunk low between them.
+    { name: 'wall splits', pose: pose({
+      hipY: -0.62, hipZ: 0.06, hipPitch: 12, spinePitch: 8, spineRoll: 10, headPitch: -18,
+      both: { footX: 0.66, footYaw: 40, knee: 40, swing: 6, out: 116, elbow: 6, fist: 6, wrist: -10 },
+    }) },
   ],
   slide: [
     // Lying low over one skate, one hand on the ground beside her, the free leg long behind.
@@ -449,6 +548,11 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
     { name: 'knee slide', pose: pose({
       hipY: -0.62, hipZ: 0.02, hipPitch: -14, spinePitch: -16, headPitch: -4,
       both: { footX: 0.16, footY: 0.05, footZ: 0.48, footPitch: 76, knee: 4, swing: -10, out: 74, elbow: 12, fist: 8 },
+    }) },
+    // Laid back until she is almost flat, arms crossed over her chest.
+    { name: 'coffin', pose: pose({
+      hipY: -0.7, hipZ: 0.2, hipPitch: -66, spinePitch: -12, headPitch: 30,
+      both: { footX: 0.12, footZ: -0.26, footYaw: 8, knee: 10, swing: 44, out: -8, elbow: 118, twist: 46, fist: 30 },
     }) },
   ],
   loop: [
@@ -485,11 +589,6 @@ export const FOOT_SPREAD = 0.22
 const DROP = 0.1
 /** How much lower she stands when the belly of the deck lies on a rail instead of its trucks. */
 const RAIL_SINK = 0.085
-/** Seconds from the moment her back foot leaves the deck until it stands there again. */
-const KICK_TIME = 0.88
-/** Share of a round on the board that she has glided when the kick starts. */
-const KICK_START = 0.25
-
 /** A smooth line through unevenly spaced keys, level before the first and after the last. It never swings past a key. */
 function through(keys: readonly Key[]): (time: number) => number {
   const rise = (i: number): number => (keys[i + 1][1] - keys[i][1]) / (keys[i + 1][0] - keys[i][0])
@@ -502,57 +601,96 @@ function through(keys: readonly Key[]): (time: number) => number {
   }
 }
 
-/** Times of the keys of a kick: standing, over the edge, swinging past her front foot, on the road ahead of it, half way, leaving the road, heel up behind her, swinging back, over the deck, standing. */
-const KICK_KEYS = [0, 0.07, 0.15, 0.22, 0.31, 0.39, 0.50, 0.62, 0.75, KICK_TIME] as const
-/** Measured from a recorded push, see public/Assets-LICENSE, with a longer reach ahead. Her front knee bends to a right angle, the pushing leg ends straight behind her, and the arm on its side comes forward. */
+/** The moments of a push, first measured from a recorded one, see public/Assets-LICENSE. She stands tall while the leg reaches ahead, drops as it drives, and stays low while it hangs out behind her. `pass` takes the foot from there straight into the next push, `home` back onto the deck. The front knee bends to a right angle, and the arm on the side of the pushing leg comes forward. */
+const MOMENTS = ['stand', 'lift', 'reach', 'plant', 'under', 'leave', 'behind', 'hang', 'pass', 'home'] as const
+type Moment = typeof MOMENTS[number]
 const KICK = Object.entries({
-  hipX: [-0.045, -0.005, 0.015, 0.02, 0.02, 0.02, 0.01, -0.01, -0.035, -0.045],
-  hipY: [-0.20, -0.20, -0.22, -0.28, -0.33, -0.34, -0.32, -0.28, -0.23, -0.20],
-  hipZ: [0, -0.02, -0.04, -0.06, -0.06, 0.0, 0.0, 0.0, 0.0, 0],
-  hipPitch: [12, 12, 12, 18, 30, 36, 32, 25, 17, 12],
-  hipYaw: [-58, -42, -20, -8, -20, -30, -36, -42, -52, -58],
-  spinePitch: [9, 9, 10, 13, 16, 16, 15, 13, 10, 9],
-  spineYaw: [17, 8, -4, -12, -2, 2, 4, 8, 14, 17],
-  headPitch: [-6, -8, -12, -20, -30, -34, -30, -22, -12, -6],
-  headYaw: [40, 34, 24, 20, 22, 28, 32, 34, 38, 40],
-  footXL: [0.035, 0.018, 0.004, 0, 0, 0, 0, 0.01, 0.028, 0.035],
-  footYawL: [-48, -26, -10, -6, -6, -6, -8, -16, -38, -48],
-  kneeL: [34, 20, 10, 6, 6, 6, 8, 14, 28, 34],
-  footXR: [-0.044, 0.12, 0.165, 0.165, 0.16, 0.15, 0.12, 0.05, -0.03, -0.044],
-  footYR: [0, 0.07, 0.06, -DROP, -DROP, -DROP, 0.14, 0.22, 0.10, 0],
-  footZR: [0.215, 0.08, -0.40, -0.64, 0.10, 0.78, 0.86, 0.64, 0.35, 0.215],
-  footYawR: [82, 44, 12, 6, 6, 4, 6, 22, 64, 82],
-  footPitchR: [0, 4, -14, -16, 2, 36, 58, 40, 10, 0],
-  kneeR: [-26, -6, 4, 4, 4, 4, 0, 0, -18, -26],
-  swingL: [14, 26, 38, 36, 6, -22, -26, -12, 6, 14],
-  outL: [38, 33, 28, 26, 27, 30, 32, 34, 37, 38],
-  elbowL: [26, 34, 42, 46, 44, 44, 42, 36, 28, 26],
-  swingR: [-10, -24, -34, -32, 14, 54, 62, 48, 14, -10],
-  outR: [40, 30, 22, 20, 22, 26, 28, 30, 36, 40],
-  elbowR: [32, 38, 40, 44, 70, 92, 94, 80, 50, 32],
-} satisfies Partial<Record<Channel, readonly number[]>>).map(([channel, values]) => [channel as Channel, through(KICK_KEYS.map((time, i) => [time, values[i]] as const))] as const)
+  hipX: [-0.045, -0.005, 0.015, 0.02, 0.02, 0.02, 0.01, 0, 0.01, -0.035],
+  hipY: [-0.20, -0.17, -0.15, -0.23, -0.32, -0.36, -0.38, -0.36, -0.22, -0.25],
+  hipZ: [0, -0.02, -0.02, -0.05, -0.06, -0.02, 0, 0, -0.02, 0],
+  hipPitch: [12, 10, 8, 16, 30, 38, 40, 36, 18, 18],
+  hipYaw: [-58, -42, -14, -8, -20, -30, -36, -38, -28, -52],
+  spinePitch: [9, 8, 7, 12, 17, 18, 17, 16, 11, 11],
+  spineYaw: [17, 8, -8, -12, -2, 2, 4, 6, -2, 14],
+  headPitch: [-6, -7, -6, -18, -32, -38, -38, -34, -16, -14],
+  headYaw: [40, 34, 22, 20, 22, 28, 32, 32, 28, 38],
+  footXL: [0.035, 0.018, 0.002, 0, 0, 0, 0, 0, 0, 0.028],
+  footYawL: [-48, -26, -8, -6, -6, -6, -6, -6, -6, -38],
+  kneeL: [34, 20, 8, 6, 6, 6, 6, 6, 6, 28],
+  footXR: [-0.044, 0.12, 0.165, 0.165, 0.16, 0.15, 0.12, 0.10, 0.165, -0.02],
+  footYR: [0, 0.07, 0, -DROP, -DROP, -DROP, 0.16, 0.24, 0.05, 0.11],
+  footZR: [0.215, 0.08, -0.60, -0.60, 0.10, 0.78, 0.92, 0.84, 0.10, 0.35],
+  footYawR: [82, 44, 8, 6, 6, 4, 4, 8, 8, 64],
+  footPitchR: [0, 4, -22, -14, 2, 36, 64, 58, 8, 10],
+  kneeR: [-26, -6, 4, 4, 4, 4, 0, 0, 2, -18],
+  swingL: [14, 26, 42, 38, 6, -22, -30, -26, 10, 6],
+  outL: [38, 33, 28, 26, 27, 30, 32, 33, 30, 37],
+  elbowL: [26, 34, 40, 46, 44, 44, 42, 40, 40, 28],
+  swingR: [-10, -26, -46, -36, 14, 54, 64, 58, 4, 14],
+  outR: [40, 32, 30, 24, 22, 26, 28, 28, 26, 36],
+  elbowR: [32, 30, 26, 40, 70, 92, 96, 90, 52, 50],
+} satisfies Partial<Record<Channel, readonly number[]>>)
 
-/** Seconds from one push on the board to the next. The faster she goes, the less often she pushes. */
-export function boardPushTime(drive: number): number {
-  return 1.6 + 0.7 * drive
+/** A kick with these moments at these seconds. */
+function kick(keys: readonly (readonly [time: number, moment: Moment])[]): { seconds: number, curves: readonly (readonly [Channel, (time: number) => number])[] } {
+  return {
+    seconds: keys[keys.length - 1][0],
+    curves: KICK.map(([channel, values]) => [channel as Channel, through(keys.map(([time, moment]) => [time, values[MOMENTS.indexOf(moment)]] as const))] as const),
+  }
 }
 
-/** Seconds since her back foot left the deck. */
+const ONE_PUSH = kick([[0, 'stand'], [0.09, 'lift'], [0.23, 'reach'], [0.31, 'plant'], [0.40, 'under'], [0.48, 'leave'], [0.60, 'behind'], [0.80, 'hang'], [1.00, 'home'], [1.14, 'stand']])
+const TWO_PUSHES = kick([
+  [0, 'stand'], [0.09, 'lift'], [0.23, 'reach'], [0.31, 'plant'], [0.40, 'under'], [0.48, 'leave'], [0.60, 'behind'], [0.78, 'hang'],
+  [0.96, 'pass'], [1.10, 'reach'], [1.18, 'plant'], [1.27, 'under'], [1.35, 'leave'], [1.47, 'behind'], [1.69, 'hang'], [1.89, 'home'], [2.03, 'stand'],
+])
+/** Seconds of a balance on two wheels. */
+const BALANCE_TIME = 1.06
+/** What she does in each round on the board, over and over. Null is a balance on two wheels. */
+const ROUNDS = [TWO_PUSHES, null, ONE_PUSH] as const
+
+function kickOf(phase: number): typeof ONE_PUSH | null {
+  return ROUNDS[Math.floor(phase) % ROUNDS.length]
+}
+
+/** Seconds that this round on the board takes. The faster she goes, the longer she glides. */
+export function boardPushTime(phase: number, drive: number): number {
+  return (kickOf(phase)?.seconds ?? BALANCE_TIME) + 0.8 + 0.7 * drive
+}
+
+/** Seconds since her back foot left the deck. She glides a little first. */
 function kicked(phase: number, drive: number): number {
-  return (phase - Math.floor(phase) - KICK_START) * boardPushTime(drive)
+  return (phase - Math.floor(phase)) * boardPushTime(phase, drive) - 0.4 - 0.2 * drive
 }
 
 /** How far her back foot is from its place on the deck, from 0 to 1. The board then follows her front foot alone. */
 export function pushing(phase: number, drive: number): number {
-  const time = kicked(phase, drive)
-  return smooth(0, 0.05, time) * (1 - smooth(KICK_TIME - 0.05, KICK_TIME, time))
+  const time = kicked(phase, drive), seconds = kickOf(phase)?.seconds
+  return seconds === undefined ? 0 : smooth(0, 0.05, time) * (1 - smooth(seconds - 0.05, seconds, time))
 }
 
-/** One round on the board: she glides, and kicks off with her back foot. `drive` is effort, 0 for a lazy cruise and 1 for a sprint. */
+/** Rolling on the rear wheels alone, the nose up and her weight over the tail. */
+export const MANUAL = pose({
+  hipX: -0.05, hipY: -0.18, hipZ: 0.17, hipPitch: 14, spinePitch: 12, spineRoll: 4, headPitch: -10,
+  L: { footX: 0.02, footY: 0.14, footZ: -0.163, footRoll: 14, swing: 22, out: 92, elbow: 12 }, R: { footX: -0.02, footY: 0.015, footZ: 0.248, swing: -18, out: 88, elbow: 14 },
+}, BOARD_STANCE)
+/** The same on the front wheels, her weight over the nose. */
+export const NOSE_MANUAL = pose({
+  hipX: -0.05, hipY: -0.2, hipZ: -0.17, hipPitch: 20, spinePitch: 14, headPitch: -16,
+  L: { footX: 0.02, footY: 0.013, footZ: -0.244, swing: 30, out: 84, elbow: 12 }, R: { footX: -0.02, footY: 0.125, footZ: 0.171, footRoll: -12, swing: -34, out: 100, elbow: 8 },
+}, BOARD_STANCE)
+/** How far she is into a balance on two wheels, from 0 to 1. */
+export function balancing(phase: number, drive: number): number {
+  const time = kicked(phase, drive)
+  return kickOf(phase) ? 0 : smooth(0, 0.22, time) * (1 - smooth(BALANCE_TIME - 0.2, BALANCE_TIME, time))
+}
+
+/** One round on the board: she glides, and kicks off with her back foot or balances on two wheels. `drive` is effort, 0 for a lazy cruise and 1 for a sprint. */
 export function boardPush(phase: number, drive: number): Pose {
-  const time = kicked(phase, drive), out = { ...BOARD_STANCE }
-  if (time <= 0 || time >= KICK_TIME) return out
-  for (const [channel, value] of KICK) out[channel] = value(time)
+  const time = kicked(phase, drive), out = { ...BOARD_STANCE }, kick = kickOf(phase)
+  if (!kick) return mix(out, Math.floor(phase) % 2 ? MANUAL : NOSE_MANUAL, balancing(phase, drive))
+  if (time <= 0 || time >= kick.seconds) return out
+  for (const [channel, value] of kick.curves) out[channel] = value(time)
   return out
 }
 
@@ -755,6 +893,8 @@ export const BOARD_GRABS: readonly Grab[] = [
   { trick: 'webster', name: 'Roastbeef front flip!', pose: ROASTBEEF },
   { trick: 'misty', name: 'Crail misty flip!', pose: CRAIL },
   { trick: 'superman', name: 'Nosebone roll!', pose: NOSEBONE },
+  { trick: 'butterfly', name: 'Melon butterfly!', pose: MELON },
+  { trick: 'gainer', name: 'Indy gainer!', pose: INDY },
 ]
 /** Her shape in one of them, `t` from 0 to 1. */
 export function boardGrabShape(grab: Pose, t: number): Pose {
@@ -784,14 +924,74 @@ const TAILSLIDE = pose({
   R: { footX: -0.12, footY: -RAIL_SINK, swing: -6, out: 106, elbow: 8 },
 }, BOARDSLIDE)
 
-/** A way to ride a rail on the board, and what a tap adds to it: she sinks deeper and throws her front hand up, with the board as it is. */
-function railRide(name: string, shape: Pose): { name: string; pose: Pose; tap: Style } {
-  return { name, pose: shape, tap: { name, pose: pose({ hipY: shape.hipY - 0.08, L: { swing: 150, out: 24, elbow: 8 }, R: { swing: -30, out: 96, elbow: 6 } }, shape) } }
+/** The same with the nose on the rail and the tail hanging out to her right. */
+const NOSESLIDE = pose({
+  hipX: 0.19, hipY: -0.38, hipZ: 0.04, hipRoll: -5, spineRoll: -8,
+  L: { footX: -0.12, footY: -RAIL_SINK, swing: 24, out: 106, elbow: 8 },
+  R: { footX: 0.55, footY: -RAIL_SINK + 0.05, swing: 10, out: 74, elbow: 16 },
+}, BOARDSLIDE)
+/** Front truck on the rail with the board across it at an angle, tail in the air. */
+const CROOKED = pose({
+  hipX: -0.02, hipY: -0.32, hipZ: -0.1, hipPitch: 26, spinePitch: 20, headPitch: -22,
+  L: { footX: -0.02, footY: 0.009, footZ: -0.076, swing: 24, out: 74, elbow: 20 }, R: { footX: 0.192, footY: 0.076, footZ: 0.312, swing: -30, out: 104, elbow: 8 },
+}, BOARD_GRIND)
+/** Back truck on the rail, the nose dipped down beside it. */
+const SMITH = pose({
+  hipX: -0.06, hipY: -0.32, hipZ: 0.05, hipPitch: 18, spinePitch: 14, headPitch: -14,
+  L: { footX: 0.173, footY: -0.088, footZ: -0.335, knee: 20, swing: 30, out: 76, elbow: 14 }, R: { footX: -0.028, footY: -0.013, footZ: 0.063, swing: -24, out: 96, elbow: 10 },
+}, BOARD_GRIND)
+/** The board stands steep across the rail on its back truck, and she hangs back from it. */
+const BLUNTSLIDE = pose({
+  hipX: -0.1, hipY: -0.24, hipZ: 0.06, hipPitch: 20, spinePitch: 18, headPitch: -24,
+  L: { footX: 0.327, footY: 0.283, footRoll: 34, swing: 34, out: 80, elbow: 14 }, R: { footX: 0.012, footY: 0.018, footRoll: -34, swing: -10, out: 104, elbow: 8 },
+}, BOARDSLIDE)
+/** The board lies upside down across the rail, and she stands on its belly between the trucks. */
+const DARKSLIDE = pose({
+  hipY: -0.33, hipPitch: 18, spinePitch: 14,
+  L: { footX: 0.17, footY: -0.091, swing: 10, out: 98, elbow: 8 }, R: { footX: 0.17, footY: -0.091, swing: -4, out: 100, elbow: 8 },
+}, BOARDSLIDE)
+
+/** A way to ride a rail on the board, and what a tap adds to it, with the board as it is. In `over` ones it lies upside down. */
+type RailRide = { name: string; pose: Pose; tap: Style; over?: boolean }
+function railRide(name: string, shape: Pose, tap: Values, over?: boolean): RailRide {
+  return { name, pose: shape, tap: { name, pose: pose(tap, shape) }, over }
 }
-/** They take turns, one for each rail. */
-export const BOARD_GRINDS = [
-  railRide('50-50', BOARD_GRIND), railRide('boardslide', BOARDSLIDE), railRide('5-0', FIVE_O), railRide('tailslide', TAILSLIDE), railRide('nosegrind', NOSEGRIND),
-] as const
+/** They take turns, one for each rail. Hands that hold something are solved like those of the grabs. */
+export const BOARD_GRINDS: readonly RailRide[] = [
+  // Squatting with the back hand on the edge at her toes.
+  railRide('50-50', BOARD_GRIND, {
+    hipX: INDY.hipX, hipY: INDY.hipY - INDY.footYR, hipPitch: INDY.hipPitch, hipRoll: INDY.hipRoll, spinePitch: INDY.spinePitch, spineYaw: INDY.spineYaw, spineRoll: INDY.spineRoll, headPitch: -26,
+    L: { footX: INDY.footXL, footZ: INDY.footZL, swing: 24, out: 130, elbow: 8, shrug: 8 }, R: { footX: INDY.footXR, footZ: INDY.footZR, swing: 44, out: 10, elbow: 6, wrist: 10, fist: 56 },
+  }),
+  // Leaning back with both arms thrown high.
+  railRide('boardslide', BOARDSLIDE, { hipY: -0.3, hipZ: 0.12, hipPitch: 0, spinePitch: -16, headPitch: -6, both: { swing: 10, out: 146, elbow: 6, shrug: 12 } }),
+  // Front hand on the nose that is up in the air.
+  railRide('5-0', FIVE_O, {
+    hipX: -0.055, hipY: -0.518, hipZ: 0.068, hipPitch: 34, hipRoll: -18, spinePitch: 34, spineYaw: -3, spineRoll: 6, headPitch: -26,
+    L: { swing: 60, out: 20, elbow: 0, twist: 64, fist: 56 }, R: { swing: -50, out: 118, elbow: 8, shrug: 8 },
+  }),
+  // Bent low over the nose, both arms swept back like wings.
+  railRide('crooked grind', CROOKED, {
+    hipY: -0.44, hipZ: -0.06, hipPitch: 40, spinePitch: 18, headPitch: -36, L: { swing: -58, out: 34, elbow: 4 }, R: { swing: -58, out: 34, elbow: 4 },
+  }),
+  // Shoulders turned all the way back against the board.
+  railRide('tailslide', TAILSLIDE, { hipY: -0.46, spineYaw: -36, spinePitch: 10, headYaw: 30, L: { swing: 70, out: 50, elbow: 6 }, R: { swing: -50, out: 80, elbow: 6 } }),
+  // Back hand on the tail that is up in the air.
+  railRide('nosegrind', NOSEGRIND, {
+    hipX: -0.058, hipY: -0.6, hipZ: 0.053, hipPitch: 32, hipRoll: 0, spinePitch: 20, spineYaw: 17, spineRoll: -20, headPitch: -26,
+    L: { swing: 60, out: 110, elbow: 8 }, R: { swing: 0, out: 30, elbow: 0, twist: 13, fist: 56 },
+  }),
+  // Chest out and one arm high, the other trailing.
+  railRide('smith grind', SMITH, { hipY: -0.42, hipPitch: 4, spinePitch: -14, headPitch: -4, L: { swing: 20, out: 150, elbow: 6, shrug: 12 }, R: { swing: -50, out: 60, elbow: 6 } }),
+  // Front hand on the nose beside her.
+  railRide('bluntslide', BLUNTSLIDE, {
+    hipX: -0.222, hipY: -0.42, hipZ: 0.152, hipRoll: -5, spineYaw: -8, L: { swing: 0, out: 20, elbow: 60, twist: 4, fist: 56 }, R: { swing: -10, out: 138, elbow: 8, shrug: 8 },
+  }),
+  // Tall and calm, arms crossed.
+  railRide('darkslide', DARKSLIDE, { hipY: -0.17, hipPitch: 2, spinePitch: 0, headPitch: -8, both: { swing: 44, out: -6, elbow: 112, twist: 46, fist: 40 } }, true),
+  // Deep, with the front hand thrown up.
+  railRide('noseslide', NOSESLIDE, { hipY: -0.46, L: { swing: 150, out: 24, elbow: 8 }, R: { swing: -30, out: 96, elbow: 6 } }),
+]
 
 /** An ollie with the front leg stretched out ahead. */
 const BONED = pose({ hipZ: 0.05, L: { footY: 0.27, footZ: -0.25, swing: 60, out: 70 }, R: { footY: 0.38, footZ: 0.18, swing: -30, out: 112 } }, BOARD_TUCK)
@@ -838,6 +1038,35 @@ const HIGH = pose({ hipY: 0.02, hipPitch: 32, spinePitch: 18, headPitch: 14, L: 
 /** Shoulders turned against the board. */
 const WOUND = pose({ hipYaw: -40, spineYaw: 34, headYaw: 14, L: { swing: -30, out: 74, elbow: 24 }, R: { swing: 56, out: 66, elbow: 28 } }, BOARD_FLIP_POSE)
 
+/** Legs together and straight, arms spread, the board held out to the side in the back hand. */
+const CHRIST = pose({
+  hipY: 0.05, hipPitch: -4, spinePitch: -8, spineYaw: 10, headPitch: -8,
+  L: { footX: 0.03, footY: 0.12, footZ: -0.04, footPitch: 50, footYaw: 10, knee: 4, swing: 0, out: 98, elbow: 2, fist: 4, shrug: 4 },
+  R: { footX: 0.03, footY: 0.12, footZ: 0.05, footPitch: 50, footYaw: 10, knee: 4, swing: 0, out: 96, elbow: 2, fist: 60, shrug: 4 },
+}, BOARD_STANCE)
+/** The board on its nose in the front hand, while she takes a long step through the air. */
+const AIRWALK = pose({
+  hipY: 0.03, hipPitch: 14, hipYaw: -50, spinePitch: 14, spineYaw: 6, headPitch: -14,
+  L: { footX: -0.06, footY: 0.42, footZ: -0.52, footPitch: -8, footYaw: 0, knee: 6, swing: 72, out: 40, elbow: 18, fist: 60 },
+  R: { footX: 0.06, footY: 0.4, footZ: 0.6, footPitch: 60, footYaw: 40, knee: 0, swing: -30, out: 130, elbow: 8, fist: 6, shrug: 10 },
+}, BOARD_STANCE)
+/** The back hand pulls the tail up while the back leg kicks away behind it. Only the front foot stays on the board. */
+const BENIHANA = pose({
+  hipY: 0.03, hipPitch: -1, hipRoll: -11, spinePitch: 30, spineYaw: 35, headPitch: -10,
+  L: { footX: 0.04, footY: 0.448, footZ: -0.46, footYaw: -30, footPitch: 20, knee: 30, swing: 60, out: 110, elbow: 8 },
+  R: { footX: 0.3, footY: 0.62, footZ: 0.5, footPitch: 60, footYaw: 40, knee: 0, swing: 20, out: -10, elbow: 0, twist: 35, fist: 56 },
+}, BOARD_STANCE)
+/** The front leg out of the way, over the heel side, while the board goes around the back foot. */
+const WRAPPING = pose({
+  hipY: 0.03, hipPitch: 18, spinePitch: 18, headPitch: 10,
+  L: { footX: 0.34, footY: 0.66, footZ: -0.36, footYaw: -20, footPitch: 10, knee: 60, swing: 10, out: 118, elbow: 14, shrug: 6 }, R: { footY: 0.42, footZ: 0.2, swing: 20, out: 108, elbow: 12 },
+}, BOARD_FLIP_POSE)
+/** On her back on the board, feet first, arms crossed over her chest. */
+const COFFIN = pose({
+  hipX: 0, hipY: -0.83, hipZ: 0, hipPitch: -78, spinePitch: -6, headPitch: 24,
+  both: { footX: 0.05, footY: 0.1, footZ: -0.82, footPitch: -72, footYaw: 8, knee: 6, swing: 44, out: -8, elbow: 118, twist: 46, fist: 30 },
+})
+
 /** What a tap shows on the board. They take turns, the easy ones first. */
 export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Style[]>> = {
   // She rides with her left foot ahead, so the tail that she scoops behind her makes the board turn clockwise, seen from above.
@@ -855,15 +1084,21 @@ export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Styl
     { name: 'varial heelflip', pose: KICKED, boardSpin: { roll: -1, yaw: 0.5 } },
     { name: 'double kickflip', pose: FROG, boardSpin: { roll: 2, yaw: 0 } },
     { name: 'laser flip', pose: HIGH, boardSpin: { roll: -1, yaw: 1 } },
+    { name: 'christ air', pose: CHRIST, hold: { hand: 'R', at: [0.1, 0, 0], pitch: 0, yaw: 0, roll: 90 } },
+    { name: 'impossible', pose: WRAPPING, boardSpin: { roll: 0, yaw: 0, wrap: 1 } },
+    { name: 'airwalk', pose: AIRWALK, hold: { hand: 'L', at: [0, 0, -0.37], pitch: 14, yaw: 55, roll: 0 } },
+    { name: 'benihana', pose: BENIHANA, hold: { hand: 'R', at: [0, 0, 0.38], pitch: -40, yaw: 0, roll: 0 } },
   ],
   wall: [
     { name: 'wall grab', pose: WALL_GRAB }, { name: 'wall 360', turn: 'spin', pose: INDY }, { name: 'bert slide', pose: BERT },
     { name: 'invert', turn: 'plant', pose: INVERT }, { name: 'wall kickflip', pose: BOARD_FLIP_POSE, boardSpin: FLICKED },
+    { name: 'wall stalefish', pose: pose({ hipY: STALEFISH.hipY - STALEFISH.footYR, both: { footY: 0 } }, STALEFISH) },
   ],
   slide: [
     { name: 'layback', pose: LAYBACK },
     { name: 'coleman slide', pose: COLEMAN },
     { name: 'slide 360', turn: 'spin', pose: pose({ hipY: -0.54, L: { swing: 30, out: 104, elbow: 6 }, R: { swing: -20, out: 104, elbow: 6 } }, BOARD_SLIDE) },
+    { name: 'coffin', pose: COFFIN, hold: { at: [0, -0.103, 0], pitch: 0, yaw: 0, roll: 0 } },
   ],
   loop: [
     { name: 'indy backflip', trick: 'back', hop: 1, pose: INDY }, { name: 'invert', turn: 'plant', hop: 0.7, pose: INVERT }, { name: 'stalefish 720', trick: 'cork', hop: 1.1, pose: STALEFISH },
@@ -894,6 +1129,7 @@ const WHIPS: Partial<Record<Trick, { from: number; to: number; windUp: number }>
   // Stretched out she turns more slowly, so it takes her longer.
   layout: { from: 0.1, to: 0.97, windUp: 0.02 },
   side: { from: 0.15, to: 0.93, windUp: 0.035 },
+  gainer: { from: 0.1, to: 0.96, windUp: 0.02 },
 }
 
 /** How much of its turn a trick has done, `t` of the way (0..1) through it. */
@@ -918,6 +1154,8 @@ export function trickShape(trick: Trick, t: number): Pose {
     return mix(mix(thrown, LAYOUT, smooth(0.2, 0.36, t)), REACH, smooth(0.74, 0.96, t))
   }
   if (trick === 'pike') return mix(REACH, PIKE, held)
+  if (trick === 'butterfly') return mix(REACH, mix(BUTTERFLY, mirror(BUTTERFLY), smooth(0.34, 0.62, t)), held)
+  if (trick === 'gainer') return mix(REACH, GAINER, held)
   if (trick === 'webster') return mix(REACH, SPLIT, held)
   if (trick === 'flat') return mix(REACH, SPREAD, held)
   if (trick === 'spire') return mix(REACH, SPIRE, held)

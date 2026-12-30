@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { FOOT_SPREAD, type BoardSpin } from './moves.ts'
+import { FOOT_SPREAD, type BoardSpin, type Hold } from './moves.ts'
 
 /** What she rides: her skates, or a skateboard. */
 export type Ride = 'skates' | 'board'
@@ -30,6 +30,7 @@ export const REAR_WHEELS: readonly T.Vector3[] = [-1, 1].map(side => new T.Vecto
 
 const UP = new T.Vector3(0, 1, 0)
 const ALONG = new T.Vector3(0, 0, 1)
+const ACROSS = new T.Vector3(1, 0, 0)
 
 /** Removes the triangles of a boot mesh that belong to its wheels and plates, in place, so skates become plain shoes. */
 export function pruneForBoard(geometry: T.BufferGeometry): void {
@@ -188,6 +189,7 @@ const basisY = new T.Vector3()
 const basisZ = new T.Vector3()
 const matrix = new T.Matrix4()
 const turned = new T.Quaternion()
+const tilt = new T.Euler()
 
 /**
  * Where the board is, from the points below the middles of her feet, in her own space. It lies in line with both feet and rises with them.
@@ -216,11 +218,35 @@ export function flipTime(left: number): number {
   return T.MathUtils.clamp(left - FLIP_TIME.spare, FLIP_TIME.least, FLIP_TIME.most)
 }
 
+/** Middle of her back foot, which an impossible wraps the board around, and how far the board passes in front of her shin when it is above that foot. */
+const WRAPPED = new T.Vector3(0, 0.05, FOOT_SPREAD)
+const PAST_SHIN = 0.15
+
 /** Moves a board that lies below her feet to where it is at the share `t` of a flip. At the end it lies there again, both of its ends being alike. */
-export function flipOver({ roll, yaw }: BoardSpin, t: number, position: T.Vector3, quaternion: T.Quaternion): void {
+export function flipOver({ roll, yaw, wrap }: BoardSpin, t: number, position: T.Vector3, quaternion: T.Quaternion): void {
+  if (wrap) {
+    const around = 2 * Math.PI * wrap * T.MathUtils.smoothstep(t, 0, 1)
+    position.add(basisY.copy(WRAPPED).applyQuaternion(quaternion)).addScaledVector(basisX.copy(ACROSS).applyQuaternion(quaternion), PAST_SHIN * Math.sin(around / 2) ** 2)
+    quaternion.multiply(turned.setFromAxisAngle(ACROSS, around))
+    position.sub(basisY.copy(WRAPPED).applyQuaternion(quaternion))
+    return
+  }
   position.addScaledVector(basisY.copy(UP).applyQuaternion(quaternion), -FLIP_GAP * Math.sin(Math.PI * t) ** 0.6)
   const angle = 2 * Math.PI * T.MathUtils.smoothstep(t, 0, 1)
   quaternion.multiply(turned.setFromAxisAngle(UP, yaw * angle)).multiply(turned.setFromAxisAngle(ALONG, roll * angle))
+}
+
+/** Turns a board that lies below her feet upside down, `over` of the way (0..1). She stands on its belly then, and `lift` is how far her feet are above it meanwhile. */
+export function upend(over: number, lift: number, position: T.Vector3, quaternion: T.Quaternion): void {
+  position.addScaledVector(basisY.copy(UP).applyQuaternion(quaternion), -THICKNESS * over - lift)
+  quaternion.multiply(turned.setFromAxisAngle(ALONG, Math.PI * over))
+}
+
+/** Moves a board from below her feet to where her hand or the road holds it, `share` of the way. */
+export function carry({ at, pitch, yaw, roll }: Hold, holder: T.Vector3, share: number, position: T.Vector3, quaternion: T.Quaternion): void {
+  turned.setFromEuler(tilt.set(pitch * DEG, yaw * DEG, roll * DEG, 'YXZ'))
+  position.lerp(basisX.copy(holder).sub(basisY.set(...at).applyQuaternion(turned)), share)
+  quaternion.slerp(turned, share)
 }
 
 const GRAVITY = 9.8

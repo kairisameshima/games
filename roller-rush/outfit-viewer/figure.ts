@@ -32,6 +32,7 @@ type Inside = {
     ride: Ride
     flipped: number
     stepping: (run: Run) => number
+    upended: (run: Run) => boolean
     update: (run: Run, time: number, dt: number, ready: boolean, gaze: T.Vector2) => boolean
   }
 }
@@ -76,6 +77,7 @@ export class Figure {
     const idle = performer.idle.bind(performer)
     performer.idle = performer.boardIdle = () => this.move.shape ? this.move.shape(this.playhead) : idle(this.playhead)
     performer.stepping = () => this.move.board?.stepped?.(this.playhead) ?? 0
+    performer.upended = () => this.move.board?.over === true
     camera.update = () => this.place()
     // The blur of the title screen would hide exactly what this page is for.
     Object.defineProperty(look, 'aperture', { get: () => 0, set: () => {} })
@@ -148,7 +150,9 @@ export class Figure {
     if (move.style) performer.style = move.style
     if (move.board) performer.style = { pose: STAND, ...move.style, name: move.name, boardSpin: move.board.spin }
     performer.flipped = move.board?.spin ? turnedBoard(this.playhead / move.seconds) : 1
-    performer.styled = move.style?.turn || move.style?.trick ? this.playhead / move.seconds : 1
+    const share = this.playhead / move.seconds
+    // A board in her hand leaves her feet and comes back within a jump. One that she lies on stays there.
+    performer.styled = move.style?.turn || move.style?.trick ? share : !move.style?.hold ? 1 : move.style.hold.hand ? turnedBoard(share) : 0.45
     performer.hand = performer.flair = 1
     run.spin = move.trick ? Math.max(1e-4, 1 - this.playhead / move.seconds) : 0
   }

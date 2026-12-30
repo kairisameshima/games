@@ -52,12 +52,15 @@ test('a boot that points sideways stays where it is when it starts to tilt', () 
 test('both skates stay on the middle of the rail in every grind', () => {
   // The rail runs through the origin, 1.2 rad to her left.
   const body = new Body(skeleton()), { rig } = body, across = new Vector3(Math.cos(1.2), 0, -Math.sin(1.2))
-  for (const [i, shape] of GRINDS.entries()) {
+  for (const { name, shape } of GRINDS) {
     for (let time = 0; time < 5; time += 0.07) {
       body.solve(shape(time), 0, 0)
+      assert.ok(Math.min(...SIDES.map(side => body.clearance[side])) < 0.03, `${name} floats above the rail`)
       for (const side of SIDES) {
+        // A leg that she holds up or beside the rail touches nothing.
+        if (body.clearance[side] > 0.05) continue
         const off = Math.abs(rig.position(`wheelF${side}`).clone().lerp(rig.position(`wheelB${side}`), 0.5).dot(across))
-        assert.ok(off < 0.02, `${side} is ${(off * 1000).toFixed(0)} mm off the rail in grind ${i} at ${time.toFixed(2)} s`)
+        assert.ok(off < 0.02, `${side} is ${(off * 1000).toFixed(0)} mm off the rail in the ${name} at ${time.toFixed(2)} s`)
       }
     }
   }
