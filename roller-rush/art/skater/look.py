@@ -52,6 +52,7 @@ SWATCH = {
     'coat': (0x2B3F86, 0.8), 'lining': (0xC8323A, 0.7), 'trousers': (0xB02A3A, 0.75), 'rope': (0xF0E6D2, 0.9), 'towel': (0xF4F1EA, 0.9), 'fan': (0xF2F0E8, 0.5), 'braid': (0xE0B040, 0.35),
     'epaulette': (0xE0B040, 0.4), 'plume': (0xF8F6F0, 0.9), 'mask': (0xF6F3EC, 0.2), 'fur': (0xF2F2F6, 0.95), 'frill': (0xBFE6F6, 0.4), 'ribbon': (0xE3B8F0, 0.5), 'bell': (0xD8ECFA, 0.1),
     'fin': (0x5F7486, 0.45), 'teeth': (0xF8F6EE, 0.3), 'brass': (0xC58A3A, 0.3), 'porthole': (0x9FD8D0, 0.05), 'hose': (0x2A2A30, 0.6), 'sheath': (0x3A2E22, 0.6), 'horn': (0x1A1416, 0.15), 'whip': (0x3A0E14, 0.12),
+    'lens': (0x67229C, 0.12),
 }
 
 
@@ -67,6 +68,8 @@ def color_parts() -> None:
         shader.inputs['Base Color'].default_value = (*kit.srgb(tint), 1)
         shader.inputs['Roughness'].default_value = roughness
         shader.inputs['Metallic'].default_value = 1.0 if coat == 'metal' else 0.0
+        if coat == 'lens':
+            shader.inputs['Alpha'].default_value = 0.88
         obj.data.materials.clear()
         obj.data.materials.append(mat)
 

@@ -30,9 +30,10 @@ function builds() {
     const model = statSync(join(OUTFITS, id, `skater_${id}.glb`), { throwIfNoEntry: false })
     // The folder of shared parts has no model.
     if (!model) continue
-    const recoloured = statSync(join(OUTFITS, id, 'textures', `skater_${id}-alt_wear_c.webp`))
     found[id] = Math.round(model.mtimeMs)
-    found[`${id}-alt`] = Math.round(Math.max(recoloured.mtimeMs, model.mtimeMs))
+    // A first bake exports the original before painting its colourway.
+    const recoloured = statSync(join(OUTFITS, id, 'textures', `skater_${id}-alt_wear_c.webp`), { throwIfNoEntry: false })
+    if (recoloured) found[`${id}-alt`] = Math.round(Math.max(recoloured.mtimeMs, model.mtimeMs))
   }
   return found
 }

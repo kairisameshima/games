@@ -1,6 +1,14 @@
 import type { BaseId } from './outfits.ts'
 import { BASE, INK, TAPE, THREAD, bow, crescent, heart, star, type Design, type Mark, type Pen } from './thread.ts'
 
+const bloomPetal: Mark = p => p.dot(INK, 0, -7, 3.3, 5.5)
+const daisy: Mark = p => {
+  for (let i = 0; i < 7; i++) p.at(0, 0, 1, bloomPetal, i * 2 * Math.PI / 7)
+  p.dot(TAPE, 0, 0, 4.3)
+  p.dot(THREAD, 0, 0, 3)
+  p.dot(BASE, -1, -1, 0.9)
+}
+
 const lacePetal: Mark = p => p.stroke(INK, 1.35, 'M0 -2C-8 -13 8 -13 0 -2Z')
 const laceFlower: Mark = p => {
   for (let i = 0; i < 6; i++) p.at(0, 0, 1, lacePetal, i * Math.PI / 3)
@@ -51,6 +59,63 @@ function pinstripe(p: Pen): void {
 }
 
 export const stagePrints = {
+  bloom: {
+    briefs: {
+      finish: 'sport',
+      original: [0x21192f, 0xfa287c, 0xff7929, 0xcaff25],
+      alternate: [0x1b2146, 0x22ebdb, 0x9376ff, 0xcafff0],
+      paint(p) {
+        p.repeat(31, 28, p => p.at(0, 0, 0.76, daisy), true)
+        p.band(TAPE, 0, 8)
+        p.band(INK, 2, 4)
+        if (p.alt) p.repeat(31, 56, p => p.dot(THREAD, 15, 14, 1.7))
+      },
+    },
+    vCut: {
+      finish: 'satin',
+      original: [0xfa287c, 0xfff2fc, 0xff7929, 0xfaff74],
+      alternate: [0x16cfcf, 0xeaffff, 0x6544bf, 0xbeffa9],
+      edge: 'scalloped',
+      paint(p) {
+        p.band(TAPE, 10, 7)
+        for (let x = -90; x <= 90; x += 9) p.dot(THREAD, x, 13.5, 1.7)
+        p.at(0, 41, 1.3, daisy)
+      },
+    },
+  },
+  bloomnight: {
+    briefs: {
+      finish: 'metallic',
+      original: [0xa00651, 0xff408a, 0xff812b, 0xf7e6ff],
+      alternate: [0x39132f, 0xe51a42, 0xfa4466, 0xffdb65],
+      paint(p) {
+        wash(p, 96)
+        p.band(TAPE, 0, 7)
+        for (const sign of [-1, 1]) {
+          p.ctx.save()
+          p.ctx.scale(sign, 1)
+          p.stroke(THREAD, 1.7, 'M0 61Q35 67 83 8M0 49Q38 58 104 7')
+          for (const [x, y] of [[21, 61], [43, 52], [63, 37]]) p.at(x, y, 0.53, star, x * 0.2)
+          p.ctx.restore()
+        }
+        p.dot(BASE, 0, 57, 15)
+        p.at(0, 57, 1.14, daisy)
+      },
+    },
+    vCut: {
+      finish: 'embroidery',
+      original: [0x21192f, 0xff7929, 0xfa287c, 0xf8eaff],
+      alternate: [0x321323, 0xffc44d, 0xf41b4a, 0xffdf89],
+      edge: 'split',
+      paint(p) {
+        p.band(TAPE, 10, 6)
+        p.stroke(THREAD, 1.7, 'M-35 12Q0 60 35 12')
+        p.at(0, 41, 0.87, daisy)
+        for (const x of [-13, 13]) p.at(x, 33, 0.4, star, x * 0.08)
+        if (p.alt) p.at(0, 59, 0.4, star)
+      },
+    },
+  },
   ballet: {
     briefs: {
       finish: 'embroidery',

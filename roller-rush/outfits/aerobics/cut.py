@@ -10,7 +10,7 @@ from dressing import Clothes, handwear, sewn_to, without_jacket_and_shorts
 from outfits.shared.arms import wrist_sweatband
 from outfits.shared.headwear import helmet_sweatband
 from outfits.shared.suits import bra_opening
-from outfits.shared.uniform import high_cut_suit
+from outfits.shared.uniform import high_cut_suit, tuck_laces
 from sew import borrow_weights
 
 # The legs are cut almost up to the belt.
@@ -23,8 +23,6 @@ CUFF = 0.13
 OVER_SHAFT = 0.0165
 # Rows of the knit above the shaft that already stand out as far as it does.
 SLOPE = (-1, -2, -3, -4)
-# Laces and tongue end here, hidden by the knit.
-LACED_TO = 0.163
 
 
 def slouched_warmer(boot: bpy.types.Object) -> bpy.types.Object:
@@ -57,20 +55,6 @@ def slouched_warmer(boot: bpy.types.Object) -> bpy.types.Object:
     parts.face_outward(tube)
     borrow_weights(tube, [body, boot], 4)
     return tube
-
-
-def tuck_laces(boots: list[bpy.types.Object]) -> list[bpy.types.Object]:
-    """Takes off the bow and the upper end of the tongue, which would come through the knit."""
-    kept = []
-    for obj in boots:
-        name, height = obj.name.split('.')[0], rig.positions(obj.data)[:, 2]
-        if name in ('lace', 'eyelet') and height.max() > LACED_TO:
-            bpy.data.objects.remove(obj)
-            continue
-        if name == 'tongue':
-            tailor.trim(obj, lambda co: LACED_TO - co[:, 2])
-        kept.append(obj)
-    return kept
 
 
 def build() -> Clothes:

@@ -24,13 +24,15 @@ def chain_points(name: str) -> np.ndarray:
     return points
 
 
-def bones() -> dict[str, tuple[str, Vector, Vector]]:
-    out = {'tail': ('head', Vector(SPINE[0]), Vector(SPINE[1]))}
-    for name in CHAINS:
-        points = chain_points(name)
-        for i in range(1, len(points) - 1):
-            parent = 'tail' if i == 1 else f'tail{name}{i - 1}'
-            out[f'tail{name}{i}'] = (parent, Vector(points[i]), Vector(points[i + 1]))
+def bones(*, ponytail: bool) -> dict[str, tuple[str, Vector, Vector]]:
+    out = {}
+    if ponytail:
+        out['tail'] = ('head', Vector(SPINE[0]), Vector(SPINE[1]))
+        for name in CHAINS:
+            points = chain_points(name)
+            for i in range(1, len(points) - 1):
+                parent = 'tail' if i == 1 else f'tail{name}{i - 1}'
+                out[f'tail{name}{i}'] = (parent, Vector(points[i]), Vector(points[i + 1]))
     for side, sign in (('L', 1), ('R', -1)):
         top, middle, end = fringe_line(sign)
         out['lock' + side] = ('head', Vector(top), Vector(middle))

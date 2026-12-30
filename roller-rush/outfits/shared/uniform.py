@@ -135,6 +135,20 @@ def remove_skin_under_shorts(top: float, hem: float) -> None:
     remove_skin(lambda co: np.minimum(co[:, 2] - hem, top - co[:, 2]) - SHORTS_MARGIN)
 
 
+def tuck_laces(boots: list[bpy.types.Object], height: float = 0.163) -> list[bpy.types.Object]:
+    """End the lacing and tongue under the cuff of the leg warmer."""
+    kept = []
+    for obj in boots:
+        name = obj.name.split('.')[0]
+        if name in ('lace', 'eyelet') and rig.positions(obj.data)[:, 2].max() > height:
+            bpy.data.objects.remove(obj)
+            continue
+        if name == 'tongue':
+            tailor.trim(obj, lambda co: height - co[:, 2])
+        kept.append(obj)
+    return kept
+
+
 def leg_warmers(top: float, ease: float) -> bpy.types.Object:
     """A loose knitted tube from the boot of the left leg up to `top`."""
     return tailor.fitted('legWarmers', 'lining', tailor.LEGS, [tailor.below(top), tailor.above(tailor.BOOT_TOP - 0.010)], ease, frames=0)

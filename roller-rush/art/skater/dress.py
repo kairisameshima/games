@@ -33,7 +33,7 @@ def add_bones(armature: bpy.types.Object, extra: dict[str, tuple[str, Vector, Ve
     bpy.context.view_layer.objects.active = armature
     bpy.ops.object.mode_set(mode='EDIT')
     edit = armature.data.edit_bones
-    for name, (parent, head, tail) in {**hair.bones(), **extra}.items():
+    for name, (parent, head, tail) in extra.items():
         bone = edit.new(name)
         bone.head, bone.tail, bone.parent = head, tail, edit[parent]
     for name, (centre, axis) in gear.axles().items():
@@ -70,9 +70,10 @@ def mirror_image(obj: bpy.types.Object) -> bpy.types.Object:
     return twin
 
 
-def head_of_hair(body: bpy.types.Object) -> list[bpy.types.Object]:
-    tail = hair.ponytail()
-    hang_hair(tail)
+def head_of_hair(body: bpy.types.Object, braids: list[bpy.types.Object]) -> list[bpy.types.Object]:
+    locks = braids or hair.ponytail()
+    if not braids:
+        hang_hair(locks)
     fringe = hair.fringe(body)
     for obj in fringe:
         if obj.name.startswith('sidelock'):
@@ -82,7 +83,10 @@ def head_of_hair(body: bpy.types.Object) -> list[bpy.types.Object]:
             rig.assign(obj, ['head', 'lock' + side, 'lockTip' + side], np.stack([1 - low, low * (1 - high), low * high], axis=1))
         else:
             parts.rigid(obj, 'head')
-    return [*tail, *fringe, parts.rigid(hair.scalp(body), 'head'), parts.rigid(hair.scrunchie(), 'tail'), *(parts.rigid(o, 'head') for o in hair.face_details(body))]
+    pieces = [*locks, *fringe, parts.rigid(hair.scalp(body), 'head')]
+    if not braids:
+        pieces.append(parts.rigid(hair.scrunchie(), 'tail'))
+    return [*pieces, *(parts.rigid(o, 'head') for o in hair.face_details(body))]
 
 
 def main() -> None:
@@ -101,10 +105,10 @@ def main() -> None:
 
     left = [*clothes.left, *clothes.boots]
     worn = [*clothes.whole, *left, *(mirror_image(obj) for obj in left), *gear.helmet()]
-    loose = [*head_of_hair(body), *(parts.rigid(bpy.data.objects['eye' + side], 'eye' + side) for side in 'LR')]
+    loose = [*head_of_hair(body, clothes.braids), *(parts.rigid(bpy.data.objects['eye' + side], 'eye' + side) for side in 'LR')]
     for obj in (*worn, *loose):
         parts.face_outward(obj)
-    add_bones(armature, clothes.bones)
+    add_bones(armature, {**hair.bones(ponytail=not clothes.braids), **clothes.bones})
     hide_skin(body, [obj for obj in worn if obj not in clothes.swinging], clothes.sealed)
     parts.label(body, 'skin')
     for obj in (body, *worn, *loose):

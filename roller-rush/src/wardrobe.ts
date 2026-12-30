@@ -144,6 +144,7 @@ export class Wardrobe {
       fill(button.querySelector<HTMLElement>('.bar')!, career.progress(outfit))
     })
     this.name.textContent = shown.name
+    this.name.classList.toggle('long', shown.name.length > 16)
     this.task.textContent = shown.goal ? shown.goal.task : 'Yours from the start'
     this.goal.classList.toggle('done', !this.locked)
     this.goal.querySelector('span')!.textContent = this.locked ? tally(career, shown) : shown.goal ? 'Unlocked' : ''

@@ -13,7 +13,7 @@ export type Tally = (typeof TALLIES)[number]
 export type Goal = { tally: Tally; target: number; task: string }
 
 /** The outfits that are modelled from scratch. Every one of them has an alternate colourway. */
-export type BaseId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate' | 'flamenco' | 'bride' | 'goth' | 'strawberry' | 'diner' | 'ice' | 'jazz' | 'tennis' | 'player' | 'panda' | 'ballet' | 'boba' | 'rocka' | 'poodle' | 'harajuku' | 'army' | 'fire' | 'aerobics' | 'sailor' | 'alice' | 'wonder' | 'dirndl' | 'campus' | 'serafuku'
+export type BaseId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate' | 'flamenco' | 'bride' | 'goth' | 'strawberry' | 'diner' | 'ice' | 'jazz' | 'tennis' | 'player' | 'panda' | 'ballet' | 'boba' | 'rocka' | 'poodle' | 'harajuku' | 'army' | 'fire' | 'aerobics' | 'sailor' | 'alice' | 'wonder' | 'dirndl' | 'campus' | 'serafuku' | 'bloom' | 'bloomnight' | 'mainstage' | 'midnight'
 
 /** An alternate shares its original's id with `-alt` after it. */
 export type OutfitId = BaseId | `${BaseId}-alt`
@@ -115,6 +115,10 @@ const BASES: readonly Original[] = [
   { id: 'dirndl', name: 'Festival', goal: { tally: 'grinds', target: 28, task: 'Land 28 rail grinds' }, dye: [0x7a4c18, 0xd8a040, 0xffe49c], wheels: 0xffd24a },
   { id: 'campus', name: 'Honor Roll', goal: { tally: 'perfects', target: 12, task: 'Hit 12 perfect tricks' }, dye: [0x201522, 0x4a2830, 0x9c523d], wheels: 0xff5366, trail: [0xffda84, 0xe63452] },
   { id: 'serafuku', name: 'Serafuku', goal: { tally: 'hops', target: 15, task: 'Hop to 15 rails' }, dye: [0x10101f, 0x24203c, 0x534269], wheels: 0xff6475, trail: [0xffdfec, 0xff4960] },
+  { id: 'bloom', name: 'Bass Bloom', goal: { tally: 'bounces', target: 24, task: 'Bounce 24 times' }, dye: [0x9d1d59, 0xfd5558, 0xffac66], eyes: 0x50c8ee, wheels: 0xcaff25, glitters: true, trail: [0xeaff76, 0xff258f] },
+  { id: 'bloomnight', name: 'Bass Bloom After Dark', goal: { tally: 'combo', target: 128, task: 'Reach a 128 combo' }, dye: [0x941748, 0xf7425b, 0xff9867], eyes: 0x50c8ee, wheels: 0xcaff25, glitters: true, trail: [0xff8632, 0xff1679] },
+  { id: 'mainstage', name: 'Mainstage', goal: { tally: 'grinds', target: 24, task: 'Land 24 rail grinds' }, dye: [0x371260, 0x9140c6, 0xe4a8ff], wheels: 0x48f4f8, trail: [0x48f4f8, 0x9748fc] },
+  { id: 'midnight', name: 'Mainstage After Dark', goal: { tally: 'streak', target: 8, task: 'Time 8 tricks in a row' }, dye: [0x29113f, 0x923ac9, 0xf2b5ff], wheels: 0x48f4f8, glitters: true, trail: [0x48f4f8, 0xd160ff] },
 ]
 
 /** In the order a new player is likely to unlock them. For the wardrobe grid and stepping. */

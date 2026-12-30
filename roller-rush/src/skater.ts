@@ -160,9 +160,12 @@ export class Skater {
       if (kind === 'gear' || kind === 'shell') softenBoots(node)
       if (kind === 'gear' && ride === 'board') pruneForBoard(node.geometry)
       node.receiveShadow = true
-      const detail = addLightSurface(node.geometry)
-      castLightly(node, detail)
-      if (kind === 'cloth' || kind === 'limbs') fit?.underlayer.cover(node.geometry, detail, kind === 'cloth')
+      // An opaque shadow from the sunglasses would hide the eyes behind them.
+      if (kind !== 'lens') {
+        const detail = addLightSurface(node.geometry)
+        castLightly(node, detail)
+        if (kind === 'cloth' || kind === 'limbs') fit?.underlayer.cover(node.geometry, detail, kind === 'cloth')
+      }
       node.frustumCulled = false
       if (kind === 'head') face = node
       node.geometry.computeBoundingBox()
@@ -223,6 +226,7 @@ export class Skater {
     const centre = eye.getWorldPosition(new T.Vector3())
     return new Skater(outfit, scene, {
       cloth: clothMaterial(wear, outfit, print), head: skinMaterial(wear, true), limbs: skinMaterial(wear, false, fit), gear: gearMaterial(gear), shell: shellMaterial(gear),
+      get lens() { return shellMaterial(gear, true) },
       hair: hairMaterial(outfit.dye, outfit.split ?? outfit.dye), eyes: eyeMaterial(centre, (ball.max.y - ball.min.y) / 2, outfit.eyes),
     }, [wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks], ride, fit)
   }
@@ -406,8 +410,11 @@ function gearMaterial(uniforms: Textures): T.Material {
   })
 }
 
-function shellMaterial(uniforms: Textures): T.Material {
-  const material = new T.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.05, side: T.DoubleSide })
+function shellMaterial(uniforms: Textures, lens = false): T.Material {
+  const material = new T.MeshPhysicalMaterial({
+    clearcoat: lens ? 0.65 : 1, clearcoatRoughness: lens ? 0.10 : 0.05, side: T.DoubleSide,
+    transparent: lens, opacity: lens ? 0.88 : 1, depthWrite: !lens, forceSinglePass: lens,
+  })
   return weather(material, {
     key: 'skater-shell', uniforms: { ...uniforms, ...heroFill },
     vertexPars: atlasVertex,

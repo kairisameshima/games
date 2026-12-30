@@ -481,13 +481,13 @@ def main() -> None:
                 _transfer_calibrated_briefs(hem, side)
 
     swap = {'L': 'R', 'R': 'L'}
-    groups: dict[str, list[bpy.types.Object]] = {k: [] for k in ('head', 'limbs', 'cloth', 'gear', 'shell', 'hair', 'eyes')}
+    groups: dict[str, list[bpy.types.Object]] = {k: [] for k in ('head', 'limbs', 'cloth', 'gear', 'shell', 'hair', 'eyes', 'lens')}
     for obj in [o for o in bpy.data.objects if o.type == 'MESH' and o is not body]:
         if obj.name.startswith('eye') and 'part' not in obj.data.attributes:
             groups['eyes'].append(obj)
             continue
         coat = coat_of(obj)
-        key = 'hair' if coat == 'hair' else 'head' if coat in ('brow', 'lash') else 'shell' if coat in LACQUERED else 'gear' if coat in GEAR else 'cloth'
+        key = coat if coat in ('hair', 'lens') else 'head' if coat in ('brow', 'lash') else 'shell' if coat in LACQUERED else 'gear' if coat in GEAR else 'cloth'
         members = [obj]
         if obj.name in paired:
             table, names = rig.weights(obj), [g.name for g in obj.vertex_groups]
@@ -546,6 +546,8 @@ def main() -> None:
 
     finals = []
     for name, members in groups.items():
+        if not members:
+            continue
         for member in members:
             member.modifiers.clear()
             member.data.materials.clear()

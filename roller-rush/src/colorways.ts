@@ -78,4 +78,8 @@ export const COLORWAYS: Record<BaseId, Colorway> = {
   dirndl: { name: 'Alpine Rose', goal: { tally: 'grinds', target: 140, task: 'Land 140 rail grinds' }, dye: [0x1c0e06, 0x4a2810, 0x9a6030], wheels: 0xff8ab0 },
   campus: { name: 'Ivy League', goal: { tally: 'perfects', target: 120, task: 'Hit 120 perfect tricks' }, dye: [0x482519, 0xa45c2e, 0xefad63], wheels: 0x5effcd, trail: [0xffecad, 0x35cf9a] },
   serafuku: { name: 'Yozakura', goal: { tally: 'hops', target: 75, task: 'Hop to 75 rails' }, dye: [0x28162e, 0x732f58, 0xe678a6], wheels: 0xff8cd5, trail: [0xffc9ee, 0x9374ff] },
+  bloom: { name: 'Lagoon Pop', goal: { tally: 'bounces', target: 104, task: 'Bounce 104 times' }, dye: [0x26326d, 0x3772e4, 0x72f3e7], eyes: 0x1880c2, wheels: 0x997aff, trail: [0x43ffd8, 0x7259ff] },
+  bloomnight: { name: 'Cherry Bomb', goal: { tally: 'combo', target: 256, task: 'Reach a 256 combo' }, dye: [0x3c162f, 0xb21444, 0xff614c], eyes: 0xb4ec7d, wheels: 0xffdc54, trail: [0xffda58, 0xec1743] },
+  mainstage: { name: 'Ice Laser', goal: { tally: 'grinds', target: 96, task: 'Land 96 rail grinds' }, dye: [0x254b73, 0x58b4e5, 0xf6feff], wheels: 0xff54ac, trail: [0x9afdff, 0xff58b6] },
+  midnight: { name: 'Redline', goal: { tally: 'streak', target: 24, task: 'Time 24 tricks in a row' }, dye: [0x250f26, 0xa40e38, 0xff5845], wheels: 0xff5834, trail: [0xff9034, 0xf21645] },
 }

@@ -25,6 +25,8 @@ class Clothes:
     swinging: list[bpy.types.Object] = field(default_factory=list)
     # Regions of the body that nobody can see in these clothes.
     sealed: tuple[int, ...] = ()
+    # Hair attached to the outfit's own chains instead of the usual ponytail.
+    braids: list[bpy.types.Object] = field(default_factory=list)
 
 
 SUITED = (rig.BELLY, rig.THIGH, rig.UPPER_ARM)

@@ -18,6 +18,8 @@ type Feel = {
   bend: number
 }
 const HAIR: Feel = { drag: 1.35, jolt: 1, glide: 0.986, swing: Math.PI, bend: Math.PI }
+/** Bound strands keep their curve around the shoulder instead of blowing through it. */
+const BRAID: Feel = { drag: 0.52, jolt: 0.68, glide: 0.954, swing: 0.55, bend: 0.74 }
 /** Heavier and slower than hair. Falls are faster here than in life, and would throw it over her head. */
 const CAPE: Feel = { drag: 0.5, jolt: 0.6, glide: 0.95, swing: 0.75, bend: 0.4 }
 /** Thinner than a cape, and thrown further. */
@@ -197,13 +199,18 @@ export class Strands {
       { left, right, gaps: right.nodes.map((node, link) => node.distanceTo(left.nodes[link])), spots: right.nodes.map(() => []) }
     )
     const tail = (lane: string): string[] => [1, 2, 3, 4, 5].map(i => `tail${lane}${i}`)
-    this.hair = [
+    // The root follows the head, but the plait hangs down the chest even when she looks sideways.
+    this.hair = rig.has('braidL1') ? SIDES.map((side, i) =>
+      strand([1, 2, 3, 4, 5, 6, 7].map(link => `braid${side}${link}`), null, 0.22, i * 1.1, 'chest', BRAID, null, 0.026)
+    ) : [
       strand(tail('M'), new T.Vector3(0, -0.075, -0.008), 0.03, 0),
       strand(tail('L'), new T.Vector3(0.004, -0.07, -0.008), 0.034, 1.1),
       strand(tail('R'), new T.Vector3(-0.004, -0.07, -0.008), 0.034, 2.2),
+    ]
+    this.hair.push(
       strand(['lockL', 'lockTipL'], new T.Vector3(-0.004, -0.07, 0.004), 0.1, 1.2),
       strand(['lockR', 'lockTipR'], new T.Vector3(0.004, -0.07, 0.004), 0.1, 3.3),
-    ]
+    )
     // Close phases let neighbouring chains swing as one cloth with a wave running across it.
     const hanging = (kind: 'cape' | 'veil', base: Strand['base'], feel: Feel): Sheet => {
       const chains = ['L', 'M', 'R'].filter(lane => rig.has(`${kind}${lane}1`)).map((lane, i) => (

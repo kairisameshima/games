@@ -18,7 +18,7 @@ SHADE_SAMPLES = 8 if rig.DRAFT else 40
 FIT = 'AABB' if rig.DRAFT else 'CONCAVE'
 # Texel budget relative to clothing.
 DENSITY = {'liner': 0.35, 'lace': 0.8, 'metal': 0.8, 'sole': 0.8, 'heel': 0.8, 'rubber': 0.7, 'scrunchie': 0.7, 'strap': 0.8, 'neoprene': 0.8,
-           'duck': 0.7, 'stud': 0.6, 'crest': 0.7, 'skirt': 0.75, 'chain': 0.35, 'fur': 0.6}
+           'duck': 0.7, 'stud': 0.6, 'crest': 0.7, 'skirt': 0.75, 'chain': 0.35, 'fur': 0.6, 'lens': 1.65}
 FACE_DENSITY = 1.75
 
 

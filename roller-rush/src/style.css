@@ -312,6 +312,7 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 
 /* Wardrobe. */
 #outfit { font-size: 4rem; white-space: nowrap }
+#outfit.long { font-size: min(2.25rem, 8vw) }
 /* The two colourways of the shown outfit. */
 #swatches { display: flex; gap: .7rem; margin-top: .9rem }
 .swatch { position: relative; width: 4.4rem; aspect-ratio: .94; border: .24rem solid var(--night); border-radius: .75rem; background: linear-gradient(#a98be0, #ffab7a); box-shadow: 0 .24rem 0 var(--night); transition: translate .14s }
@@ -545,6 +546,8 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   #starts { margin-top: .5rem; font-size: 2.2rem }
   /* No room below the buttons at the top, but beside them. */
   #board h1, #rest h1, #outfit { margin: -.6rem 0 1.7rem 8.8rem; font-size: 2.2rem }
+  #outfit.long { font-size: 1.8rem }
+  #swatches { margin-left: 8.8rem }
   #headline { margin: -.6rem 0 0 11.6rem }
   #board .slab, #rest .slab, #closet .slab, #over .slab { padding-top: 2.4rem }
   #rest .slab:has(#clothing:not([hidden])) { padding-right: 5.4rem }
