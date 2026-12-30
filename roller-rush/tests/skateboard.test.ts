@@ -1,23 +1,29 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { BufferAttribute, BufferGeometry, Quaternion, Vector3 } from 'three'
-import { Body, standsOn } from '../src/motion.ts'
+import { Quaternion, Vector3 } from 'three'
+import { Body } from '../src/motion.ts'
 import { APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_GRABS, BOARD_GRIND, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, STYLES, TRICKS, ULTIMATES, balancing, boardPush, pushing, type Pose } from '../src/moves.ts'
 import { Run, STEP } from '../src/run.ts'
-import { carry, DECK_HEIGHT, DECK_LENGTH, DECK_WIDTH, flipOver, flipTime, plantedPose, pruneForBoard } from '../src/skateboard.ts'
+import { carry, DECK_HEIGHT, DECK_LENGTH, DECK_WIDTH, flipOver, flipTime } from '../src/skateboard.ts'
 import { Strands } from '../src/strands.ts'
 import { skeleton } from './skeleton.ts'
 
 const body = new Body(skeleton())
 
+/** Actual point on the rubber below the instep, not the virtual wheels of the roller rig. */
+function sole(side: 'L' | 'R'): Vector3 {
+  const { rig } = body
+  const along = rig.rest(`wheelB${side}`).clone().sub(rig.rest(`wheelF${side}`)).normalize()
+  return along.multiplyScalar(-0.044).setY(DECK_HEIGHT - rig.rest(`foot${side}`).y).applyQuaternion(rig.turn(`foot${side}`)).add(rig.position(`foot${side}`))
+}
+
 /** Where the board and both feet are in a shape. A foot is given on the board: beside its middle line, above its grip, and along it. */
 function stand(shape: Pose, stepped: number): { position: Vector3; quaternion: Quaternion; front: Vector3; back: Vector3; backSole: Vector3 } {
-  body.solve(shape, 0, 0)
-  const front = standsOn(body.rig, 'L', new Vector3()), back = standsOn(body.rig, 'R', new Vector3())
   const position = new Vector3(), quaternion = new Quaternion()
-  plantedPose(front, back, stepped, position, quaternion)
-  const onBoard = (point: Vector3): Vector3 => point.clone().add(new Vector3(0, DECK_HEIGHT, 0)).sub(position).applyQuaternion(quaternion.clone().invert())
-  return { position, quaternion, front: onBoard(front), back: onBoard(back), backSole: back }
+  body.solve(shape, 0, 0, { position, quaternion }, stepped)
+  const onBoard = (point: Vector3): Vector3 => point.sub(position).applyQuaternion(quaternion.clone().invert())
+  const back = sole('R')
+  return { position, quaternion, front: onBoard(sole('L')), back: onBoard(back.clone()), backSole: back }
 }
 
 const SHAPES = { BOARD_STANCE, BOARD_CROUCH, BOARD_LAND, BOARD_SLIDE, BOARD_GRIND, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_LOOPING, BOARD_TUCK }
@@ -43,10 +49,10 @@ test('in a push the front foot stays on the board, the back one reaches the road
       assert.ok(Math.abs(new Vector3(0, 0, 1).applyQuaternion(quaternion).x) < 0.12, `the board turns ${when}`)
       // Below the grip there is wood, so her foot has to be beside it.
       if (back.y < -0.012 && Math.abs(back.z) < 0.4) assert.ok(back.x > DECK_WIDTH / 2, `the back foot goes through the board ${when}`)
-      assert.ok(backSole.y > -DECK_HEIGHT - 0.012, `the back foot goes into the road ${when}`)
+      assert.ok(backSole.y > -0.012, `the back foot goes into the road ${when}`)
       lowest = Math.min(lowest, backSole.y)
     }
-    assert.ok(lowest < -DECK_HEIGHT + 0.015, `the back foot stays ${((lowest + DECK_HEIGHT) * 1000).toFixed(0)} mm above the road at drive ${drive}`)
+    assert.ok(lowest < 0.015, `the back foot stays ${(lowest * 1000).toFixed(0)} mm above the road at drive ${drive}`)
   }
 })
 
@@ -112,12 +118,13 @@ test('an impossible takes the board once around her back foot, clear of her sole
 test('a board in her hand touches it, and in a benihana her front foot too', () => {
   for (const { name, pose: shape, hold } of BOARD_STYLES.air) {
     if (!hold) continue
-    body.solve(shape, 0, 0)
-    const position = new Vector3(), quaternion = new Quaternion(), hand = body.rig.position(`middle${hold.hand}`)
+    const position = new Vector3(), quaternion = new Quaternion()
+    body.solve(shape, 0, 0, { position, quaternion }, 0, 1)
+    const hand = body.rig.position(`middle${hold.hand}`)
     carry(hold, hand, 1, position, quaternion)
     assert.ok(new Vector3(...hold.at).applyQuaternion(quaternion).add(position).distanceTo(hand) < 1e-6, name)
     if (name !== 'benihana') continue
-    const front = standsOn(body.rig, 'L', new Vector3()).add(new Vector3(0, DECK_HEIGHT, 0)).sub(position).applyQuaternion(quaternion.invert())
+    const front = sole('L').sub(position).applyQuaternion(quaternion.invert())
     assert.ok(Math.abs(front.x) < 0.06 && Math.abs(front.y) < 0.05 && front.z < -0.12 && front.z > -0.3, `her front foot is at ${front.toArray().map(v => Math.round(v * 1000))} mm on the board`)
   }
 })
@@ -171,24 +178,22 @@ test('she is back on the board before the shortest jump with a tap in it ends', 
   assert.ok(flipTime(rest) < rest, `the flip takes ${flipTime(rest).toFixed(2)} s, and she lands after ${rest.toFixed(2)} s`)
 })
 
-test('drops the wheels and plates of a skate, keeping only what is above the sole', () => {
-  // Two triangles: one entirely below the sole (a wheel), one that reaches above it (the boot).
-  const geometry = new BufferGeometry()
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array([
-    0, 0.02, 0, 0.02, 0.02, 0, 0, 0.05, 0, // below the sole
-    0, 0.2, 0, 0.02, 0.2, 0, 0, 0.3, 0, // above the sole
-  ]), 3))
-  geometry.setIndex([0, 1, 2, 3, 4, 5])
-  pruneForBoard(geometry)
-  assert.deepEqual([...geometry.getIndex()!.array], [3, 4, 5])
+test('both soles lie flat against the tilted deck, including on the steepest grinds', () => {
+  for (const { name, pose, tap } of BOARD_GRINDS) for (const shape of [pose, tap.pose]) {
+    const { quaternion } = stand(shape, 0)
+    const up = new Vector3(0, 1, 0).applyQuaternion(quaternion)
+    for (const side of ['L', 'R']) {
+      const soleUp = new Vector3(0, 1, 0).applyQuaternion(body.rig.turn(`foot${side}`))
+      assert.ok(soleUp.angleTo(up) < 0.01, `${name}: ${side} sole cuts across the deck`)
+    }
+  }
 })
 
 test('a long dress lies on the board instead of hanging through it', () => {
   const dressed = new Body(skeleton('flamenco')), { rig } = dressed, cloth = new Strands(rig)
   for (const { name, pose: shape } of BOARD_STYLES.loop) {
-    dressed.solve(shape, 0, 0)
     const position = new Vector3(), quaternion = new Quaternion()
-    plantedPose(standsOn(rig, 'L', new Vector3()), standsOn(rig, 'R', new Vector3()), 0, position, quaternion)
+    dressed.solve(shape, 0, 0, { position, quaternion })
     cloth.reset()
     for (let frame = 0; frame < 60; frame++) cloth.update(1 / 60, new Quaternion(), new Vector3(0, 0, 8), new Vector3(), { position, quaternion })
     for (const joint of rig.names.filter(joint => /^skirt\d+_[234]$/.test(joint))) {

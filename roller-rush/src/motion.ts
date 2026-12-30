@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { Pose } from './moves.ts'
 import { Rig, SIDES, sideSign, type Side } from './rig.ts'
+import { DECK_HEIGHT, plantedPose } from './skateboard.ts'
 
 const X = new T.Vector3(1, 0, 0)
 const Y = new T.Vector3(0, 1, 0)
@@ -13,6 +14,9 @@ const AXLE_FRONT = -0.116
 const AXLE_BACK = 0.028
 const AXLE_HALF_WIDTH = 0.0475
 const WHEEL_RADIUS = 0.031
+const FOOT_CENTRE = (AXLE_FRONT + AXLE_BACK) / 2
+/** A flat sole spans the shallow concave of the grip. */
+const CUP = 0.003
 /** Degrees by which a boot gives sideways at the ankle, and by which its trucks tilt before the outer wheels lift. */
 const ANKLE_GIVE = 6
 const TRUCK_GIVE = 8
@@ -35,6 +39,11 @@ function stiff(angle: number, give: number): number {
 }
 
 type ArmParts = { upper: T.Quaternion; fore: T.Quaternion; hand: T.Quaternion; alignHand: T.Quaternion }
+type Deck = Pick<T.Object3D, 'position' | 'quaternion'>
+
+function legParts() {
+  return { knee: new T.Vector3(), sole: new T.Vector3(), foot: new T.Quaternion(), axle: new T.Quaternion() }
+}
 
 /** Turns a set of channels into joint rotations, with skates kept exactly on the ground. */
 export class Body {
@@ -42,6 +51,8 @@ export class Body {
   private readonly hips: T.Vector3
   private readonly torso = new T.Quaternion()
   private readonly arms: Record<Side, ArmParts>
+  private readonly legs = { L: legParts(), R: legParts() }
+  private readonly normal = new T.Vector3()
   private readonly ankleHeight: number
   /** From the hip to the ankle, just short of straight. */
   private readonly legLength: number
@@ -63,7 +74,7 @@ export class Body {
   }
 
   /** `lean` tips the whole body into a turn while the skates stay flat. Positive leans left. */
-  solve(p: Pose, lean: number, bounce: number): void {
+  solve(p: Pose, lean: number, bounce: number, deck?: Deck, stepped = 0, free = 0): void {
     const { rig } = this
     const tilt = lean * DEGREES
     const height = this.hips.y + p.hipY + bounce
@@ -75,8 +86,16 @@ export class Body {
     rig.bend('neck', turn(q2, p.headPitch * 0.42, p.headYaw * 0.4, p.headRoll * 0.4))
     rig.bend('head', turn(q2, p.headPitch * 0.58, p.headYaw * 0.6, p.headRoll * 0.6 - lean * 0.35))
     this.torso.copy(rig.turn('chest'))
+    for (const side of SIDES) this.leg(p, side, pelvis)
+    if (deck) this.plant(deck, stepped, free)
     for (const side of SIDES) {
-      this.leg(p, side, pelvis)
+      const { knee, foot, axle } = this.legs[side], sign = sideSign(side)
+      rig.reach(`thigh${side}`, `shin${side}`, `foot${side}`, this.ankles[side], knee)
+      const straight = q1.setFromAxisAngle(Y, sign * TOE_OUT_AT_REST)
+      rig.orient(`foot${side}`, foot.multiply(straight))
+      const spin = axle.multiply(straight).multiply(q1.setFromAxisAngle(v1.set(1, 0, 0).applyAxisAngle(Y, -sign * TOE_OUT_AT_REST), -this.wheelSpin))
+      rig.orient(`wheelF${side}`, spin)
+      rig.orient(`wheelB${side}`, spin)
       this.arm(p, side)
     }
   }
@@ -86,8 +105,8 @@ export class Body {
     const sign = sideSign(side)
     const pitch = p[`footPitch${side}`], yaw = -sign * p[`footYaw${side}`]
     const heading = new T.Quaternion().setFromAxisAngle(Y, yaw * DEGREES), level = turn(new T.Quaternion(), pitch, yaw, 0)
-    const foot = new T.Quaternion(), axle = new T.Quaternion()
-    const knee = new T.Vector3(sign * Math.sin((p[`knee${side}`] + p[`footYaw${side}`] * 0.5) * DEGREES), 0, -1)
+    const { foot, axle, knee } = this.legs[side]
+    knee.set(sign * Math.sin((p[`knee${side}`] + p[`footYaw${side}`] * 0.5) * DEGREES), 0, -1)
     knee.applyQuaternion(q2.setFromAxisAngle(Y, Math.atan2(pelvis.y, pelvis.w) * 2)).normalize()
     // Close to a straight-forward leg the pole and the leg line up, so lift the pole.
     knee.y += 0.35
@@ -139,12 +158,36 @@ export class Body {
       const { second } = rig.bow(`thigh${side}`, `shin${side}`, `foot${side}`, target, knee)
       roll = stiff(Math.asin(v1.copy(second).applyQuaternion(q1.copy(level).invert()).x) / DEGREES, ANKLE_GIVE) - sign * p[`footRoll${side}`]
     }
-    rig.reach(`thigh${side}`, `shin${side}`, `foot${side}`, target, knee)
-    const straight = q1.setFromAxisAngle(Y, sign * TOE_OUT_AT_REST)
-    rig.orient(`foot${side}`, foot.multiply(straight))
-    const spin = axle.multiply(straight).multiply(q1.setFromAxisAngle(v1.set(1, 0, 0).applyAxisAngle(Y, -sign * TOE_OUT_AT_REST), -this.wheelSpin))
-    rig.orient(`wheelF${side}`, spin)
-    rig.orient(`wheelB${side}`, spin)
+  }
+
+  /** Keep the authored contact points, but align each sneaker to their common plane before solving the knees. */
+  private plant(deck: Deck, stepped: number, free: number): void {
+    const { legs, ankles, ankleHeight, normal } = this
+    for (const side of SIDES) {
+      const { sole, foot } = legs[side]
+      sole.set(0, -ankleHeight, FOOT_CENTRE).applyQuaternion(foot).add(ankles[side])
+      sole.y -= WHEEL_RADIUS + Math.abs(v1.copy(Z).applyQuaternion(foot).y) * (AXLE_BACK - AXLE_FRONT) / 2
+    }
+    plantedPose(legs.L.sole, legs.R.sole, stepped, deck.position, deck.quaternion)
+    normal.copy(Y).applyQuaternion(deck.quaternion)
+    const height = ankleHeight + WHEEL_RADIUS - DECK_HEIGHT
+    for (const side of SIDES) {
+      const { sole, foot } = legs[side], target = ankles[side]
+      const onGrip = (1 - free) * (side === 'L' ? 1 : 1 - stepped)
+      const flat = q1.setFromUnitVectors(v1.copy(Y).applyQuaternion(foot), normal).multiply(foot)
+      foot.slerp(flat, onGrip)
+      sole.y += DECK_HEIGHT
+      sole.addScaledVector(normal, CUP).sub(v1.set(0, -height, FOOT_CENTRE).applyQuaternion(flat))
+      target.lerp(sole, onGrip)
+      if (side === 'R' && stepped > 0) {
+        // The end of a sneaker reaches beyond the old axle. Rock from heel to toe without sinking into the road.
+        const slope = v1.copy(Z).applyQuaternion(foot).y, width = Math.abs(v1.copy(X).applyQuaternion(foot).y)
+        const up = v1.copy(Y).applyQuaternion(foot).y
+        const lowest = Math.min(0.06 * slope - 0.03 * width, -0.133 * slope - 0.047 * width, -0.177 * slope + 0.007 * up - 0.018 * width)
+        // Allow for the rounded rubber between the three support points.
+        target.y = Math.max(target.y, height * up - lowest + 0.002)
+      }
+    }
   }
 
   private arm(p: Pose, side: Side): void {
@@ -188,12 +231,4 @@ export class Body {
     this.rig.bend(`thumb${side}`, turn(q2, 0, sign * curl * 0.25, -sign * curl * 0.3))
     this.rig.bend(`thumbTip${side}`, q2.setFromAxisAngle(Z, -sign * curl * 0.5 * DEGREES))
   }
-}
-
-/** The point on the ground below the middle of a foot, where the wheels of a skate would touch it. */
-export function standsOn(rig: Rig, side: Side, out: T.Vector3): T.Vector3 {
-  const front = rig.position(`wheelF${side}`), back = rig.position(`wheelB${side}`)
-  out.addVectors(front, back).multiplyScalar(0.5)
-  out.y = Math.min(front.y, back.y) - WHEEL_RADIUS
-  return out
 }

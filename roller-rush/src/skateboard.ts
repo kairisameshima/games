@@ -4,10 +4,8 @@ import { FOOT_SPREAD, type BoardSpin, type Hold } from './moves.ts'
 /** What she rides: her skates, or a skateboard. */
 export type Ride = 'skates' | 'board'
 
-/** Rest height, in the `gear` mesh's own space, below which a triangle belongs to a wheel or a plate and not the boot above it. */
-export const SOLE_HEIGHT = 0.103
-/** How far above the ground the top of the grip tape sits: the same height as the sole of a boot, so the board fills the space the wheels left. */
-export const DECK_HEIGHT = SOLE_HEIGHT
+/** Grip height above the road with all four wheels down. */
+export const DECK_HEIGHT = 0.103
 /** Seconds in which the board turns below her: as long as the rest of the jump allows, less the time to land on it. */
 const FLIP_TIME = { least: 0.12, most: 0.42, spare: 0.05 }
 /** How far it drops away from her feet meanwhile. It is as wide as this on its edge, so it clears them. */
@@ -17,99 +15,16 @@ const DEG = Math.PI / 180
 const TRUCK_TURN = 20
 export const DECK_WIDTH = 0.205
 export const DECK_LENGTH = 0.8
-const THICKNESS = 0.012
-/** Half the flat middle of the deck, beyond which the nose and tail curl up. */
-const FLAT = 0.27
-const WHEEL_RADIUS = 0.027
-const WHEEL_WIDTH = 0.018
-const TRUCK_SPAN = 0.56
-const TRUCK_WIDTH = 0.13
+export const THICKNESS = 0.012
+export const TRUCK_SPAN = 0.56
+export const WHEEL_OFFSET = 0.082
 
 /** Where the two rear wheels touch the road, seen from the middle of the grip. */
-export const REAR_WHEELS: readonly T.Vector3[] = [-1, 1].map(side => new T.Vector3(side * TRUCK_WIDTH / 2, -DECK_HEIGHT, TRUCK_SPAN / 2))
+export const REAR_WHEELS: readonly T.Vector3[] = [-1, 1].map(side => new T.Vector3(side * WHEEL_OFFSET, -DECK_HEIGHT, TRUCK_SPAN / 2))
 
 const UP = new T.Vector3(0, 1, 0)
 const ALONG = new T.Vector3(0, 0, 1)
 const ACROSS = new T.Vector3(1, 0, 0)
-
-/** Removes the triangles of a boot mesh that belong to its wheels and plates, in place, so skates become plain shoes. */
-export function pruneForBoard(geometry: T.BufferGeometry): void {
-  const position = geometry.getAttribute('position')
-  const index = geometry.getIndex()
-  if (!index) return
-  const kept: number[] = []
-  for (let i = 0; i < index.count; i += 3) {
-    const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)]
-    if (Math.max(position.getY(a), position.getY(b), position.getY(c)) > SOLE_HEIGHT) kept.push(a, b, c)
-  }
-  geometry.setIndex(kept)
-}
-
-function paint(color: number, metalness: number, roughness: number): T.MeshStandardMaterial {
-  return new T.MeshStandardMaterial({ color, metalness, roughness })
-}
-
-/** A grain of sandpaper speckle for the grip tape, dark with a few lighter flecks. */
-function gripTexture(): T.CanvasTexture {
-  const canvas = document.createElement('canvas')
-  canvas.width = 64
-  canvas.height = 256
-  const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#17181b'
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
-  for (let i = 0; i < 2600; i++) {
-    const shade = 20 + Math.random() * 30
-    ctx.fillStyle = `rgba(${shade + 10}, ${shade + 10}, ${shade + 14}, ${0.25 + Math.random() * 0.35})`
-    ctx.fillRect(Math.random() * canvas.width, Math.random() * canvas.height, 1, 1)
-  }
-  const texture = new T.CanvasTexture(canvas)
-  texture.colorSpace = T.SRGBColorSpace
-  return texture
-}
-
-/** A bold graphic in the outfit's wheel colour, seen on the underside when she flips. */
-function graphicTexture(color: number): T.CanvasTexture {
-  const canvas = document.createElement('canvas')
-  canvas.width = 64
-  canvas.height = 256
-  const ctx = canvas.getContext('2d')!
-  const hex = `#${color.toString(16).padStart(6, '0')}`
-  ctx.fillStyle = '#0c0c10'
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
-  ctx.fillStyle = hex
-  ctx.beginPath()
-  ctx.moveTo(canvas.width / 2, 6)
-  for (let i = 0; i <= 12; i++) {
-    const t = i / 12, y = 6 + t * (canvas.height - 12), spread = 10 + 20 * Math.sin(t * Math.PI)
-    ctx.lineTo(canvas.width / 2 + spread, y)
-  }
-  for (let i = 12; i >= 0; i--) {
-    const t = i / 12, y = 6 + t * (canvas.height - 12), spread = 10 + 20 * Math.sin(t * Math.PI)
-    ctx.lineTo(canvas.width / 2 - spread, y)
-  }
-  ctx.closePath()
-  ctx.fill()
-  const texture = new T.CanvasTexture(canvas)
-  texture.colorSpace = T.SRGBColorSpace
-  return texture
-}
-
-/** A deck with round ends that curl up, slightly hollow across. */
-function deckGeometry(): T.BufferGeometry {
-  const geometry = new T.BoxGeometry(DECK_WIDTH, THICKNESS, DECK_LENGTH, 10, 1, 64), position = geometry.getAttribute('position'), straight = DECK_LENGTH / 2 - DECK_WIDTH / 2
-  for (let i = 0; i < position.count; i++) {
-    const z = position.getZ(i), round = Math.sqrt(Math.max(0, 1 - (Math.max(0, Math.abs(z) - straight) / (DECK_WIDTH / 2)) ** 2)), x = position.getX(i) * round
-    const beyond = Math.max(0, Math.abs(z) - FLAT)
-    // Steep at first and then straight, like pressed wood.
-    const kick = 0.42 * (beyond - 0.03 * (1 - Math.exp(-beyond / 0.03)))
-    position.setX(i, x)
-    position.setY(i, position.getY(i) + kick + (x / (DECK_WIDTH / 2)) ** 2 * 0.005)
-  }
-  // Her soles rest on the flat part of the top.
-  geometry.translate(0, -THICKNESS / 2, 0)
-  geometry.computeVertexNormals()
-  return geometry
-}
 
 export type RideModel = {
   group: T.Group
@@ -118,70 +33,6 @@ export type RideModel = {
   /** All four, for rolling. */
   wheels: readonly T.Mesh[]
   dispose(): void
-}
-
-/** Builds the board as a standalone object: a deck, two trucks and four wheels that turn. */
-export function createSkateboard(wheelColor: number): RideModel {
-  const group = new T.Group()
-  const grip = gripTexture(), graphic = graphicTexture(wheelColor)
-  const deck = new T.Mesh(deckGeometry(), [
-    paint(0x2a2a30, 0.1, 0.8), paint(0x2a2a30, 0.1, 0.8),
-    weather(grip, 0x17181b), weather(graphic, wheelColor),
-    paint(wheelColor, 0.2, 0.55), paint(wheelColor, 0.2, 0.55),
-  ])
-  deck.castShadow = deck.receiveShadow = true
-  group.add(deck)
-
-  const truckMaterial = paint(0xb6bac2, 0.85, 0.3)
-  const wheelMaterial = paint(0xf2f2f2, 0.05, 0.4)
-  const wheelGeometry = new T.CylinderGeometry(WHEEL_RADIUS, WHEEL_RADIUS, WHEEL_WIDTH, 16).rotateZ(Math.PI / 2)
-  const hangerGeometry = new T.BoxGeometry(TRUCK_WIDTH, 0.02, 0.03)
-  const kingpinGeometry = new T.CylinderGeometry(0.009, 0.013, 0.05, 8)
-  const baseplateGeometry = new T.BoxGeometry(0.05, 0.016, 0.07)
-
-  const trucks: T.Group[] = []
-  const wheels: T.Mesh[] = []
-  for (const z of [-TRUCK_SPAN / 2, TRUCK_SPAN / 2]) {
-    const pivot = new T.Group()
-    pivot.position.set(0, -2 * THICKNESS, z)
-    const baseplate = new T.Mesh(baseplateGeometry, truckMaterial)
-    baseplate.position.y = 0.008
-    const kingpin = new T.Mesh(kingpinGeometry, truckMaterial)
-    kingpin.position.y = -0.01
-    kingpin.rotation.z = 0.35 * Math.sign(z || 1)
-    const hanger = new T.Mesh(hangerGeometry, truckMaterial)
-    hanger.position.y = -0.028
-    pivot.add(baseplate, kingpin, hanger)
-    for (const x of [-TRUCK_WIDTH / 2 + 0.01, TRUCK_WIDTH / 2 - 0.01]) {
-      const wheel = new T.Mesh(wheelGeometry, wheelMaterial)
-      wheel.position.set(x, -0.028, 0)
-      wheel.castShadow = true
-      pivot.add(wheel)
-      wheels.push(wheel)
-    }
-    group.add(pivot)
-    trucks.push(pivot)
-  }
-
-  return {
-    group, trucks, wheels,
-    dispose(): void {
-      deck.geometry.dispose()
-      for (const material of deck.material as T.Material[]) material.dispose()
-      grip.dispose()
-      graphic.dispose()
-      truckMaterial.dispose()
-      wheelMaterial.dispose()
-      wheelGeometry.dispose()
-      hangerGeometry.dispose()
-      kingpinGeometry.dispose()
-      baseplateGeometry.dispose()
-    },
-  }
-}
-
-function weather(map: T.Texture, color: number): T.MeshStandardMaterial {
-  return new T.MeshStandardMaterial({ map, color, roughness: 0.82, metalness: 0 })
 }
 
 const basisX = new T.Vector3()
@@ -260,14 +111,12 @@ const REST_SPEED = 0.25
  */
 export class Flyaway {
   readonly group = new T.Group()
-  private readonly model: RideModel
   private readonly velocity: T.Vector3
   private readonly spin: T.Vector3
   private readonly restHeight: number
   private settled = false
 
   constructor(model: RideModel, position: T.Vector3, quaternion: T.Quaternion, velocity: T.Vector3, restHeight: number) {
-    this.model = model
     model.group.position.set(0, 0, 0)
     model.group.quaternion.identity()
     this.group.add(model.group)
@@ -302,9 +151,5 @@ export class Flyaway {
     this.velocity.x *= 0.7
     this.velocity.z *= 0.7
     this.spin.multiplyScalar(0.6)
-  }
-
-  dispose(): void {
-    this.model.dispose()
   }
 }

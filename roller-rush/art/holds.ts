@@ -16,9 +16,11 @@ const rig = skeleton('egirl'), body = new Body(rig), strands = new Strands(rig)
 const joints = ['hips', 'spine', 'chest', 'thighL', 'thighR', 'briefL', 'briefR', 'thighTwistL', 'thighTwistR', 'shinL', 'shinR']
 const still = new T.Vector3(), facing = new T.Quaternion()
 
+const board = { position: new T.Vector3(), quaternion: new T.Quaternion() }
+
 // Remove the translation and rotation of the whole pelvis, not the motion of a leg within it.
-function solve(pose: Pose, lean: number) {
-  body.solve(pose, lean, 0)
+function solve(pose: Pose, lean: number, riding = false, free = false) {
+  body.solve(pose, lean, 0, riding ? board : undefined, 0, free ? 1 : 0)
   strands.update(0, facing, still, still)
   const inverse = rig.turn('hips').clone().invert()
   return joints.map(name => {
@@ -29,9 +31,10 @@ function solve(pose: Pose, lean: number) {
 }
 
 const frames: { name: string; mirrored: boolean; matrices: number[][] }[] = []
-function hold(name: string, pose: Pose, lean = 0) {
-  frames.push({ name, mirrored: false, matrices: solve(pose, lean) })
-  if (!name.startsWith('board-')) frames.push({ name, mirrored: true, matrices: solve(mirror(pose), -lean) })
+function hold(name: string, pose: Pose, lean = 0, free = false) {
+  const riding = name.startsWith('board-')
+  frames.push({ name, mirrored: false, matrices: solve(pose, lean, riding, free) })
+  if (!riding) frames.push({ name, mirrored: true, matrices: solve(mirror(pose), -lean) })
 }
 
 hold('stand', STAND)
@@ -76,7 +79,7 @@ for (const { name, pose, tap } of BOARD_GRINDS) {
   hold(`board-${name}`, pose)
   hold(`board-${name} tap`, tap.pose)
 }
-for (const [stage, styles] of Object.entries(BOARD_STYLES)) for (const style of styles) hold(`board-${stage}-${style.name}`, style.pose)
+for (const [stage, styles] of Object.entries(BOARD_STYLES)) for (const style of styles) hold(`board-${stage}-${style.name}`, style.pose, 0, !!(style.hold || style.boardSpin))
 for (const grab of BOARD_GRABS) hold('board-grab-' + grab.trick, grab.pose)
 for (const style of BOARD_ULTIMATES) hold('board-ultimate-' + style.name, style.pose)
 

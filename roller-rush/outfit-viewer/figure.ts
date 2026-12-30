@@ -22,6 +22,7 @@ type Inside = {
   closet: Map<string, unknown>
   performer: {
     root: T.Group
+    skater: { root: T.Object3D }
     outfit: Outfit
     trick: Trick
     style: Style
@@ -35,6 +36,7 @@ type Inside = {
     ride: Ride
     flipped: number
     flipping: number
+    reversed: boolean
     stepping: (run: Run) => number
     upended: (run: Run) => boolean
     update: (run: Run, time: number, dt: number, ready: boolean, gaze: T.Vector2) => boolean
@@ -157,6 +159,7 @@ export class Figure {
 
   private situate(): void {
     const { run, move, inside: { performer } } = this
+    performer.skater.root.visible = move.id !== 'board-deck'
     run.speed = (move.speed ?? 0) * METER
     run.lean = move.lean ?? 0
     run.tilt = move.tilt ?? 0
@@ -166,6 +169,7 @@ export class Figure {
     if (move.style) performer.style = move.style
     if (move.board) performer.style = { pose: STAND, ...move.style, name: move.name, boardSpin: move.board.spin }
     performer.flipped = move.board?.spin ? turnedBoard(this.playhead / move.seconds) : 1
+    performer.reversed = performer.flipped === 1 && !Number.isInteger(move.board?.spin?.yaw ?? 0)
     const share = this.playhead / move.seconds
     // A board in her hand leaves her feet and comes back within a jump. One that she lies on stays there.
     performer.styled = move.style?.turn || move.style?.trick ? share : !move.style?.hold ? 1 : move.style.hold.hand ? turnedBoard(share) : 0.45

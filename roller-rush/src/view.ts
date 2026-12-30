@@ -134,7 +134,7 @@ export class ChaseView {
     this.guard = new Guard(kit)
     this.track = track
     this.gadgets = gadgets
-    this.performer = new Performer(skater, ride)
+    this.performer = new Performer(skater)
     const { shadow } = this.sun
     this.sun.castShadow = true
     shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE)
@@ -202,7 +202,7 @@ export class ChaseView {
     this.wanted = closetKey(outfit.id, ride)
     const skater = await this.prepare(outfit, ride)
     if (this.wanted !== closetKey(outfit.id, ride)) return
-    this.performer.wear(skater, twirl, ride)
+    this.performer.wear(skater, twirl)
     this.tidy()
   }
 

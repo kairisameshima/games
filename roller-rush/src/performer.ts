@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { GRINDS } from './clips.ts'
 import { facing, newSpot, spotAt } from './coils.ts'
-import { Body, standsOn } from './motion.ts'
+import { Body } from './motion.ts'
 import {
   APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRABS, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_POP, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_ULTIMATES,
   balancing, boardFlipShape, boardGrabShape, boardPush, boardPushTime, pushing, CARVE_RIGHT, CHANNELS, DUCK, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, strideTime, STYLES, TRICK_NAMES, TRICKS, trickShape, trickTurn, TWIRL, quick, ULTIMATES, waver,
@@ -14,7 +14,7 @@ import { clamp, groundAt, HALF_TRACK, HEIGHT, LANE_WIDTH, loopAt, METER } from '
 import type { Run, Stage } from './run.ts'
 import type { Skater } from './skater.ts'
 import type { Clothing } from './underlayer.ts'
-import { carry, createSkateboard, flipOver, flipTime, Flyaway, plantedPose, REAR_WHEELS, steer, upend, type Ride, type RideModel } from './skateboard.ts'
+import { carry, flipOver, flipTime, Flyaway, REAR_WHEELS, steer, upend, type Ride, type RideModel } from './skateboard.ts'
 import { Strands } from './strands.ts'
 import { Tumble, type Terrain } from './tumble.ts'
 import { SEA_LEVEL } from './water.ts'
@@ -72,8 +72,6 @@ LOOSE.headRoll = [3.6, 0.6]
 
 const CARVE_LEFT = mirror(CARVE_RIGHT)
 const RIDE_LEFT = mirror(RIDE_RIGHT)
-const FRONT = new T.Vector3()
-const BACK = new T.Vector3()
 
 /** Whether a trick with the board needs more than the shortest jump. */
 function slow({ boardSpin, hold }: Style): boolean {
@@ -111,14 +109,13 @@ export class Performer {
   /** Angle at which the player has turned her on the wardrobe screen. */
   heading = 0
   /** What she rides. Changes only at the far side of a twirl, together with her clothes. */
-  ride: Ride = 'skates'
+  get ride(): Ride { return this.skater.board ? 'board' : 'skates' }
   private skater: Skater
   private clothing: Clothing = 'shorts'
   private body: Body
   private strands: Strands
   /** Clothes to change into at the far side of a twirl. */
   private next: Skater | null = null
-  private nextRide: Ride = 'skates'
   private twirl = 1
   /** An outfit to free as soon as she has changed out of it. */
   private discarded: Skater | null = null
@@ -129,6 +126,8 @@ export class Performer {
   /** How far a flip of the board is, from 0 to 1, and how many seconds it takes. */
   private flipped = 1
   private flipping = 1
+  /** A shove-it lands tail first. Keep the directional print turned through the next trick. */
+  private reversed = false
   /** 1 while her back foot is off the board, on the road. */
   private stepped = 0
   /** 1 while the board lies upside down on a rail. */
@@ -191,15 +190,14 @@ export class Performer {
   private started = 0
   private readonly eyes = new T.Quaternion()
 
-  constructor(skater: Skater, ride: Ride) {
+  constructor(skater: Skater) {
     this.root.rotation.order = 'YXZ'
     this.root.add(skater.root)
     this.skater = skater
     this.rig = skater.rig
     this.body = new Body(this.rig)
     this.strands = new Strands(this.rig)
-    this.nextRide = ride
-    this.equip(ride)
+    this.equip()
   }
 
   get outfit(): Outfit {
@@ -216,9 +214,8 @@ export class Performer {
   }
 
   /** Changes clothes, and with them the ride. With `twirl` it happens while her back is turned, otherwise at once. */
-  wear(skater: Skater, twirl: boolean, ride: Ride): void {
-    this.next = skater === this.skater && ride === this.ride ? null : skater
-    this.nextRide = ride
+  wear(skater: Skater, twirl: boolean): void {
+    this.next = skater === this.skater ? null : skater
     if (!twirl) this.change()
   }
 
@@ -244,22 +241,15 @@ export class Performer {
     this.strands = new Strands(this.rig)
     this.discarded?.dispose()
     this.discarded = null
-    this.equip(this.nextRide)
+    this.equip()
     return true
   }
 
-  /** Puts the board on, or away, to match `ride`. */
-  private equip(ride: Ride): void {
-    this.ride = ride
-    if (this.board) {
-      this.root.remove(this.board.group)
-      this.board.dispose()
-      this.board = null
-    }
-    if (ride === 'board') {
-      this.board = createSkateboard(this.skater.outfit.wheels)
-      this.root.add(this.board.group)
-    }
+  /** The board stays with its outfit in the closet, even after a crash. */
+  private equip(): void {
+    if (this.board) this.root.remove(this.board.group)
+    this.board = this.skater.board
+    if (this.board) this.root.add(this.board.group)
   }
 
   /** Back to the start of a run, or to the title screen where she faces the player. */
@@ -270,10 +260,9 @@ export class Performer {
     this.tumble = null
     if (this.flyaway) {
       this.root.remove(this.flyaway.group)
-      this.flyaway.dispose()
       this.flyaway = null
     }
-    if (this.ride === 'board' && !this.board) this.equip('board')
+    if (this.ride === 'board' && !this.board) this.equip()
     this.state = title ? 'idle' : 'stride'
     this.facing = title ? Math.PI : 0
     this.started = title ? 0 : 1
@@ -281,7 +270,9 @@ export class Performer {
     this.landing = LANDING_TIME
     this.styled = 1
     this.phase = 0.12
-    this.over = this.held = 0
+    this.over = this.held = this.stepped = 0
+    this.flipped = 1
+    this.reversed = false
     this.wasGrounded = true
     this.hasLast = false
     this.strands.reset()
@@ -354,17 +345,15 @@ export class Performer {
     return this.state === 'stride' && run.crouch === 0 ? pushing(this.phase, this.drive) * (1 - this.turning(run)) : 0
   }
 
-  /** Lays the board below her feet, or turns it there in a flip. */
-  private placeBoard(run: Run, dt: number): void {
+  /** The feet set the resting plane. Spins and hand holds leave it after the limbs have been solved. */
+  private placeBoard(): void {
     const board = this.board!, { position, quaternion } = board.group
-    this.stepped = T.MathUtils.damp(this.stepped, this.stepping(run), 120, dt)
-    plantedPose(standsOn(this.rig, 'L', FRONT), standsOn(this.rig, 'R', BACK), this.stepped, position, quaternion)
-    steer(board, this.lean / 21, this.body.wheelSpin)
-    this.flipped = Math.min(1, this.flipped + dt / this.flipping)
+    const direction = this.reversed ? -1 : 1
+    steer(board, direction * this.lean / 21, direction * this.body.wheelSpin)
     if (this.over > 0) upend(smooth(0, 1, this.over), UPEND_LIFT * Math.sin(Math.PI * this.over), position, quaternion)
     if (this.flipped < 1 && this.style.boardSpin) flipOver(this.style.boardSpin, this.flipped, position, quaternion)
-    this.held = T.MathUtils.damp(this.held, this.carrying(), 60, dt)
     if (this.hold && this.held > 0.001) carry(this.hold, this.hold.hand ? this.rig.position(`middle${this.hold.hand}`) : this.holder.set(0, 0, 0), this.held, position, quaternion)
+    if (this.reversed) board.group.rotateY(Math.PI)
   }
 
   /** How far the trick on show takes the board from her feet. They are back on it well before it ends. */
@@ -402,7 +391,11 @@ export class Performer {
   soles(out: readonly T.Vector3[]): void {
     if (this.board) {
       const { position, quaternion } = this.board.group
-      for (const [i, wheel] of REAR_WHEELS.entries()) out[i].copy(wheel).applyQuaternion(quaternion).add(position).applyMatrix4(this.root.matrixWorld)
+      for (const [i, wheel] of REAR_WHEELS.entries()) {
+        out[i].copy(wheel)
+        if (this.reversed) out[i].set(-wheel.x, wheel.y, -wheel.z)
+        out[i].applyQuaternion(quaternion).add(position).applyMatrix4(this.root.matrixWorld)
+      }
       return
     }
     for (const [i, side] of (['L', 'R'] as const).entries()) {
@@ -524,10 +517,21 @@ export class Performer {
     this.look(run, s, ready, gaze, dt, time)
     // Knees that are bent all the way have nothing left to give on impact.
     const give = 1 - Math.max(run.crouch, run.grinding || this.styled < 1 ? smooth(0.3, 0.6, -this.shown.hipY) : 0)
-    this.body.solve(this.shown, this.lean, Math.min(0, this.bounce) * give + 0.4 * Math.max(0, this.bounce))
+    let free = 0
+    if (this.board) {
+      this.stepped = T.MathUtils.damp(this.stepped, this.stepping(run), 120, dt)
+      this.held = T.MathUtils.damp(this.held, this.carrying(), 60, dt)
+      if (this.flipped < 1) {
+        this.flipped = Math.min(1, this.flipped + dt / this.flipping)
+        if (this.flipped === 1 && this.style.boardSpin && !Number.isInteger(this.style.boardSpin.yaw)) this.reversed = !this.reversed
+      }
+      free = Math.max(this.held, smooth(0, 0.2, Math.min(this.flipped, 1 - this.flipped)))
+    }
+    const bounce = Math.min(0, this.bounce) * give + 0.4 * Math.max(0, this.bounce)
+    this.body.solve(this.shown, this.lean, bounce, this.board?.group, this.stepped, free)
     this.place(run, s, dt)
     this.face(run, ready, dt, time)
-    if (this.board) this.placeBoard(run, dt)
+    if (this.board) this.placeBoard()
     this.sway(calm, dt)
     this.rig.apply()
     this.skater.fit?.update(this.rig)

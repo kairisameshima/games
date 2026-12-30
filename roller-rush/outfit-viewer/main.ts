@@ -50,6 +50,7 @@ const playButton = element<HTMLButtonElement>('#play'), slider = element<HTMLInp
 const arrowButton = element('#arrow')
 const bust = element<HTMLInputElement>('#bust'), bustValue = element<HTMLOutputElement>('#bust-value')
 const resetBust = element<HTMLButtonElement>('#reset-bust'), torso = element<HTMLInputElement>('#torso')
+const gear = document.querySelectorAll<HTMLButtonElement>('#gear button')
 
 const outfitButtons = new Map<OutfitId, HTMLButtonElement>()
 const swatchButtons: HTMLButtonElement[] = []
@@ -71,12 +72,12 @@ const first = OUTFITS.find(({ id }) => id === start.get('outfit'))?.id ?? 'class
 worn[first] = builds[first]
 const figure = await Figure.load(canvas, first)
 bust.max = String(MAX_BUST_MM)
-torso.checked = start.get('view') === 'torso'
-const firstYaw = Number(start.get('yaw') ?? defaultYaw())
-frameAt(Number.isFinite(firstYaw) ? firstYaw : defaultYaw())
 setBust(Number(start.get('bust') ?? DEFAULT_BUST_MM))
 figure.strike(moveNamed(start.get('pose') ?? 't'))
 if (figure.misplaced) await figure.wear(first)
+torso.checked = start.get('view') === 'torso' && !closeUp(figure.move)
+const firstYaw = Number(start.get('yaw') ?? defaultYaw())
+frameAt(Number.isFinite(firstYaw) ? firstYaw : defaultYaw())
 
 async function ask<Answer>(address: string, body?: unknown): Promise<Answer> {
   const reply = await fetch(`/api/${address}`, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -126,12 +127,24 @@ function setBust(mm: number): void {
   stale = true
 }
 
+function closeUp(move: Move): boolean {
+  return move.id === 'board-shoes' || move.id === 'board-deck'
+}
+
 function defaultYaw(): number {
+  if (figure.move.id === 'board-shoes') return 0.7
+  if (figure.move.id === 'board-deck') return Math.PI
   return torso.checked ? THREE_QUARTER : 0
 }
 
 function frameAt(yaw = defaultYaw()): void {
-  figure.aim = { yaw, ...structuredClone(torso.checked ? TORSO : WHOLE_BODY) }
+  const aspect = stage.clientWidth / stage.clientHeight
+  if (figure.move.id === 'board-shoes') {
+    figure.aim = { yaw, pitch: 0.31, distance: Math.max(1.4, 1.55 / aspect), target: [0, 0.16, -0.025] }
+  } else if (figure.move.id === 'board-deck') {
+    const width = 0.59 + 1.34 * Math.abs(Math.sin(yaw))
+    figure.aim = { yaw, pitch: 1.32, distance: Math.max(1.94, width / aspect), target: [0, 0.045, -0.025] }
+  } else figure.aim = { yaw, ...structuredClone(torso.checked ? TORSO : WHOLE_BODY) }
   stale = true
 }
 
@@ -165,7 +178,10 @@ async function wear(id: OutfitId, fresh = false): Promise<void> {
 }
 
 function strike(move: Move, playhead = 0): void {
+  const reframe = closeUp(figure.move) || closeUp(move)
+  if (closeUp(move)) torso.checked = false
   figure.strike(move, playhead)
+  if (reframe) frameAt()
   if (figure.misplaced) void wear(figure.outfit.id)
   refresh()
 }
@@ -190,6 +206,7 @@ function refresh(): void {
     badge.textContent = String(count)
     badge.hidden = count === 0
   }
+  for (const button of gear) button.setAttribute('aria-pressed', String(figure.move.id === button.dataset.gear))
   const pair = [original, alternateOf(original)]
   swatchButtons.forEach((button, i) => {
     const outfit = pair[i]
@@ -250,8 +267,9 @@ async function visit(note: Note): Promise<void> {
   if (figure.outfit.id !== note.outfit) await wear(note.outfit)
   play(false)
   setBust(note.bust ?? 0)
-  figure.aim = structuredClone(note.aim)
   strike(moveNamed(note.pose), note.playhead)
+  figure.aim = structuredClone(note.aim)
+  updateLink()
 }
 
 function makeNote(point: Note['point'], anchor: Anchor | null, tail: Spot): Note {
@@ -526,8 +544,16 @@ resetBust.addEventListener('click', () => {
   setBust(bust.valueAsNumber ? 0 : DEFAULT_BUST_MM)
   updateLink()
 })
+for (const button of gear) {
+  button.addEventListener('click', () => {
+    close()
+    const id = button.dataset.gear!
+    strike(moveNamed(figure.move.id === id ? 'board-stance' : id))
+  })
+}
 torso.addEventListener('change', () => {
-  frameAt()
+  if (closeUp(figure.move)) strike(moveNamed('board-stance'))
+  else frameAt()
   updateLink()
 })
 for (const item of document.querySelectorAll<HTMLButtonElement>('#angles button')) {
@@ -557,7 +583,7 @@ addEventListener('keydown', event => {
   }
   if (event.metaKey || event.ctrlKey || event.altKey) return
   if (event.target instanceof HTMLInputElement && event.target.type === 'range' && event.key.startsWith('Arrow')) return
-  if (event.key === ' ' && (event.target === torso || event.target === resetBust)) return
+  if (event.key === ' ' && (event.target === torso || event.target === resetBust || event.target instanceof HTMLButtonElement && event.target.dataset.gear)) return
   const acts: Record<string, () => void> = {
     ArrowLeft: () => stepPose(-1), ArrowRight: () => stepPose(1),
     ArrowUp: () => void wear(step(ORIGINALS, originalOf(figure.outfit), -1).id), ArrowDown: () => void wear(step(ORIGINALS, originalOf(figure.outfit), 1).id),
@@ -614,6 +640,7 @@ function frame(now: number): void {
 
 new ResizeObserver(() => {
   figure.resize()
+  if (closeUp(figure.move)) frameAt(figure.aim.yaw)
   stale = true
 }).observe(stage)
 

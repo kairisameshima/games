@@ -8,7 +8,8 @@ import { HipFit } from './hip-fit.ts'
 import { loadModel, loadTexture } from './library.ts'
 import type { Dye, Outfit } from './outfits.ts'
 import { Rig, SIDES } from './rig.ts'
-import { pruneForBoard, type Ride } from './skateboard.ts'
+import type * as SkateShop from './skate-shop.ts'
+import type { Ride, RideModel } from './skateboard.ts'
 
 const WEAVE_TILE = 0.06
 const SEQUIN = 0.008
@@ -139,8 +140,10 @@ export class Skater {
   /** From the wheels to the top of whatever is on her helmet. */
   readonly height: number
   private readonly face: T.SkinnedMesh
+  private readonly shoes?: T.SkinnedMesh
+  readonly board: RideModel | null
 
-  private constructor(outfit: Outfit, scene: T.Object3D, materials: Record<string, T.Material>, textures: readonly T.Texture[], ride: Ride, fit: HipFit | undefined) {
+  private constructor(outfit: Outfit, scene: T.Object3D, materials: Record<string, T.Material>, textures: T.Texture[], shop: typeof SkateShop | null, fit: HipFit | undefined) {
     this.fit = fit
     if (fit) {
       fit.shade(materials.cloth, 'briefs')
@@ -157,8 +160,10 @@ export class Skater {
       if (!(node instanceof T.SkinnedMesh) || node === fit?.underlayer.shorts) return
       const kind = (node.material as T.Material).name
       node.material = materials[kind]
-      if (kind === 'gear' || kind === 'shell') softenBoots(node)
-      if (kind === 'gear' && ride === 'board') pruneForBoard(node.geometry)
+      // The diving boots also have fabric straps. Knitted leg warmers on other outfits stay on the shin.
+      if (shop) {
+        if (kind === 'gear' || kind === 'cloth' && (outfit.base ?? outfit.id) === 'diver') shop.removeSkates(node)
+      } else if (kind === 'gear' || kind === 'shell') softenBoots(node)
       node.receiveShadow = true
       // An opaque shadow from the sunglasses would hide the eyes behind them.
       if (kind !== 'lens') {
@@ -177,20 +182,30 @@ export class Skater {
     fitBust(scene)
     // Reads the rest pose, so it has to exist before she moves for the first time.
     this.rig = new Rig(scene, bones)
+    if (shop) {
+      const map = shop.screenprint(outfit, handheld)
+      textures.push(map)
+      const suede = weather(new T.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.78 }), {
+        key: 'skater-shoes', uniforms: heroFill, fragmentPars: fillPars, finish: fill,
+      })
+      this.shoes = shop.laceUp(this.rig, this.face, suede, handheld)
+      this.board = shop.createSkateboard(map, outfit.wheels, handheld)
+    } else this.board = null
   }
 
   /** Frees the graphics memory of an outfit that nobody wears. */
   dispose(): void {
     this.fit?.dispose()
+    this.board?.dispose()
     this.root.traverse(node => {
       if (!(node instanceof T.SkinnedMesh)) return
-      node.geometry.dispose()
+      if (node !== this.shoes) node.geometry.dispose()
       node.skeleton.dispose()
       ;(node.material as T.Material).dispose()
     })
     for (const texture of this.textures) {
       texture.dispose()
-      ;(texture.image as ImageBitmap).close()
+      if (texture.image instanceof ImageBitmap) texture.image.close()
     }
   }
 
@@ -207,9 +222,10 @@ export class Skater {
     // An alternate colourway has no model, relief or mask files of its own; it wears its original's.
     const name = `skater_${outfit.base ?? outfit.id}`
     const paint = `skater_${outfit.id}`
-    const [model, wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks, weave] = await Promise.all([
+    const [model, wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks, weave, shop] = await Promise.all([
       loadModel(name), loadTexture(`${paint}_wear_c`, 'color'), loadTexture(`${name}_wear_n`, 'data'), loadTexture(`${name}_wear_m`, 'data'),
       loadTexture(`${paint}_gear_c`, 'color'), loadTexture(`${name}_gear_n`, 'data'), loadTexture(`${name}_gear_m`, 'data'), sharedWeave(),
+      ride === 'board' ? import('./skate-shop.ts') : null,
     ])
     const { scene } = model
     // Size of the whole clothing atlas, for tiling fabric detail at its true size.
@@ -228,7 +244,7 @@ export class Skater {
       cloth: clothMaterial(wear, outfit, print), head: skinMaterial(wear, true), limbs: skinMaterial(wear, false, fit), gear: gearMaterial(gear), shell: shellMaterial(gear),
       get lens() { return shellMaterial(gear, true) },
       hair: hairMaterial(outfit.dye, outfit.split ?? outfit.dye), eyes: eyeMaterial(centre, (ball.max.y - ball.min.y) / 2, outfit.eyes),
-    }, [wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks], ride, fit)
+    }, [wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks], shop, fit)
   }
 }
 

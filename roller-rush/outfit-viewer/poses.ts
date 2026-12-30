@@ -88,6 +88,8 @@ export const MOVES: readonly Move[] = [
   held('tuck', 'Tuck jump', 'Jumps', APEX[1]),
   held('star', 'Star jump', 'Jumps', APEX[2]),
   onBoard('stance', 'Stance', BOARD_STANCE),
+  held('board-shoes', 'Skate shoes', BOARD_GROUP, BOARD_STANCE, { board: {} }, 0),
+  held('board-deck', 'Deck art', BOARD_GROUP, BOARD_STANCE, { board: { over: true } }, 0),
   { id: 'board-push', name: 'Push', group: BOARD_GROUP, seconds: PUSH_SECONDS, shape: time => boardPush(time / PUSH_SECONDS, CRUISE_DRIVE), speed: 9, board: { stepped: time => pushing(time / PUSH_SECONDS, CRUISE_DRIVE) } },
   onBoard('crouch', 'Crouch', BOARD_CROUCH),
   onBoard('left', 'Carve left', BOARD_CARVE_LEFT, { lean: -0.9 }),
