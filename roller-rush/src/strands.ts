@@ -244,6 +244,7 @@ export class Strands {
    */
   update(dt: number, facing: T.Quaternion, wind: T.Vector3, push: T.Vector3): void {
     const { hair, cape, veil, skirt, loose, body, legs } = this
+    if (this.rig.has('briefL')) this.fitBriefs()
     if (skirt.chains.length) this.place(legs, facing)
     for (const strand of this.all) this.follow(strand, facing)
     if (this.fresh) {
@@ -264,6 +265,17 @@ export class Strands {
     }
     const inverse = facing.clone().invert()
     for (const strand of this.all) this.pose(strand, inverse)
+  }
+
+  private fitBriefs(): void {
+    const { rig, rotation } = this
+    for (const side of SIDES) {
+      rotation.copy(rig.turn('hips')).invert().multiply(rig.turn(`thigh${side}`))
+      // Bisect the bend with the identity quaternion. Choose the forward arc even when the knee
+      // passes vertical in a grind, or the panel flips to the other side of the hip.
+      rotation.w += rotation.w + 0.25 * rotation.x < 0 ? -1 : 1
+      rig.bend(`brief${side}`, rotation.normalize())
+    }
   }
 
   private place(solids: readonly Solid[], facing: T.Quaternion): void {

@@ -8,6 +8,7 @@ import bmesh
 import bpy
 import numpy as np
 from mathutils import Vector
+from mathutils.kdtree import KDTree
 
 sys.path.insert(0, str(Path(__file__).parent))
 import cloth
@@ -25,8 +26,9 @@ LEGS = (rig.THIGH, rig.SHIN)
 # Rings around the waist and the armholes sit at these heights and offsets.
 WAIST, ARMHOLE = 1.004, 0.121
 BOOT_TOP = 0.178
-# The waist of briefs, and their hem at the side of the hip. The back hem is higher than the front for a cheeky cut; the crotch and the centre of the seat stay covered.
 BRIEFS_TOP, BRIEFS_FRONT_HIP, BRIEFS_BACK_HIP = 0.992, 0.955, 0.97
+# Across the leg opening and out from the fabric, in metres. The last row turns back under the edge.
+BRIEF_BINDING = ((0, 0), (0.0015, 0.0007), (0.0035, 0.0007), (0.0045, 0), (0.0045, -0.002), (0.003, -0.009))
 
 Reshape = Callable[[np.ndarray], np.ndarray]
 # Name of a bone, then its parent, head and tail.
@@ -227,21 +229,86 @@ def drape_over_boots(suit: bpy.types.Object, boots: list[bpy.types.Object], gap:
 
 
 def brief_edges(co: np.ndarray) -> np.ndarray:
-    side, behind = rig.smoothstep(0.030, 0.134, np.abs(co[:, 0])), rig.smoothstep(-0.02, 0.05, co[:, 1])
-    # Her crotch is at 0.846 m. This far below it, the strip between the legs is as wide as that of real briefs.
+    behind = rig.smoothstep(-0.02, 0.05, co[:, 1])
+    # Widen the back panel without changing where the sides meet the waistband.
+    side = rig.smoothstep(0.030 + 0.016 * behind, 0.134, np.abs(co[:, 0]))
     low = 0.824 - 0.018 * behind
     side_hem = BRIEFS_FRONT_HIP + (BRIEFS_BACK_HIP - BRIEFS_FRONT_HIP) * behind
     return np.minimum(BRIEFS_TOP - co[:, 2], co[:, 2] - (low + (side_hem - low) * side))
 
 
-def briefs(coat: str) -> list[bpy.types.Object]:
-    """Plain briefs for under a skirt, with a cheeky back hem. The body's thighs have to be joined first.
+def fit_brief_panel(panel: bpy.types.Object) -> None:
+    # Keep the body's deform layer, including the weights interpolated when the cut split an edge.
+    for group in bpy.data.objects['body'].vertex_groups:
+        panel.vertex_groups.new(name=group.name)
+    mesh = panel.data
+    x, _, z = rig.positions(mesh).T
+    x = np.abs(x)
+    # The waistband fits under the skirt and the two inside edges share a narrow gap.
+    ease = (0.004 + 0.004 * rig.smoothstep(BRIEFS_TOP, 0.94, z)) * (0.65 + 0.35 * rig.smoothstep(0.01, 0.036, x))
+    cloth.push_out(panel, ease)
+    bridge_hollows(panel, 0.004, 0.009, 0.006)
 
-    They lie close at the waist, where a skirt leaves only 4 mm, and have more room at the crotch, so that they span it.
-    """
-    cloth = fitted('briefs', coat, (rig.BELLY, rig.THIGH), [], 0.0032, opening=brief_edges, hips=0.008, legs=0.004, slack=0.004, bending=9.0, frames=14)
-    hems = [tape('briefsHem', coat, loop, UP, 0.0055, 0.0020, 96) for loop in loops(cloth) if abs(loop[:, 0].mean()) > 0.03]
-    return [cloth, *hems]
+    # Span the folds between the thighs. Unconstrained averaging cuts through the curved front and back.
+    edges, degree, border = cut.neighbours(mesh)
+    span = rig.smoothstep(0.094, 0.042, x) * rig.smoothstep(0.95, 0.86, z)
+    pull = np.where(border, 0, 0.6 * span)[:, None]
+    surface, normal = rig.positions(mesh), cut.normals_of(mesh)
+    co = surface.copy()
+    for _ in range(40):
+        total = np.zeros_like(co)
+        np.add.at(total, edges[:, 0], co[edges[:, 1]])
+        np.add.at(total, edges[:, 1], co[edges[:, 0]])
+        co += pull * (total / degree[:, None] - co)
+        distance = ((co - surface) * normal).sum(axis=1)
+        co -= normal * np.minimum(distance, 0)[:, None]
+    rig.place(mesh, co)
+    cloth.push_out(panel, ease)
+
+
+def briefs(coat: str) -> list[bpy.types.Object]:
+    panel = cut.cut_from_body('briefs', (rig.BELLY, rig.THIGH), [])
+    trim(panel, brief_edges)
+    fit_brief_panel(panel)
+    unwrap(panel, {edge.index for edge in panel.data.edges if edge.use_seam})
+    cut.subdivide(panel, 1)
+    parts.label(panel, coat)
+
+    co, normals = rig.positions(panel.data), cut.normals_of(panel.data)
+    names, weights = [group.name for group in panel.vertex_groups], rig.weights(panel)
+    openings = [loop for loop in parts.border_loops(panel) if abs(co[loop, 0].mean()) > 0.03]
+    rim = KDTree(sum(map(len, openings)))
+    for loop in openings:
+        for index in loop:
+            rim.insert(Vector(co[index]), int(index))
+    rim.balance()
+    inset = np.array([rim.find(Vector(point))[2] for point in co])
+
+    # Linear hip/thigh blending collapses in a deep squat. Support the panel halfway around
+    # the bend, but keep the binding on the leg and the waist under the skirt.
+    x, y, z = co.T
+    support = 0.8 * rig.smoothstep(0, 0.048, np.abs(x)) * rig.smoothstep(-0.09, 0.01, y)
+    support *= rig.smoothstep(0.817, 0.934, z) * rig.smoothstep(1.01, 0.968, z) * rig.smoothstep(0, 0.045, inset)
+    names.extend(('briefL', 'briefR'))
+    weights = np.column_stack((weights * (1 - support[:, None]), support * (x > 0), support * (x < 0)))
+    # Subdivision can restore tiny fifth influences. Apply the same export cutoff to both sides of the seam.
+    rig.assign(panel, names, weights)
+    hems = []
+    for loop in openings:
+        # The edge turns from almost horizontal to vertical. Roll in its local frame, not along world up.
+        edge = co[loop]
+        tangent = np.roll(edge, -1, 0) - np.roll(edge, 1, 0)
+        across = np.cross(normals[loop], tangent)
+        across /= np.linalg.norm(across, axis=1, keepdims=True)
+        reverse = across[:, 2].mean() > 0
+        if reverse:
+            across *= -1
+        rows = [edge + across * width + normals[loop] * height for width, height in BRIEF_BINDING]
+        hem = parts.grid('briefsHem', coat, np.array(rows), wrap=True, flip=reverse)
+        # The first row shares both position and deformation with the panel through every pose.
+        rig.assign(hem, names, np.tile(weights[loop], (len(rows), 1)))
+        hems.append(hem)
+    return [panel, *hems]
 
 
 def loops(obj: bpy.types.Object) -> list[np.ndarray]:

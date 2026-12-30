@@ -157,8 +157,7 @@ def stockings(band: str) -> list[bpy.types.Object]:
 def covered_briefs(coat: str) -> list[bpy.types.Object]:
     """Opaque briefs for under a skirt."""
     join_thighs(bpy.data.objects['body'])
-    briefs, *hems = tailor.briefs(coat)
-    return [briefs, *sewn_to(briefs, hems)]
+    return tailor.briefs(coat)
 
 
 def slim_under_sleeves(share: float) -> None:
