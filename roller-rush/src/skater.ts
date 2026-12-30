@@ -186,6 +186,11 @@ export class Skater {
     }
   }
 
+  /** How much there is of each expression right now. */
+  get expressions(): number[] {
+    return this.face.morphTargetInfluences!
+  }
+
   express(expression: Expression, amount: number): void {
     this.face.morphTargetInfluences![this.face.morphTargetDictionary![expression]] = amount
   }

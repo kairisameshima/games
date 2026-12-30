@@ -24,11 +24,14 @@ import { ChaseView } from './view.ts'
 import { Ultimate } from './ultimate.ts'
 import { Wardrobe } from './wardrobe.ts'
 
-type Mode = 'loading' | 'failed' | 'ready' | 'wardrobe' | 'playing' | 'paused' | 'over' | 'board'
+type Mode = 'loading' | 'failed' | 'ready' | 'wardrobe' | 'playing' | 'paused' | 'crashed' | 'over' | 'board'
 /** A run has to clear this many points before a mid-run "new best" means anything. */
 const MIN_RECORD_SCORE = 500
 /** Milliseconds of slow motion after a wipeout. */
 const SLOW_MOTION = 480
+/** Milliseconds after a wipeout at which its replay begins, and before which nobody means to skip it. */
+const REPLAYED = 1350
+const UNSKIPPED = 400
 /** Beats that are counted before a paused run goes on, and their length in milliseconds. */
 const BEATS = 3
 const BEAT = 430
@@ -105,6 +108,9 @@ let waited = 0
 let shown = SHOW_UNTIL
 const ultimate = new Ultimate()
 let stoppedAt = 0
+/** When she crashed, and whether that is being replayed. */
+let crashedAt = 0
+let replaying = false
 /** When the count before a paused run is over. */
 let goesOn = 0
 /** When a run began to wait for the world to be drawn, or 0. */
@@ -425,7 +431,7 @@ function leave(): void {
 }
 
 /** Stops the run and everything that belongs to it. */
-function halt(next: 'paused' | 'over'): void {
+function halt(next: 'paused' | 'crashed'): void {
   enter(next)
   stoppedAt = performance.now()
   goesOn = heldSince = 0
@@ -452,11 +458,39 @@ function pause(): void {
   render(0)
 }
 
+/** She crashed. The results wait until that has been shown again. */
 function finish(crash: Crash): void {
-  halt('over')
+  halt('crashed')
+  crashedAt = stoppedAt
   coach.missed(crash)
   remember()
   element('#reason').textContent = hints[crash]
+}
+
+/** Shows the crash once more, slowly and from the side. */
+function replay(seconds: number): void {
+  if (!replaying) {
+    replaying = view.rewind()
+    if (!replaying) return conclude()
+    document.body.classList.add('replay')
+    sounds.swish()
+  }
+  const { hit, over } = view.replay(seconds)
+  if (hit) sounds.play('crash', 0)
+  if (over) conclude()
+}
+
+function skip(): void {
+  if (performance.now() - crashedAt > UNSKIPPED) conclude()
+}
+
+/** Brings up the results. */
+function conclude(): void {
+  if (replaying) view.resume()
+  replaying = false
+  document.body.classList.remove('replay')
+  enter('over')
+  stoppedAt = performance.now()
   report.show(run, scores, { venue, outfit: career.worn.id }, lastInitials, onInitials)
   updateBest()
   offered = wardrobe.report(fresh)
@@ -557,6 +591,11 @@ function key(event: KeyboardEvent): void {
   const code = event.code
   if (event.altKey || event.metaKey || event.ctrlKey) return
   document.body.dataset.input = 'keys'
+  if (mode === 'crashed' && code !== 'KeyF') {
+    event.preventDefault()
+    if (event.type === 'keydown' && !event.repeat) skip()
+    return
+  }
   // These press the button that has the focus. In a run, Space always jumps.
   if ((code === 'Enter' || (code === 'Space' && mode !== 'playing')) && event.target instanceof HTMLButtonElement) return
   const left = code === 'ArrowLeft' || code === 'KeyA'
@@ -592,6 +631,7 @@ function press(event: PointerEvent): void {
   if (event.button !== 0) return
   if (mode === 'wardrobe') turning = { id: event.pointerId, x: event.clientX }
   else if (mode === 'playing') swipes.press(event)
+  else if (mode === 'crashed') skip()
 }
 
 function drag(event: PointerEvent): void {
@@ -734,13 +774,13 @@ function tick(now: number): void {
   const passed = (now - last) / 1000
   last = now
   if (mode === 'loading' || mode === 'failed' || mode === 'paused' || (mode === 'playing' && holds(now, passed)) || waits(now)) return
-  if (mode !== 'over') view.adapt(passed)
+  if (mode !== 'over' && mode !== 'crashed') view.adapt(passed)
   waited = mode === 'playing' && coach.firstTime ? waited + passed : 0
   shown += passed
   ultimate.pass(passed)
   document.body.classList.toggle('ultimate', ultimate.active && mode === 'playing')
   if (waited > PATIENCE) coach.skip()
-  if (mode === 'over') rate = 0.3 + 0.7 * clamp((now - stoppedAt - SLOW_MOTION) / 260)
+  if (mode === 'over' || mode === 'crashed') rate = 0.3 + 0.7 * clamp((now - crashedAt - SLOW_MOTION) / 260)
   else rate += (wantedRate() - rate) * (1 - Math.exp(-22 * passed))
   const dt = Math.min(0.075, passed) * rate
   clock += dt
@@ -756,10 +796,11 @@ function tick(now: number): void {
       document.body.classList.toggle('lesson', coach.firstTime)
     }
   }
-  render(dt)
+  if (mode === 'crashed' && now - crashedAt > REPLAYED) replay(Math.min(0.075, passed))
+  else render(dt)
   const { venue: around, tunnel } = view.whereabouts(run)
   sounds.surround(around, tunnel)
-  const loudness = sounds.muted || !musical ? 0 : ultimate.active ? MUSIC_HELD : tunnel || mode === 'over' ? MUSIC_BEHIND : 1
+  const loudness = sounds.muted || !musical ? 0 : ultimate.active ? MUSIC_HELD : tunnel || mode === 'over' || mode === 'crashed' ? MUSIC_BEHIND : 1
   music.follow(around, loudness, tunnel ? VENUES[(VENUES.indexOf(around) + 1) % VENUES.length] : undefined)
 }
 
@@ -843,7 +884,11 @@ window.addEventListener('blur', () => { if (mode === 'playing') pause() })
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return
   if (mode === 'playing') pause()
-  else quiet()
+  else {
+    // The score is only saved with the results, and the page may never come back.
+    if (mode === 'crashed') conclude()
+    quiet()
+  }
 })
 mode = 'ready'
 // The first frame compiles every shader. Drawn now, the wait falls behind the loading bar and not on a frozen title.

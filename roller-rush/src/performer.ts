@@ -83,6 +83,17 @@ function eased(t: number): number {
   return t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2
 }
 
+/** All of her, and the board, at one moment. */
+export type Still = {
+  joints: Float32Array
+  face: number[]
+  at: T.Vector3
+  turn: T.Quaternion
+  middle: T.Vector3
+  /** The board in her own space, below her feet or flying on its own. */
+  board: { at: T.Vector3; turn: T.Quaternion }
+}
+
 export class Performer {
   readonly root = new T.Group()
   rig: Rig
@@ -387,6 +398,42 @@ export class Performer {
       out[i].copy(this.rig.position(`wheelB${side}`)).lerp(this.rig.position(`wheelF${side}`), 0.5).applyMatrix4(this.root.matrixWorld)
       out[i].y -= 0.031
     }
+  }
+
+  private get deck(): T.Group | undefined {
+    return this.flyaway?.group ?? this.board?.group
+  }
+
+  /** Remembers how she looks right now. `out` is an old one to write over. */
+  still(out?: Still): Still {
+    const { root, deck } = this
+    out ??= { joints: this.rig.store(), face: [], at: new T.Vector3(), turn: new T.Quaternion(), middle: new T.Vector3(), board: { at: new T.Vector3(), turn: new T.Quaternion() } }
+    this.rig.store(out.joints)
+    out.face = [...this.skater.expressions]
+    out.at.copy(root.position)
+    out.turn.copy(root.quaternion)
+    out.middle.copy(this.middle)
+    if (deck) {
+      out.board.at.copy(deck.position)
+      out.board.turn.copy(deck.quaternion)
+    }
+    return out
+  }
+
+  /** Shows her as she was between two such moments, somewhere along the course of `run`. */
+  show(run: Run, from: Still, to: Still, between: number): void {
+    const { root, deck, rig, skater } = this
+    rig.recall(from.joints, to.joints, between)
+    for (const [i, amount] of from.face.entries()) skater.expressions[i] = T.MathUtils.lerp(amount, to.face[i], between)
+    root.position.lerpVectors(from.at, to.at, between)
+    root.quaternion.slerpQuaternions(from.turn, to.turn, between)
+    deck?.position.lerpVectors(from.board.at, to.board.at, between)
+    deck?.quaternion.slerpQuaternions(from.board.turn, to.board.turn, between)
+    root.updateMatrixWorld(true)
+    this.middle.lerpVectors(from.middle, to.middle, between)
+    this.courseYaw = heading(run.x / METER)
+    rig.apply()
+    skater.fit?.update(rig)
   }
 
   /** World positions of both hands. */

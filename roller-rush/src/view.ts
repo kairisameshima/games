@@ -15,13 +15,14 @@ import { loadTexture } from './library.ts'
 import type { Outfit, OutfitId } from './outfits.ts'
 import { Pace } from './pace.ts'
 import { center } from './path.ts'
-import { Performer } from './performer.ts'
+import { Performer, type Still } from './performer.ts'
 import { Pipeline, type Extras, type Look } from './pipeline.ts'
 import { clamp, groundAt, HEIGHT, LANE_WIDTH, METER } from './course.ts'
 import type { Venue } from './route.ts'
 import type { Cue, Run } from './run.ts'
 import { heroFill, Skater } from './skater.ts'
 import type { Ride } from './skateboard.ts'
+import { Reel } from './replay.ts'
 import { Sky } from './sky.ts'
 import { spread } from './spread.ts'
 import { Track } from './track.ts'
@@ -97,6 +98,10 @@ export class ChaseView {
   private gusts = 0
   /** 1 when a shield appears, fading as it settles around the skater. */
   private charge = 0
+  /** What was drawn last, for the replay of a crash. `splash` is where she fell into the water in it. */
+  private readonly reel = new Reel<{ run: Run; her: Still; splash: T.Vector3 | null }>()
+  /** Nothing is left to time or to aim for then. */
+  private replaying = false
   private readonly pace = new Pace(LADDER.length)
   /** Loaded outfits, keyed by outfit and ride, the one used longest ago first. */
   private readonly closet = new Map<string, Promise<Skater>>()
@@ -285,8 +290,50 @@ export class ChaseView {
     this.glow.reset()
     this.beat.reset()
     this.gadgets.reset()
+    this.reel.clear()
+    this.replaying = false
     this.pipeline.cut()
     this.splashed = false
+  }
+
+  /** Goes back to shortly before the crash. Returns whether there is anything to see. */
+  rewind(): boolean {
+    if (!this.reel.rewind()) return false
+    this.replaying = true
+    this.cut()
+    return true
+  }
+
+  /** Draws the next picture of the replay, some seconds of the player's time later. `hit` is true once, at the crash, and `over` when there is nothing left. */
+  replay(seconds: number): { hit: boolean; over: boolean } {
+    const { performer, effects, camera } = this, scene = this.reel.play(seconds)
+    if (!scene) return { hit: false, over: true }
+    const { from, to, between, time, passed, share, first, hit } = scene, run = from.run.toward(to.run, between)
+    performer.show(run, from.her, to.her, between)
+    camera.replay(run, performer, share, first, seconds)
+    if (hit && !to.run.fell) {
+      effects.dust(performer.middle, STILL, 14, 2.4)
+      effects.sparks(performer.middle, performer.travel(2), 18)
+    }
+    if (to.splash && !from.splash) effects.splash(to.splash)
+    this.picture(run, time, passed)
+    return { hit, over: false }
+  }
+
+  /** Leaves the replay for what is really there. */
+  resume(): void {
+    this.replaying = false
+    const { run, her } = this.reel.latest
+    this.performer.show(run, her, her, 0)
+    this.cut()
+  }
+
+  /** Nothing that glows or flies about survives a cut to another time. */
+  private cut(): void {
+    this.effects.reset()
+    this.glow.reset()
+    this.gadgets.reset()
+    this.pipeline.cut()
   }
 
   /** Visible answer to something that just happened in the run. */
@@ -414,7 +461,7 @@ export class ChaseView {
   private mark(run: Run): void {
     const { marker } = this.effects
     marker.visible = false
-    if (run.grounded || run.riding || run.crash) return
+    if (run.grounded || run.riding || run.crash || this.replaying) return
     for (const deck of run.course.decks) {
       const x = run.landing(deck)
       if (x < deck.start || x > deck.end) continue
@@ -442,14 +489,36 @@ export class ChaseView {
   }
 
   draw(run: Run, time: number, dt: number, ready: boolean): void {
-    const { camera, performer, look, effects } = this
-    const s = run.x / METER
+    const { camera, performer, effects } = this
     if (performer.update(run, time, dt, ready, this.pointer) && ready) {
       this.shower(STILL, 26)
       effects.burst(performer.middle, STILL, GOLD, 16)
     }
     camera.orbit = this.orbit
     camera.update(run, performer, dt, time, ready)
+    const { tumble } = performer
+    if (tumble) {
+      for (const { at, speed } of tumble.impacts) {
+        effects.dust(at.clone().add(performer.root.position), new T.Vector3(), 4, 1)
+        camera.shake(Math.min(0.3, speed * 0.05))
+      }
+      if (tumble.splash && !this.splashed) {
+        this.splashed = true
+        effects.splash(tumble.splash.clone().add(performer.root.position))
+      }
+    }
+    this.picture(run, time, dt)
+    if (!ready && !run.chill) {
+      this.reel.keep(time, run.crash !== null, spare => ({
+        run: run.still(), her: performer.still(spare?.her), splash: tumble?.splash ? tumble.splash.clone().add(performer.root.position) : null,
+      }))
+    }
+  }
+
+  /** Draws the world around her, with her and the lens where they are. */
+  private picture(run: Run, time: number, dt: number): void {
+    const { camera, performer, look, effects } = this
+    const s = run.x / METER
     this.world.update(s, time, dt, camera.lens, at => this.lift(run, at))
     this.sun.position.copy(keyDirection)
     this.sun.color.copy(keyColor)
@@ -465,19 +534,8 @@ export class ChaseView {
       const spot = goldenSpot(run)
       if (spot) effects.twinkle(spot, GOLD)
     }
-    this.beat.update(run, this.offersTricks, performer.middle, camera.lens, camera.closeness, dt)
+    this.beat.update(run, this.offersTricks && !this.replaying, performer.middle, camera.lens, camera.closeness, dt)
     if ((run.grinding && !run.loop) || run.riding) effects.sparks(new T.Vector3(center(s) + run.lane * LANE_WIDTH, -run.y / HEIGHT + 0.02, -s), performer.travel(run.speed / METER), Math.round(dt * (run.riding ? 90 : 260)))
-    const { tumble } = performer
-    if (tumble) {
-      for (const { at, speed } of tumble.impacts) {
-        effects.dust(at.clone().add(performer.root.position), new T.Vector3(), 4, 1)
-        camera.shake(Math.min(0.3, speed * 0.05))
-      }
-      if (tumble.splash && !this.splashed) {
-        this.splashed = true
-        effects.splash(tumble.splash.clone().add(performer.root.position))
-      }
-    }
     if (run.pace && !run.crash) {
       this.gusts += Math.min(run.pace, 5) * 8 * dt
       effects.wind(performer.middle, performer.travel(run.speed / METER), Math.floor(this.gusts))

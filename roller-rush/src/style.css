@@ -53,12 +53,19 @@ svg { flex: none; width: 1.3em; height: 1.3em; pointer-events: none }
 
 /* One screen for every state of the game. They stay in the page, so that they can leave as smoothly as they come. */
 .screen { position: absolute; inset: 0; visibility: hidden; opacity: 0; pointer-events: none; transition: opacity .2s, visibility 0s .2s }
-body:is([data-mode=loading], [data-mode=failed], [data-mode=ready]) #title, body[data-mode=wardrobe] #closet, body[data-mode=playing] #hud, body[data-mode=paused] #rest, body[data-mode=over] #over, body[data-mode=board] #board { visibility: visible; opacity: 1; transition: opacity .2s }
+body:is([data-mode=loading], [data-mode=failed], [data-mode=ready]) #title, body[data-mode=wardrobe] #closet, body[data-mode=playing] #hud, body.replay[data-mode=crashed] #replay, body[data-mode=paused] #rest, body[data-mode=over] #over, body[data-mode=board] #board { visibility: visible; opacity: 1; transition: opacity .2s }
 .screen button { pointer-events: auto }
 /* A run starts clean: nothing from the title or the pause panel lingers behind the numbers. */
 body[data-mode=playing] .screen:not(#hud) { transition: none }
 /* A quick veil over the switch to a new place, so it reads as a cut and not a glitch. */
 #cover { position: absolute; inset: 0; z-index: 1; background: var(--night); opacity: 0; pointer-events: none }
+
+/* A crash once more, like on television. A flash hides the cut. */
+#replay::before { content: ''; position: absolute; inset: 0; background: #fff; opacity: 0 }
+#replay b { position: absolute; left: var(--left); top: var(--top); display: flex; align-items: center; gap: .5em; font-size: 2.2rem; font-weight: 900; font-style: italic; letter-spacing: -.02em; paint-order: stroke fill; -webkit-text-stroke: .18em var(--ink) }
+#replay b::before { content: ''; width: .62em; height: .62em; border: .1em solid var(--ink); border-radius: 50%; background: var(--coral) }
+#replay span { position: absolute; left: 0; right: 0; bottom: var(--bottom); text-align: center; font-size: 1.3rem; letter-spacing: .04em; paint-order: stroke fill; -webkit-text-stroke: .24em var(--ink) }
+body[data-input=touch] #replay .keys, body:not([data-input=touch]) #replay .touch { display: none }
 
 /* Lettering like the logo: an ink outline that stands on a coral edge. */
 .sticker { position: relative; width: fit-content; font-weight: 900; font-style: italic; line-height: .92; letter-spacing: -.035em; color: var(--paper); paint-order: stroke fill; -webkit-text-stroke: .16em var(--ink); text-shadow: 0 .06em 0 var(--coral), 0 .1em 0 var(--coral), 0 .16em 0 var(--ink); rotate: -3deg }
@@ -554,9 +561,6 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   .slab > :nth-child(n + 6) { --i: 5 }
   /* An animation starts over when its screen comes back. */
   body:not([data-mode=wardrobe]) #closet .slab > *, body:not([data-mode=paused]) #rest .slab > *, body:not([data-mode=over]) #over .slab > *, body:not([data-mode=board]) #board .slab > * { animation: none }
-  /* The tumble gets the screen to itself for a moment. */
-  body[data-mode=over] :is(#shade, #over .slab) { transition-delay: .95s }
-  #over .slab > * { --wait: 1.05s }
   .logo { transition: translate .22s cubic-bezier(.5, 0, .8, .5) }
   body[data-mode=playing] .logo { translate: -9rem 0 }
   body[data-mode=ready] .logo { animation: slam .5s cubic-bezier(.2, .9, .3, 1.2) }
@@ -564,7 +568,10 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   .go:not(:disabled)::before { animation: sheen 4.6s 1.4s infinite }
   nav > .chip { animation: drop .32s .1s cubic-bezier(.2, .9, .3, 1.2) backwards }
   body:is([data-mode=ready], [data-mode=wardrobe], [data-mode=paused]) #legend ul { --from: 5rem; animation: drop .32s .1s cubic-bezier(.2, .9, .3, 1.2) backwards }
-  body[data-mode=over] nav > .chip { animation-delay: 1.2s }
+  body.replay #replay::before { animation: flash .3s ease-out }
+  #replay b::before { animation: blink 1s steps(2, jump-none) infinite }
+  @keyframes flash { from { opacity: .85 } }
+  @keyframes blink { from { opacity: 1 } to { opacity: .15 } }
   body[data-mode=playing] #numbers { animation: enter .42s .3s cubic-bezier(.2, .9, .3, 1) backwards }
   #prompt { animation: pop .15s ease-out }
   .finger::before { animation: streak 1.15s infinite }

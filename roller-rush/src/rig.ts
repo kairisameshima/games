@@ -26,6 +26,8 @@ type Joint = {
 type Bow = { axis: T.Vector3; first: T.Vector3; second: T.Vector3 }
 
 const RIGHT = new T.Vector3(1, 0, 0)
+/** Numbers that a stored joint takes: its turn and its position. */
+const POSED = 7
 
 function basis(out: T.Matrix4, direction: T.Vector3, axis: T.Vector3): T.Matrix4 {
   const a = scratchA.copy(axis).addScaledVector(direction, -axis.dot(direction)).normalize()
@@ -157,6 +159,25 @@ export class Rig {
     const { axis, first, second } = this.bow(upper, lower, end, target, pole)
     this.aim(upper, lower, first, axis)
     this.aim(lower, end, second, axis)
+  }
+
+  /** Copies the whole pose, to show it again later. */
+  store(out: Float32Array = new Float32Array(this.joints.length * POSED)): Float32Array {
+    for (const [i, joint] of this.joints.entries()) {
+      const { turn, position } = this.settle(joint)
+      turn.toArray(out, i * POSED)
+      position.toArray(out, i * POSED + 4)
+    }
+    return out
+  }
+
+  /** Takes on a pose between two stored ones. */
+  recall(before: Float32Array, after: Float32Array, between: number): void {
+    for (const [i, joint] of this.joints.entries()) {
+      joint.turn.fromArray(before, i * POSED).slerp(scratchQ.fromArray(after, i * POSED), between)
+      joint.position.fromArray(before, i * POSED + 4).lerp(scratchA.fromArray(after, i * POSED + 4), between)
+      joint.posed = true
+    }
   }
 
   /** Writes the pose to the scene graph. */

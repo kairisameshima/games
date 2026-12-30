@@ -209,6 +209,20 @@ export class Run {
     this.course = new Course(seed, first, chill)
   }
 
+  /** This moment of the run. It shares the course, so it is only good to look at. */
+  still(): Run {
+    return Object.assign(Object.create(Run.prototype) as Run, this)
+  }
+
+  /** The same for a point between this moment and a `next` one. */
+  toward(next: Run, between: number): Run {
+    const out = this.still()
+    // Around a loop both of them have to be on it.
+    if (this.loop !== next.loop) return out
+    for (const key of ['x', 'y', 'lane', 'around', 'speed', 'crouch', 'tilt', 'angle', 'lean'] as const) out[key] += (next[key] - out[key]) * between
+    return out
+  }
+
   get distance(): number { return Math.floor(this.x / METER) }
 
   /** Whether the run ended in the water. */

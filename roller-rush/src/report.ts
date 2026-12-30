@@ -5,8 +5,8 @@ import type { Venue } from './route.ts'
 import { BOARD_SIZE, LETTERS, tidyInitials, type Score, type Scores } from './scores.ts'
 import type { Run } from './run.ts'
 
-/** Milliseconds: the tumble has the screen to itself, then the score counts up. */
-const TUMBLE = 1150
+/** Milliseconds: the panel arrives, then the score counts up. */
+const ARRIVES = 450
 const COUNT = 1000
 /** Steps of the count that make a sound. */
 const TICKS = 16
@@ -164,7 +164,7 @@ export class Report {
     }
 
     // The very first run has nothing to pass, so it is a record once it is counted.
-    this.count = { value: score, end, mark: record ? best || score - 1 : Infinity, start: performance.now() + TUMBLE, ticks: 0 }
+    this.count = { value: score, end, mark: record ? best || score - 1 : Infinity, start: performance.now() + ARRIVES, ticks: 0 }
     this.draw(0)
     this.stop()
     this.frame = requestAnimationFrame(this.advance)

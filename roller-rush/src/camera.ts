@@ -4,7 +4,7 @@ import { calm } from './device.ts'
 import { Filmer } from './filmer.ts'
 import { fitted, usable, type Room } from './framing.ts'
 import { Hills } from './hills.ts'
-import { center, curvature } from './path.ts'
+import { center, curvature, heading } from './path.ts'
 import type { Performer } from './performer.ts'
 import { clamp, HEIGHT, LANE_WIDTH, loopLength, loopPace, METER, type Loop } from './course.ts'
 import type { Run } from './run.ts'
@@ -42,6 +42,10 @@ const JUMP_ALONG = 0.55
 const FLIGHT_ALONG = 0.92
 /** On its way around her in an ultimate trick: metres from her on a wide screen and on an upright one, height above her as a share of that, the share of the way in which it comes up to her and falls back again, metres around her in which nothing is cut away, and how much of the way down to the ground may be cut away. */
 const AROUND = { distance: [2.5, 2.8], height: 0.08, near: 0.16, room: 1.25, floor: 0.92 } as const
+/** In the replay of a crash it is beside her: metres from her on a wide screen and on an upright one, height above her, degrees from right behind her at the beginning and at the end, its angle of view, and how fast it follows her tumble. */
+const REPLAY = { distance: [3.1, 3.9], height: 0.45, around: [128, 72], fov: 48, pace: 9 } as const
+/** Metres above the sea that it never goes below. */
+const DRY = 1.1
 /** Metres from the lens at which the picture begins. */
 const NEAR = 0.12
 /** Her knees are not quite straight in the title pose. */
@@ -95,6 +99,9 @@ export class ChaseCamera {
   private wreck = 0
   private readonly wreckEye = new T.Vector3()
   private readonly wreckLook = new T.Vector3()
+  /** What the replay looks at, and to which side of her it stands. */
+  private readonly subject = new T.Vector3()
+  private beside = 1
 
   constructor() {
     this.lens.rotation.order = 'YXZ'
@@ -270,6 +277,33 @@ export class ChaseCamera {
     lens.updateMatrixWorld(true)
   }
 
+  /** Films the replay of a crash from beside her. `share` is how far it is, and `dt` the seconds of the player since the last picture. With `cut` it begins. */
+  replay(run: Run, { middle }: Performer, share: number, cut: boolean, dt: number): void {
+    const { lens, subject } = this, portrait = clamp((1.25 - lens.aspect) / 0.75)
+    if (cut) {
+      subject.copy(middle)
+      // Across the free lanes and not from beside the track.
+      this.beside = run.lane > 0.5 ? -1 : 1
+    }
+    // Along the course it stays level with her, and only the bumps of a tumble are smoothed away.
+    subject.set(damp(subject.x, middle.x, REPLAY.pace, dt), damp(subject.y, middle.y, REPLAY.pace, dt), middle.z)
+    const distance = lerp(...REPLAY.distance, portrait), around = heading(run.x / METER) + this.beside * DEG2RAD * (calm ? 90 : lerp(...REPLAY.around, eased(share)))
+    lens.position.set(subject.x + distance * Math.sin(around), Math.max(subject.y + REPLAY.height, SEA_LEVEL + DRY), subject.z + distance * Math.cos(around))
+    lens.quaternion.setFromRotationMatrix(new T.Matrix4().lookAt(lens.position, subject, UP))
+    lens.fov = REPLAY.fov
+    // Whatever stands between the two is cut open, but not the track or the sea.
+    const ground = run.fell ? SEA_LEVEL : -run.y / HEIGHT
+    lens.near = clamp(this.groundFrom(lens.position.y - ground, lens.position.y - subject.y, distance), NEAR, distance - AROUND.room)
+    lens.updateProjectionMatrix()
+    lens.updateMatrixWorld(true)
+  }
+
+  /** Metres from the lens up to which nothing of the ground is in the picture, at a height above it. The lens looks at a point that is `below` it and `distance` away. */
+  private groundFrom(height: number, below: number, distance: number): number {
+    const half = this.lens.fov / 2 * DEG2RAD
+    return AROUND.floor * height * Math.cos(half) / Math.sin(Math.atan2(below, distance) + half)
+  }
+
   /** How close it is to her in an ultimate trick, from 0 to 1. */
   get awe(): number {
     return calm ? 0 : smoothstep(Math.min(this.orbit, 1 - this.orbit), 0, AROUND.near)
@@ -285,8 +319,7 @@ export class ChaseCamera {
     // Turned by the same angle she stays where she was in the picture. Up close she comes to its middle.
     lens.quaternion.premultiply(turn).slerp(new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(lens.position, her, up)), awe)
     // Walls, signs and track that it passes on its way are cut open, so that nothing hides her. The ground she skates on stays whole down to the lower edge of the picture.
-    const height = lens.position.clone().sub(feet).dot(up), down = Math.atan2(height - her.clone().sub(feet).dot(up), distance) + T.MathUtils.degToRad(lens.fov / 2)
-    const whole = AROUND.floor * height * Math.cos(T.MathUtils.degToRad(lens.fov / 2)) / Math.sin(down)
+    const height = lens.position.clone().sub(feet).dot(up), whole = this.groundFrom(height, height - her.clone().sub(feet).dot(up), distance)
     lens.near = lerp(NEAR, Math.max(NEAR, Math.min(lens.position.distanceTo(her) - AROUND.room, whole)), awe)
     lens.updateProjectionMatrix()
   }
