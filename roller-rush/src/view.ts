@@ -10,6 +10,7 @@ import type { Room } from './framing.ts'
 import { Gadgets } from './gadgets.ts'
 import { goldenSpot } from './glitter.ts'
 import { Glow } from './glow.ts'
+import { Guard } from './guard.ts'
 import { Kit } from './kit.ts'
 import { loadTexture } from './library.ts'
 import type { Outfit, OutfitId } from './outfits.ts'
@@ -78,6 +79,7 @@ export class ChaseView {
   private readonly effects: Effects
   private readonly glow: Glow
   private readonly beat = new Beat()
+  private readonly guard: Guard
   /** How far the camera has come on its way around her in an ultimate trick, from 0 to 1. */
   orbit = 0
   /** Whether the ring may show when to tap for an extra trick. */
@@ -98,8 +100,6 @@ export class ChaseView {
   private splashed = false
   /** Streaks of wind that are still to come. */
   private gusts = 0
-  /** 1 when a shield appears, fading as it settles around the skater. */
-  private charge = 0
   /** What was drawn last, for the replay of a crash. `splash` is where she fell into the water in it. */
   private readonly reel = new Reel<{ run: Run; her: Still; splash: T.Vector3 | null }>()
   /** Nothing is left to time or to aim for then. */
@@ -126,6 +126,7 @@ export class ChaseView {
     this.pipeline = new Pipeline(renderer, water.waves)
     this.effects = new Effects(water.waves)
     this.glow = new Glow(this.effects)
+    this.guard = new Guard(kit)
     this.track = track
     this.gadgets = gadgets
     this.performer = new Performer(skater, ride)
@@ -138,7 +139,7 @@ export class ChaseView {
     shadow.radius = 2.4
     // Front to back, so that a GPU without hidden surface removal skips what is behind the skater and the track.
     for (const [order, { root }] of [this.performer, track, gadgets, world].entries()) root.renderOrder = order - 4
-    this.scene.add(this.sun, this.sky.dome, water.mesh, track.root, gadgets.root, world.root, this.performer.root, this.effects.root, this.glow.root, this.beat.mesh)
+    this.scene.add(this.sun, this.sky.dome, water.mesh, track.root, gadgets.root, world.root, this.performer.root, this.effects.root, this.glow.root, this.beat.mesh, this.guard.root)
     this.resize()
   }
 
@@ -300,6 +301,7 @@ export class ChaseView {
     this.effects.reset()
     this.glow.reset()
     this.beat.reset()
+    this.guard.reset()
     this.gadgets.reset()
     this.reel.clear()
     this.replaying = false
@@ -365,8 +367,9 @@ export class ChaseView {
       effects.burst(middle, travel, TEAL, 26)
       if (cue === 'shield') {
         this.shower(travel, 40)
-        this.charge = 1
+        this.guard.gather()
       } else {
+        this.guard.scatter(middle, travel)
         if (performer.outfit.hearts) effects.hearts(middle, travel, 12)
         camera.shake(0.7)
       }
@@ -477,21 +480,6 @@ export class ChaseView {
     }
   }
 
-  private guard(run: Run, time: number, dt: number): void {
-    const { shield } = this.effects
-    const breaking = run.rescue > 0
-    shield.visible = run.shield || breaking
-    if (!shield.visible) return
-    this.charge = T.MathUtils.damp(this.charge, 0, 3.2, dt)
-    const swell = breaking ? 1 + (1 - run.rescue) * 1.6 : 1 + 0.012 * Math.sin(time * 5) + 0.3 * this.charge ** 2
-    shield.position.copy(this.performer.middle)
-    shield.position.y -= 0.07
-    shield.scale.set(0.84 * swell, (1.1 - run.crouch * 0.4) * swell, 0.84 * swell)
-    shield.material.uniforms.uBreak.value = breaking ? 1 - run.rescue : 0
-    // Only a faint rim once she has it, because it stays for most of a good run.
-    shield.material.uniforms.uStrength.value = breaking ? 3.5 : 0.34 + 4.2 * this.charge
-  }
-
   /** `dt` are the seconds that pass in the world, and `passed` those of the player, which are more in slow motion. */
   draw(run: Run, time: number, dt: number, ready: boolean, passed = dt): void {
     const { camera, performer, effects } = this
@@ -550,7 +538,7 @@ export class ChaseView {
     if (run.loop) effects.sparks(atmosphere.uFeet.value[0].clone(), performer.travel(run.speed / METER * 0.3), Math.round(dt * (run.grinding ? 260 : 120)))
     if (run.grounded && !run.loop) effects.floor.value = -run.y / HEIGHT
     this.mark(run)
-    this.guard(run, time, dt)
+    this.guard.update(run, time, dt, performer.middle, performer.upright, camera.lens.position)
     effects.update(dt)
 
     const speed = clamp((run.speed / METER - 9.5) / 8.5, 0, 1.8)

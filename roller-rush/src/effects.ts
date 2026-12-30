@@ -91,46 +91,6 @@ void main() {
 }
 `
 
-const shieldVertex = /* glsl */`
-varying vec3 vNormalView;
-varying vec3 vView;
-varying vec3 vLocal;
-void main() {
-  vec4 p = modelViewMatrix * vec4(position, 1.0);
-  vNormalView = normalize(normalMatrix * normal);
-  vView = normalize(-p.xyz);
-  vLocal = position;
-  gl_Position = projectionMatrix * p;
-}
-`
-
-const shieldFragment = /* glsl */`
-varying vec3 vNormalView;
-varying vec3 vView;
-varying vec3 vLocal;
-uniform float uTime;
-uniform float uBreak;
-uniform float uStrength;
-float cell(vec2 p) {
-  const vec2 s = vec2(1.0, 1.7320508);
-  vec4 h = vec4(mod(p, s), mod(p - s * 0.5, s)) - vec4(s, s) * 0.5;
-  vec2 g = dot(h.xy, h.xy) < dot(h.zw, h.zw) ? h.xy : h.zw;
-  g = abs(g);
-  return max(dot(g, vec2(0.5, 0.8660254)), g.x);
-}
-void main() {
-  float rim = pow(max(1.0 - abs(dot(normalize(vNormalView), vView)), 0.0), 2.6);
-  vec3 dir = normalize(vLocal);
-  vec2 around = vec2(atan(dir.x, dir.z) * 3.2, asin(clamp(dir.y, -1.0, 1.0)) * 3.2) * 1.55;
-  float line = smoothstep(0.41, 0.49, cell(around));
-  float sweep = (1.0 - smoothstep(0.0, 0.22, abs(fract(dir.y * 0.5 - uTime * 0.34) - 0.5)));
-  // The middle stays clear so the skater reads through it.
-  float body = rim * rim * 0.3 + line * rim * (0.1 * sweep + 0.14 * rim);
-  vec3 color = mix(vec3(0.1, 0.85, 1.0), vec3(0.55, 1.0, 0.95), rim) * 2.2;
-  gl_FragColor = vec4(color, body * uStrength * (1.0 - uBreak));
-}
-`
-
 const markerFragment = /* glsl */`
 varying vec2 vUv;
 uniform float uTime;
@@ -173,7 +133,6 @@ void main() {
 
 export class Effects {
   readonly root = new T.Group()
-  readonly shield: T.Mesh<T.SphereGeometry, T.ShaderMaterial>
   readonly marker: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>
   private readonly ripple: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>
   private readonly particles: Particle[] = []
@@ -194,10 +153,6 @@ export class Effects {
     }
     this.cloud = new T.Mesh(shape, new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms: { ...atmosphere, uFloor: this.floor }, transparent: true, depthWrite: false }))
     this.cloud.frustumCulled = false
-    this.shield = new T.Mesh(new T.SphereGeometry(1, 48, 32), new T.ShaderMaterial({
-      vertexShader: shieldVertex, fragmentShader: shieldFragment, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-      uniforms: { uTime: atmosphere.uTime, uBreak: { value: 0 }, uStrength: { value: 1 } },
-    }))
     this.marker = new T.Mesh(new T.PlaneGeometry(1.5, 1.5), new T.ShaderMaterial({
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: markerFragment, transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { uTime: atmosphere.uTime, uStrength: { value: 0 } },
@@ -209,7 +164,7 @@ export class Effects {
     }))
     this.ripple.rotation.x = -Math.PI / 2
     this.ripple.visible = false
-    this.root.add(this.cloud, this.shield, this.marker, this.ripple)
+    this.root.add(this.cloud, this.marker, this.ripple)
   }
 
   reset(): void {
