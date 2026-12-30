@@ -53,11 +53,13 @@ export class Edges {
     const { rail, across, post, sign, drop, sides, furnish } = this.fittings
     const turn = new T.Quaternion(), up = new T.Vector3(0, 1, 0), size = new T.Vector3(1, 1, 1)
     const put: Put = (name, s, aside, height, yaw) => {
+      // A gap can be longer than what is kept behind her.
+      if (s < start) return
       turn.setFromAxisAngle(up, heading(s) + yaw)
       this.stamps.get(name)!.add(new T.Matrix4().compose(new T.Vector3(center(s) + aside, height, -s), turn, size), s > nearEnd)
     }
     for (const gap of gaps) {
-      if (gap.from < Math.max(start, from) + MARGIN || gap.to > to - MARGIN) continue
+      if (gap.to < start || gap.from < from + MARGIN || gap.to > to - MARGIN) continue
       const length = gap.to - gap.from, panels = Math.max(1, Math.round(length / PANEL))
       for (const side of sides(gap)) {
         // The wall that she rides stands where the railing would be.

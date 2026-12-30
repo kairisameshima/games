@@ -22,6 +22,8 @@ const BEHIND = 12
 /** Metres that stay empty where a tunnel ends or begins. */
 const MARGIN = 3
 const AHEAD = 252
+/** Chunks behind that part which are kept, because she may look back from a loop. */
+const KEPT = 2
 /** Length of the stretch with full detail and shadows. */
 const NEAR = handheld ? 70 : 84
 
@@ -275,15 +277,15 @@ export class Brooklyn implements Scenery {
     return new Brooklyn(kit, ground)
   }
 
-  update({ s, time, stretch, gaps }: Frame): void {
-    const start = Math.floor((s - BEHIND) / STEP) * STEP
+  update({ s, anchor, time, stretch, gaps }: Frame): void {
+    const start = Math.floor((anchor - BEHIND) / STEP) * STEP
     if (stretch !== this.stretch) this.move(stretch)
-    if (start !== this.start) this.lay(start, s + AHEAD)
+    if (start !== this.start) this.lay(start, anchor + AHEAD)
     this.entrances.update(gaps(), this.start, this.nearEnd, stretch)
     this.skyline.rotation.y = heading(s)
-    const from = Math.max(s - BEHIND, stretch.from + MARGIN), to = Math.min(s + AHEAD, stretch.to - MARGIN)
+    const from = Math.max(anchor - BEHIND, stretch.from + MARGIN), to = Math.min(anchor + AHEAD, stretch.to - MARGIN)
     this.crowd.stroll(from, to, time, this.nearEnd)
-    this.traffic.drive(Math.max(s - BEHIND * 2, stretch.from + CAR_MARGIN), Math.min(s + AHEAD, stretch.to - CAR_MARGIN), time, this.nearEnd)
+    this.traffic.drive(Math.max(anchor - BEHIND * 2, stretch.from + CAR_MARGIN), Math.min(anchor + AHEAD, stretch.to - CAR_MARGIN), time, this.nearEnd)
   }
 
   private move(stretch: Stretch): void {
@@ -310,7 +312,7 @@ export class Brooklyn implements Scenery {
     for (const stamp of this.stamps.values()) stamp.clear()
     this.crowd.clear(Math.max(start, from + MARGIN), to - MARGIN)
     for (const bay of [...this.bays]) {
-      if (bay.chunk >= chunk && bay.chunk <= last) continue
+      if (bay.chunk >= chunk - KEPT && bay.chunk <= last) continue
       this.clear(bay)
       this.bays.splice(this.bays.indexOf(bay), 1)
     }

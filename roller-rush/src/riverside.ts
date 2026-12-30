@@ -430,13 +430,13 @@ export class Riverside implements Scenery {
 
   update(frame: Frame): void {
     this.lift = frame.lift
-    const { s, time, stretch } = frame
-    const start = Math.floor((s - BEHIND) / STEP) * STEP
+    const { s, anchor, time, stretch } = frame
+    const start = Math.floor((anchor - BEHIND) / STEP) * STEP
     if (stretch !== this.stretch) {
       this.stretch = stretch
       this.start = Number.NaN
     }
-    if (start !== this.start) this.lay(start, s + AHEAD)
+    if (start !== this.start) this.lay(start, anchor + AHEAD)
     this.train.update(frame)
     this.swans.update(frame, this.landings)
     this.sailBoats(s, time)

@@ -1,4 +1,5 @@
 import { flightAt, groundAt, HEIGHT, loopAt, loopLength, METER, type Course } from './course.ts'
+import type { Run } from './run.ts'
 import type { Gap, Peak } from './scenery.ts'
 
 /** Metres between two points of an outline. */
@@ -6,6 +7,9 @@ const STEP = 3
 /** Metres by which a coiled track stands out above its middle line, and from the soles of her skates to the tips of her raised hands. */
 const COIL = 0.5
 const HER = 2.1
+/** Metres behind her that come into sight from the top of a loop, and radians of it after which the way ahead is out of sight. */
+const BACK = 40
+const TURNED = 1.2
 
 /** Metres by which the track is higher than the ground at a point of the course. */
 export function liftAt({ decks }: Course, s: number): number {
@@ -39,4 +43,9 @@ export function peaksOf({ loops, flights }: Course): Peak[] {
     }
   }
   return peaks
+}
+
+/** Metres behind her that she can see right now, because curved track has turned her around. Halfway up there is only sky ahead, and halfway down only the ground, so nobody sees the change. */
+export function lookedBack({ loop, around }: Pick<Run, 'loop' | 'around'>): number {
+  return loop && loop.shape !== 'corkscrew' && around > TURNED && around < loopLength(loop) - TURNED ? BACK : 0
 }

@@ -2,34 +2,12 @@ import * as T from 'three'
 import { clamp, seeded } from './course.ts'
 import { STUDENTS } from './crowd.ts'
 import { Stamp, type Kit } from './kit.ts'
-import { center, heading } from './path.ts'
+import { Placer } from './placer.ts'
 import { FLOOR, type Frame } from './scenery.ts'
 import { SEA_LEVEL } from './water.ts'
 
 const LEFT = Math.PI / 2
 const TOWARD_WATER = -Math.PI / 2
-
-/** Places models beside the track, at any angle. */
-class Placer {
-  readonly angles = new T.Euler(0, 0, 0, 'YXZ')
-  private readonly matrix = new T.Matrix4()
-  private readonly turn = new T.Quaternion()
-  private readonly at = new T.Vector3()
-  private readonly size = new T.Vector3()
-
-  /** `angles` is how the model tilts and turns against the course. `aside` moves it within its own directions. */
-  place(s: number, across: number, height: number, size = 1, aside?: T.Vector3): T.Matrix4 {
-    const { x, y, z } = this.angles
-    this.turn.setFromEuler(this.angles.set(x, y + heading(s), z))
-    this.angles.set(x, y, z)
-    this.at.set(0, 0, 0)
-    if (aside) this.at.copy(aside).applyQuaternion(this.turn)
-    this.at.x += center(s) + across
-    this.at.y += height
-    this.at.z -= s
-    return this.matrix.compose(this.at, this.turn, this.size.setScalar(size))
-  }
-}
 
 /** The local train on its viaduct. It comes from behind, passes her at any pace, and after a while there is the next one. */
 export class Train {
@@ -139,8 +117,8 @@ export class Balloons {
     this.stamp = new Stamp(kit.asset('ad_balloon'), Balloons.COUNT, root, { shadows: false })
   }
 
-  update({ s, time, stretch }: Frame): void {
-    const { SPACING, FIRST, COUNT, ACROSS, HEIGHT } = Balloons, first = Math.ceil((s - 10 - FIRST) / SPACING)
+  update({ anchor, time, stretch }: Frame): void {
+    const { SPACING, FIRST, COUNT, ACROSS, HEIGHT } = Balloons, first = Math.ceil((anchor - 10 - FIRST) / SPACING)
     this.stamp.clear()
     for (let n = first; n < first + COUNT; n++) {
       const at = FIRST + n * SPACING

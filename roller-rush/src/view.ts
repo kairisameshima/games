@@ -13,7 +13,7 @@ import { Glow } from './glow.ts'
 import { Kit } from './kit.ts'
 import { loadTexture } from './library.ts'
 import type { Outfit, OutfitId } from './outfits.ts'
-import { gapsOf, liftAt, peaksOf } from './outline.ts'
+import { gapsOf, liftAt, lookedBack, peaksOf } from './outline.ts'
 import { Pace } from './pace.ts'
 import { center } from './path.ts'
 import { Performer, type Still } from './performer.ts'
@@ -524,7 +524,7 @@ export class ChaseView {
   private picture(run: Run, time: number, dt: number): void {
     const { camera, performer, look, effects } = this
     const s = run.x / METER
-    this.world.update(s, time, dt, camera.lens, { lift: at => liftAt(run.course, at), gaps: () => gapsOf(run.course), peaks: () => peaksOf(run.course) })
+    this.world.update(s, time, dt, camera.lens, { anchor: s - lookedBack(run), lift: at => liftAt(run.course, at), gaps: () => gapsOf(run.course), peaks: () => peaksOf(run.course) })
     this.sun.position.copy(keyDirection)
     this.sun.color.copy(keyColor)
     this.water.follow(camera.lens)

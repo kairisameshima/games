@@ -21,6 +21,8 @@ const BEHIND = 12
 /** Metres that stay empty where a tunnel ends or begins. */
 const MARGIN = 3
 const AHEAD = 252
+/** Chunks behind that part which are kept, because she may look back from a loop. */
+const KEPT = 2
 /** Length of the stretch with full detail and shadows. */
 const NEAR = handheld ? 70 : 84
 /** The same for people. There are many of them, and nobody makes out a face at that distance. */
@@ -325,14 +327,14 @@ export class School implements Scenery {
 
   update(frame: Frame): void {
     this.lift = frame.lift
-    const { s, time, stretch, gaps } = frame
+    const { anchor, time, stretch, gaps } = frame
     this.river.update(frame)
-    const start = Math.floor((s - BEHIND) / STEP) * STEP
+    const start = Math.floor((anchor - BEHIND) / STEP) * STEP
     if (stretch !== this.stretch) this.move(stretch)
-    if (start !== this.start) this.lay(start, s + AHEAD)
+    if (start !== this.start) this.lay(start, anchor + AHEAD)
     this.balloons.update(frame)
     this.edges.update(gaps(), this.start, this.nearEnd, stretch)
-    this.crowd.stroll(Math.max(s - BEHIND, stretch.from + MARGIN), Math.min(s + AHEAD, stretch.to - MARGIN), time, this.peopleEnd)
+    this.crowd.stroll(Math.max(anchor - BEHIND, stretch.from + MARGIN), Math.min(anchor + AHEAD, stretch.to - MARGIN), time, this.peopleEnd)
   }
 
   private move(stretch: Stretch): void {
@@ -359,7 +361,7 @@ export class School implements Scenery {
     for (const stamp of this.stamps.values()) stamp.clear()
     this.crowd.clear(Math.max(start, from + MARGIN), to - MARGIN)
     for (const bay of [...this.bays]) {
-      if (bay.chunk >= chunk && bay.chunk <= last) continue
+      if (bay.chunk >= chunk - KEPT && bay.chunk <= last) continue
       this.root.remove(bay.mesh)
       bay.mesh.geometry.dispose()
       this.bays.splice(this.bays.indexOf(bay), 1)

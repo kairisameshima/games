@@ -18,6 +18,8 @@ const BEHIND = 12
 /** Metres that stay empty where a tunnel ends or begins. */
 const MARGIN = 3
 const AHEAD = 252
+/** Chunks behind that part which are kept, because she may look back from a loop. */
+const KEPT = 2
 /** Length of the stretch with full detail and shadows. */
 const NEAR = handheld ? 70 : 84
 const NEAR_EDGE = 4.16
@@ -168,12 +170,12 @@ export class Boardwalk {
     })
   }
 
-  update({ s, time, stretch, gaps }: Frame): void {
-    const start = Math.floor((s - BEHIND) / STEP) * STEP
+  update({ anchor, time, stretch, gaps }: Frame): void {
+    const start = Math.floor((anchor - BEHIND) / STEP) * STEP
     if (stretch !== this.stretch) this.move(stretch)
-    if (start !== this.start) this.lay(start, s + AHEAD)
-    this.crowd.stroll(Math.max(s - BEHIND, stretch.from + MARGIN), Math.min(s + AHEAD, stretch.to - MARGIN), time, this.nearEnd)
-    this.ride.run(s - BEHIND, s + AHEAD, stretch, time, this.nearEnd)
+    if (start !== this.start) this.lay(start, anchor + AHEAD)
+    this.crowd.stroll(Math.max(anchor - BEHIND, stretch.from + MARGIN), Math.min(anchor + AHEAD, stretch.to - MARGIN), time, this.nearEnd)
+    this.ride.run(anchor - BEHIND, anchor + AHEAD, stretch, time, this.nearEnd)
     this.edges.update(gaps(), this.start, this.nearEnd, stretch)
   }
 
@@ -197,7 +199,7 @@ export class Boardwalk {
     for (const stamp of this.stamps.values()) stamp.clear()
     this.crowd.clear(Math.max(start, from + MARGIN), to - MARGIN)
     for (const bay of [...this.bays]) {
-      if (bay.chunk >= chunk && bay.chunk <= last) continue
+      if (bay.chunk >= chunk - KEPT && bay.chunk <= last) continue
       this.root.remove(bay.mesh)
       bay.mesh.geometry.dispose()
       this.bays.splice(this.bays.indexOf(bay), 1)

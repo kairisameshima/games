@@ -101,7 +101,7 @@ export class Vault {
 
   /** Call it once per frame, and with `fresh` when `start`, from where the hall is laid out, is another one. */
   update(frame: Frame, start: number, nearEnd: number, fresh: boolean): void {
-    const { s, dt, stretch } = frame, from = Math.max(start, stretch.from), to = Math.min(s + AHEAD, stretch.to)
+    const { anchor, dt, stretch } = frame, from = Math.max(start, stretch.from), to = Math.min(anchor + AHEAD, stretch.to)
     if (stretch !== this.stretch) {
       this.stretch = stretch
       for (const pane of this.panes) pane.chunk = Number.NaN

@@ -14,6 +14,8 @@ export type Peak = { s: number; top: number }
 export type Frame = {
   /** Where she is, in metres along the course. */
   s: number
+  /** What is laid out around her belongs to this point. It is where she is, or further back for as long as the camera looks back from the top of a loop. */
+  anchor: number
   time: number
   dt: number
   camera: T.Camera
