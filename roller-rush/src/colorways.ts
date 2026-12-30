@@ -77,4 +77,5 @@ export const COLORWAYS: Record<BaseId, Colorway> = {
   wonder: { name: 'Queen of Hearts', goal: { tally: 'perfects', target: 420, task: 'Hit 420 perfect tricks' }, dye: [0x2a0606, 0x8a1414, 0xe83a2a], wheels: 0xff3a4a },
   dirndl: { name: 'Alpine Rose', goal: { tally: 'grinds', target: 140, task: 'Land 140 rail grinds' }, dye: [0x1c0e06, 0x4a2810, 0x9a6030], wheels: 0xff8ab0 },
   campus: { name: 'Ivy League', goal: { tally: 'perfects', target: 120, task: 'Hit 120 perfect tricks' }, dye: [0x482519, 0xa45c2e, 0xefad63], wheels: 0x5effcd, trail: [0xffecad, 0x35cf9a] },
+  serafuku: { name: 'Yozakura', goal: { tally: 'hops', target: 75, task: 'Hop to 75 rails' }, dye: [0x28162e, 0x732f58, 0xe678a6], wheels: 0xff8cd5, trail: [0xffc9ee, 0x9374ff] },
 }

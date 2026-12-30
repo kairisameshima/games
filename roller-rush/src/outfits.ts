@@ -13,7 +13,7 @@ export type Tally = (typeof TALLIES)[number]
 export type Goal = { tally: Tally; target: number; task: string }
 
 /** The outfits that are modelled from scratch. Every one of them has an alternate colourway. */
-export type BaseId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate' | 'flamenco' | 'bride' | 'goth' | 'strawberry' | 'diner' | 'ice' | 'jazz' | 'tennis' | 'player' | 'panda' | 'ballet' | 'boba' | 'rocka' | 'poodle' | 'harajuku' | 'army' | 'fire' | 'aerobics' | 'sailor' | 'alice' | 'wonder' | 'dirndl' | 'campus'
+export type BaseId = 'classic' | 'sea' | 'disco' | 'egirl' | 'punk' | 'stunt' | 'neon' | 'matsuri' | 'parade' | 'jelly' | 'shark' | 'kitsune' | 'diver' | 'tide' | 'bunny' | 'dragon' | 'devil' | 'maid' | 'nurse' | 'race' | 'succubus' | 'cat' | 'vampire' | 'darkelf' | 'witch' | 'gym' | 'gal' | 'angel' | 'ninja' | 'cowgirl' | 'showgirl' | 'spy' | 'bond' | 'belly' | 'pinup' | 'cyber' | 'magic' | 'santa' | 'idol' | 'cow' | 'valkyrie' | 'pirate' | 'flamenco' | 'bride' | 'goth' | 'strawberry' | 'diner' | 'ice' | 'jazz' | 'tennis' | 'player' | 'panda' | 'ballet' | 'boba' | 'rocka' | 'poodle' | 'harajuku' | 'army' | 'fire' | 'aerobics' | 'sailor' | 'alice' | 'wonder' | 'dirndl' | 'campus' | 'serafuku'
 
 /** An alternate shares its original's id with `-alt` after it. */
 export type OutfitId = BaseId | `${BaseId}-alt`
@@ -114,6 +114,7 @@ const BASES: readonly Original[] = [
   { id: 'wonder', name: 'Down the Hole', goal: { tally: 'perfects', target: 80, task: 'Hit 80 perfect tricks' }, dye: [0x5a3818, 0xb8803c, 0xf0cc88], wheels: 0x3ad0ff, hearts: true },
   { id: 'dirndl', name: 'Festival', goal: { tally: 'grinds', target: 28, task: 'Land 28 rail grinds' }, dye: [0x7a4c18, 0xd8a040, 0xffe49c], wheels: 0xffd24a },
   { id: 'campus', name: 'Honor Roll', goal: { tally: 'perfects', target: 12, task: 'Hit 12 perfect tricks' }, dye: [0x201522, 0x4a2830, 0x9c523d], wheels: 0xff5366, trail: [0xffda84, 0xe63452] },
+  { id: 'serafuku', name: 'Serafuku', goal: { tally: 'hops', target: 15, task: 'Hop to 15 rails' }, dye: [0x10101f, 0x24203c, 0x534269], wheels: 0xff6475, trail: [0xffdfec, 0xff4960] },
 ]
 
 /** In the order a new player is likely to unlock them. For the wardrobe grid and stepping. */
