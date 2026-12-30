@@ -2,6 +2,7 @@ import numpy as np
 
 from atlas import HELMET, WHITE, Atlas, bell, blend, fractal, heart, noise, rgb, star, step
 from designs import Figure, creases, edge, flat, hoops, line
+from outfits.shared.gusset import GUSSET_SEAM
 from recipes import MakeUp, SkatePaint, fill_shell, paint_gloves, paint_helmet_lining, paint_scrunchie, paint_skate, paint_skin
 
 BABY_BLUE, BABY_PINK = rgb(0x8AC8F6), rgb(0xFFA6CC)
@@ -104,15 +105,19 @@ def paint(wear: Atlas, gear: Atlas) -> None:
     color = blend(color, CANDY, edge(mark))
     wear.fill(at, color, 0.0005 * ribs * cuff, 0.85, extra=0.7, light=np.full(len(p), 0.26))
 
-    # Sleeves and socks in hoops of light blue and light pink, and plain pink briefs.
+    # The gusset uses a smoother knit and a raised seam at each end.
     at, p, n, _ = wear.select('tights')
     f = Figure(p, n)
     knit = np.abs(np.sin(np.where(f.sleeve, f.seam, f.outseam) * 900))
     hoop = np.where(f.sleeve, (hoops(p) % 0.040) - 0.020, ((f.z - 0.004) % 0.056) - 0.028)
-    briefs = ~f.sleeve & (f.z > 0.70)
-    pink = np.where(briefs, 1.0, edge(np.abs(hoop) - np.where(f.sleeve, 0.010, 0.014)))
+    panties = ~f.sleeve & (f.z > 0.70)
+    pink = np.where(panties, 1.0, edge(np.abs(hoop) - np.where(f.sleeve, 0.010, 0.014)))
+    insert = panties * edge(GUSSET_SEAM - f.z)
+    seam = panties * edge(0.0025 - np.abs(f.z - GUSSET_SEAM))
+    knit *= 1 - 0.75 * insert
     color = blend(flat(BABY_BLUE, p, 0.05), flat(BABY_PINK, p, 0.05), pink) * (0.92 + 0.08 * knit)[:, None]
-    wear.fill(at, color, 0.0004 * knit, 0.86, extra=0.8)
+    color = blend(blend(color, MILK, 0.28 * insert), BUBBLE, 0.85 * seam)
+    wear.fill(at, color, 0.0004 * knit + 0.0008 * seam, 0.86, extra=0.8)
 
     # Plaid on top of the pleats, plain violet inside them.
     at, p, _, c = wear.select('skirt')

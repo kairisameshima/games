@@ -417,6 +417,7 @@ export class Performer {
     if (this.board) this.placeBoard(run, dt)
     this.sway(calm, dt)
     this.rig.apply()
+    this.skater.fit?.update(this.rig)
     return changed
   }
 
@@ -765,6 +766,7 @@ export class Performer {
     this.skater.express('smile', 0)
     this.skater.express('blink', tumble.impacts.length ? 1 : 0.12)
     this.rig.apply()
+    this.skater.fit?.update(this.rig)
     this.flyaway?.update(dt)
   }
 }

@@ -1,0 +1,221 @@
+import * as T from 'three'
+import { SIDES, type Rig } from './rig.ts'
+
+// The fitted surface has a common set of points across outfits. Each panel point and
+// its binding share a correction, even where UV seams split them into several vertices.
+const CELL = 0.0125
+const key = (x: number, y: number, z: number): number => x * 1048576 + y * 1024 + z
+
+class Surface {
+  private readonly points: Float32Array
+  private readonly cells = new Map<number, number[]>()
+
+  constructor(points: Float32Array) {
+    this.points = points
+    for (let i = 0; i < points.length; i += 4) {
+      const cell = key(Math.floor(points[i] / CELL), Math.floor(points[i + 1] / CELL), Math.floor(points[i + 2] / CELL))
+      const bucket = this.cells.get(cell)
+      if (bucket) bucket.push(i)
+      else this.cells.set(cell, [i])
+    }
+  }
+
+  /** Look up a rest point once at load time. Lite may have collapsed a nearby edge. */
+  nearest(x: number, y: number, z: number): number {
+    const p = this.points
+    const cell = key(Math.floor(x / CELL), Math.floor(y / CELL), Math.floor(z / CELL))
+    let best = CELL * CELL, slot = 0
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+      const bucket = this.cells.get(cell + key(a, b, c))
+      if (!bucket) continue
+      for (const i of bucket) {
+        const d = (x - p[i]) ** 2 + (y - p[i + 1]) ** 2 + (z - p[i + 2]) ** 2
+        if (d < best) {
+          best = d
+          slot = p[i + 3]
+        }
+      }
+    }
+    return slot
+  }
+}
+
+const ELASTIC = 8, BEND = 10, FEATURES = 18
+const MODES = ELASTIC + 2 * BEND
+
+type Model = {
+  poses: Float32Array
+  surfaces: Surface[]
+  stretch: Int16Array
+  body: Int16Array
+  garment: Int16Array
+  seams: Uint16Array
+  panel: number
+  skin: number
+}
+
+/** Trained deformation asset, little endian. Each pose stores the two hip-relative
+ * thigh matrices followed by the coefficients for elastic, skin and cloth modes.
+ * The signed 16-bit basis scales are already folded into those coefficients. */
+function model(buffer: ArrayBuffer): Model {
+  const [samples, panel, skin, cloth, ...counts] = new Uint32Array(buffer, 0, 8)
+  let offset = 32
+  function floats(n: number): Float32Array {
+    const data = new Float32Array(buffer, offset, n)
+    offset += data.byteLength
+    return data
+  }
+  function basis(n: number): Int16Array {
+    const data = new Int16Array(buffer, offset, n)
+    offset += data.byteLength
+    return data
+  }
+  const poses = floats(samples * (FEATURES + MODES))
+  const surfaces = counts.map(count => new Surface(floats(count * 4)))
+  const stretch = basis(panel * ELASTIC * 3)
+  const body = basis(skin * BEND * 6), garment = basis(cloth * BEND * 6)
+  const seams = new Uint16Array(buffer, offset, cloth)
+  return { poses, surfaces, stretch, body, garment, seams, panel, skin }
+}
+
+let shared: Promise<Model> | undefined
+
+async function load(): Promise<Model> {
+  const response = await fetch(new URL('./assets/hip-fit.bin', import.meta.url))
+  if (!response.ok) throw new Error(`Cannot load hip fit: ${response.status}`)
+  return model(await response.arrayBuffer())
+}
+
+// Two RGBA texels per point: displacement and normal change. Index zero is stationary.
+const PER_ROW = 64
+
+export class HipFit {
+  private readonly data: Model
+  private readonly pixels: Float32Array
+  private readonly texture: T.DataTexture
+  private readonly pose = new Float64Array(FEATURES)
+  private readonly weights = new Float64Array(MODES)
+  private readonly rotation = new T.Matrix4()
+  private readonly inverse = new T.Quaternion()
+  private readonly relative = new T.Quaternion()
+  private readonly axis = new T.Vector3()
+  private readonly panel: Uint16Array
+  private readonly body: Uint16Array
+  private readonly garment: Uint16Array
+  private bent = false
+
+  static async create(scene: T.Object3D): Promise<HipFit> {
+    shared ??= load().catch(error => { shared = undefined; throw error })
+    return new HipFit(await shared, scene)
+  }
+
+  private constructor(data: Model, scene: T.Object3D) {
+    this.data = data
+    const rows = Math.ceil((1 + data.panel + data.skin) / PER_ROW)
+    this.pixels = new Float32Array(rows * PER_ROW * 8)
+    this.texture = new T.DataTexture(this.pixels, PER_ROW * 2, rows, T.RGBAFormat, T.FloatType)
+    const used = new Uint8Array(1 + data.panel + data.skin)
+    for (const name of ['limbs', 'cloth']) {
+      const mesh = scene.getObjectByName(name) as T.SkinnedMesh
+      const { position, uv } = mesh.geometry.attributes
+      const indices = new Uint16Array(position.count)
+      for (let i = 0; i < position.count; i++) {
+        // Separate atlas tiles distinguish the panel and the two rolled edges from
+        // adjacent clothing. Restore the original UV before sampling the atlas.
+        const tile = name === 'limbs' ? 0 : Math.floor((uv.getX(i) + 0.25) / 2)
+        if (name === 'cloth' && !tile) continue
+        const x = position.getX(i), y = position.getY(i), z = position.getZ(i)
+        if (!tile && (y < 0.812 || y > 1.106 || Math.abs(x) > 0.177 || z < -0.029)) continue
+        const slot = data.surfaces[tile].nearest(x, y, z)
+        if (tile && !slot) throw new Error('Unbound garment vertex')
+        indices[i] = slot
+        used[slot] = 1
+      }
+      mesh.geometry.setAttribute('fitIndex', new T.BufferAttribute(indices, 1))
+    }
+    // Skip points discarded by phone simplification.
+    const active = (length: number, first: number) => Uint16Array.from({ length }, (_, i) => i).filter(i => used[first + i])
+    this.panel = active(data.panel, 1)
+    this.body = active(data.skin, data.panel + 1)
+    this.garment = Uint16Array.from(data.seams, (_, i) => i).filter(i => used[data.seams[i]])
+  }
+
+  /** Apply both corrections after skinning, in the same space as the posed joints. */
+  shade(material: T.Material): void {
+    const compile = material.onBeforeCompile, key = material.customProgramCacheKey()
+    material.customProgramCacheKey = () => `${key}-fitted`
+    material.onBeforeCompile = (shader, renderer) => {
+      compile.call(material, shader, renderer)
+      shader.uniforms.uFit = { value: this.texture }
+      shader.vertexShader = `attribute float fitIndex;
+        uniform highp sampler2D uFit;
+        vec3 correction(int part) {
+          int i = int(fitIndex);
+          return texelFetch(uFit, ivec2(2 * (i % ${PER_ROW}) + part, i / ${PER_ROW}), 0).xyz;
+        }\n` + shader.vertexShader
+        .replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\nif (fitIndex > 0.0) objectNormal += correction(1);')
+        .replace('#include <skinning_vertex>', '#include <skinning_vertex>\nif (fitIndex > 0.0) transformed += correction(0);')
+    }
+  }
+
+  dispose(): void {
+    this.texture.dispose()
+  }
+
+  update(rig: Rig): void {
+    const { pose, weights, rotation, data, pixels } = this
+    const hips = rig.turn('hips')
+    this.inverse.copy(hips).invert()
+    let straight = -1, j = 0
+    for (const side of SIDES) {
+      const thigh = rig.turn(`thigh${side}`)
+      rotation.makeRotationFromQuaternion(this.relative.multiplyQuaternions(this.inverse, thigh))
+      for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) pose[j++] = rotation.elements[4 * c + r]
+      this.relative.copy(thigh).invert().multiply(rig.turn(`shin${side}`))
+      straight = Math.max(straight, this.axis.set(0, 1, 0).applyQuaternion(this.relative).y)
+    }
+    // The straighter knee limits the correction, so one high kick does not round the seat.
+    const bend = 1 - T.MathUtils.smoothstep(straight, -0.10, 0.82)
+    const count = bend ? MODES : ELASTIC
+    weights.fill(0)
+    const { poses } = data
+    for (let i = 0; i < poses.length; i += FEATURES + MODES) {
+      let distance = 0
+      for (let k = 0; k < FEATURES; k++) distance += (pose[k] - poses[i + k]) ** 2
+      const influence = Math.exp(-0.32 * distance)
+      for (let k = 0; k < count; k++) weights[k] += influence * poses[i + FEATURES + k]
+    }
+    for (let k = 0; k < count; k++) weights[k] *= k < ELASTIC ? 0.6 : bend
+    rotation.makeRotationFromQuaternion(hips)
+    if (!bend && this.bent) pixels.fill(0)
+    this.bent = bend > 0
+    for (const i of this.panel) this.combine(data.stretch, i * ELASTIC * 3, 3, 0, (i + 1) * 8)
+    if (bend) {
+      for (const i of this.body) this.combine(data.body, i * BEND * 6, 6, ELASTIC, (data.panel + 1 + i) * 8)
+      for (const i of this.garment) this.combine(data.garment, i * BEND * 6, 6, ELASTIC + BEND, data.seams[i] * 8)
+    }
+    this.texture.needsUpdate = true
+  }
+
+  private combine(basis: Int16Array, start: number, stride: number, first: number, out: number): void {
+    const { weights, pixels } = this, m = this.rotation.elements
+    const n = stride === 3 ? ELASTIC : BEND
+    for (let c = 0; c < stride; c += 3) {
+      let x = 0, y = 0, z = 0
+      for (let k = 0, i = start + c; k < n; k++, i += stride) {
+        const w = weights[first + k]
+        x += basis[i] * w
+        y += basis[i + 1] * w
+        z += basis[i + 2] * w
+      }
+      // The fit was trained with normal differences scaled to 12 mm. Cloth bend
+      // positions add to, rather than replace, the elastic offset written above.
+      const scale = c ? 1 / 0.012 : 1
+      const add = first === ELASTIC + BEND && !c
+      for (let r = 0; r < 3; r++) {
+        const index = out + (c ? 4 : 0) + r
+        pixels[index] = (add ? pixels[index] : 0) + scale * (m[r] * x + m[r + 4] * y + m[r + 8] * z)
+      }
+    }
+  }
+}

@@ -167,6 +167,32 @@ def hang_hair(locks: list[bpy.types.Object]) -> None:
         rig.assign(obj, names, table)
 
 
+def _support_pelvis(body: bpy.types.Object, doomed: np.ndarray, co: np.ndarray) -> None:
+    # Preserve the original connected surface all the way from abdomen to seat.
+    rest = rig.positions(body.data)
+    x, y, z = rest.T
+    rear = rig.smoothstep(-0.030, 0.018, y)
+    width = 0.024 + 0.058 * rig.smoothstep(0.837, 0.948, z) + 0.014 * rear
+    center = rig.smoothstep(width, 0.006, np.abs(x))
+    center *= rig.smoothstep(0.830, 0.847, z) * rig.smoothstep(0.980, 0.920, z)
+    for i in np.flatnonzero(doomed):
+        if any(center[j] for j in body.data.polygons[i].vertices):
+            doomed[i] = False
+
+    # Roll the recessed centerline down and back into the seat. Keep height
+    # monotone up the back so adjacent rings never fold over one another.
+    front = rig.smoothstep(-0.012, -0.059, y)
+    rest[:, 1] -= 0.023 * front * rig.smoothstep(0.922, 0.854, z)
+    # Keep the sides of the arch clear of the leg openings.
+    rear *= rig.smoothstep(0.038, 0.006, np.abs(x))
+    rest[:, 1] += 0.007 * rear * rig.smoothstep(0.920, 0.880, z)
+    seat = np.interp(z, [0.830, 0.846, 0.858, 0.870, 0.887, 0.913, 0.947],
+                        [0.830, 0.836, 0.839, 0.845, 0.859, 0.895, 0.947])
+    arch = 0.007 * rig.smoothstep(0.880, 0.848, z) * rig.smoothstep(0.025, -0.015, y)
+    rest[:, 2] += rear * (seat - z) - (1 - rear) * arch
+    co += center[:, None] * (rest - co)
+
+
 def hide_skin(body: bpy.types.Object, covers: list[bpy.types.Object], sealed: tuple[int, ...]) -> None:
     """Deletes skin that clothing always covers, so it cannot poke through or cost fill rate. `sealed` are regions that are known to be hidden."""
     region = np.empty(len(body.data.polygons), dtype=np.int32)
@@ -204,6 +230,8 @@ def hide_skin(body: bpy.types.Object, covers: list[bpy.types.Object], sealed: tu
     for i in np.nonzero(~exposed)[0]:
         vert = body.data.vertices[i]
         co[i] -= np.array(vert.normal) * TUCK * rig.smoothstep(0.004, 0.030, np.array(visible.find(vert.co)[2]))
+    if any(obj.get('gusset') for obj in covers):
+        _support_pelvis(body, doomed, co)
     rig.place(body.data, co)
     bpy.context.view_layer.objects.active = body
     body.data.polygons.foreach_set('select', doomed)

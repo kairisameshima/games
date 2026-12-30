@@ -228,11 +228,15 @@ def drape_over_boots(suit: bpy.types.Object, boots: list[bpy.types.Object], gap:
     rig.assign(suit, names, table)
 
 
-def brief_edges(co: np.ndarray) -> np.ndarray:
+GUSSET_HEM = 0.831
+
+
+def brief_edges(co: np.ndarray, gusseted: bool) -> np.ndarray:
     behind = rig.smoothstep(-0.02, 0.05, co[:, 1])
-    # Widen the back panel without changing where the sides meet the waistband.
-    side = rig.smoothstep(0.030 + 0.016 * behind, 0.134, np.abs(co[:, 0]))
-    low = 0.824 - 0.018 * behind
+    # Both openings meet the gusset at one height rather than wrapping down the back of each leg.
+    width = 0.020 if gusseted else 0.030 + 0.016 * behind
+    low = GUSSET_HEM if gusseted else 0.824 - 0.018 * behind
+    side = rig.smoothstep(width, 0.134, np.abs(co[:, 0]))
     side_hem = BRIEFS_FRONT_HIP + (BRIEFS_BACK_HIP - BRIEFS_FRONT_HIP) * behind
     return np.minimum(BRIEFS_TOP - co[:, 2], co[:, 2] - (low + (side_hem - low) * side))
 
@@ -266,10 +270,77 @@ def fit_brief_panel(panel: bpy.types.Object) -> None:
     cloth.push_out(panel, ease)
 
 
-def briefs(coat: str) -> list[bpy.types.Object]:
+def _match_seam(mesh: bmesh.types.BMesh, row: list[bmesh.types.BMVert], count: int) -> None:
+    # Each end intersects different body triangles. Split long spans rather than
+    # introducing a fan of triangles where the insert takes the most tension.
+    while len(row) < count:
+        lengths = [(b.co - a.co).length for a, b in zip(row, row[1:])]
+        index = int(np.argmax(lengths))
+        a, b = row[index:index + 2]
+        _, middle = bmesh.utils.edge_split(mesh.edges.get((a, b)), a, 0.5)
+        row.insert(index + 1, middle)
+
+
+def _cut_gusset(panel: bpy.types.Object, seam: float) -> None:
+    panel['gusset'] = True
+    mesh = bmesh.new()
+    mesh.from_mesh(panel.data)
+    bmesh.ops.bisect_plane(mesh, geom=[*mesh.verts, *mesh.edges, *mesh.faces], clear_inner=True,
+                           plane_co=(0, 0, seam), plane_no=(0, 0, 1), dist=0.0001)
+    ends = [v for v in mesh.verts if abs(v.co.z - seam) < 0.0001]
+    bmesh.ops.remove_doubles(mesh, verts=ends, dist=0.005)
+    front, back = (sorted((v for v in mesh.verts if abs(v.co.z - seam) < 0.0001 and v.co.y * sign > 0),
+                          key=lambda v: v.co.x) for sign in (-1, 1))
+    columns = max(len(front), len(back))
+    for row in (front, back):
+        _match_seam(mesh, row, columns)
+        for a, b in zip(row, row[1:]):
+            mesh.edges.get((a, b)).seam = True
+
+    # A single strip spans the gap, with rows spaced along the elastic rather
+    # than along either thigh. Each control point is half-width, depth, height.
+    start = np.array([v.co[:] for v in front])
+    end = np.array([v.co[:] for v in back])
+    path = parts.spline([start[-1], (0.041, -0.099, 0.844), (0.023, -0.081, 0.833),
+                         (0.016, -0.054, GUSSET_HEM), (0.015, -0.012, GUSSET_HEM),
+                         (0.017, 0.020, GUSSET_HEM), (0.025, 0.044, 0.833),
+                         (0.041, 0.064, 0.843), end[-1]], 17)
+    across = np.linspace(-1, 1, columns)
+    deform = mesh.verts.layers.deform.active
+    hips, left, right = (panel.vertex_groups[name].index for name in ('hips', 'thighL', 'thighR'))
+    rows = [front]
+    for i, (width, depth, height) in enumerate(path[1:-1], 1):
+        # Ease the irregular shell into evenly spaced columns over the first three rows.
+        edge = start if i < len(path) // 2 else end
+        blend = rig.smoothstep(3, 0, min(i, len(path) - 1 - i))
+        x = width * across + blend * (edge[:, 0] - across * edge[-1, 0])
+        y = depth + blend * (edge[:, 1] - edge[-1, 1])
+        hip = 0.14 + 0.20 * blend * (1 - across**2)
+        share = rig.smoothstep(-0.056, 0.056, x)
+        # Follow the rounded seat in the middle without lifting the elastic into the thigh.
+        rise = 0.003 * rig.smoothstep(0, 0.045, depth) * (1 - blend)
+        row = []
+        for u, v, level, hold, side in zip(x, y, height + rise * (1 - across**2), hip, share):
+            vertex = mesh.verts.new((u, v, level))
+            vertex[deform][hips] = hold
+            vertex[deform][left] = (1 - hold) * side
+            vertex[deform][right] = (1 - hold) * (1 - side)
+            row.append(vertex)
+        rows.append(row)
+    rows.append(back)
+    for previous, current in zip(rows, rows[1:]):
+        for j in range(columns - 1):
+            mesh.faces.new((previous[j], current[j], current[j + 1], previous[j + 1]))
+    mesh.to_mesh(panel.data)
+    mesh.free()
+
+
+def briefs(coat: str, *, gusset: float | None = None) -> list[bpy.types.Object]:
     panel = cut.cut_from_body('briefs', (rig.BELLY, rig.THIGH), [])
-    trim(panel, brief_edges)
+    trim(panel, lambda co: brief_edges(co, gusset is not None))
     fit_brief_panel(panel)
+    if gusset is not None:
+        _cut_gusset(panel, gusset)
     unwrap(panel, {edge.index for edge in panel.data.edges if edge.use_seam})
     cut.subdivide(panel, 1)
     parts.label(panel, coat)

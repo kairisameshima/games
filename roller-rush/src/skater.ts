@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { weather } from './atmosphere.ts'
 import { addLightSurface, castLightly, detailReady } from './detail.ts'
+import { fabric } from './fabric.ts'
+import { HipFit } from './hip-fit.ts'
 import { loadModel, loadTexture } from './library.ts'
 import type { Dye, Outfit } from './outfits.ts'
 import { Rig, SIDES } from './rig.ts'
@@ -130,12 +132,18 @@ export class Skater {
   readonly outfit: Outfit
   readonly root: T.Object3D
   readonly rig: Rig
+  readonly fit: HipFit | undefined
   readonly textures: readonly T.Texture[]
   /** From the wheels to the top of whatever is on her helmet. */
   readonly height: number
   private readonly face: T.SkinnedMesh
 
-  private constructor(outfit: Outfit, scene: T.Object3D, materials: Record<string, T.Material>, textures: readonly T.Texture[], ride: Ride) {
+  private constructor(outfit: Outfit, scene: T.Object3D, materials: Record<string, T.Material>, textures: readonly T.Texture[], ride: Ride, fit: HipFit | undefined) {
+    this.fit = fit
+    if (fit) {
+      fit.shade(materials.cloth)
+      fit.shade(materials.limbs)
+    }
     this.outfit = outfit
     this.root = scene
     this.textures = textures
@@ -165,6 +173,7 @@ export class Skater {
 
   /** Frees the graphics memory of an outfit that nobody wears. */
   dispose(): void {
+    this.fit?.dispose()
     this.root.traverse(node => {
       if (!(node instanceof T.SkinnedMesh)) return
       node.geometry.dispose()
@@ -190,6 +199,7 @@ export class Skater {
       loadTexture(`${paint}_gear_c`, 'color'), loadTexture(`${name}_gear_n`, 'data'), loadTexture(`${name}_gear_m`, 'data'), sharedWeave(),
     ])
     const { scene } = model
+    const fit = scene.getObjectByName('briefL') ? await HipFit.create(scene) : undefined
     // Size of the whole clothing atlas, for tiling fabric detail at its true size.
     const metres = { value: scene.getObjectByName('rig')!.userData.metres as number }
     const sparkles = { uGlitter: { value: outfit.glitters ? 1 : 0 }, uMetres: metres }
@@ -201,9 +211,9 @@ export class Skater {
     scene.updateMatrixWorld(true)
     const centre = eye.getWorldPosition(new T.Vector3())
     return new Skater(outfit, scene, {
-      cloth: clothMaterial(wear, outfit.sheer === true), head: skinMaterial(wear, true), limbs: skinMaterial(wear, false), gear: gearMaterial(gear), shell: shellMaterial(gear),
+      cloth: clothMaterial(wear, outfit, !!fit), head: skinMaterial(wear, true), limbs: skinMaterial(wear, false), gear: gearMaterial(gear), shell: shellMaterial(gear),
       hair: hairMaterial(outfit.dye, outfit.split ?? outfit.dye), eyes: eyeMaterial(centre, (ball.max.y - ball.min.y) / 2, outfit.eyes),
-    }, [wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks], ride)
+    }, [wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks], ride, fit)
   }
 }
 
@@ -219,22 +229,28 @@ type Textures = Record<string, T.IUniform>
 /** Leaves out every other pixel of sheer cloth, so that what lies behind it shows without any sorting. */
 const thin = 'if (vSheer > 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 0.5) discard;'
 
-function clothMaterial(uniforms: Textures, sheer: boolean): T.Material {
+function clothMaterial(uniforms: Textures, outfit: Outfit, fitted: boolean): T.Material {
   const material = new T.MeshStandardMaterial({ side: T.DoubleSide })
+  const sheer = outfit.sheer === true, print = fabric(outfit.id)
   return weather(material, {
-    key: sheer ? 'skater-cloth-sheer' : 'skater-cloth', uniforms: { ...uniforms, ...heroFill },
+    key: `skater-cloth-${sheer}-${print?.kind ?? 'plain'}`, uniforms: { ...uniforms, ...heroFill, ...print?.uniforms },
     vertexPars: `${atlasVertex}
+      ${print ? 'varying vec3 vPrint;' : ''}
       attribute vec4 color;
       ${sheer ? 'varying float vSheer;' : ''}`,
     // Loose panels ripple in the airflow. The mask is painted per vertex.
     displace: `${atlasPlace}
+      ${fitted ? 'vAtlas.x -= 2.0 * floor((uv.x + 0.25) / 2.0);' : ''}
+      ${print?.vertex ?? ''}
       ${sheer ? 'vSheer = color.b;' : ''}
       float ripple = sin(uTime * 31.0 + position.y * 38.0 + color.g * 6.0) * 0.55 + sin(uTime * 47.0 - position.y * 61.0 + position.x * 40.0) * 0.45;
       transformed += objectNormal * color.r * uWind * (0.0022 + 0.0038 * ripple);`,
-    fragmentPars: `${atlas} ${glitter} ${fillPars} uniform sampler2D uWeave; ${sheer ? 'varying float vSheer;' : ''}`,
+    fragmentPars: `${atlas} ${glitter} ${fillPars} uniform sampler2D uWeave; ${sheer ? 'varying float vSheer;' : ''}
+      ${print ? 'varying vec3 vPrint; uniform vec3 uGround, uAccent, uTrim;' : ''}`,
     surface: /* glsl */`
       ${sheer ? thin : ''}
       vec3 tint = texture2D(uColor, vAtlas).rgb;
+      ${print?.surface ?? ''}
       vec3 packed = texture2D(uRelief, vAtlas).rgb;
       vec4 masks = texture2D(uMasks, vAtlas);
       vec2 weaveUv = vAtlas * uMetres / ${WEAVE_TILE};

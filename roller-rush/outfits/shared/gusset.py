@@ -1,0 +1,1 @@
+GUSSET_SEAM = 0.862

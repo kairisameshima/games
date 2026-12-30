@@ -4,6 +4,7 @@ import garments as tailor
 import parts
 import rig
 from dressing import Clothes, handwear, sewn_to, without_jacket_and_shorts
+from outfits.shared.gusset import GUSSET_SEAM
 from outfits.shared.uniform import covered_briefs
 from sew import settle_waist
 
@@ -12,7 +13,7 @@ SOCK_TOP = 0.668
 
 
 def build() -> Clothes:
-    """Pleated skirt over briefs, thigh-high socks, a tee over striped sleeves, and a headset with cat ears."""
+    """Pleated skirt over gusseted panties, thigh-high socks, a tee over striped sleeves, and a headset with cat ears."""
     without_jacket_and_shorts()
     tee = tailor.fitted('tee', 'suit', (*tailor.TORSO, rig.UPPER_ARM), [tailor.above(0.982)], 0.0075, opening=tailor.short_sleeves, reshape=tailor.wide_sleeves,
                         hips=0.012, slack=0.05, bending=4.0, frames=22)
@@ -22,7 +23,7 @@ def build() -> Clothes:
             seams.append(tailor.tape('sleeveHem', 'collar', loop, tailor.arm_axis(loop), 0.016))
     # Pieces without a middle come out for her left side only.
     sleeves = tailor.fitted('sleeves', 'tights', tailor.ARMS, [], 0.0030, opening=lambda co: np.minimum(tailor.sleeve_end(co, 0.985), -tailor.short_sleeves(co, 0.26)), frames=0)
-    briefs = covered_briefs('tights')
+    panties = covered_briefs('tights', gusset=GUSSET_SEAM)
     socks = tailor.fitted('thighHighs', 'tights', tailor.LEGS, [tailor.below(SOCK_TOP), tailor.above(tailor.BOOT_TOP - 0.045)], 0.0022, frames=0)
     cuffs = [tailor.tape('sockCuff', 'collar', loop, tailor.UP, 0.026, 0.0030) for loop in tailor.loops(socks) if loop[:, 2].mean() > 0.5]
     skirt, bones = tailor.skirt(tee)
@@ -41,5 +42,5 @@ def build() -> Clothes:
     for obj in (*band, *cup, *ears, *mic, hoop):
         parts.rigid(obj, 'head')
     necklace = [parts.rigid(obj, 'neck') for obj in tailor.choker()]
-    return Clothes([tee, *sewn_to(tee, seams), *briefs, skirt, sash, buckle, chain, *band, *mic, *necklace, hoop],
+    return Clothes([tee, *sewn_to(tee, seams), *panties, skirt, sash, buckle, chain, *band, *mic, *necklace, hoop],
                    [sleeves, socks, *sewn_to(socks, cuffs), *handwear(guards=False), *cup, *ears], bones, swinging=[skirt, chain], sealed=(rig.UPPER_ARM,))
