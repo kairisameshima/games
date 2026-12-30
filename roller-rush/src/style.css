@@ -95,6 +95,7 @@ button.chip:active::before { box-shadow: 0 .08rem 0 var(--night) }
 /* A setting with two positions. */
 .toggle { display: flex; align-items: center; gap: .7rem; min-height: var(--touch); font-size: 1.15rem; letter-spacing: .035em }
 .toggle svg { color: var(--gold) }
+.toggle > span { white-space: nowrap }
 .toggle > i { position: relative; isolation: isolate; display: grid; grid-template-columns: 1fr 1fr; margin-left: auto; font-style: normal; font-size: 1.05rem }
 .toggle > i::before, .toggle > i::after { content: ''; position: absolute; z-index: -2; inset: 0; border-radius: .45rem; background: var(--night); transform: skewX(var(--slant)) }
 .toggle > i::after { z-index: -1; inset: .22rem 50% .22rem .22rem; border-radius: .3rem; background: var(--gold); transition: translate .16s cubic-bezier(.3, .8, .3, 1.2) }
@@ -102,12 +103,13 @@ button.chip:active::before { box-shadow: 0 .08rem 0 var(--night) }
 .toggle b { padding: .68rem 1.1rem; text-align: center; color: var(--lilac); transition: color .16s }
 .toggle[aria-checked=false] b:first-child, .toggle[aria-checked=true] b:last-child { color: var(--ink) }
 /* Three choices share a sliding highlight. */
-:is(#lens, #clothing) > i { grid-template-columns: repeat(3, 1fr) }
-:is(#lens, #clothing) > i::after { right: calc(200% / 3) }
-:is(#lens[data-angle=close], #clothing[data-clothing=briefs]) > i::after { translate: calc(100% + .07rem) }
-:is(#lens[data-angle=low], #clothing[data-clothing=thong]) > i::after { translate: calc(200% + .14rem) }
+:is(#lens, #slowness, #clothing) > i { grid-template-columns: repeat(3, 1fr) }
+:is(#lens, #slowness, #clothing) > i::after { right: calc(200% / 3) }
+:is(#lens[data-angle=close], #slowness[data-strength=strong], #clothing[data-clothing=briefs]) > i::after { translate: calc(100% + .07rem) }
+:is(#lens[data-angle=low], #slowness[data-strength=extreme], #clothing[data-clothing=thong]) > i::after { translate: calc(200% + .14rem) }
 #lens b { padding-inline: .7rem }
 #lens[data-angle=wide] b:first-child, #lens[data-angle=close] b:nth-child(2), #lens[data-angle=low] b:last-child,
+#slowness[data-strength=original] b:first-child, #slowness[data-strength=strong] b:nth-child(2), #slowness[data-strength=extreme] b:last-child,
 #clothing[data-clothing=shorts] b:first-child, #clothing[data-clothing=briefs] b:nth-child(2), #clothing[data-clothing=thong] b:last-child { color: var(--ink) }
 
 kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75em; padding: 0 .5em; font: inherit; font-size: .93em; color: var(--ink); background: var(--paper); border-radius: .35em; box-shadow: 0 .2em 0 #b293af }
@@ -361,8 +363,8 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 #rest .chip::before { background: var(--plum) }
 #rest .toggle { margin-top: .5rem }
 #clothing[hidden] { display: none }
-#clothing b { padding-inline: .34rem }
-#clothing > i { font-size: .9rem; letter-spacing: .015em }
+:is(#slowness, #clothing) b { padding-inline: .34rem }
+:is(#slowness, #clothing) > i { font-size: .9rem; letter-spacing: .015em }
 
 /* Results. */
 #over .slab { display: grid; grid-template-columns: auto 1fr; align-content: center; gap: .85rem 1.4rem }
@@ -456,8 +458,8 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   body[data-mode=paused] #legend ul::before { display: none }
   body[data-mode=wardrobe] #legend { visibility: hidden; opacity: 0 }
   #rest .slab { padding-bottom: calc(var(--bottom) + 6.2rem) }
-  #rest .slab:has(#clothing:not([hidden])) { gap: .7rem }
-  #rest .slab:has(#clothing:not([hidden])) .toggle { margin-top: 0 }
+  #rest .slab { gap: .7rem }
+  #rest .toggle { margin-top: 0 }
   #points { font-size: 3.3rem }
   /* Right above the button, within reach of the thumb, and in two rows so that every name fits. */
   #venues { display: grid; grid-template-columns: 1fr 1fr; width: min(82vw, 25rem); gap: .7rem .6rem; margin-top: auto }
@@ -550,8 +552,6 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   #swatches { margin-left: 8.8rem }
   #headline { margin: -.6rem 0 0 11.6rem }
   #board .slab, #rest .slab, #closet .slab, #over .slab { padding-top: 2.4rem }
-  #rest .slab:has(#clothing:not([hidden])) { padding-right: 5.4rem }
-  #rest .toggle { margin-top: -.15rem }
   /* The score and its rank matter most; everything around them gives way. */
   #reached b { font-size: 2.6rem }
   #reached small, #race, #reward { display: none }
@@ -563,17 +563,23 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   #stats b { font-size: 1.3rem }
 }
 
-/* Short screens need the two actions side by side to keep all four switches full size. */
-@media (max-height: 540px) {
-  #rest .slab:has(#clothing:not([hidden])) {
-    display: grid; grid-template-columns: 1.2fr 1fr; grid-template-rows: var(--touch) auto repeat(5, var(--touch));
-    align-content: start; align-items: center; gap: clamp(2px, (100vh - 306px) / 6, 1rem) 1rem; padding-block: var(--top) .5rem;
+/* Short screens need the two actions side by side to keep all switches full size. */
+@media (max-height: 540px), (max-height: 680px) and (min-aspect-ratio: 1/1) {
+  #rest .slab {
+    display: grid; grid-template-columns: 1.2fr 1fr; grid-template-rows: var(--touch) auto; grid-auto-rows: var(--touch);
+    align-content: start; align-items: center; gap: clamp(2px, (100vh - 350px) / 7, 1rem) 1rem; padding-block: var(--top) .5rem;
   }
-  #rest .slab:has(#clothing:not([hidden])) h1 { grid-column: 1 / -1; margin: 0 auto; font-size: 2.7rem }
-  #rest .slab:has(#clothing:not([hidden])) :is(#so-far, .toggle) { grid-column: 1 / -1; margin: 0 }
-  #rest .slab:has(#clothing:not([hidden])) .go { font-size: 1.5rem; min-height: var(--touch) }
-  #rest .slab:has(#clothing:not([hidden])) .chip { font-size: 1.15rem }
-  body[data-mode=paused]:has(#clothing:not([hidden])) #legend { visibility: hidden; opacity: 0 }
+  #rest h1 { grid-column: 1 / -1; margin: 0 auto; font-size: 2.7rem }
+  #so-far { grid-column: 1 / -1; margin: 0 }
+  #rest .toggle { grid-column: 1 / -1; margin: 0 }
+  #rest .go { font-size: 1.5rem; min-height: var(--touch) }
+  #rest .chip { font-size: 1.15rem }
+  body[data-mode=paused] #legend { visibility: hidden; opacity: 0 }
+}
+/* Wide ones need the switches in pairs as well. */
+@media (max-height: 680px) and (min-aspect-ratio: 1/1) {
+  #rest .slab { width: min(100vw, 56rem); grid-template-columns: 1fr 1.12fr; gap: clamp(2px, (100vh - 262px) / 6, 1rem) 2rem; padding-right: 4.2rem }
+  #rest .toggle { grid-column: auto }
 }
 
 @media (prefers-reduced-motion: no-preference) {

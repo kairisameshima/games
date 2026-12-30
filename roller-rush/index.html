@@ -20,6 +20,7 @@
     <symbol id="note" viewBox="0 0 32 32"><path d="M12 24V7L27 4V21" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/><circle cx="8.5" cy="24.5" r="4.5" fill="currentColor"/><circle cx="23.5" cy="21.5" r="4.5" fill="currentColor"/></symbol>
     <symbol id="deck-mark" viewBox="0 0 32 32"><path d="M2 10Q5 15 9 15H23Q27 15 30 10" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/><circle cx="10" cy="21" r="3.4" fill="currentColor"/><circle cx="22" cy="21" r="3.4" fill="currentColor"/></symbol>
     <symbol id="lens-mark" viewBox="0 0 32 32"><path d="M3 10V6Q3 4 5 4H9M23 4H27Q29 4 29 6V10M29 22V26Q29 28 27 28H23M9 28H5Q3 28 3 26V22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="13" r="3.4" fill="currentColor"/><path d="M10 25Q10 18 16 18T22 25Z" fill="currentColor"/></symbol>
+    <symbol id="hourglass" viewBox="0 0 32 32"><path d="M6 3.500H26M6 28.500H26" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/><path d="M9 6H23V8.500Q23 12 16 16Q9 12 9 8.500ZM16 16Q23 20 23 23.500V26H9V23.500Q9 20 16 16Z" fill="currentColor"/></symbol>
     <symbol id="expand" viewBox="0 0 32 32"><path d="M4 12V4H12M20 4H28V12M28 20V28H20M12 28H4V20" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="shrink" viewBox="0 0 32 32"><path d="M12 4V12H4M28 12H20V4M20 28V20H28M4 20H12V28" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="pause" viewBox="0 0 32 32"><path d="M6 5H13V27H6ZM19 5H26V27H19Z" fill="currentColor"/></symbol>
@@ -110,6 +111,7 @@
         <button id="resume" class="go"><span>Resume</span><svg><use href="#go"/></svg></button>
         <button id="restart" class="chip"><svg><use href="#redo"/></svg><span>Restart</span></button>
         <button id="lens" class="toggle"><svg><use href="#lens-mark"/></svg><span>Camera</span><i><b>Far</b><b>Near</b><b>Low</b></i></button>
+        <button id="slowness" class="toggle"><svg><use href="#hourglass"/></svg><span>Slow-mo</span><i><b>Original</b><b>Strong</b><b>Extreme</b></i></button>
         <button id="tunes" class="toggle" role="switch" aria-label="Music"><svg><use href="#note"/></svg><span>Music</span><i><b>Off</b><b>On</b></i></button>
         <button id="marvels" class="toggle" role="switch" aria-label="Slow motion for ultimate tricks"><svg><use href="#gold"/></svg><span>Ultimates</span><i><b>Off</b><b>On</b></i></button>
         <button id="clothing" class="toggle" hidden><svg><use href="#hanger"/></svg><span>Clothing</span><i><b>Shorts</b><b>Briefs</b><b>V-Cut</b></i></button>

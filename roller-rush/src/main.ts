@@ -14,7 +14,7 @@ import { VENUES, VENUE_NAMES, type Venue } from './route.ts'
 import { clamp } from './course.ts'
 import { comboStage, POINTS, Run, STEP, type Crash, type Cue } from './run.ts'
 import { Scores } from './scores.ts'
-import { SlowMotion } from './slow-motion.ts'
+import { SlowMotion, type Strength, STRENGTHS } from './slow-motion.ts'
 import { Music } from './music.ts'
 import { Sounds } from './sound.ts'
 import type { Ride } from './skateboard.ts'
@@ -81,6 +81,8 @@ const caption = element('#caption')
 const shelf = element('#shelf')
 const lens = element('#lens')
 const ANGLE_NAMES: Record<Angle, string> = { wide: 'Far', close: 'Near', low: 'Low' }
+const slowness = element('#slowness')
+const STRENGTH_NAMES: Record<Strength, string> = { original: 'Original', strong: 'Strong', extreme: 'Extreme' }
 const CLOTHING_NAMES: Record<Clothing, string> = { shorts: 'Shorts', briefs: 'Briefs', thong: 'V-Cut' }
 const tunes = element('#tunes')
 const marvels = element('#marvels')
@@ -103,6 +105,7 @@ let rate = 1
 let waited = 0
 /** Slow motion for well-timed tricks, and for those on something golden. */
 const slow = new SlowMotion()
+slow.strength = STRENGTHS.find(name => name === recall('slow-motion')) ?? 'strong'
 const ultimate = new Ultimate()
 let stoppedAt = 0
 /** When she crashed, and whether that is being replayed. */
@@ -272,6 +275,19 @@ function switchCamera(): void {
 function showAngle(): void {
   lens.dataset.angle = angle
   lens.setAttribute('aria-label', `Camera: ${ANGLE_NAMES[angle]}`)
+}
+
+function switchStrength(): void {
+  slow.strength = STRENGTHS[(STRENGTHS.indexOf(slow.strength) + 1) % STRENGTHS.length]
+  save('slow-motion', slow.strength)
+  showStrength()
+  sounds.unlock()
+  sounds.swish()
+}
+
+function showStrength(): void {
+  slowness.dataset.strength = slow.strength
+  slowness.setAttribute('aria-label', `Slow motion: ${STRENGTH_NAMES[slow.strength]}`)
 }
 
 function resize(): void {
@@ -866,6 +882,7 @@ clothingButton.hidden = !unlockedClothing
 clothingButton.addEventListener('click', switchClothing)
 showClothing()
 showAngle()
+showStrength()
 updateBest()
 updateSound()
 const wardrobe = new Wardrobe(career, change, changeRide)
@@ -890,6 +907,7 @@ element('#back').addEventListener('click', back)
 element('#reward').addEventListener('click', () => openWardrobe(offered))
 bestChip.addEventListener('click', () => openBoard(mode === 'over' ? 'over' : 'ready'))
 lens.addEventListener('click', switchCamera)
+slowness.addEventListener('click', switchStrength)
 tunes.setAttribute('aria-checked', String(musical))
 tunes.addEventListener('click', switchMusic)
 marvels.setAttribute('aria-checked', String(awed))
