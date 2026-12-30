@@ -205,8 +205,6 @@ def crops() -> None:
 if bpy is not None:
     PREVIEW = Path('/tmp/rr-art/autumn')
     GLB = ASSETS / 'autumn.glb'
-    FLOOR = -0.48
-    WATER = -3.5
     TAU = 2 * math.pi
 
     GINKGO_GOLD = srgb(0xE8B93A)
@@ -220,48 +218,12 @@ if bpy is not None:
     BARK_B = srgb(0x7A6450)
     BARK_GINKGO_A = srgb(0x9C8D72)
     BARK_GINKGO_B = srgb(0xB4A488)
-    STONE_A = srgb(0xA39A86)
-    STONE_B = srgb(0x7E8A7C)
-    MOSS = srgb(0x4C5A3E)
-    STEEL = srgb(0xC7CDD2)
-    STEEL_DARK = srgb(0x7B848C)
-    RAIL_RED = srgb(0x8C2A22)
-    TRAIN_SILVER = srgb(0xD8DBDE)
-    TIMBER = srgb(0x8A6248)
-    ROOF_BLUE = srgb(0x3C5468)
-    ROOF_BROWN = srgb(0x6E4A34)
-    WALL_CREAM = srgb(0xD8CBAE)
-    WALL_WHITE = srgb(0xE6E2D4)
-    SHRINE_RED = srgb(0xA8382A)
-    GRASS_A = srgb(0x5E7A3C)
-    GRASS_B = srgb(0x6E8A46)
-    FIELD_GREEN = srgb(0x6E8C4E)
-    LANTERN_PAPER = srgb(0xF4D9A0)
 
     def lerp3(a, b, t):
         return tuple(x + (y - x) * t for x, y in zip(a, b))
 
     def scale3(c, k):
         return tuple(min(1.0, max(0.0, x * k)) for x in c)
-
-    def frame_from_dir(origin, dirv, twist_deg=0.0):
-        dirv = dirv.normalized()
-        ref = Vector((0.0, 0.0, 1.0)) if abs(dirv.z) < 0.9 else Vector((1.0, 0.0, 0.0))
-        x_axis = dirv.cross(ref).normalized()
-        z_axis = x_axis.cross(dirv).normalized()
-        basis = Matrix((x_axis, dirv, z_axis)).transposed().to_4x4()
-        twist = Matrix.Rotation(math.radians(twist_deg), 4, 'Y')
-        return Matrix.Translation(origin) @ basis @ twist
-
-    def strut(b, finish, tint, p0, p1, w, h=None, bevel=0.02, dense=0.0):
-        p0, p1 = Vector(p0), Vector(p1)
-        d = p1 - p0
-        length = d.length
-        if length < 1e-6:
-            return
-        quat = d.to_track_quat('X', 'Z')
-        b.box(finish, tint, tuple((p0 + p1) / 2), (length, w, h if h is not None else w), bevel,
-              rotate=tuple(quat.to_euler()), dense=dense)
 
     def frame_from_normal(origin, normal, twist_deg=0.0):
         """Like frame_from_dir, but `normal` becomes the card's own face normal (local Z), not its
@@ -510,45 +472,7 @@ if bpy is not None:
 
     # ------------------------------------------------------------- the bridge --
 
-    def truss_bay(name='truss_bay', span=9.0, gauge=3.6, deck_z=0.0, truss_h=3.4):
-        """Plain-box beams only: it is 50 m away, so no bevels, rivets or bays finer than one per side."""
-        build = Build(name)
-        top_z = deck_z + truss_h
-        for side in (-gauge, gauge):
-            build.box('steel', STEEL_DARK, (0, side, deck_z - 0.14), (span, 0.5, 0.5), bevel=0)
-            strut(build, 'steel', STEEL, (-span / 2, side, deck_z + 0.1), (-span / 2, side, top_z), 0.12, 0.1, bevel=0)
-            strut(build, 'steel', STEEL, (span / 2, side, deck_z + 0.1), (span / 2, side, top_z), 0.12, 0.1, bevel=0)
-            strut(build, 'steel', STEEL_DARK, (-span / 2, side, deck_z + 0.1), (span / 2, side, top_z), 0.09, 0.08, bevel=0)
-            strut(build, 'steel', STEEL_DARK, (span / 2, side, deck_z + 0.1), (-span / 2, side, top_z), 0.09, 0.08, bevel=0)
-            strut(build, 'steel', STEEL, (-span / 2, side, top_z), (span / 2, side, top_z), 0.13, 0.11, bevel=0)
-        strut(build, 'steel', STEEL_DARK, (0, -gauge, top_z), (0, gauge, top_z), 0.08, 0.07, bevel=0)
-        build.box('timber', TIMBER, (0, 0, deck_z + 0.08), (span, gauge * 2 - 0.4, 0.16), bevel=0)
-        for side in (-1, 1):
-            build.box('steel', RAIL_RED, (0, side * (gauge - 0.1), deck_z + 0.2), (span, 0.08, 0.1), bevel=0)
-        return build.finish()
-
-    def bridge_pylon(name='bridge_pylon', height=4.2, gauge=3.6):
-        build = Build(name)
-        top = height
-        build.box('plaster', STONE_A, (0, 0, top * 0.5), (2.2, gauge * 2 + 1.6, top), bevel=0)
-        build.box('plaster', scale3(STONE_B, 0.85), (0, 0, top * 0.08), (2.6, gauge * 2 + 2.0, top * 0.16), bevel=0)
-        return build.finish()
-
     # --------------------------------------------------------------- the train --
-
-    def train_car(name='train_car', length=4.6, front=False):
-        build = Build(name)
-        w, h = 2.3, 2.0
-        build.box('metal', TRAIN_SILVER, (0, 0, h / 2 + 0.3), (length, w, h), bevel=0.05, dense=0.6)
-        build.box('paint', srgb(0xF2B33A), (0, 0, h * 0.42 + 0.3), (length + 0.02, w + 0.01, h * 0.16), bevel=0.02)
-        build.box('window', srgb(0xBFE0E6), (0, 0, h * 0.72 + 0.3), (length - 0.5, w + 0.01, h * 0.34), bevel=0.02)
-        for dx in (-length * 0.5 + 0.1, length * 0.5 - 0.1):
-            strut(build, 'rubber', srgb(0x1C1C1C), (dx, -w / 2 + 0.1, 0.32), (dx, w / 2 - 0.1, 0.32), 0.3, 0.32, bevel=0.04)
-        if front:
-            build.box('metal', TRAIN_SILVER, (length / 2 + 0.3, 0, h * 0.5 + 0.3), (0.5, w * 0.92, h * 0.86), bevel=0.05,
-                      rotate=(0, math.radians(18), 0))
-            build.box('glass', srgb(0xBFE0E6), (length / 2 + 0.55, 0, h * 0.62 + 0.3), (0.1, w * 0.7, h * 0.3), bevel=0.01)
-        return build.finish()
 
     # --------------------------------------------------------------- the water --
 
@@ -592,77 +516,6 @@ if bpy is not None:
         obj = build.finish()
         return obj
 
-    # ---------------------------------------------------------------- far town --
-
-    def town_block_a(name='town_block_a'):
-        build = Build(name)
-        w, d, h = 7.0, 5.0, 8.5
-        build.box('plaster', WALL_CREAM, (0, 0, h / 2), (w, d, h), bevel=0.04, dense=1.4)
-        for floor in range(3):
-            z = 1.6 + floor * 2.3
-            build.box('metal', STEEL_DARK, (0, -d / 2 - 0.3, z), (w - 0.6, 0.6, 0.08), bevel=0.01)
-            for x in (-w / 2 + 1.1, -w / 2 + 3.5, -w / 2 + 5.9):
-                build.box('window', srgb(0xF2C878), (x, -d / 2 - 0.02, z + 0.5), (1.2, 0.04, 1.1), bevel=0.01)
-        build.box('plaster', ROOF_BLUE, (0, 0, h + 0.18), (w + 0.5, d + 0.5, 0.36), bevel=0.03)
-        return build.finish()
-
-    def town_block_b(name='town_block_b'):
-        build = Build(name)
-        w, d, h = 5.0, 4.0, 4.2
-        build.box('plaster', WALL_WHITE, (0, 0, h / 2), (w, d, h), bevel=0.03, dense=1.0)
-        build.box('plaster', scale3(ROOF_BROWN, 1.05), (0, 0, h + 0.35), (w + 0.8, d + 0.8, 0.26), bevel=0.02)
-        build.box('plaster', ROOF_BROWN, (0, 0, h + 0.55), (w * 0.4, d * 0.4, 0.5), rotate=(0, 0, math.radians(45)), bevel=0.02)
-        for x in (-w / 2 + 0.9, w / 2 - 0.9):
-            build.box('window', srgb(0xF2C878), (x, -d / 2 - 0.02, h * 0.55), (1.0, 0.04, 1.1), bevel=0.01)
-        return build.finish()
-
-    def bathhouse(name='bathhouse'):
-        build = Build(name)
-        w, d, h = 9.0, 6.0, 6.0
-        build.box('plaster', WALL_CREAM, (0, 0, h / 2), (w, d, h), bevel=0.04, dense=1.2)
-        build.box('plaster', ROOF_BLUE, (0, 0, h + 0.3), (w + 0.6, d + 0.6, 0.4), bevel=0.03)
-        build.lathe('metal', srgb(0x5A4A3E), [(0.5, 0), (0.5, 7.5), (0.62, 7.6)], center=(w * 0.3, 0, h + 0.5), steps=14)
-        build.lathe('plaster', srgb(0xD8D2C4), [(0.56, 0), (0.56, 0.12)], center=(w * 0.3, 0, h + 8.0), steps=14)
-        return build.finish()
-
-    def shrine_gate(name='shrine_gate', width=4.2, height=5.0):
-        build = Build(name)
-        post_r = 0.22
-        for side in (-1, 1):
-            build.lathe('paint', SHRINE_RED, [(post_r, 0), (post_r * 0.94, height * 0.9), (post_r * 1.1, height * 0.94)],
-                        center=(side * width / 2, 0, 0), steps=12)
-        beam_y, beam_h = height * 0.86, 0.5
-        build.box('paint', SHRINE_RED, (0, 0, beam_y), (width + 1.4, 0.5, beam_h), bevel=0.03)
-        build.box('paint', scale3(SHRINE_RED, 0.9), (0, 0, beam_y + beam_h * 0.7), (width + 0.6, 0.42, beam_h * 0.5), bevel=0.02)
-        build.box('paint', srgb(0x2A2622), (0, 0, height * 0.6), (width - 0.3, 0.3, 0.3), bevel=0.02)
-        return build.finish()
-
-    def sports_field(name='sports_field', w=26.0, d=16.0):
-        build = Build(name)
-        build.box('paint', FIELD_GREEN, (0, 0, -0.1), (w, d, 0.2), bevel=0.0, dense=2.0)
-        for x in (-w / 2 + 0.3, w / 2 - 0.3):
-            build.box('paint', srgb(0xF0EDE4), (x, 0, 0.01), (0.08, d, 0.01), bevel=0.0)
-        build.box('metal', STEEL_DARK, (-w / 2 + 1.5, -d / 2 + 1.5, 1.2), (0.08, 0.08, 2.4), bevel=0.01)
-        build.box('metal', STEEL_DARK, (-w / 2 + 1.5, -d / 2 + 1.5 + 2.2, 1.2), (0.08, 0.08, 2.4), bevel=0.01)
-        build.box('metal', srgb(0xE6E2D4), (-w / 2 + 1.5, -d / 2 + 1.5 + 1.1, 2.3), (0.08, 2.2, 0.06), bevel=0.01)
-        return build.finish()
-
-    def power_pole(name='power_pole', height=7.0):
-        build = Build(name)
-        build.lathe('metal', srgb(0x4A4640), [(0.09, 0), (0.09, height * 0.94), (0.05, height)], steps=10)
-        for z in (height * 0.78, height * 0.92):
-            build.box('metal', srgb(0x3A362E), (0, 0, z), (1.4, 0.08, 0.08), bevel=0.01)
-            for x in (-0.6, -0.2, 0.2, 0.6):
-                build.lathe('chrome', srgb(0xC8C4BC), [(0.03, 0), (0.035, 0.08)], center=(x, 0, z + 0.06), steps=8)
-        return build.finish()
-
-    def lantern(name='lantern', radius=0.22):
-        build = Build(name)
-        build.lathe('cloth', LANTERN_PAPER, [(0.02, -radius), (radius, -radius * 0.4), (radius * 1.05, 0.0),
-                    (radius, radius * 0.4), (0.02, radius)], steps=14)
-        build.lathe('timber', srgb(0x6E4A30), [(radius * 0.3, radius), (radius * 0.3, radius * 1.1)], steps=10)
-        return build.finish()
-
     # ------------------------------------------------------------------- main --
 
     ASSETS_LIST = [
@@ -675,19 +528,8 @@ if bpy is not None:
         lambda: [maple_tree('maple_green', 5.0, 7, green_share=0.5, variant='round')],
         lambda: [leaf_drift('leaf_drift_a', 'drift_a', 8)],
         lambda: [leaf_drift('leaf_drift_b', 'drift_b', 9)],
-        lambda: [truss_bay()],
-        lambda: [bridge_pylon()],
-        lambda: [train_car('train_car')],
-        lambda: [train_car('train_front', front=True)],
         lambda: [row_boat()],
         lambda: [heron()],
-        lambda: [town_block_a()],
-        lambda: [town_block_b()],
-        lambda: [bathhouse()],
-        lambda: [shrine_gate()],
-        lambda: [sports_field()],
-        lambda: [power_pole()],
-        lambda: [lantern()],
     ]
 
     def _frame(objs):

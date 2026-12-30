@@ -80,7 +80,7 @@ const school: Climate = {
   },
   night: {
     zenith: radiance(0x0b1546, 0.36), upper: radiance(0x1c2c74, 0.37), lower: radiance(0x44408a, 0.34), horizon: radiance(0x8a5070, 0.33), sunward: radiance(0xff8c5a, 0.42),
-    glow: radiance(0xffd9a0, 0.18), disc: radiance(0xfff2d0, 5), cloudLight: radiance(0xb07a9c, 0.34), cloudShade: radiance(0x2a2a66, 0.34),
+    glow: radiance(0xffd9a0, 0.18), disc: radiance(0xfff2d0, 2.6), cloudLight: radiance(0xb07a9c, 0.34), cloudShade: radiance(0x2a2a66, 0.34),
     key: radiance(0xa8b8ff, 1.5), sea: radiance(0x123448, 0.2), lamp: new T.Color(13, 7.2, 2.7), wash: new T.Color(1, 0.52, 0.2),
     sun: toward(-0.5, 0.4, -1), shine: toward(-0.55, 0.6, -0.5), haze: new T.Vector2(0.003, 0.024), motley: 0.12, ripples: 0, exposure: 1.4, bloom: 0.095,
   },

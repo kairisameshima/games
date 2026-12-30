@@ -383,6 +383,12 @@ export class Stamp {
   }
 }
 
+/** The meshes of an asset. Unlike the assets nested below it, these have no name of their own in the file. What several assets share hangs one level deeper. */
+function meshesOf(node: T.Object3D): T.Mesh<T.BufferGeometry, T.Material>[] {
+  const nested = node.children.filter(child => !child.userData.name).flatMap(meshesOf)
+  return node instanceof T.Mesh ? [node, ...nested] : nested
+}
+
 /** Merges an asset's meshes into one part per material. */
 function gather(meshes: T.Mesh<T.BufferGeometry, T.Material>[], solid: Skin, atlases: ReadonlyMap<string, Skin>): Part[] {
   const batches = new Map<Skin, T.BufferGeometry[]>()
@@ -465,12 +471,10 @@ export class Kit {
   }
 
   private take(node: T.Object3D, solid: Skin, top: boolean): void {
-    // One mesh per material. Unlike the assets nested below, these have no name of their own in the file.
-    const meshes = node instanceof T.Mesh ? [node] : node.children.filter(child => child instanceof T.Mesh && !child.userData.name)
-    const parts = gather(meshes as T.Mesh<T.BufferGeometry, T.Material>[], solid, this.atlases)
+    const parts = gather(meshesOf(node), solid, this.atlases)
     // Top-level placement is only the artist's contact-sheet layout.
     if (parts.length) this.assets.set(node.name, { name: node.name, parts, origin: top ? new T.Vector3() : node.position.clone(), data: node.userData })
-    for (const child of node.children) if (!meshes.includes(child as T.Mesh)) this.take(child, solid, false)
+    for (const child of node.children) if (child.userData.name) this.take(child, solid, false)
   }
 
   asset(name: string): Asset {

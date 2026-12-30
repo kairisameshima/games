@@ -8,13 +8,12 @@ import bpy
 from mathutils import Euler, Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).parent))
+import festival_signs as festival
 import kit
-import school_banners as banners
-import school_mosaic as mosaic
 import school_signs as signs
 from kit import Build, srgb
 
-ATLASES = {'school_signs': signs, 'school_mosaic_signs': mosaic, 'school_banners_signs': banners}
+ATLASES = {'school_signs': signs, 'festival_signs': festival}
 
 OUT = kit.ASSETS / 'school.glb'
 PREVIEW = Path('/tmp/rr-art/school')
@@ -39,19 +38,12 @@ GOLD = srgb(0xE0A830)
 GINKGO = srgb(0xE8B52A)
 GINKGO2 = srgb(0xC98A1E)
 SKY_BLUE = srgb(0x6FAFD6)
-CONCRETE = srgb(0xC9C3B7)
 TIMBER = srgb(0xB98A5E)
 TIMBER2 = srgb(0x9A6B47)
 WHITE_TENT = srgb(0xF2F0E6)
 STRIPE_RED = srgb(0xD23B3B)
 IRON = srgb(0x2B2E33)
-GLASS_DAY = srgb(0x9FD0D6)
-GLASS_LIT = srgb(0xFFDFA0)
-CURTAIN_A = srgb(0xE8E3D0)
-CURTAIN_B = srgb(0xD6E0E6)
 PAPER_WHITE = srgb(0xFAF6E8)
-PALE_GREEN = srgb(0xAFC9A8)
-PALE_PINK = srgb(0xE8B4C0)
 
 
 def tint_var(color, spread=0.04, seed=None):
@@ -120,119 +112,6 @@ def add_text(b: Build, text: str, size: float, extrude: float, bevel: float, fin
     bpy.data.objects.remove(obj)
     bpy.data.meshes.remove(mesh)
     bpy.data.curves.remove(data)
-
-
-def quoins(b: Build, tint, x: float, y: float, z0: float, z1: float, n: int = 5) -> None:
-    seg = (z1 - z0) / n
-    for i in range(n):
-        z = z0 + seg * (i + 0.5)
-        proud = 0.018 if i % 2 == 0 else 0.0
-        b.box('plaster', tint_var(tint, seed=i), (x, y, z), (0.2 + proud, 0.2 + proud, seg * 0.82), segments=1)
-
-
-def vent_grille(b: Build, tint, xw: float, y: float, z: float, w: float = 0.3, h: float = 0.22, slats: int = 5) -> None:
-    b.box('metal', tint, (xw + 0.014, y, z), (0.028, w, h), bevel=0.006, segments=1)
-    for i in range(slats):
-        zz = z - h / 2 + h * (i + 0.5) / slats
-        b.box('metal', tint_var(srgb(0x24231F), spread=0.03, seed=i), (xw + 0.034, y, zz), (0.01, w * 0.85, h / slats * 0.45),
-              bevel=0.004, segments=1)
-
-
-def ac_unit(b: Build, body, xw: float, y: float, z: float, size: tuple = (0.42, 0.6, 0.4)) -> None:
-    dx, dy, dz = size
-    b.box('metal', body, (xw + dx / 2, y, z), size)
-    for i in range(4):
-        yy = y - dy * 0.32 + i * dy * 0.21
-        b.box('metal', tint_var(body, spread=0.04, seed=i), (xw + dx + 0.008, yy, z), (0.012, dy * 0.13, dz * 0.65),
-              bevel=0.006, segments=1)
-    for sy in (-1, 1):
-        b.box('steel', srgb(0x55555A), (xw + dx * 0.4, y + sy * dy * 0.44, z - dz / 2 - 0.05), (dx * 0.7, 0.035, 0.1),
-              bevel=0.006, segments=1)
-
-
-def downpipe(b: Build, tint, xw: float, y: float, z0: float, z1: float, radius: float = 0.03, brackets: int = 3) -> None:
-    b.tube('metal', tint, [(xw + radius, y, z0), (xw + radius, y, z1)], radius, steps=8)
-    for i in range(brackets):
-        z = z0 + (z1 - z0) * (i + 0.5) / brackets
-        b.box('metal', tint_var(tint, seed=i), (xw + radius * 2.3, y, z), (0.07, 0.05, 0.025), bevel=0.006, segments=1)
-
-
-def parapet(b: Build, tint, cx: float, cy: float, z: float, w: float, d: float) -> None:
-    b.box('metal', tint, (cx, cy, z), (w, d, 0.08))
-    b.box('metal', tint_var(tint, spread=0.03, seed=7), (cx, cy, z + 0.07), (w - 0.16, d - 0.16, 0.06))
-
-
-def roof_railing(b: Build, tint, cx: float, cy: float, z_top: float, width: float, depth: float, height: float = 0.55,
-                  n: int = 14) -> None:
-    """A square loop of thin posts and two rails, round a flat roof."""
-    for z in (z_top, z_top + height):
-        b.box('metal', tint, (cx, cy - depth / 2, z), (width, 0.03, 0.03), segments=1)
-        b.box('metal', tint, (cx, cy + depth / 2, z), (width, 0.03, 0.03), segments=1)
-        b.box('metal', tint, (cx - width / 2, cy, z), (0.03, depth, 0.03), segments=1)
-        b.box('metal', tint, (cx + width / 2, cy, z), (0.03, depth, 0.03), segments=1)
-    for i in range(n):
-        x = cx - width / 2 + width * (i + 0.5) / n
-        b.tube('metal', tint, [(x, cy - depth / 2, z_top), (x, cy - depth / 2, z_top + height)], 0.012, steps=5)
-        b.tube('metal', tint, [(x, cy + depth / 2, z_top), (x, cy + depth / 2, z_top + height)], 0.012, steps=5)
-
-
-def water_tank(b: Build, cx: float, cy: float, z0: float) -> None:
-    tank_wood = srgb(0x8A8F78)
-    b.lathe('corrugated', tank_wood, [(0, 0), (0.9, 0), (0.9, 1.6), (0, 1.6)], center=(cx, cy, z0), steps=16)
-    b.lathe('metal', tank_wood, [(0.9, 0), (0, 0.7)], center=(cx, cy, z0 + 1.6), steps=16)
-    for ang in range(4):
-        a = ang * math.pi / 2 + math.pi / 4
-        x, y = cx + 0.75 * math.cos(a), cy + 0.75 * math.sin(a)
-        b.tube('steel', srgb(0x55554A), [(x, y, z0 + 0.05), (cx + (x - cx) * 0.3, cy + (y - cy) * 0.3, z0 + 0.5)], 0.03, steps=6)
-
-
-def front_clock(b: Build, x: float, z: float, radius: float = 0.75) -> None:
-    """A single round clock face on the front (-Y) wall, the mark of every landmark module."""
-    b.lathe('paint', srgb(0xF7F3E4), [(radius, -0.02), (radius, 0.02)], center=(x, 0.0, z), axis='Y', steps=24)
-    b.lathe('metal', IRON, [(radius * 1.0, -0.005), (radius * 1.04, 0.0), (radius * 1.0, 0.005)], center=(x, -0.021, z), axis='Y', steps=24)
-    for i in range(12):
-        a = TAU * i / 12
-        tick_r = radius * 0.88
-        p = (x + math.sin(a) * tick_r, -0.022, z + math.cos(a) * tick_r)
-        b.box('paint', IRON, p, (0.02, 0.004, 0.05) if i % 3 else (0.025, 0.004, 0.07))
-    for a, length, thick in ((math.radians(-70), radius * 0.45, 0.012), (math.radians(40), radius * 0.65, 0.008)):
-        tip = (x + math.sin(a) * length, -0.023, z + math.cos(a) * length)
-        b.tube('paint', IRON, [(x, -0.02, z), tip], thick, steps=5)
-
-
-def window_reveal_y(b: Build, y0: float, x: float, z: float, w: float, h: float, depth: float, frame_tint,
-                     pane_finish: str, pane_tint, sill: bool = True) -> None:
-    """Window on a wall whose outward normal is -Y, at y=y0."""
-    cheek = 0.05
-    b.box('plaster', tint_var(frame_tint, spread=0.03, seed=1), (x, y0 - depth * 0.55, z + h / 2 + cheek / 2),
-          (w + 0.14, depth, cheek), segments=1)
-    rect_panel(b, pane_finish, pane_tint, Vector((x - (w - 0.1) / 2, y0 - 0.018, z - (h - 0.1) / 2)),
-               Vector((1, 0, 0)), Vector((0, 0, 1)), w - 0.1, h - 0.1)
-    if sill:
-        b.box('plaster', tint_var(frame_tint, spread=0.05, seed=5), (x, y0 - depth * 0.65, z - h / 2 - 0.045),
-              (w + 0.16, depth * 0.85, 0.05), segments=1)
-
-
-def classroom_window(b: Build, y0: float, x: float, z: float, w: float, h: float, lit: bool, curtain: bool,
-                      sticker: str | None, rng: random.Random) -> None:
-    """A classroom window: deep-set glass, a drawn curtain to one side and paper decorations taped on,
-    typical of a Japanese school on the day of its festival."""
-    pane = GLASS_LIT if lit else GLASS_DAY
-    window_reveal_y(b, y0, x, z, w, h, 0.1, CREAM2, 'window' if lit else 'glass', pane)
-    if curtain:
-        side = -1 if rng.random() < 0.5 else 1
-        cloth = CURTAIN_A if rng.random() < 0.6 else CURTAIN_B
-        cw = w * rng.uniform(0.28, 0.4)
-        for i in range(3):
-            fx = x + side * (w / 2 - cw * (i + 0.5) / 3 * 0.9)
-            b.box('cloth', tint_var(cloth, spread=0.03, seed=i), (fx, y0 - 0.03, z + h * 0.08),
-                  (cw / 3 * 0.86, 0.03, h * 0.86), bevel=0.01)
-    if sticker:
-        sw, sh = w * 0.3, w * 0.3
-        sx = x + rng.uniform(-w * 0.2, w * 0.2)
-        sz = z + rng.uniform(-h * 0.15, h * 0.2)
-        rect_panel(b, 'school_signs', PAPER_WHITE, Vector((sx - sw / 2, y0 - 0.03, sz - sh / 2)), Vector((1, 0, 0)),
-                   Vector((0, 0, 1)), sw, sh, uv_name=sticker)
 
 
 def pompom(b: Build, tint, center: Point, radius: float, petals: int = 10, rings: int = 3) -> None:
@@ -318,15 +197,6 @@ def stool(b: Build, center: Point, tint=srgb(0xB98A5E)) -> None:
         b.tube('metal', srgb(0x8A8A82), [(cx, cy, cz), (cx + math.cos(ang) * 0.14, cy + math.sin(ang) * 0.14, cz - 0.4)], 0.016, steps=6)
 
 
-def baluster_rail(b: Build, tint, cx: float, y: float, z_top: float, width: float, height: float = 0.5,
-                   n: int = 10, radius: float = 0.016) -> None:
-    b.box('metal', tint, (cx, y, z_top), (width, 0.03, 0.035), segments=1)
-    b.box('metal', tint, (cx, y, z_top - height), (width, 0.03, 0.035), segments=1)
-    for i in range(n):
-        x = cx - width / 2 + width * (i + 0.5) / n
-        b.tube('metal', tint, [(x, y, z_top - height + 0.02), (x, y, z_top - 0.02)], radius, steps=5)
-
-
 def bamboo_screen(b: Build, cx: float, cy: float, z0: float, w: float, h: float, tint=srgb(0xC9A85A)) -> None:
     """Yoshizu reed screen wall panel."""
     b.box('bark', tint, (cx, cy, z0 + h / 2), (w, 0.03, h), bevel=0.004, dense=0.08)
@@ -342,369 +212,6 @@ def game_cam(target_z: float, distance: float, cam_height: float = 2.4) -> float
 # --------------------------------------------------------------------------- building modules
 # Every module shares a 15 m frontage and a 3.3 m storey height, so the three kinds of block
 # alternate along the yard without a seam, like a real campus built up over the decades.
-
-MODULE_W = 15.0
-STOREY_H = 3.3
-
-
-def _classroom_shell(b: Build, w: float, d: float, floors: int, body_tint, trim_tint) -> float:
-    """Shared 3-wall shell (sides + back) for the classroom-style modules. Returns the roof z."""
-    h = floors * STOREY_H
-    b.box('plaster', body_tint, (-w / 2 + 0.1, d / 2, h / 2), (0.2, d, h))
-    b.box('plaster', body_tint, (w / 2 - 0.1, d / 2, h / 2), (0.2, d, h))
-    b.box('plaster', tint_var(body_tint, seed=1), (0, d - 0.1, h / 2), (w - 0.4, 0.2, h))
-    bands = [PALE_GREEN, PALE_PINK]
-    for f in range(1, floors):
-        z = f * STOREY_H
-        b.box('plaster', tint_var(bands[f % 2], seed=f), (0, d / 2, z), (w - 0.1, d + 0.06, 0.08), segments=1)
-    parapet(b, trim_tint, 0, d / 2, h + 0.03, w + 0.16, d + 0.16)
-    return h
-
-
-def _veranda(b: Build, w: float, h: float, tint=srgb(0x8A8A82)) -> None:
-    """A narrow covered walkway along the ground floor, as real Japanese schools build them."""
-    roof_z = STOREY_H - 0.35
-    b.box('metal', tint, (0, 1.05, roof_z), (w - 0.6, 2.0, 0.05), bevel=0.01)
-    for x in (-w / 2 + 0.5, -w / 6, w / 6, w / 2 - 0.5):
-        b.tube('metal', tint, [(x, 1.95, 0), (x, 1.95, roof_z)], 0.035, steps=8, caps=True)
-    b.box('metal', scale3(tint, 0.7), (0, 0.02, roof_z + 0.08), (w - 0.6, 0.1, 0.05), bevel=0.01)
-
-
-BAY_COUNT = 4
-BAY_COL_W = 0.4
-BAY_W = (MODULE_W - (BAY_COUNT + 1) * BAY_COL_W) / BAY_COUNT
-MULLION = srgb(0xCDCFCC)
-STAIN = srgb(0x7A7260)
-LETTERS_GINNAN = ['letter_gin', 'letter_an', 'letter_sai']
-
-
-def _bay_columns(b: Build, w: float, h: float, tint) -> None:
-    """Slim concrete columns between the window bays, the rhythm of a real school facade."""
-    for i in range(BAY_COUNT + 1):
-        x = -w / 2 + BAY_COL_W / 2 + i * (BAY_W + BAY_COL_W)
-        b.box('plaster', tint_var(tint, seed=i), (x, 0.0, h / 2), (BAY_COL_W, 0.26, h), segments=1)
-
-
-WINDOW_DECOR = ['icon_flower', 'icon_star', 'letter_sai', 'icon_cat', 'icon_fish', 'icon_sun']
-GLASS_SKY = srgb(0xBFE4EA)
-GLASS_CREAM = srgb(0xE8DCC0)
-
-
-def window_bay(b: Build, x_center: float, z0: float, z1: float, panes: int, rng: random.Random,
-               letters: list[str] | None = None) -> None:
-    """A sliding-window bay: slim aluminium mullions, panes of glass that gradient from sky
-    blue above to warm cream below so none reads as a black hole, curtains across some, a flat
-    paper cutout taped whole over every second pane, and a weathering stain below the sill."""
-    pane_w = (BAY_W - 0.06) / panes
-    b.box('metal', MULLION, (x_center, 0.03, (z0 + z1) / 2), (BAY_W, 0.05, z1 - z0), bevel=0.012, segments=1)
-    for p in range(panes):
-        px = x_center - BAY_W / 2 + 0.03 + pane_w * (p + 0.5)
-        b.box('metal', scale3(MULLION, 0.85), (px, 0.02, (z0 + z1) / 2), (pane_w - 0.04, 0.03, z1 - z0), segments=1)
-        if letters:
-            rect_panel(b, 'school_mosaic_signs', PAPER_WHITE, Vector((px - (pane_w - 0.2) / 2, 0.0, z0 + 0.1)),
-                       Vector((1, 0, 0)), Vector((0, 0, 1)), pane_w - 0.2, z1 - z0 - 0.2,
-                       uv_name=letters[p % len(letters)])
-            continue
-        if p % 2 == 1:
-            kind = WINDOW_DECOR[rng.randint(0, len(WINDOW_DECOR) - 1)]
-            atlas = 'school_mosaic_signs' if kind == 'letter_sai' else 'school_banners_signs'
-            rect_panel(b, atlas, PAPER_WHITE, Vector((px - (pane_w - 0.14) / 2, -0.01, z0 + 0.1)),
-                       Vector((1, 0, 0)), Vector((0, 0, 1)), pane_w - 0.14, z1 - z0 - 0.2, uv_name=kind)
-            continue
-        split = z0 + (z1 - z0) * 0.62
-        rect_panel(b, 'glass', GLASS_SKY, Vector((px - (pane_w - 0.1) / 2, -0.01, split)),
-                   Vector((1, 0, 0)), Vector((0, 0, 1)), pane_w - 0.1, z1 - split - 0.08)
-        lit = GLASS_LIT if rng.random() < 0.35 else GLASS_CREAM
-        rect_panel(b, 'window' if lit is GLASS_LIT else 'glass', lit, Vector((px - (pane_w - 0.1) / 2, -0.01, z0 + 0.08)),
-                   Vector((1, 0, 0)), Vector((0, 0, 1)), pane_w - 0.1, split - z0 - 0.08)
-        if rng.random() < 0.55:
-            side = -1 if rng.random() < 0.5 else 1
-            cloth = CURTAIN_A if rng.random() < 0.6 else CURTAIN_B
-            cw = (pane_w - 0.2) * rng.uniform(0.4, 0.75)
-            b.box('cloth', tint_var(cloth, spread=0.03, seed=p), (px + side * (pane_w - cw) / 2 * 0.5, -0.03, z0 + (z1 - z0) * 0.56),
-                  (cw, 0.03, (z1 - z0) * 0.78), bevel=0.01)
-    b.box('plaster', scale3(STAIN, 1.0), (x_center, -0.02, z0 - 0.03), (BAY_W - 0.06, 0.03, 0.06), segments=1)
-    for i in range(3):
-        drip_x = x_center - BAY_W / 2 + 0.2 + i * BAY_W / 3
-        b.box('plaster', STAIN, (drip_x, -0.015, z0 - 0.25), (0.05, 0.015, 0.4), segments=1)
-
-
-def balcony_railing(b: Build, z: float, w: float, rng: random.Random, flags: bool = True) -> None:
-    """A walkway balcony in front of an upper floor, with a tube railing and clipped class flags."""
-    depth = 0.85
-    b.box('plaster', CONCRETE, (0, depth / 2, z + 0.03), (w - 0.5, depth, 0.1), segments=1)
-    for i in range(3):
-        b.box('plaster', tint_var(CONCRETE, seed=i), (0, depth + 0.02, z + 0.03 - i * 0.03), (w - 0.5 - i * 0.3, 0.02, 0.02), segments=1)
-    rail_h = 0.95
-    baluster_rail(b, srgb(0xB9C9C4), 0, depth, z + 0.08 + rail_h, w - 0.7, height=rail_h, n=int((w - 0.7) / 0.32))
-    if flags:
-        flag_colors = [RED, GOLD, SKY_BLUE, srgb(0xE888A8), srgb(0x3F8F4F)]
-        n_flags = int((w - 1.2) / 1.1)
-        for i in range(n_flags):
-            x = -w / 2 + 0.8 + i * (w - 1.6) / max(1, n_flags - 1)
-            tint = flag_colors[(i + int(z)) % len(flag_colors)]
-            flag_pts = [(0, 0), (0.35, 0), (0, -0.46)]
-            b.slab('cloth', tint, flag_pts, 0.012, center=(x, depth + 0.05, z + 0.08 + rail_h * 0.42))
-
-
-BIG_BANNERS = ['banner_bunka', 'banner_engeki', 'banner_suisou', 'banner_obake', 'banner_kissa']
-
-
-def _block_core(name: str, letters: list[str] | None, class_tag: str) -> bpy.types.Object:
-    """Shared body for the classroom module and its window-letter variant: four window bays
-    between slim columns on every floor, a balcony and railing with class flags on the upper
-    two, air conditioners, class-number plaque, a rooftop water tank, and a huge cloth banner
-    hung from the roof edge at every second pillar."""
-    w, d, floors = MODULE_W, 9.0, 3
-    b = Build(name)
-    h = _classroom_shell(b, w, d, floors, CREAM, CREAM2)
-    _veranda(b, w, h)
-    _bay_columns(b, w, h, CREAM2)
-    rng = random.Random(hash(name) % 1000)
-    for f in range(floors):
-        z0, z1 = f * STOREY_H + 0.15, f * STOREY_H + STOREY_H - 0.35
-        row_letters = letters if (letters and f == floors - 1) else None
-        for c in range(BAY_COUNT):
-            x = -w / 2 + BAY_COL_W + BAY_W / 2 + c * (BAY_W + BAY_COL_W)
-            window_bay(b, x, z0, z1, 4, rng, letters=row_letters)
-        if f:
-            balcony_railing(b, f * STOREY_H, w, rng)
-    for c in (0, 2, 4):
-        x = -w / 2 + BAY_COL_W / 2 + c * (BAY_W + BAY_COL_W)
-        kind = BIG_BANNERS[(c // 2 + rng.randint(0, 4)) % len(BIG_BANNERS)]
-        banner_cloth(b, kind, 1.5, 7.5, (x, -0.12, h - 3.75), bow=0.08, ties=4, finish='school_banners_signs')
-    rect_panel(b, 'school_mosaic_signs', PAPER_WHITE, Vector((-0.55, -0.03, 0.3)), Vector((1, 0, 0)), Vector((0, 0, 1)),
-               1.1, 0.5, uv_name=class_tag)
-    xw = w / 2
-    quoins(b, tint_var(CREAM2, spread=0.03, seed=30), xw, 0.6, 0.0, h, n=floors * 2)
-    quoins(b, tint_var(CREAM2, spread=0.03, seed=31), xw, d - 0.6, 0.0, h, n=floors * 2)
-    vent_grille(b, srgb(0x9A9A90), xw, 2.4, STOREY_H * 0.5)
-    ac_unit(b, srgb(0xDCD8CC), xw, 3.4, STOREY_H * 1.5)
-    ac_unit(b, srgb(0xDCD8CC), xw, 2.9, STOREY_H * 2.5)
-    downpipe(b, srgb(0x9A9A90), xw, 5.2, 0.05, h - 0.15)
-    downpipe(b, srgb(0x9A9A90), xw, 7.6, 0.05, h - 0.15)
-    water_tank(b, -w / 4, d * 0.4, h + 0.08)
-    roof_railing(b, srgb(0x6B6B64), 0, d / 2, h + 0.08, w - 0.6, d - 1.2)
-    # Roof-edge brackets where a long banner is tied, so the building reads as ready to host one.
-    for sx in (-1, 1):
-        b.box('metal', IRON, (sx * (w / 2 - 1.2), 0.04, h - 0.12), (0.08, 0.14, 0.1), bevel=0.01)
-    obj = b.finish()
-    if not PREVIEW_MODE:
-        kit.bake_occlusion([obj], floor=True)
-    return obj
-
-
-def build_block() -> bpy.types.Object:
-    """3-storey classroom block: sliding-window bays between concrete columns, a ground-floor
-    veranda, balconies with class flags, services on the side wall, a water tank and railing."""
-    return _block_core('school_block', None, 'class_1a')
-
-
-def build_block_letters() -> bpy.types.Object:
-    """Same classroom block, but the top floor spells 銀杏祭 across its window panes."""
-    return _block_core('school_block_letters', LETTERS_GINNAN, 'class_2b')
-
-
-def build_tower() -> bpy.types.Object:
-    """Classroom base with a clock tower rising from the centre bay: the festival's landmark."""
-    w, d, floors = MODULE_W, 9.0, 3
-    b = Build('school_tower')
-    h = _classroom_shell(b, w, d, floors, CREAM, CREAM2)
-    _veranda(b, w, h)
-    rng = random.Random(41)
-    cols = 6
-    win_w = (w - 1.6) / cols
-    tower_cols = {2, 3}
-    for f in range(floors):
-        z = f * STOREY_H + STOREY_H * 0.56
-        for c in range(cols):
-            if c in tower_cols:
-                continue
-            x = -w / 2 + 0.9 + win_w * (c + 0.5)
-            lit = rng.random() < 0.3
-            classroom_window(b, 0.0, x, z, win_w - 0.3, STOREY_H * 0.62, lit, rng.random() < 0.5,
-                              rng.choice(['window_stickers', None]), rng)
-    xw = w / 2
-    quoins(b, tint_var(CREAM2, spread=0.03, seed=50), xw, 0.6, 0.0, h, n=floors * 2)
-    downpipe(b, srgb(0x9A9A90), xw, 5.2, 0.05, h - 0.15)
-    ac_unit(b, srgb(0xDCD8CC), xw, 3.4, STOREY_H * 1.5)
-    roof_railing(b, srgb(0x6B6B64), w * 0.28, d / 2, h + 0.08, w * 0.4, d - 1.2)
-
-    tower_w, tower_h = 4.2, 8.0
-    tz0 = h
-    b.box('plaster', tint_var(CREAM, seed=60), (0, d * 0.38, tz0 + tower_h / 2), (tower_w, tower_w, tower_h), dense=1.4)
-    for corner in (-1, 1):
-        quoins(b, CREAM2, corner * (tower_w / 2 - 0.02), d * 0.38 - tower_w / 2 + 0.02, tz0, tz0 + tower_h, n=6)
-    clock_z = tz0 + tower_h * 0.6
-    face_r = tower_w * 0.3
-    for nx, ny in ((0, -1), (1, 0), (0, 1), (-1, 0)):
-        cx = nx * (tower_w / 2 + 0.01) if nx else 0
-        cy = d * 0.38 + ny * (tower_w / 2 + 0.01) if ny else d * 0.38
-        axis = 'X' if nx else 'Y'
-        center = (cx - nx * 0.01, cy - ny * 0.01, clock_z)
-        b.lathe('paint', srgb(0xF7F3E4), [(face_r, -0.02), (face_r, 0.02)], center=center, axis=axis, steps=24)
-        rim_center = (cx - nx * (0.021 if axis == 'X' else 0), cy - ny * (0.021 if axis == 'Y' else 0), clock_z)
-        b.lathe('metal', IRON, [(face_r * 1.0, -0.005), (face_r * 1.04, 0.0), (face_r * 1.0, 0.005)], center=rim_center, axis=axis, steps=24)
-        for i in range(12):
-            a = TAU * i / 12
-            tick_r = face_r * 0.88
-            if axis == 'X':
-                p = (center[0] - nx * 0.022, center[1] + math.sin(a) * tick_r, center[2] + math.cos(a) * tick_r)
-                b.box('paint', IRON, p, (0.004, 0.02, 0.05) if i % 3 else (0.004, 0.025, 0.07))
-            else:
-                p = (center[0] + math.sin(a) * tick_r, center[1] - ny * 0.022, center[2] + math.cos(a) * tick_r)
-                b.box('paint', IRON, p, (0.02, 0.004, 0.05) if i % 3 else (0.025, 0.004, 0.07))
-        hour_a, min_a = math.radians(-70), math.radians(40)
-        for a, length, thick in ((hour_a, face_r * 0.45, 0.012), (min_a, face_r * 0.65, 0.008)):
-            if axis == 'X':
-                tip = (center[0] - nx * 0.023, center[1] + math.sin(a) * length, center[2] + math.cos(a) * length)
-                b.tube('paint', IRON, [center, tip], thick, steps=5)
-            else:
-                tip = (center[0] + math.sin(a) * length, center[1] - ny * 0.023, center[2] + math.cos(a) * length)
-                b.tube('paint', IRON, [center, tip], thick, steps=5)
-    # Pyramidal cap and a small flagpole flying a felt pennant.
-    cap_h = 3.2
-    b.lathe('corrugated', srgb(0x6B7A78), [(tower_w * 0.78, 0), (0, cap_h)], center=(0, d * 0.38, tz0 + tower_h), steps=4)
-    pole_top = tz0 + tower_h + cap_h + 1.2
-    b.tube('metal', srgb(0xB9B9B0), [(0, d * 0.38, tz0 + tower_h + cap_h), (0, d * 0.38, pole_top)], 0.02, steps=8)
-    flag_pts = [(0.0, 0.0), (0.5, -0.12), (0.5, -0.32), (0.0, -0.22)]
-    b.slab('cloth', RED, flag_pts, 0.01, center=(0, d * 0.38, pole_top - 0.15))
-    obj = b.finish()
-    if not PREVIEW_MODE:
-        kit.bake_occlusion([obj], floor=True)
-    return obj
-
-
-def build_entrance() -> bpy.types.Object:
-    """Entrance module: a recessed porch with glazed doors, shoe lockers seen inside, a pitched
-    canopy and concrete steps, flanked by two storeys of classroom windows."""
-    w, d, floors = MODULE_W, 9.0, 3
-    b = Build('school_entrance')
-    h = _classroom_shell(b, w, d, floors, CREAM, CREAM2)
-    rng = random.Random(61)
-    porch_w, porch_h, porch_depth = 5.2, STOREY_H * 0.86, 2.0
-    cols = 6
-    win_w = (w - 1.6) / cols
-    porch_cols = {2, 3}
-    for f in range(1, floors):
-        z = f * STOREY_H + STOREY_H * 0.56
-        for c in range(cols):
-            x = -w / 2 + 0.9 + win_w * (c + 0.5)
-            lit = rng.random() < 0.3
-            classroom_window(b, 0.0, x, z, win_w - 0.3, STOREY_H * 0.62, lit, rng.random() < 0.6,
-                              rng.choice(['window_stickers', None]), rng)
-    for c in range(cols):
-        if c in porch_cols:
-            continue
-        x = -w / 2 + 0.9 + win_w * (c + 0.5)
-        lit = rng.random() < 0.25
-        classroom_window(b, 0.0, x, STOREY_H * 0.56, win_w - 0.3, STOREY_H * 0.62, lit, rng.random() < 0.5, None, rng)
-
-    # Recessed porch floor, back wall with the locker graphic, and a step up from the yard.
-    b.box('plaster', CONCRETE, (0, porch_depth / 2, 0.08), (porch_w, porch_depth, 0.16))
-    b.box('plaster', CONCRETE, (0, porch_depth + 0.25, 0.1), (porch_w + 0.6, 0.5, 0.2))
-    rect_panel(b, 'school_signs', PAPER_WHITE, Vector((-porch_w / 2 + 0.3, porch_depth - 0.1, 0.2)), Vector((1, 0, 0)),
-               Vector((0, 0, 1)), porch_w - 0.6, porch_h * 0.75, uv_name='lockers_graphic')
-    rect_panel(b, 'school_signs', PAPER_WHITE, Vector((-1.0, -0.03, porch_h + 0.3)), Vector((1, 0, 0)), Vector((0, 0, 1)),
-               2.0, 0.9, uv_name='entrance_plate')
-    b.box('lamp', srgb(0xFFE3A0), (0, porch_depth * 0.5, porch_h - 0.1), (porch_w - 0.6, 0.08, 0.04))
-
-    # Double glazed doors, part open, with the lockers glimpsed through the glass.
-    door_w = porch_w * 0.78
-    for side in (-1, 1):
-        rect_panel(b, 'window', scale3(GLASS_DAY, 0.85), Vector((side * 0.03, -0.01, 0.08)), Vector((side, 0, 0)),
-                   Vector((0, 0, 1)), door_w / 2 - 0.08, porch_h - 0.2)
-        b.box('metal', srgb(0x6B6B64), (side * (door_w / 2 + 0.02), -0.01, porch_h / 2 + 0.08), (0.04, 0.03, porch_h - 0.1), bevel=0.006)
-    b.box('metal', srgb(0x6B6B64), (0, -0.01, porch_h + 0.1), (door_w + 0.2, 0.05, 0.1), bevel=0.008)
-
-    # Pitched canopy over the porch on two raked brackets.
-    canopy_z = porch_h + 0.5
-    b.box('metal', srgb(0x7A7A72), (0, porch_depth / 2, canopy_z), (porch_w + 0.4, porch_depth + 0.3, 0.06),
-          rotate=(math.radians(-6), 0, 0), bevel=0.012)
-    for sx in (-1, 1):
-        b.tube('metal', srgb(0x5A5A54), [(sx * (porch_w / 2 - 0.1), 0.1, porch_h + 0.05), (sx * (porch_w / 2 - 0.1), 0.6, canopy_z - 0.05)],
-               0.03, steps=8)
-
-    # Three concrete steps down to the yard.
-    for i in range(3):
-        sy = porch_depth + 0.6 + i * 0.32
-        0.08 - (i + 1) * 0.08 / 3 * 0 + 0.0
-        b.box('plaster', tint_var(CONCRETE, seed=i), (0, sy, 0.02 - i * 0.0), (porch_w + 0.6 - i * 0.3, 0.3, 0.04 + 0.02 * (3 - i)))
-
-    front_clock(b, w * 0.32, h - 1.3, radius=0.6)
-    xw = w / 2
-    downpipe(b, srgb(0x9A9A90), xw, 5.2, 0.05, h - 0.15)
-    ac_unit(b, srgb(0xDCD8CC), xw, 3.4, STOREY_H * 1.5)
-    roof_railing(b, srgb(0x6B6B64), 0, d / 2, h + 0.08, w - 0.6, d - 1.2)
-    water_tank(b, w / 4, d * 0.4, h + 0.08)
-    obj = b.finish()
-    if not PREVIEW_MODE:
-        kit.bake_occlusion([obj], floor=True)
-    return obj
-
-
-BUILDERS: dict[str, Callable[[], bpy.types.Object]] = {
-    'school_block': build_block, 'school_block_letters': build_block_letters, 'school_tower': build_tower, 'school_entrance': build_entrance,
-}
-
-
-def build_gym() -> bpy.types.Object:
-    """The round-roofed gym: a barrel vault over a plain hall, double doors and a basketball
-    hoop board glimpsed through a high clerestory band."""
-    w, d, wall_h = MODULE_W, 13.0, 6.0
-    b = Build('school_gym')
-    body = srgb(0xE3DCC6)
-    roof_tint = srgb(0x4F6B78)
-
-    def arc_profile(steps: int = 14) -> list[tuple[float, float]]:
-        r = w / 2 - 0.1
-        rise = 2.6
-        pts = []
-        for i in range(steps + 1):
-            t = i / steps
-            a = math.pi * t
-            pts.append((-r * math.cos(a), wall_h + rise * math.sin(a)))
-        return pts
-
-    profile = arc_profile()
-    b.box('plaster', body, (-w / 2 + 0.1, d / 2, wall_h / 2), (0.2, d, wall_h))
-    b.box('plaster', body, (w / 2 - 0.1, d / 2, wall_h / 2), (0.2, d, wall_h))
-    b.box('plaster', tint_var(body, seed=2), (0, d - 0.1, wall_h / 2), (w - 0.4, 0.2, wall_h))
-    rings = [[(x, 0.0, z) for x, z in profile], [(x, d, z) for x, z in profile]]
-    b.loft('corrugated', roof_tint, rings, closed=False, caps=False)
-    for y, label in ((0.08, 'front'), (d - 0.08, 'back')):
-        outline = [(-w / 2 + 0.1, 0.0)] + profile + [(w / 2 - 0.1, 0.0)]
-        b.slab('plaster', tint_var(body, seed=3 if label == 'front' else 4), outline, 0.16, center=(0, y, 0))
-    for i in range(1, 6):
-        t = i / 6
-        a = math.pi * t
-        r = w / 2 - 0.1
-        rib_z = wall_h + 2.6 * math.sin(a)
-        rib_x = -r * math.cos(a)
-        b.box('metal', scale3(roof_tint, 0.7), (rib_x, d / 2, rib_z), (0.08, d - 0.1, 0.1), bevel=0.01)
-    clere_w = (w - 2.0) / 5
-    rng = random.Random(71)
-    for i in range(5):
-        x = -w / 2 + 1.0 + clere_w * (i + 0.5)
-        lit = rng.random() < 0.35
-        window_reveal_y(b, 0.0, x, wall_h - 0.5, clere_w - 0.3, 0.9, 0.08, body, 'window' if lit else 'glass',
-                         GLASS_LIT if lit else GLASS_DAY, sill=False)
-    door_w = 2.6
-    for side in (-1, 1):
-        rect_panel(b, 'window', scale3(GLASS_DAY, 0.8), Vector((side * 0.02, -0.01, 0.08)), Vector((side, 0, 0)),
-                   Vector((0, 0, 1)), door_w / 2 - 0.08, 2.4)
-    b.box('metal', srgb(0x6B6B64), (0, -0.01, 2.5), (door_w + 0.2, 0.05, 0.08), bevel=0.008)
-    rect_panel(b, 'school_signs', PAPER_WHITE, Vector((-1.6, -0.03, wall_h - 1.0)), Vector((1, 0, 0)), Vector((0, 0, 1)),
-               3.2, 1.0, uv_name='entrance_plate')
-    front_clock(b, 0.0, wall_h + 1.7, radius=0.7)
-    obj = b.finish()
-    if not PREVIEW_MODE:
-        kit.bake_occlusion([obj], floor=True)
-    return obj
-
-
-BUILDERS['school_gym'] = build_gym
-
 
 # --------------------------------------------------------------------------- class stalls
 # White PVC-pipe tents with striped awnings, each run up by a different class: 3.5-7 m wide,
@@ -990,11 +497,11 @@ def build_stage_live() -> bpy.types.Object:
     return obj
 
 
-BUILDERS.update({
+BUILDERS: dict[str, Callable[[], bpy.types.Object]] = {
     'stall_takoyaki': build_stall_takoyaki, 'stall_yakisoba': build_stall_yakisoba, 'stall_crepe': build_stall_crepe,
     'stall_goldfish': build_stall_goldfish, 'stall_shooting': build_stall_shooting, 'stall_haunted': build_stall_haunted,
     'stall_cafe': build_stall_cafe, 'stage_live': build_stage_live,
-})
+}
 
 
 # --------------------------------------------------------------------------- yard furniture
@@ -1023,8 +530,8 @@ def build_school_lamp() -> bpy.types.Object:
         b.tube('timber', srgb(0x2A2016), [(math.cos(ang) * 0.001, math.sin(ang) * 0.001, lantern_z - 0.26),
                (math.cos(ang) * 0.27, math.sin(ang) * 0.27, lantern_z + 0.02)], 0.006, steps=4)
     for nx, ny in ((0, -1), (1, 0), (0, 1), (-1, 0)):
-        rect_panel(b, 'school_mosaic_signs', PAPER_WHITE, Vector((nx * 0.255 - ny * 0.14, ny * 0.255 + nx * 0.14, lantern_z - 0.1)),
-                   Vector((-ny, nx, 0)), Vector((0, 0, 1)), 0.28, 0.2, uv_name='lantern_matsuri')
+        rect_panel(b, 'festival_signs', PAPER_WHITE, Vector((nx * 0.255 - ny * 0.14, ny * 0.255 + nx * 0.14, lantern_z - 0.1)),
+                   Vector((-ny, nx, 0)), Vector((0, 0, 1)), 0.28, 0.2, uv_name='matsuri')
     b.tube('timber', srgb(0x2A2016), [(0, 0, lantern_z + 0.28), (0, 0, lantern_z + 0.36)], 0.014, steps=8)
     b.tube('timber', srgb(0x2A2016), [(0, 0, lantern_z - 0.26), (0, 0, lantern_z - 0.34)], 0.014, steps=8)
     pole_top = lantern_z + 0.5
@@ -1373,78 +880,6 @@ BUILDERS.update({
     'embankment': build_embankment, 'embankment_ladder': build_embankment_ladder,
 })
 
-
-# --------------------------------------------------------------------------- roof banners
-# Long vertical cloth banners (懸垂幕), gently bowed as if tied at a few points and left to hang.
-
-def banner_cloth(b: Build, uv_name: str, width: float, height: float, center: Point, bow: float = 0.05,
-                  segments: int = 7, tie_tint=srgb(0x3A2E20), finish: str = 'school_signs', ties: int = 5) -> None:
-    u0, v0, u1, v1 = ATLASES[finish].uv(uv_name)
-    cx, cy, cz = center
-    rows = []
-    for i in range(segments + 1):
-        t = i / segments
-        rows.append((t, bow * math.sin(math.pi * t), 1.0 - 0.05 * (1 - t) ** 2))
-    for i in range(segments):
-        t0, bow0, taper0 = rows[i]
-        t1, bow1, taper1 = rows[i + 1]
-        z0, z1 = cz - height / 2 + height * t0, cz - height / 2 + height * t1
-        bl = Vector((cx - width * taper0 / 2, cy + bow0, z0))
-        br = Vector((cx + width * taper0 / 2, cy + bow0, z0))
-        tr = Vector((cx + width * taper1 / 2, cy + bow1, z1))
-        tl = Vector((cx - width * taper1 / 2, cy + bow1, z1))
-        v_t0, v_t1 = v0 + t0 * (v1 - v0), v0 + t1 * (v1 - v0)
-        b.quad(finish, PAPER_WHITE, [bl, br, tr, tl], uv=[(u0, v_t0), (u1, v_t0), (u1, v_t1), (u0, v_t1)])
-    b.box('timber', tie_tint, (cx, cy, cz + height / 2 + 0.02), (width + 0.04, 0.03, 0.04), bevel=0.006)
-    b.box('timber', tie_tint, (cx, cy, cz - height / 2 - 0.02), (width + 0.04, 0.03, 0.04), bevel=0.006)
-    for i in range(ties):
-        x = cx - width / 2 + width * (i + 0.5) / ties
-        b.tube('steel', srgb(0x2E2C28), [(x, cy - 0.01, cz + height / 2 + 0.04), (x, cy - 0.01, cz + height / 2 + 0.1)], 0.006, steps=5)
-
-
-def build_banner_bunkasai() -> bpy.types.Object:
-    b = Build('banner_bunkasai')
-    banner_cloth(b, 'banner_bunkasai', 0.9, 4.3, (0, 0, 2.15))
-    obj = b.finish()
-    if not PREVIEW_MODE:
-        kit.bake_occlusion([obj], floor=False)
-    return obj
-
-
-def build_banner_ginnan() -> bpy.types.Object:
-    b = Build('banner_ginnan')
-    banner_cloth(b, 'banner_ginnan', 1.2, 4.3, (0, 0, 2.15))
-    obj = b.finish()
-    if not PREVIEW_MODE:
-        kit.bake_occlusion([obj], floor=False)
-    return obj
-
-
-def build_banner_brass() -> bpy.types.Object:
-    b = Build('banner_brass')
-    banner_cloth(b, 'banner_brass', 1.25, 4.3, (0, 0, 2.15))
-    obj = b.finish()
-    if not PREVIEW_MODE:
-        kit.bake_occlusion([obj], floor=False)
-    return obj
-
-
-def build_school_mosaic() -> bpy.types.Object:
-    """The giant paper-mosaic mural hung on the front of one classroom module, as big as three
-    storeys: a ginkgo tree in gold before a red sun, over blue waves."""
-    b = Build('school_mosaic')
-    banner_cloth(b, 'mosaic_mural', 10.0, 9.0, (0, 0, STOREY_H * 1.55), bow=0.1, segments=9,
-                 finish='school_mosaic_signs', ties=9)
-    obj = b.finish()
-    if not PREVIEW_MODE:
-        kit.bake_occlusion([obj], floor=False)
-    return obj
-
-
-BUILDERS.update({
-    'banner_bunkasai': build_banner_bunkasai, 'banner_ginnan': build_banner_ginnan, 'banner_brass': build_banner_brass,
-    'school_mosaic': build_school_mosaic,
-})
 
 
 # --------------------------------------------------------------------------- welcome gate

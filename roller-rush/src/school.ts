@@ -1,15 +1,18 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { groundLighting, LAMP, weather } from './atmosphere.ts'
+import { Balloons } from './bustle.ts'
 import { METER, seeded } from './course.ts'
 import { Crowd, STUDENTS } from './crowd.ts'
 import { handheld } from './device.ts'
+import { Edges } from './edges.ts'
 import { finishGeometry, part, Stamp, type Kit } from './kit.ts'
 import { center, heading } from './path.ts'
-import { Riverside } from './riverside.ts'
+import { banked, Riverside } from './riverside.ts'
 import type { Stretch } from './route.ts'
 import { FLOOR, type Frame, type Scenery } from './scenery.ts'
 import { sweep } from './sweep.ts'
+import { SEA_LEVEL } from './water.ts'
 
 const CHUNK = 28
 /** The visible stretch is laid out again each time the skater has covered this many metres. */
@@ -20,6 +23,8 @@ const MARGIN = 3
 const AHEAD = 252
 /** Length of the stretch with full detail and shadows. */
 const NEAR = handheld ? 70 : 84
+/** The same for people. There are many of them, and nobody makes out a face at that distance. */
+const NEAR_PEOPLE = 56
 const NEAR_EDGE = 4.16
 const KERB_EDGE = 5.2
 const PAVER_EDGE = 7.6
@@ -39,18 +44,17 @@ const STALLS: readonly Lot[] = [
   { name: 'stall_goldfish', width: 5.0 }, { name: 'stall_shooting', width: 5.5 }, { name: 'stall_haunted', width: 6.5 },
   { name: 'stall_cafe', width: 6.0 }, { name: 'stage_live', width: 7.0 },
 ]
-/** The building row: mostly the plain classroom bar, broken now and then by a landmark module.
- * Every entry is exactly one `MODULE_W` wide, so the row tiles without a seam. */
-const MODULES = [
-  'school_block', 'school_block', 'school_block', 'school_block_letters', 'school_block', 'school_block',
-  'school_tower', 'school_block', 'school_block', 'school_entrance', 'school_block', 'school_gym',
-]
+/** The parts of the school, one after the other. All are exactly `MODULE_W` wide, so the row has no gaps. */
+const MODULES = ['school_hall', 'school_wing_a', 'school_tower', 'school_wing_b', 'school_wing_c', 'school_gym', 'school_wing_a', 'school_wing_b'] as const
+/** In every so many chunks people dance around a drum, in this one of them, and there are only two stalls. */
+const DANCE = { every: 4, at: 2, across: 12.6, radius: 3.7, people: 10 }
+const FLAGS = ['tall_flag_a', 'tall_flag_b', 'tall_flag_c'] as const
 
 /** Most copies of each asset that can be inside the visible stretch at once. */
 const LIMITS: Readonly<Record<string, number>> = {
-  school_block: 18, school_block_letters: 9, school_tower: 9, school_entrance: 9, school_gym: 9, school_mosaic: 15, embankment: 135, embankment_ladder: 18,
+  school_hall: 4, school_wing_a: 6, school_wing_b: 6, school_wing_c: 4, school_tower: 4, school_gym: 4, drum_tower: 4, embankment: 135, embankment_ladder: 18,
   stall_takoyaki: 12, stall_yakisoba: 12, stall_crepe: 12, stall_goldfish: 12, stall_shooting: 12, stall_haunted: 12, stall_cafe: 12, stage_live: 12,
-  banner_bunkasai: 10, banner_ginnan: 10, banner_brass: 10,
+  tall_flag_a: 12, tall_flag_b: 12, tall_flag_c: 12, festival_map: 18, festival_program: 18,
   ginkgo_a: 36, ginkgo_b: 36, ginkgo_c: 30, maple_a: 24, maple_b: 24,
   school_lamp: 39, yard_pole: 135, tateken: 36, chair_stack: 24, desk_stack: 36, notice_board: 18, vending_machine: 15,
   balloon_arch: 12, flower_arch: 33, chrysanthemum_pot: 120, bin_set: 36,
@@ -284,6 +288,8 @@ export class School implements Scenery {
   private readonly bays: Bay[] = []
   private readonly crowd: Crowd
   private readonly river: Riverside
+  private readonly balloons: Balloons
+  private readonly edges: Edges
   private lift: Frame['lift'] = () => 0
   private stretch: Stretch = { from: 0, to: 0 }
   private start = Number.NaN
@@ -294,6 +300,16 @@ export class School implements Scenery {
     this.ground = schoolyardMaterial({ uGrunge: kit.layers.uGrunge })
     this.crowd = new Crowd(kit, FLOOR, STUDENTS)
     this.root.add(this.crowd.root)
+    this.balloons = new Balloons(kit, this.root)
+    this.edges = new Edges(kit, this.root, {
+      rail: 'bridge_rail', across: 4.4, post: 'bridge_post', sign: 'bridge_name', drop: 0.62,
+      sides: ({ from, to }) => banked(from) && banked(to) ? [-1, 1] : [1],
+      others: { float_lantern: 130 },
+      // People have set lanterns afloat, and the stream takes them through under the track.
+      furnish: ({ from, to }, put) => {
+        for (let s = from + 0.9, i = 0; s < to - 0.6; s += 1.7, i++) put('float_lantern', s, 2.6 * Math.sin(s * 1.9 + i), SEA_LEVEL, s)
+      },
+    })
     for (const [name, limit] of Object.entries(LIMITS)) this.stamps.set(name, new Stamp(kit.asset(name), limit, this.root, { tinted: true }))
     this.stamps.set('pennants', new Stamp({ name: 'pennants', parts: [part(overheadString(12.3, 13, 0.9, 'pennant'), kit.solid)], origin: new T.Vector3(), data: {} }, 34, this.root, { shadows: false }))
     this.stamps.set('nations', new Stamp({ name: 'nations', parts: [part(overheadString(12.3, 13, 0.9, 'nations'), kit.solid)], origin: new T.Vector3(), data: {} }, 34, this.root, { shadows: false }))
@@ -303,18 +319,20 @@ export class School implements Scenery {
   }
 
   static async load(kit: Kit): Promise<School> {
-    const [river] = await Promise.all([Riverside.load(kit), kit.add(['school', 'students'], ['school_signs', 'school_mosaic_signs', 'school_banners_signs'])])
+    const [river] = await Promise.all([Riverside.load(kit), kit.add(['school', 'students', 'festival'], ['school_signs', 'festival_signs'])])
     return new School(kit, river)
   }
 
   update(frame: Frame): void {
     this.lift = frame.lift
-    const { s, time, stretch } = frame
+    const { s, time, stretch, gaps } = frame
     this.river.update(frame)
     const start = Math.floor((s - BEHIND) / STEP) * STEP
     if (stretch !== this.stretch) this.move(stretch)
     if (start !== this.start) this.lay(start, s + AHEAD)
-    this.crowd.stroll(Math.max(s - BEHIND, stretch.from + MARGIN), Math.min(s + AHEAD, stretch.to - MARGIN), time, this.nearEnd)
+    this.balloons.update(frame)
+    this.edges.update(gaps(), this.start, this.nearEnd, stretch)
+    this.crowd.stroll(Math.max(s - BEHIND, stretch.from + MARGIN), Math.min(s + AHEAD, stretch.to - MARGIN), time, this.peopleEnd)
   }
 
   private move(stretch: Stretch): void {
@@ -328,6 +346,10 @@ export class School implements Scenery {
 
   private get nearEnd(): number {
     return this.start + NEAR
+  }
+
+  private get peopleEnd(): number {
+    return this.start + NEAR_PEOPLE
   }
 
   private lay(start: number, end: number): void {
@@ -370,22 +392,17 @@ export class School implements Scenery {
     this.stamps.get(name)!.add(matrix, s > this.nearEnd, tint)
   }
 
-  /** One building module every `MODULE_W`, touching the next without a gap, so the skyline
-   * reads as a single long school bar broken only now and then by a landmark. */
   private buildingAt(m: number): void {
-    const s = (m + 0.5) * MODULE_W
-    const random = seeded(Math.imul(m + 7000, 2654435761))
-    const name = MODULES[Math.floor(random() * MODULES.length)]
-    this.put(name, s, BUILD_LINE, TOWARD_TRACK, 1, FLOOR, TINTS[Math.floor(random() * TINTS.length)])
-    if (name === 'school_block' && random() < 0.35) this.put('school_mosaic', s, BUILD_LINE - 0.45, TOWARD_TRACK)
-    if (random() < 0.6) this.put(['banner_bunkasai', 'banner_ginnan', 'banner_brass'][Math.floor(random() * 3)], s + (random() - 0.5) * 8, BUILD_LINE - 0.5, TOWARD_TRACK, 1.75, FLOOR + 10.6)
+    this.put(MODULES[((m % MODULES.length) + MODULES.length) % MODULES.length], (m + 0.5) * MODULE_W, BUILD_LINE, TOWARD_TRACK, 1, FLOOR, TINTS[Math.floor(seeded(Math.imul(m + 7000, 2654435761))() * TINTS.length)])
   }
 
   private furnish(k: number): void {
     const start = k * CHUNK
     const random = seeded(Math.imul(k + 6100, 2654435761))
-    this.stalls(k, random)
+    if (((k % DANCE.every) + DANCE.every) % DANCE.every === DANCE.at) this.dance(start, random)
+    else this.stalls(k, random)
     this.kerbDecor(k, random)
+    for (let i = 0; i < 3; i++) this.put(FLAGS[i], start + 7.8 + i * 9.2, 5.42, TOWARD_TRACK)
     for (let i = 0; i < CHUNK / 3.5; i++) {
       const s = start + i * 3.5 + 1.75
       this.put(Math.abs(s % 30) < 1.75 ? 'embankment_ladder' : 'embankment', s, NEAR_EDGE, TOWARD_TRACK)
@@ -420,7 +437,7 @@ export class School implements Scenery {
    * crowds the edge of its own stall with whatever it can carry down from the classroom. */
   private kerbDecor(k: number, random: () => number): void {
     const start = k * CHUNK
-    const kinds = ['tateken', 'desk_stack', 'chair_stack', 'chrysanthemum_row', 'balloon_bunch', 'queue_post', 'bin_set', 'menu_stand', 'notice_board', 'vending_machine']
+    const kinds = ['tateken', 'desk_stack', 'chair_stack', 'chrysanthemum_row', 'balloon_bunch', 'queue_post', 'bin_set', 'menu_stand', 'notice_board', 'vending_machine', 'festival_map', 'festival_program']
     for (let i = 0; i < CHUNK / 5; i++) {
       const s = start + 1 + i * 5
       const across = 5.7 + random() * 2.2
@@ -445,7 +462,7 @@ export class School implements Scenery {
       const who = Math.floor(random() * 7)
       for (let p = 0; p < size; p++) {
         const s = at + p * 0.75
-        this.crowd.stand(who + p, s, 5.35 + random() * 0.25, TOWARD_TRACK + (random() - 0.5) * 0.5, random, s > this.nearEnd)
+        this.crowd.stand(who + p, s, 5.35 + random() * 0.25, TOWARD_TRACK + (random() - 0.5) * 0.5, random, s > this.peopleEnd)
       }
     }
     for (const at of [start + 2.6 + random() * 2, start + 16.8 + random() * 2]) {
@@ -454,12 +471,23 @@ export class School implements Scenery {
       const who = Math.floor(random() * 7)
       for (let i = 0; i < size; i++) {
         const s = at + i * 0.85
-        this.crowd.stand(who + i, s, 8.6 + random() * 0.6, TOWARD_TRACK + (random() - 0.5) * 0.7, random, s > this.nearEnd)
+        this.crowd.stand(who + i, s, 8.6 + random() * 0.6, TOWARD_TRACK + (random() - 0.5) * 0.7, random, s > this.peopleEnd)
       }
     }
-    if (visible(start + 12) && random() < 0.7) this.crowd.chat(start + 12 + random() * 3, STALL_LINE + 0.6, random, start + 12 > this.nearEnd)
-    if (visible(start + 20) && random() < 0.6) this.crowd.lean(start + 20 + random() * 3, STALL_LINE + 0.4, TOWARD_TRACK, random, start + 20 > this.nearEnd)
-    if (visible(start + 6) && random() < 0.5) this.crowd.sit(start + 6 + random() * 2, BUILD_LINE - 1.5, TOWARD_TRACK, random, start + 6 > this.nearEnd)
+    if (visible(start + 12) && random() < 0.7) this.crowd.chat(start + 12 + random() * 3, STALL_LINE + 0.6, random, start + 12 > this.peopleEnd)
+    if (visible(start + 20) && random() < 0.6) this.crowd.lean(start + 20 + random() * 3, STALL_LINE + 0.4, TOWARD_TRACK, random, start + 20 > this.peopleEnd)
+    if (visible(start + 6) && random() < 0.5) this.crowd.sit(start + 6 + random() * 2, BUILD_LINE - 1.5, TOWARD_TRACK, random, start + 6 > this.peopleEnd)
+  }
+
+  /** A ring of people around the drum, between two stalls. */
+  private dance(start: number, random: () => number): void {
+    const { across, radius, people } = DANCE, middle = start + CHUNK / 2, distant = middle > this.peopleEnd
+    this.put('drum_tower', middle, across, TOWARD_TRACK)
+    for (let i = 0; i < people; i++) {
+      const a = 2 * Math.PI * (i + 0.3 * random()) / people, ds = radius * Math.cos(a), dx = radius * Math.sin(a)
+      this.crowd.stand(i, middle + ds, across + dx, Math.atan2(-dx, ds), random, distant)
+    }
+    for (const s of [start + 2.9, start + CHUNK - 2.9]) this.put(random() < 0.5 ? 'stall_crepe' : 'stall_takoyaki', s, STALL_LINE, TOWARD_TRACK, STALL_SCALE, FLOOR, TINTS[Math.floor(random() * TINTS.length)])
   }
 
   /** Stalls shoulder to shoulder, gaps of 0.3-0.8 m, scaled up so they fill the yard. An arch of
@@ -477,7 +505,7 @@ export class School implements Scenery {
       const s = cursor + width(lot) / 2
       this.put(lot.name, s, STALL_LINE, TOWARD_TRACK, STALL_SCALE, FLOOR, TINTS[Math.floor(random() * TINTS.length)])
       if (count++ % 3 === 0) this.put(k % 2 ? 'balloon_arch' : 'flower_arch', s, STALL_LINE - 0.6, TOWARD_TRACK, Math.min(1.6, width(lot) / 2.4))
-      if (random() < 0.5) this.crowd.stand(Math.floor(random() * 7), s, STALL_LINE + 2.6 * STALL_SCALE, TOWARD_TRACK + (random() - 0.5) * 0.3, random, s > this.nearEnd)
+      if (random() < 0.5) this.crowd.stand(Math.floor(random() * 7), s, STALL_LINE + 2.6 * STALL_SCALE, TOWARD_TRACK + (random() - 0.5) * 0.3, random, s > this.peopleEnd)
       cursor += width(lot) + 0.3 + random() * 0.5
     }
   }

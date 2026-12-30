@@ -76,7 +76,7 @@ void main() {
   float road = exp((d * d - 1.0) / (d * d * spread)) / (spread * d * d * d * d + 1e-4);
   // Levels off softly. A hard limit turns the reflection of a high moon into a white block.
   vec3 glitter = uKeyColor * road * fresnel * 0.4;
-  color += glitter / (1.0 + glitter / (uKeyColor * 1.1 + 1e-3));
+  color += glitter / (1.0 + glitter / (uKeyColor * mix(1.1, 0.42, uDusk) + 1e-3));
   vec2 cell = floor(vWorld.xz * mix(9.0, 2.2, smoothstep(4.0, 60.0, range)));
   float twinkle = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
   float glint = smoothstep(0.985, 1.0, sin(twinkle * 6.2831 + uTime * (2.0 + 3.0 * twinkle))) * step(0.55, twinkle);

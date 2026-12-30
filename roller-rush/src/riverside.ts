@@ -1,9 +1,11 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { atmosphere, skyModel } from './atmosphere.ts'
+import { atmosphere } from './atmosphere.ts'
+import { Swans, Train } from './bustle.ts'
 import { seeded } from './course.ts'
 import { handheld } from './device.ts'
 import { finishGeometry, part, Stamp, type Kit } from './kit.ts'
+import { mountains } from './mountains.ts'
 import { center, heading } from './path.ts'
 import type { Stretch } from './route.ts'
 import { FLOOR, type Frame, type Scenery } from './scenery.ts'
@@ -21,11 +23,29 @@ const NEAR = handheld ? 70 : 84
 const BANK_EDGE = -4.3
 const LEFT = Math.PI / 2
 const TOWARD_WATER = Math.PI
-const BRIDGE_ACROSS = -52
-const BRIDGE_SPAN = 9
-const TOWN_ACROSS = -92
-const TOWN_SPACING = 150
+const TOWARD_TRACK = -Math.PI / 2
+/** The viaduct: metres from the track, along one arch, and up to its deck, with rails on it. */
+const VIADUCT = { across: -52, span: 9, deck: SEA_LEVEL + 5.65, rails: 0.12 }
+/** Metres before and behind her within which the other side of the river is there. It is seen over a longer way than the rest. */
+const FAR = { behind: 60, ahead: 400 }
 const GARLAND_SPAN = 12.4
+
+/** Metres from the track to the street on the other side, and along one piece of it. */
+const TOWN_ACROSS = -90
+const PIECE = 30
+/** What stands on one piece of the far bank: metres along it, metres behind the street, and its size. All of it faces the river. */
+type Spot = readonly [name: string, along: number, behind: number, size?: number]
+const HOUSES: readonly Spot[] = [['town_house_a', -11, 5], ['town_house_b', -2, 5.6], ['town_house_a', 7, 5], ['town_house_b', 1.4, 18], ['town_house_a', -8.6, 19], ['town_tree', 13, 6, 1.2], ['town_tree', 11, 17, 1.6]]
+const TOWN: readonly (readonly Spot[])[] = [
+  [['castle', 0, 34, 1.15], ['town_tree', -13, 9, 1.3], ['town_tree', -9.4, 14, 1.7], ['town_tree', 8.8, 12, 1.5], ['town_tree', 13, 8, 1.2], ['town_tree', -2, 9, 1]],
+  HOUSES,
+  [['bathhouse', -6, 5], ['town_house_a', 6.4, 5], ['town_tree', 12.6, 7, 1.5], ['town_house_b', 5, 18], ['town_tree', -13.4, 8, 1.3]],
+  HOUSES,
+  [['pagoda', 1, 15], ['town_tree', -8.6, 8, 1.6], ['town_tree', -13, 12, 1.3], ['town_tree', 9.8, 9, 1.5], ['town_house_a', 13, 20], ['town_tree', 5.4, 6, 1]],
+  [['town_house_b', -9, 5.6], ['town_tree', -1.4, 7, 1.4], ['town_house_a', 6, 5], ['town_house_b', 13, 18], ['town_tree', 12.4, 6, 1.2]],
+]
+/** Metres from one gate in the water to the next, and to the track. */
+const GATES = { spacing: 208, first: 120, across: -27 }
 
 const GINKGOS = ['ginkgo_a', 'ginkgo_b', 'ginkgo_c', 'ginkgo_green'] as const
 const MAPLES = ['maple_a', 'maple_b', 'maple_green'] as const
@@ -34,9 +54,16 @@ const DRIFTS = ['leaf_drift_a', 'leaf_drift_b'] as const
 /** Most copies of each asset that can be inside the visible stretch at once. */
 const LIMITS: Readonly<Record<string, number>> = {
   ginkgo_a: 64, ginkgo_b: 64, ginkgo_c: 48, ginkgo_green: 30, maple_a: 64, maple_b: 56, maple_green: 30,
-  leaf_drift_a: 160, leaf_drift_b: 160, bench: 16, railing: 70, lantern: 44,
-  truss_bay: 42, bridge_pylon: 24,
+  leaf_drift_a: 160, leaf_drift_b: 160, bench: 16, railing: 70, float_lantern: 60, swan_landing: 4, spider_lily: 90, pampas: 110,
+  viaduct: 54, far_bank: 18, castle: 4, pagoda: 4, bathhouse: 4, town_house_a: 50, town_house_b: 40, town_tree: 70, torii: 4,
 }
+/** Colours for the trees and houses of the town. Multiplied over the model's own ones. */
+const TINTS = [new T.Color(1, 1, 1), new T.Color(1.12, 0.74, 0.5), new T.Color(0.66, 1.02, 0.6), new T.Color(1.08, 0.94, 0.7), new T.Color(1.1, 0.6, 0.42)]
+const SHADES = [new T.Color(1, 1, 1), new T.Color(0.92, 0.9, 0.96), new T.Color(1.05, 0.96, 0.84)]
+/** Only seen from afar, so they cast no shadows. */
+const DISTANT: ReadonlySet<string> = new Set(['viaduct', 'far_bank', ...TOWN.flat().map(([name]) => name)])
+/** Flowers beyond this many metres would only cost time. */
+const FLOWERS = 95
 
 /** Metres between two bends of a long piece of the bank. */
 const BEND = 1.3
@@ -46,15 +73,34 @@ function longBlock(width: number, height: number, depth: number, x: number, y: n
   return finishGeometry(new T.BoxGeometry(width, height, depth, 1, 1, Math.ceil(depth / BEND)).translate(x, y, z), finish, tint)
 }
 
-/** A thin tilted sliver standing on the lawn, the cheapest stand-in for a blade of grass. */
-function blade(x: number, z: number, random: () => number): T.BufferGeometry {
-  const h = 0.05 + random() * 0.06
-  const tone = 0x5d7a3e + (random() < 0.5 ? 0x060800 : -0x050700)
-  const geometry = new T.BoxGeometry(0.012, h, 0.003).translate(0, h / 2, 0)
-  geometry.rotateX((random() - 0.5) * 0.9)
-  geometry.rotateY(random() * Math.PI * 2)
-  geometry.translate(x, 0, z)
-  return finishGeometry(geometry, 'paint', tone)
+/** A few blades of grass. Both sides of each one are lit like the ground that they stand on. */
+function tuft(x: number, z: number, random: () => number): T.BufferGeometry {
+  const positions: number[] = []
+  for (let i = 0; i < 4; i++) {
+    const a = random() * Math.PI * 2, high = 0.09 + random() * 0.13, wide = 0.011 + random() * 0.008, lean = 0.02 + random() * 0.07
+    const foot = [x + (random() - 0.5) * 0.09, z + (random() - 0.5) * 0.09], c = Math.cos(a), s = Math.sin(a)
+    const left = [foot[0] - s * wide, 0, foot[1] + c * wide], right = [foot[0] + s * wide, 0, foot[1] - c * wide], tip = [foot[0] + c * lean, high, foot[1] + s * lean]
+    positions.push(...left, ...right, ...tip, ...right, ...left, ...tip)
+  }
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new T.Float32BufferAttribute(positions.map((_, i) => i % 3 === 1 ? 1 : 0), 3))
+  return finishGeometry(geometry, 'cloth', [0x7a9a48, 0x5f8238, 0x94a850, 0x6c8c3e][Math.floor(random() * 4)])
+}
+
+/** A lawn with darker and drier patches. */
+function lawn(width: number, length: number, random: () => number): T.BufferGeometry {
+  const geometry = finishGeometry(new T.BoxGeometry(width, 0.16, length, 5, 1, Math.ceil(length / BEND)).translate(-width / 2, -0.08, -length / 2), 'sand', 0x7c9a4a)
+  const position = geometry.getAttribute('position'), color = geometry.getAttribute('color'), dry = new T.Color(0xa8a058), fresh = new T.Color(0x5c8238), tint = new T.Color()
+  const phase = random() * 9
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), z = position.getZ(i)
+    // It repeats with the length of the bank, so that no seam shows between two of them.
+    const turn = 2 * Math.PI * z / length, patch = 0.5 + 0.25 * Math.sin(turn * 5 + x * 2.6 + phase) + 0.25 * Math.sin(turn * 9 - x * 4.1 + phase * 2)
+    tint.lerpColors(fresh, dry, patch)
+    color.setXYZ(i, tint.r, tint.g, tint.b)
+  }
+  return geometry
 }
 
 /** One chunk of stone-and-concrete river bank: a grass shoulder over a terraced revetment down to the water.
@@ -62,8 +108,8 @@ function blade(x: number, z: number, random: () => number): T.BufferGeometry {
 function bank(seed: number): T.BufferGeometry {
   const parts: T.BufferGeometry[] = [], length = CHUNK
   const lawnDepth = 2.3
-  parts.push(longBlock(lawnDepth, 0.16, length - 0.08, -lawnDepth / 2, -0.08, -length / 2, 'paint', 0x5d7a3e))
-  parts.push(longBlock(lawnDepth * 0.55, 0.05, length * 0.6, -lawnDepth * 0.4, 0.012, -length * 0.4, 'paint', 0x6d8c47))
+  const random = seeded(seed)
+  parts.push(lawn(lawnDepth, length, random))
   parts.push(longBlock(0.16, 0.16, length, 0.08, 0.06, -length / 2, 'plaster', 0xb7b0a0))
   // Toward the track the bank ends in a wall, or she would see under the lawn from above a gap.
   const wall = FLOOR - SEA_LEVEL + 0.25
@@ -76,14 +122,7 @@ function bank(seed: number): T.BufferGeometry {
     const tone = i % 2 ? 0x968d78 : 0x7e8a7c
     parts.push(longBlock(x0 - x1 + 0.03, top - bottom, length - 0.1, (x0 + x1) / 2, (top + bottom) / 2, -length / 2, 'plaster', tone))
   }
-  // A scatter of grass blades breaks up the lawn's flat colour.
-  const random = seeded(seed)
-  const bladeCount = Math.round(length * 7)
-  for (let i = 0; i < bladeCount; i++) {
-    const x = -0.15 - random() * (lawnDepth - 0.3)
-    const z = -random() * length
-    parts.push(blade(x, z, random))
-  }
+  for (let i = 0; i < length * 9; i++) parts.push(tuft(-0.15 - random() * (lawnDepth - 0.3), -random() * length, random))
   return mergeGeometries(parts)
 }
 
@@ -141,8 +180,14 @@ class Banks {
   }
 }
 
+/** Every fifth chunk is open water, with a landing for boats. */
 function bankAt(k: number): boolean {
   return ((k % 5) + 5) % 5 !== 4
+}
+
+/** Whether there is ground to the left of the track at a point. */
+export function banked(s: number): boolean {
+  return bankAt(Math.floor(s / CHUNK))
 }
 
 /** A simple catenary cord strung with warm paper-lantern glows, hung above the track like bunkasai night decorations. */
@@ -158,66 +203,6 @@ function lanternGarland(span: number, sag: number): T.BufferGeometry {
     parts.push(finishGeometry(new T.SphereGeometry(0.075, 8, 6).scale(1, 1.2, 1).translate(p.x, p.y - 0.14, p.z), 'lamp', colors[i % colors.length]))
   }
   return mergeGeometries(parts)
-}
-
-/** Hazy, slightly blue-green hills far behind the opposite bank. Sits at infinity like the sky. */
-function hillsMesh(): T.Mesh {
-  const positions: number[] = [], layers: number[] = [], faces: number[] = []
-  const wave = (a: number, f: number, p: number): number => Math.sin(a * f + p)
-  for (const [layer, base] of [[1, 0.17], [0.5, 0.115], [0, 0.07]] as const) {
-    const first = positions.length / 3
-    const count = 220
-    for (let i = 0; i <= count; i++) {
-      const a = -Math.PI + (2 * Math.PI * i) / count
-      // Tallest over the far bank to the left (-x, where the river and town lie), but never fully flat
-      // anywhere, so the line she is skating along always has layered hills, not an empty horizon.
-      const land = 0.4 + 0.6 * Math.max(0, -Math.sin(a))
-      const crest = base * land * (0.7 + 0.2 * wave(a, 8, layer * 4) + 0.12 * wave(a, 19, layer * 7 + 1) + 0.05 * wave(a, 53, layer * 2))
-      for (const y of [-0.02, Math.max(-0.015, crest)]) {
-        positions.push(Math.sin(a), y, -Math.cos(a))
-        layers.push(layer)
-      }
-      if (i === count) continue
-      const v = first + i * 2
-      faces.push(v, v + 2, v + 1, v + 1, v + 2, v + 3)
-    }
-  }
-  const geometry = new T.BufferGeometry()
-  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
-  geometry.setAttribute('layer', new T.Float32BufferAttribute(layers, 1))
-  geometry.setIndex(faces)
-  const vertexShader = /* glsl */`
-    attribute float layer;
-    varying float vLayer;
-    varying vec3 vDirection;
-    void main() {
-      vLayer = layer;
-      vDirection = position;
-      vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0);
-      gl_Position = p.xyww;
-    }`
-  const fragmentShader = /* glsl */`
-    varying float vLayer;
-    varying vec3 vDirection;
-    uniform float uDusk;
-    ${skyModel}
-    void main() {
-      vec3 dir = normalize(vDirection);
-      vec3 air = skyGradient(normalize(vec3(dir.x, max(dir.y, 0.015), dir.z)));
-      // Three wooded layers in autumn colour, nearest in green, then gold and rust, farthest fading blue with haze.
-      float isNear = step(0.75, vLayer);
-      float isMid = step(0.25, vLayer) * (1.0 - isNear);
-      float isFar = 1.0 - isNear - isMid;
-      vec3 dayLand = vec3(0.26, 0.4, 0.2) * isNear + vec3(0.58, 0.36, 0.13) * isMid + vec3(0.4, 0.46, 0.58) * isFar;
-      vec3 haze = mix(vec3(1.0), air / max(max(air.r, air.g), max(air.b, 0.2)), 0.2 + 0.3 * vLayer);
-      vec3 land = mix(dayLand * haze, vec3(0.02, 0.03, 0.08), uDusk);
-      float solid = smoothstep(-0.015, 0.065, dir.y + 0.02);
-      gl_FragColor = vec4(mix(air, land, solid), 1.0);
-    }`
-  const mesh = new T.Mesh(geometry, new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms: { ...atmosphere }, side: T.DoubleSide, depthWrite: false }))
-  mesh.frustumCulled = false
-  mesh.renderOrder = 1001
-  return mesh
 }
 
 // ------------------------------------------------------------------ fireworks --
@@ -406,34 +391,29 @@ class Fireworks {
 
 export class Riverside implements Scenery {
   readonly root = new T.Group()
-  private readonly kit: Kit
   private readonly stamps = new Map<string, Stamp>()
-  private readonly hills = hillsMesh()
   private readonly fireworks = new Fireworks()
   private readonly banks: Banks
   private lift: Frame['lift'] = () => 0
-  private readonly train: T.Group
-  private readonly town: T.Group
+  private readonly train: Train
+  private readonly swans: Swans
   private readonly boats: { group: T.Group; lane: number; pace: number; phase: number }[] = []
   private readonly herons: { group: T.Group; lane: number; phase: number }[] = []
   private start = Number.NaN
-  private townIndex = Number.NaN
+  /** Where boats wait, along the part that is laid out. */
+  private readonly landings: number[] = []
   private stretch: Stretch = { from: 0, to: 0 }
 
   private constructor(kit: Kit) {
-    this.kit = kit
-    for (const [name, limit] of Object.entries(LIMITS)) this.stamps.set(name, new Stamp(kit.asset(name), limit, this.root, { shadows: !name.startsWith('truss') && !name.startsWith('bridge') }))
+    for (const [name, limit] of Object.entries(LIMITS)) this.stamps.set(name, new Stamp(kit.asset(name), limit, this.root, { shadows: !DISTANT.has(name), tinted: name.startsWith('town_') }))
     this.stamps.set('lantern_string', new Stamp({ name: 'lantern_string', parts: [part(lanternGarland(GARLAND_SPAN, 1.1), kit.solid)], origin: new T.Vector3(), data: {} }, 30, this.root, { shadows: false }))
     this.banks = new Banks(kit.solid.single)
-    this.root.add(this.banks.root, this.hills, this.fireworks.sparks, this.fireworks.reflection)
-
-    this.train = this.buildTrain()
-    this.root.add(this.train)
-    this.town = this.buildTown()
-    this.root.add(this.town)
-    for (let i = 0; i < 4; i++) {
+    this.root.add(this.banks.root, mountains(), this.fireworks.sparks, this.fireworks.reflection)
+    this.train = new Train(kit, this.root, VIADUCT.across, VIADUCT.deck + VIADUCT.rails)
+    this.swans = new Swans(kit, this.root)
+    for (let i = 0; i < 2; i++) {
       const group = kit.mesh('row_boat')
-      this.boats.push({ group, lane: -24 - i * 14, pace: 0.5 + (i % 3) * 0.3, phase: i * 1.7 })
+      this.boats.push({ group, lane: -18 - i * 17, pace: 0.5 + i * 0.3, phase: i * 1.7 })
       this.root.add(group)
     }
     for (let i = 0; i < 3; i++) {
@@ -444,7 +424,7 @@ export class Riverside implements Scenery {
   }
 
   static async load(kit: Kit): Promise<Riverside> {
-    await kit.add(['autumn', 'props'], ['autumn_leaf', 'leaf'])
+    await kit.add(['autumn', 'props', 'festival', 'students'], ['autumn_leaf', 'leaf', 'festival_signs'])
     return new Riverside(kit)
   }
 
@@ -457,9 +437,8 @@ export class Riverside implements Scenery {
       this.start = Number.NaN
     }
     if (start !== this.start) this.lay(start, s + AHEAD)
-    this.hills.rotation.y = heading(s)
-    this.runTrain(s, time)
-    this.runTown(s)
+    this.train.update(frame)
+    this.swans.update(frame, this.landings)
     this.sailBoats(s, time)
     this.flyHerons(s, time)
     this.fireworks.update(s, time)
@@ -495,12 +474,13 @@ export class Riverside implements Scenery {
     const { from, to } = this.stretch
     const chunk = Math.floor(Math.max(start, from) / CHUNK), last = Math.floor(Math.min(end, to) / CHUNK)
     for (const stamp of this.stamps.values()) stamp.clear()
+    this.landings.length = 0
     this.banks.hide()
     for (let k = chunk; k <= last; k++) {
       if (bankAt(k)) this.pave(k)
       this.furnish(k, bankAt(k))
     }
-    this.bridge(start, end)
+    this.otherSide(start - FAR.behind, start + FAR.ahead)
     for (const stamp of this.stamps.values()) stamp.commit()
   }
 
@@ -518,12 +498,12 @@ export class Riverside implements Scenery {
     this.stamps.get(name)!.add(matrix, s > this.nearEnd)
   }
 
-  private putFar(name: string, s: number, across: number, yaw = 0, size = 1, height = FLOOR): void {
-    if (s < this.start) return
+  /** Unlike what stands beside the track, this is not in the way of a tunnel. */
+  private putFar(name: string, s: number, across: number, yaw: number, size = 1, height = FLOOR, tint?: T.Color): void {
     const matrix = new T.Matrix4().compose(
       new T.Vector3(center(s) + across, height, -s), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), heading(s) + yaw), new T.Vector3(size, size, size),
     )
-    this.stamps.get(name)!.add(matrix, true)
+    this.stamps.get(name)!.add(matrix, true, tint)
   }
 
   /** A tree close to the bank edge, pairing it with a drift of its own fallen leaves. `tall` picks
@@ -552,7 +532,8 @@ export class Riverside implements Scenery {
       // A taller back row, set further out, for depth and a fuller skyline.
       for (let s = start + 3; s < start + CHUNK; s += 7 + random() * 2.5) this.tree(s, BANK_EDGE - 3.4 - random() * 1.2, random, true)
       if (random() < 0.7) this.put('bench', start + CHUNK * 0.5, BANK_EDGE - 1.7, TOWARD_WATER)
-      for (let i = 0; i < 2; i++) this.put('lantern', start + 6 + i * 11 + random() * 3, BANK_EDGE - 4.6 - random() * 1.4, 0, 1, SEA_LEVEL + 0.08)
+      for (let i = 0; i < 2; i++) this.put('float_lantern', start + 6 + i * 11 + random() * 3, BANK_EDGE - 5.8 - random() * 2, random() * 6.28, 1.5, SEA_LEVEL)
+      this.bloom(k, start, random)
       // A closed carpet of fallen leaves against the railing, along the grass, and a few afloat by the bank.
       for (let s = start + 1; s < start + CHUNK; s += 2.1 + random() * 1.1) {
         this.put(random() < 0.5 ? DRIFTS[0] : DRIFTS[1], s, BANK_EDGE - 1.9 - random() * 0.7, random() * 6.28, 1.6 + random() * 0.9)
@@ -561,87 +542,41 @@ export class Riverside implements Scenery {
         this.put(random() < 0.5 ? DRIFTS[0] : DRIFTS[1], s, BANK_EDGE - 5.2 - random() * 0.6, random() * 6.28, 1.1 + random() * 0.5, SEA_LEVEL + 0.04)
       }
     } else {
-      // The river opens up, but a tree or two still stands right at the water's edge, no platform under them.
-      for (let s = start + 2; s < start + CHUNK; s += 7 + random() * 3) this.tree(s, BANK_EDGE - 0.2, random, random() < 0.5)
-      for (let i = 0; i < 2; i++) this.put('lantern', start + 4 + i * 12 + random() * 4, BANK_EDGE - 5.2 - random() * 3, 0, 1, SEA_LEVEL + 0.08)
+      // The river opens up, and swans are for rent.
+      const at = start + CHUNK * 0.5
+      if (at > this.stretch.from + 10 && at < this.stretch.to - 10 && at > this.start) {
+        this.put('swan_landing', at, BANK_EDGE - 0.7, TOWARD_TRACK, 1, SEA_LEVEL + 0.95)
+        this.landings.push(at)
+      }
+      for (let i = 0; i < 5; i++) this.put('float_lantern', start + 2 + i * 5 + random() * 3, BANK_EDGE - 8 - random() * 9, random() * 6.28, 1.5, SEA_LEVEL)
       for (let s = start + 1; s < start + CHUNK; s += 3 + random() * 2) {
         this.put(random() < 0.5 ? DRIFTS[0] : DRIFTS[1], s, BANK_EDGE - 1.2 - random() * 1.5, random() * 6.28, 1.3 + random() * 0.7, SEA_LEVEL + 0.04)
       }
     }
   }
 
-  private bridge(start: number, end: number): void {
-    const chunk = Math.floor(start / BRIDGE_SPAN), last = Math.ceil(end / BRIDGE_SPAN)
-    for (let k = chunk; k <= last; k++) {
-      const s = k * BRIDGE_SPAN + BRIDGE_SPAN / 2
-      this.putFar('truss_bay', s, BRIDGE_ACROSS, 0, 1, SEA_LEVEL + 5.2)
-      if (k % 2 === 0) this.putFar('bridge_pylon', s, BRIDGE_ACROSS, 0, 1, SEA_LEVEL - 2.0)
+  /** Red lilies in the grass on one bank, and pampas along the wall of the next. */
+  private bloom(k: number, start: number, random: () => number): void {
+    if (start - this.start > FLOWERS) return
+    for (let i = 0; i < 9; i++) {
+      const s = start + 1.6 + i * 2.7 + random() * 1.4
+      if (k % 2 === 0) this.put('spider_lily', s, BANK_EDGE - 0.55 - random() * 0.5, random() * 6.28, 0.95 + random() * 0.4)
+      this.put('pampas', s + 1, BANK_EDGE - 2.5 - random() * 0.3, random() * 6.28, 0.7 + random() * 0.4, FLOOR - 0.12)
     }
   }
 
-  private buildTrain(): T.Group {
-    const group = new T.Group()
-    const cars = 4, carLength = 4.8, gap = 0.4
-    const front = this.kit.mesh('train_front')
-    front.position.x = 0
-    group.add(front)
-    for (let i = 0; i < cars; i++) {
-      const car = this.kit.mesh('train_car')
-      car.position.x = -(carLength / 2 + 0.25) - i * (carLength + gap)
-      group.add(car)
+  /** The viaduct, the town behind it, and gates in the water before it. */
+  private otherSide(start: number, end: number): void {
+    const { across, span, deck } = VIADUCT
+    for (let k = Math.ceil(start / span); k * span < end; k++) this.putFar('viaduct', k * span, across, LEFT, 1, deck)
+    for (let k = Math.ceil(start / PIECE); k * PIECE < end; k++) {
+      const at = k * PIECE
+      this.putFar('far_bank', at, TOWN_ACROSS, 0)
+      for (const [i, [name, along, behind, size]] of TOWN[((k % TOWN.length) + TOWN.length) % TOWN.length].entries()) {
+        const paints = name === 'town_tree' ? TINTS : SHADES
+        this.putFar(name, at + along, TOWN_ACROSS - behind, LEFT, size, FLOOR, paints[(((i * 3 + k) % paints.length) + paints.length) % paints.length])
+      }
     }
-    return group
-  }
-
-  /** The train crosses one loop length at a time, timed so it passes at least every 20 seconds. */
-  private runTrain(s: number, time: number): void {
-    const loop = 220, pace = 15
-    const base = Math.floor((s - loop * 0.3) / loop) * loop
-    const trainS = base + ((time * pace) % loop)
-    this.train.position.set(center(trainS) + BRIDGE_ACROSS, SEA_LEVEL + 5.65, -trainS)
-    this.train.rotation.y = heading(trainS) + Math.PI / 2
-  }
-
-  private buildTown(): T.Group {
-    const group = new T.Group()
-    const blockSpots: [string, number, number, number][] = [
-      ['town_block_a', -10, 6, 0], ['town_block_b', 2, -11, 0.3], ['town_block_b', -2, 16, -0.2],
-      ['town_block_a', -22, -4, 0.15], ['town_block_b', 12, 4, 0], ['town_block_a', -14, -16, -0.1],
-      ['town_block_b', 16, -8, 0.2], ['bathhouse', 4, -22, 0],
-    ]
-    for (const [name, x, z, yaw] of blockSpots) {
-      const mesh = this.kit.mesh(name)
-      mesh.position.set(x, 0, z)
-      mesh.rotation.y = yaw
-      group.add(mesh)
-    }
-    // A riverside wall of rust-coloured maples in front of the buildings, and a red torii standing in the water.
-    for (let i = 0; i < 6; i++) {
-      const tree = this.kit.mesh(MAPLES[i % MAPLES.length])
-      tree.position.set(16 + i * 2.2, -0.4, -2 + i * 5)
-      tree.scale.setScalar(0.72)
-      group.add(tree)
-    }
-    const shrine = this.kit.mesh('shrine_gate')
-    shrine.position.set(20, SEA_LEVEL - FLOOR + 0.2, 10)
-    shrine.rotation.y = Math.PI / 2
-    const field = this.kit.mesh('sports_field')
-    field.position.set(-2, 0, 30)
-    group.add(shrine, field)
-    for (let i = 0; i < 6; i++) {
-      const pole = this.kit.mesh('power_pole')
-      pole.position.set(-26 + i * 8, 0, -24 + i * 4)
-      group.add(pole)
-    }
-    return group
-  }
-
-  private runTown(s: number): void {
-    const index = Math.round(s / TOWN_SPACING)
-    if (index === this.townIndex) return
-    this.townIndex = index
-    const at = index * TOWN_SPACING
-    this.town.position.set(center(at) + TOWN_ACROSS, FLOOR, -at)
-    this.town.rotation.y = heading(at)
+    for (let n = Math.ceil((this.start - GATES.first) / GATES.spacing); GATES.first + n * GATES.spacing < this.start + AHEAD; n++) this.putFar('torii', GATES.first + n * GATES.spacing, GATES.across, 0.3, 1, SEA_LEVEL)
   }
 }

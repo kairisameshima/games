@@ -15,7 +15,7 @@ PACKER = ART.parent / 'node_modules' / '.bin' / 'gltfpack'
 # How far the surface may move in the light copies for phones, relative to the largest object in the file.
 # Sealife spans a tiny lanternfish and an 8 m whale shark in one file; the tolerance is absolute (a share
 # of the largest object), so it has to be small enough that the smallest objects survive simplification.
-LITE_ERROR = {'shops': 0.003, 'props': 0.003, 'rides': 0.002, 'track': 0.003, 'people': 0.008, 'skater': 0.002, 'spats': 0.012, 'school': 0.003, 'brooklyn': 0.003, 'skyline': 0.002, 'resort': 0.003, 'autumn': 0.003, 'students': 0.008, 'aquarium': 0.003, 'sealife': 0.0004, 'gadgets': 0.003}
+LITE_ERROR = {'shops': 0.003, 'props': 0.003, 'rides': 0.002, 'track': 0.003, 'people': 0.008, 'skater': 0.002, 'spats': 0.012, 'school': 0.003, 'brooklyn': 0.003, 'skyline': 0.002, 'resort': 0.003, 'festival': 0.002, 'autumn': 0.003, 'students': 0.008, 'aquarium': 0.003, 'sealife': 0.0004, 'gadgets': 0.003}
 LITE_SHARE = 0.25
 
 # Metres covered by one repeat of each tiling texture. The runtime uses the same table.
