@@ -16,6 +16,9 @@ const ANSWERED = 0.6
 /** Metres of a very first run in which there is enough to learn already. */
 const QUIET = 60
 
+/** How much of the ring shows in a chill ride. */
+const FAINT = 0.4
+
 /** Colour of the ring while it closes, as light. The lines on tracks, rails and walls are teal, and none has this one. */
 const TINT = new T.Vector3(2.7, 0.5, 1.5)
 
@@ -84,7 +87,7 @@ export class Beat {
     this.show = T.MathUtils.damp(this.show, left !== null && left < NOTICE && this.answer >= ANSWERED ? 1 : 0, left === null ? 30 : 18, dt)
     this.answer = Math.min(1, this.answer + dt / ANSWER)
     if (opening) uniforms.uLeft.value = opening.left
-    uniforms.uShow.value = this.show
+    uniforms.uShow.value = this.show * (run.chill ? FAINT : 1)
     uniforms.uAnswer.value = this.answer
     uniforms.uGrade.value = this.answer < 1 ? this.grade : 0
     mesh.visible = this.show > 0.01 || this.answer < 1

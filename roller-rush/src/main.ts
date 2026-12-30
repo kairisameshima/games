@@ -77,6 +77,7 @@ const tricks: Partial<Record<Cue, string>> = {
 
 const canvas = element<HTMLCanvasElement>('canvas')
 const play = element<HTMLButtonElement>('#play')
+const chill = element<HTMLButtonElement>('#chill')
 const skate = element<HTMLButtonElement>('#skate')
 const logo = element('.logo')
 const caption = element('#caption')
@@ -218,6 +219,7 @@ function switchUltimates(): void {
 
 function updateStart(): void {
   const locked = mode === 'wardrobe' && wardrobe.locked
+  chill.disabled = dressing !== null || heading !== null
   for (const button of [play, skate]) {
     button.disabled = locked || dressing !== null || heading !== null
     button.querySelector('use')!.setAttribute('href', locked ? '#lock' : '#go')
@@ -360,8 +362,9 @@ function enter(next: Mode): void {
 }
 
 /** Sets up a new run, behind the title or right away. */
-function begin(title: boolean): void {
-  run = new Run(Math.floor(Math.random() * 4294967296), venue)
+function begin(title: boolean, chill = false): void {
+  run = new Run(Math.floor(Math.random() * 4294967296), venue, chill)
+  document.body.classList.toggle('chill', chill)
   view.reset(title)
   hud.reset()
   report.stop()
@@ -396,10 +399,19 @@ function start(): void {
   launch()
 }
 
+/** Rides without an end, a score or a rising pace. */
+function startChill(): void {
+  if (mode !== 'ready' || chill.disabled) return
+  sounds.unlock()
+  // The title stands in front of an ordinary run, and this one needs a course of its own.
+  begin(true, true)
+  launch()
+}
+
 /** Gives up the paused run for a new one. */
 function restart(): void {
   if (mode !== 'paused') return
-  begin(false)
+  begin(false, run.chill)
   launch()
 }
 
@@ -436,7 +448,7 @@ function pause(): void {
   if (mode !== 'playing') return
   halt('paused')
   remember()
-  element('#so-far').textContent = `${run.score.toLocaleString('en-US')} points, ${run.distance.toLocaleString('en-US')} m`
+  element('#so-far').textContent = `${run.chill ? '' : `${run.score.toLocaleString('en-US')} points, `}${run.distance.toLocaleString('en-US')} m`
   render(0)
 }
 
@@ -600,6 +612,20 @@ function release(event: PointerEvent): void {
   else hud.trick('Swipe to move')
 }
 
+/** In a chill ride only what she does is named, and nothing is counted. */
+function murmur(cue: Cue): void {
+  if (cue === 'perfect' || cue === 'good') hud.perfect(view.style.name)
+  else if (cue === 'flip') hud.trick(view.trickName.replace('!', ''))
+  else if (cue === 'arrive') hud.trick(VENUE_NAMES[view.whereabouts(run).venue])
+}
+
+/** Slows the world down for a trick on something golden. */
+function marvel(): void {
+  if (!awed) return
+  ultimate.begin()
+  sounds.ultimate(ULTIMATE_HELD)
+}
+
 /** A named cue with the points it was worth, multiplied as they were when it happened. Some, like a shield save, carry none of their own. */
 function worth(name: string, cue: Cue): string {
   const amount = (POINTS[cue] ?? 0) * run.multiplier
@@ -615,15 +641,17 @@ function step(): void {
     if (cue === 'smash' || cue === 'slam') rate = HIT_RATE
     if (cue === 'perfect') shown = 0
     view.burst(run, cue, clock)
+    if (run.chill) {
+      if (cue === 'ultimate') marvel()
+      else murmur(cue)
+      continue
+    }
     career.record(cue, run)
     if (cue === 'star' || cue === 'shield') hud.collect(view.spot())
     if (cue === 'combo') hud.banner(`${run.combo} combo!`, 'combo', stage)
     else if (cue === 'ultimate') {
       hud.banner(worth('Ultimate!', cue), 'ultimate')
-      if (awed) {
-        ultimate.begin()
-        sounds.ultimate(ULTIMATE_HELD)
-      }
+      marvel()
     } else if (cue === 'faster') hud.banner(worth('Speed up!', cue), 'pace')
     else if (cue === 'arrive') hud.banner(worth(VENUE_NAMES[view.whereabouts(run).venue], cue), 'arrive')
     else if (cue === 'perfect') hud.perfect(`Perfect ${view.style.name}${inRow}`)
@@ -632,6 +660,7 @@ function step(): void {
     else if (tricks[cue]) hud.trick(worth(tricks[cue]!, cue))
   }
   run.events.length = 0
+  if (run.chill) return
   career.reach(run)
   if (!surpassedScore && run.score > previousBestScore && run.score >= MIN_RECORD_SCORE) {
     surpassedScore = true
@@ -770,6 +799,7 @@ view.film(angle, true)
 venues.mark(venue, 'ready')
 for (const place of VENUES) if (place !== venue) venues.mark(place, 'loading')
 for (const button of document.querySelectorAll('.go')) button.addEventListener('click', start)
+chill.addEventListener('click', startChill)
 element('#hold').addEventListener('click', pause)
 element('#restart').addEventListener('click', restart)
 element('#home').addEventListener('click', leave)

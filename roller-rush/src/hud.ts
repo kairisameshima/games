@@ -93,6 +93,13 @@ export class Hud {
   }
 
   update(run: Run): void {
+    if (!run.chill) this.tally(run)
+    this.advise(run)
+    // The coach just stepped out of the way of a banner that was waiting for it.
+    if (!this.showing && this.waiting.length && !this.prompt.dataset.way) this.unroll()
+  }
+
+  private tally(run: Run): void {
     write(this.points, run.score.toLocaleString('en-US'))
     write(this.distance, run.distance.toLocaleString('en-US'))
     tune(this.revs, '--steps', Math.min(PACE_LIMIT, (run.x - run.course.cleanFrom) / (PACE_STRETCH * METER)))
@@ -101,9 +108,6 @@ export class Hud {
     this.meter.classList.toggle('safe', run.shield)
     if (run.combo !== this.counted) this.recount(run.combo)
     if (run.multiplier !== this.multiplied) this.remultiply(run.multiplier)
-    this.advise(run)
-    // The coach just stepped out of the way of a banner that was waiting for it.
-    if (!this.showing && this.waiting.length && !this.prompt.dataset.way) this.unroll()
   }
 
   private recount(combo: number): void {

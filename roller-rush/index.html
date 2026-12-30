@@ -24,6 +24,7 @@
     <symbol id="shrink" viewBox="0 0 32 32"><path d="M12 4V12H4M28 12H20V4M20 28V20H28M4 20H12V28" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="pause" viewBox="0 0 32 32"><path d="M6 5H13V27H6ZM19 5H26V27H19Z" fill="currentColor"/></symbol>
     <symbol id="go" viewBox="0 0 32 32"><path d="M1 5H10L18 16L10 27H1L9 16ZM14 5H23L31 16L23 27H14L22 16Z" fill="currentColor"/></symbol>
+    <symbol id="breeze" viewBox="0 0 32 32"><path d="M2 11Q7 5 12 11T22 11T32 11M0 21Q5 15 10 21T20 21T30 21" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></symbol>
     <symbol id="arrow" viewBox="0 0 32 32"><path d="M4 17L16 5L28 17M16 5V28" stroke="currentColor" stroke-width="5" stroke-linejoin="round" fill="none"/></symbol>
     <symbol id="house" viewBox="0 0 32 32"><path d="M16 3L31 17H26V29H19.500V20H12.500V29H6V17H1Z" fill="currentColor"/></symbol>
     <symbol id="redo" viewBox="0 0 32 32"><path d="M26 18.500A10.500 10.500 0 1 1 22.500 9" fill="none" stroke="currentColor" stroke-width="4"/><path d="M27 2V14H15Z" fill="currentColor"/></symbol>
@@ -67,7 +68,10 @@
       <img class="logo" src="/src/logo.svg" alt="Roller Rush" draggable="false">
       <div id="venues" aria-label="Where to start"></div>
       <div id="loading" role="status"><i class="bar"></i><span>Loading</span></div>
-      <button id="play" class="go"><span>Start run</span><svg><use href="#go"/></svg></button>
+      <div id="starts">
+        <button id="play" class="go"><span>Start run</span><svg><use href="#go"/></svg></button>
+        <button id="chill" aria-label="Chill mode: ride without an end or a score"><svg><use href="#breeze"/></svg><span>Chill</span></button>
+      </div>
     </section>
 
     <section id="board" class="screen">

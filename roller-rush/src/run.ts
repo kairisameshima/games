@@ -1,5 +1,5 @@
 import {
-  calmPace, clamp, Course, flightAt, flightBend, gradeAt, GRAVITY, groundAt, loopAt, loopLength, loopPace, METER, obstacleTop, openingAt, PACE_STEP, PUSH, type Board, type Deck, type Exit, type Flight, type Hazard, type Loop, type Rail, type Shape,
+  clamp, Course, flightAt, flightBend, gradeAt, GRAVITY, groundAt, loopAt, loopLength, loopPace, METER, obstacleTop, openingAt, PACE_STEP, PUSH, type Board, type Deck, type Exit, type Flight, type Hazard, type Loop, type Rail, type Shape,
 } from './course.ts'
 import { legAt, type Venue } from './route.ts'
 
@@ -116,6 +116,8 @@ export function comboStage(combo: number): number {
 
 export class Run {
   course: Course
+  /** An endless ride: nothing counts, the pace stays as it began, and whatever goes wrong only lifts her over it. */
+  readonly chill: boolean
   x = 0
   y = 0
   speed = 0
@@ -202,8 +204,9 @@ export class Run {
   private slideTapped = false
 
   /** `first` is the place where the run begins. */
-  constructor(seed: number, first: Venue = 'pier') {
-    this.course = new Course(seed, first)
+  constructor(seed: number, first: Venue = 'pier', chill = false) {
+    this.chill = chill
+    this.course = new Course(seed, first, chill)
   }
 
   get distance(): number { return Math.floor(this.x / METER) }
@@ -235,11 +238,12 @@ export class Run {
   /** Something happened that is worth something. */
   private mark(cue: Cue, extra = 0): void {
     this.events.push(cue)
-    this.points += ((POINTS[cue] ?? 0) + extra) * this.multiplier
+    if (!this.chill) this.points += ((POINTS[cue] ?? 0) + extra) * this.multiplier
   }
 
   /** Raises the combo, one by one so that no stage is missed. */
   private gain(count: number): void {
+    if (this.chill) return
     for (let i = 0; i < count; i++) {
       this.combo++
       if (COMBO_STAGES.some(stage => stage === this.combo)) this.mark('combo')
@@ -391,7 +395,7 @@ export class Run {
     if (this.crash) return
     this.elapsed += STEP
     this.hurry()
-    this.speed = calmPace(this.x) * this.boost * Math.min(1, 0.36 + this.elapsed * 1.1)
+    this.speed = this.course.calmAt(this.x) * this.boost * Math.min(1, 0.36 + this.elapsed * 1.1)
     this.topSpeed = Math.max(this.topSpeed, this.speed)
     this.protection -= STEP
     this.impact = Math.max(0, this.impact - STEP * 4.6)
@@ -426,7 +430,7 @@ export class Run {
     this.airborne = this.grounded || this.riding ? 0 : this.airborne + STEP
     this.keepLow()
     if (!this.loop) this.collide()
-    this.points += (this.speed / METER * METRE_POINTS + (this.grinding || this.riding || this.loop ? HOLD_POINTS : 0)) * STEP * this.multiplier
+    if (!this.chill) this.points += (this.speed / METER * METRE_POINTS + (this.grinding || this.riding || this.loop ? HOLD_POINTS : 0)) * STEP * this.multiplier
     const leg = legAt(this.x / METER)
     if (leg > this.leg) this.mark('arrive')
     this.leg = leg
@@ -723,7 +727,7 @@ export class Run {
   private hit(reason: Crash, x = this.x): void {
     this.streak = 0
     this.sunk = this.sinks
-    if (!this.shield) {
+    if (!this.shield && !this.chill) {
       this.crash = reason
       this.events.push('crash')
       return
@@ -753,7 +757,7 @@ export class Run {
   private float(): void {
     const next = this.course.decks.find(deck => deck.end > this.x)!
     // She slows down first and then regains her pace, so how long it takes to get there has to be tried out.
-    const calm = calmPace(this.x), kept = PACE_STEP ** this.course.paceAt(this.x)
+    const calm = this.course.calmAt(this.x), kept = PACE_STEP ** this.course.paceAt(this.x)
     let time = 0, boost = this.boost
     for (let x = this.x; x < next.start; x += calm * boost * STEP) {
       boost = nextBoost(boost, time < this.protection ? 1 : kept)

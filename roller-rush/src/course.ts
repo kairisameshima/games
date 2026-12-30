@@ -282,12 +282,15 @@ export class Course {
   private y = 0
   private slopes: Slope[] = []
   private readonly first: Venue
+  /** The pace never goes up, and there are no stars. */
+  private readonly chill: boolean
   /** The helix behind the last deck, if there is one. */
   private winding: { turns: number; rise: number } | null = null
 
   /** `first` is the place where the course begins. */
-  constructor(seed: number, first: Venue) {
+  constructor(seed: number, first: Venue, chill = false) {
     this.first = first
+    this.chill = chill
     this.random = seeded(seed)
     this.fortune = seeded(seed ^ 0x2f6e2b1)
     this.extend(0)
@@ -295,7 +298,12 @@ export class Course {
 
   /** Steps the pace has gone up at a point of the course, if no shield is lost before. */
   paceAt(x: number): number {
-    return clamp(Math.floor((x - this.cleanFrom) / (PACE_STRETCH * METER)), 0, PACE_LIMIT)
+    return this.chill ? 0 : clamp(Math.floor((x - this.cleanFrom) / (PACE_STRETCH * METER)), 0, PACE_LIMIT)
+  }
+
+  /** The calm pace at a point of this course. */
+  calmAt(x: number): number {
+    return calmPace(this.chill ? 0 : x)
   }
 
   /** A shield was lost: one step less, and what she has covered of the next one stays. */
@@ -306,6 +314,7 @@ export class Course {
 
   extend(x: number): void {
     while (this.decks[this.decks.length - 1].end < x + 148 * METER) this.append()
+    if (this.chill) this.stars.length = 0
     const behind = x - 1300
     for (const list of [this.decks, this.rails, this.boards, this.flights, this.loops]) while (list.length && list[0].end < behind) list.shift()
     for (const list of [this.pads, this.hazards, this.stars]) while (list.length && list[0].x < behind) list.shift()
@@ -314,8 +323,8 @@ export class Course {
   private tempoAt(x: number): Tempo {
     // Gaps stay as wide as the calm pace can jump, because a lost shield brings it back for a moment. Everything else is laid out
     // for the speed she will have here, and half of what the pace adds to it is taken from the time between obstacles.
-    const calm = calmPace(x), boost = PACE_STEP ** this.paceAt(x)
-    return { calm, speed: calm * boost, stride: calm * Math.sqrt(boost), boost, difficulty: clamp(x / 33000) }
+    const calm = this.calmAt(x), boost = PACE_STEP ** this.paceAt(x)
+    return { calm, speed: calm * boost, stride: calm * Math.sqrt(boost), boost, difficulty: this.chill ? 0 : clamp(x / 33000) }
   }
 
   /** Whether the obstacle that is being laid is golden. Call it once for each. */
@@ -349,7 +358,7 @@ export class Course {
     }
     if (id >= FREE) this.plan(legAt(last.end / METER))
     // The last deck of a leg ends exactly one jump before the tunnel.
-    const limit = tunnel.start - calmPace(tunnel.start) * TUNNEL_GAP
+    const limit = tunnel.start - this.calmAt(tunnel.start) * TUNNEL_GAP
     this.winding = null
     const cursor = this.obstruct(id, Math.max(clear, start + tempo.stride * (1.12 - tempo.difficulty * 0.32)), limit, tempo)
     let exit = this.choose(id, last.exit)

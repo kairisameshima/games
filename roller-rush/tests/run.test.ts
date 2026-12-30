@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { GATE_HEIGHT, groundAt, type Hazard, HEIGHT, laneOf, type Loop, METER, PACE_LIMIT, PACE_STEP, PACE_STRETCH, tunnelDeck } from '../src/course.ts'
-import { tunnelAfter } from '../src/route.ts'
+import { calmPace, GATE_HEIGHT, groundAt, type Hazard, HEIGHT, laneOf, type Loop, METER, PACE_LIMIT, PACE_STEP, PACE_STRETCH, tunnelDeck } from '../src/course.ts'
+import { tunnelAfter, VENUES } from '../src/route.ts'
 import { BEAT, COMBO_STAGES, comboStage, type Cue, NOTICE, Run, type Stage, STEP } from '../src/run.ts'
 import { findWay } from './pathfinder.ts'
 import { Player } from './player.ts'
@@ -701,4 +701,42 @@ test('golden obstacles come more often the more points are worth, and change not
   const counts = [1, 2, 3, 4, 5, 6].map(lay)
   for (let i = 1; i < counts.length; i++) assert.ok(counts[i].golden > counts[i - 1].golden, counts.map(({ golden }) => golden).join())
   for (const { course } of counts) assert.ok(course === counts[0].course)
+})
+
+test('a chill ride goes on without stars, points or a rising pace, even for somebody who does nothing', () => {
+  for (const first of VENUES) {
+    for (let seed = 1; seed <= 6; seed++) {
+      const run = new Run(seed, first, true)
+      let fastest = 0, last = 0, still = 0
+      while (run.distance < 5000) {
+        run.step()
+        still = run.x > last ? 0 : still + 1
+        last = Math.max(last, run.x)
+        assert.equal(run.crash, null)
+        assert.ok(still < 120 * 4 && Number.isFinite(run.y), `seed ${seed} from ${first} is stuck at ${run.distance} m`)
+        assert.ok(!run.events.some(cue => cue === 'star' || cue === 'faster' || cue === 'combo' || cue === 'shield'))
+        run.events.length = 0
+        fastest = Math.max(fastest, run.speed)
+      }
+      assert.ok(Math.abs(fastest - calmPace(0)) < 1e-6)
+      assert.deepEqual([run.score, run.stars, run.combo, run.multiplier], [0, 0, 0, 1])
+    }
+  }
+})
+
+test('the course of a chill ride can be ridden without a mistake, and tricks on it count for nothing', () => {
+  for (const first of VENUES) {
+    for (let seed = 1; seed <= 12; seed++) {
+      const run = new Run(seed, first, true), player = new Player()
+      while (run.distance < 4000) {
+        player.act(run)
+        if (run.moment !== null && Math.abs(run.moment) < STEP) run.tap()
+        run.step()
+        assert.ok(!run.events.includes('save'), `seed ${seed} from ${first} fails at ${run.distance} m`)
+        run.events.length = 0
+      }
+      assert.ok(run.perfects > 20)
+      assert.deepEqual([run.score, run.combo], [0, 0])
+    }
+  }
 })

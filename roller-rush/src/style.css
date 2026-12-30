@@ -130,7 +130,14 @@ body[data-mode=over] #best span { display: none }
 /* Title. */
 #title { right: auto; left: max(env(safe-area-inset-left), 1vw); width: 54%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(var(--top) + var(--touch) + .6rem) 0 calc(var(--bottom) + 3.8rem) }
 .logo { width: min(100%, 88vh); filter: drop-shadow(0 .5rem 0 #64205f3d) }
-#title .go { margin-top: 1.5rem; font-size: 2.7rem }
+#starts { display: flex; align-items: stretch; justify-content: center; gap: .9rem; margin-top: 1.5rem; font-size: 2.7rem }
+#starts .go { font-size: inherit }
+/* Quieter than the button that starts a run, like the ride that it leads to. */
+#chill { position: relative; isolation: isolate; display: grid; justify-items: center; align-content: center; gap: .1rem; min-width: var(--touch); padding: 0 1.3rem; font-size: 1.2rem; letter-spacing: .035em; transition: scale .12s }
+#chill::before { content: ''; position: absolute; z-index: -1; inset: 0; border: .16rem solid #ffffff8c; border-radius: .8rem; background: #21183f8c; transform: skewX(var(--slant)) }
+#chill svg { width: 1.7rem; height: 1.7rem }
+#chill:active { translate: 0 .16rem }
+#chill:disabled { opacity: .55; cursor: default }
 /* Where a run begins: one picture per place, picked like an outfit. */
 #venues { display: flex; gap: .8rem; margin-top: 1.6rem }
 .venue { position: relative; width: 10.4rem; height: 5.8rem; border: .24rem solid var(--night); border-radius: .75rem; background: var(--night); box-shadow: 0 .24rem 0 var(--night); overflow: hidden; transition: translate .14s }
@@ -145,7 +152,7 @@ body[data-mode=over] #best span { display: none }
 .venue.loading img, .venue.failed img { filter: brightness(.55) }
 @media (prefers-reduced-motion: no-preference) { .venue.loading .spin { animation: spin 1s linear infinite } }
 @keyframes spin { to { rotate: 360deg } }
-body[data-mode=loading] #play, body:not([data-mode=loading], [data-mode=failed]) #loading { display: none }
+body[data-mode=loading] #starts, body[data-mode=failed] #chill, body:not([data-mode=loading], [data-mode=failed]) #loading { display: none }
 #loading { width: 17rem; margin-top: 2.2rem; font-size: 1.2rem; letter-spacing: .1em; text-align: center }
 #loading .bar { height: 1rem; margin-bottom: .7rem; border: .22rem solid var(--ink); border-radius: .35rem; background: var(--ink) }
 #loading .bar::before { background: linear-gradient(90deg, #ff8a3d, var(--gold)); transition: width .25s }
@@ -269,6 +276,30 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
 #unlocked img { width: 4rem; height: 4rem; object-fit: cover; object-position: 50% 12%; border-radius: .5rem }
 #unlocked b { display: block; margin-top: .15rem; font-size: 1.9rem; letter-spacing: -.02em; color: var(--gold) }
 
+/* A chill ride: hardly anything on screen, and all of it lets the world through. */
+.chill #numbers { display: none }
+.chill :is(#trick, #count, #coach b) { color: #ffffffe0; -webkit-text-stroke: 0; text-shadow: 0 0 .18em #120b28b0, 0 0 .7em #120b2899 }
+.chill #trick { font-size: 1.7rem; letter-spacing: .02em; rotate: none }
+.chill #count { font-size: 6rem }
+.chill #count.words { font-size: 2.4rem }
+.chill #coach { opacity: .6 }
+.chill #prompt { font-size: 1.5rem; color: #ffffffd9 }
+.chill #prompt::before { border-color: #ffffff40; background: #120b2847; box-shadow: none }
+.chill #prompt.bare svg { color: #ffffffd9 }
+body.chill.lesson[data-mode=playing] #shade { opacity: .4 }
+body.chill:not([data-mode=ready]) nav > :is(.chip, #home)::before { background: #120b2840; box-shadow: none }
+body.chill nav > .chip { color: #ffffffd9 }
+body.chill nav > .chip svg { color: #ffffffb8 }
+body.chill #rest .slab::before { border-color: #ffffff2e; background: #120b2861; box-shadow: none; -webkit-backdrop-filter: blur(.9rem); backdrop-filter: blur(.9rem) }
+.chill #rest h1 { font-size: 3.4rem; color: #ffffffe6; -webkit-text-stroke: 0; text-shadow: none; rotate: none }
+.chill #rest .go { color: var(--paper) }
+.chill #rest .go::before { border: .1rem solid #ffffff59; background: #ffffff33; box-shadow: none; animation: none }
+.chill #rest .chip::before { background: #ffffff1f; box-shadow: none }
+.chill #rest :is(.chip, .toggle) svg, .chill #so-far { color: #ffffffc4 }
+.chill #rest .toggle > i::before { background: #120b2852 }
+.chill #rest .toggle > i::after { background: #ffffffc4 }
+body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
+
 /* Wardrobe. */
 #outfit { font-size: 4rem; white-space: nowrap }
 /* The two colourways of the shown outfit. */
@@ -379,7 +410,7 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
 #enter[hidden] { display: none }
 
 @media (hover: hover) {
-  .go:not(:disabled):hover { scale: 1.04 }
+  .go:not(:disabled):hover, #chill:not(:disabled):hover { scale: 1.04 }
   button.chip:hover::before { background: var(--plum) }
   #rest .chip:hover::before { background: var(--hollow) }
   #reward:hover, .outfit:hover { filter: brightness(1.12) }
@@ -397,7 +428,8 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
   #rest h1, #headline { margin-top: -4.3rem }
   #title { left: 0; width: 100%; justify-content: flex-start; padding: calc(var(--top) + var(--touch) + 1.1rem) 0 calc(var(--bottom) + 6.4rem) }
   .logo { width: min(92vw, 43vh) }
-  #title .go { margin-top: 1.1rem; font-size: 2.5rem }
+  #starts { gap: .7rem; margin-top: 1.1rem; font-size: 2.05rem }
+  #chill { padding: 0 1rem }
   #loading { margin-top: 1.1rem }
   /* A strip that the title stands on. */
   #legend { left: 0; right: 0; bottom: 0 }
@@ -466,7 +498,7 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
   .letter b { font-size: 1.4rem }
   #enter { padding: .4rem .6rem .4rem 1rem }
   #enter p b { font-size: 1.5rem }
-  #title .go { margin-top: .8rem }
+  #starts { margin-top: .8rem }
   #task { margin-top: .5rem }
   #outfit { font-size: 2.6rem }
   .outfit { aspect-ratio: .98 }
@@ -494,7 +526,7 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
   .logo { width: min(100%, 60vh) }
   #venues { gap: .4rem; margin-top: .5rem }
   .venue { width: 7.6rem }
-  #title .go { margin-top: .5rem; font-size: 2.2rem }
+  #starts { margin-top: .5rem; font-size: 2.2rem }
   /* No room below the buttons at the top, but beside them. */
   #board h1, #rest h1, #outfit { margin: -.6rem 0 1.7rem 8.8rem; font-size: 2.2rem }
   #headline { margin: -.6rem 0 0 11.6rem }
@@ -528,7 +560,7 @@ body.lesson[data-mode=playing] #shade { opacity: 1; background: radial-gradient(
   .logo { transition: translate .22s cubic-bezier(.5, 0, .8, .5) }
   body[data-mode=playing] .logo { translate: -9rem 0 }
   body[data-mode=ready] .logo { animation: slam .5s cubic-bezier(.2, .9, .3, 1.2) }
-  body[data-mode=ready] #play { animation: rise .4s .16s cubic-bezier(.2, .9, .3, 1.3) backwards }
+  body[data-mode=ready] #starts { animation: rise .4s .16s cubic-bezier(.2, .9, .3, 1.3) backwards }
   .go:not(:disabled)::before { animation: sheen 4.6s 1.4s infinite }
   nav > .chip { animation: drop .32s .1s cubic-bezier(.2, .9, .3, 1.2) backwards }
   body:is([data-mode=ready], [data-mode=wardrobe], [data-mode=paused]) #legend ul { --from: 5rem; animation: drop .32s .1s cubic-bezier(.2, .9, .3, 1.2) backwards }
