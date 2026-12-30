@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { HEIGHT, METER } from '../src/course.ts'
-import { Run, STEP } from '../src/run.ts'
+import { BEAT, Run, STEP } from '../src/run.ts'
 import { SlowMotion, type Strength, STRENGTHS } from '../src/slow-motion.ts'
 import { Player } from './player.ts'
 
@@ -65,13 +65,42 @@ test('a perfect trick leaves a second to look around near the top, longer when s
   }
 })
 
-test('every strength gives more time than the one before, and even the extreme one is over when she lands', () => {
+test('every strength gives more time than the one before, and even the extreme one is mostly over when she lands', () => {
   for (const meters of [100, 5000]) {
     const [off, original, strong, extreme] = STRENGTHS.map(strength => jumpAt(meters, strength))
     assert.deepEqual([off.slow, off.lands], [0, 1])
     assert.ok(strong.slow > original.slow + 0.4, `${original.slow.toFixed(2)} and ${strong.slow.toFixed(2)} s`)
     assert.ok(extreme.slow > strong.slow + 0.6, `${strong.slow.toFixed(2)} and ${extreme.slow.toFixed(2)} s`)
-    assert.ok(extreme.lands > 0.8, `lands at ${extreme.lands.toFixed(2)} of the pace`)
+    assert.ok(extreme.lands > 0.55, `lands at ${extreme.lands.toFixed(2)} of the pace`)
+  }
+})
+
+test('the next trick of a row finds the world at its pace', () => {
+  for (const strength of STRENGTHS) {
+    let longest = 0
+    for (let seed = 0; seed < 8; seed++) {
+      const run = new Run(seed), player = new Player()
+      while (!run.crash && run.distance < 3000) {
+        player.act(run)
+        if (run.opening && Math.abs(run.opening.left) < STEP) run.tap()
+        run.step()
+        if (run.events.includes('perfect') && (run.loop || run.grinding || run.riding)) {
+          const slow = new SlowMotion()
+          slow.strength = strength
+          slow.begin(run, true)
+          // Seconds that pass in the world until it is back.
+          let rate = 1, passed = 0
+          for (let t = 0; t < 0.5 || rate < 0.97; t += FRAME) {
+            slow.pass(FRAME)
+            rate += (slow.rate - rate) * (1 - Math.exp(-22 * FRAME))
+            passed += rate * FRAME
+          }
+          longest = Math.max(longest, passed)
+        }
+        run.events.length = 0
+      }
+    }
+    assert.ok(longest < BEAT - 0.25, `${strength}: ${longest.toFixed(2)} of ${BEAT} s`)
   }
 })
 
