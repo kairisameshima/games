@@ -92,32 +92,22 @@ button.chip:active::before { box-shadow: 0 .08rem 0 var(--night) }
 .bar { display: block; height: .55rem; border-radius: .18rem; background: var(--hollow); overflow: hidden; transform: skewX(var(--slant)) }
 .bar::before { content: ''; display: block; height: 100%; width: calc(var(--share, 0) * 100%); background: var(--gold) }
 
-/* A setting with two positions. */
-.toggle { display: flex; align-items: center; gap: .7rem; min-height: var(--touch); font-size: 1.15rem; letter-spacing: .035em }
-.toggle svg { color: var(--gold) }
-.toggle > span { white-space: nowrap }
+/* A setting: a switch with two positions, or a button for each of more choices. */
+:is(.toggle, .selector) { display: flex; align-items: center; gap: .7rem; min-height: var(--touch); font-size: 1.15rem; letter-spacing: .035em }
+:is(.toggle, .selector) svg { color: var(--gold) }
+:is(.toggle, .selector) > span { white-space: nowrap }
 .toggle > i { position: relative; isolation: isolate; display: grid; grid-template-columns: 1fr 1fr; margin-left: auto; font-style: normal; font-size: 1.05rem }
 .toggle > i::before, .toggle > i::after { content: ''; position: absolute; z-index: -2; inset: 0; border-radius: .45rem; background: var(--night); transform: skewX(var(--slant)) }
 .toggle > i::after { z-index: -1; inset: .22rem 50% .22rem .22rem; border-radius: .3rem; background: var(--gold); transition: translate .16s cubic-bezier(.3, .8, .3, 1.2) }
 .toggle[aria-checked=true] > i::after { translate: calc(100% - .02rem) }
 .toggle b { padding: .68rem 1.1rem; text-align: center; color: var(--lilac); transition: color .16s }
 .toggle[aria-checked=false] b:first-child, .toggle[aria-checked=true] b:last-child { color: var(--ink) }
-/* Three choices share a sliding highlight. */
-:is(#lens, #clothing) > i { grid-template-columns: repeat(3, 1fr) }
-:is(#lens, #clothing) > i::after { right: calc(200% / 3) }
-:is(#lens[data-angle=close], #clothing[data-clothing=briefs]) > i::after { translate: calc(100% + .07rem) }
-:is(#lens[data-angle=low], #clothing[data-clothing=thong]) > i::after { translate: calc(200% + .14rem) }
-/* Four only fit if each is as wide as its word, so every one brings a highlight of its own. */
-#slowness > i { grid-template-columns: repeat(4, auto); padding-inline: .22rem; font-size: .9rem; letter-spacing: .01em }
-#slowness > i::after { display: none }
-#slowness b { position: relative; padding: .95em .42em }
-#slowness b:first-child { padding-inline: .6em }
-#slowness b::before { content: ''; position: absolute; z-index: -1; inset: .22rem 0; border-radius: .3rem; background: var(--gold); transform: skewX(var(--slant)); opacity: 0; transition: opacity .16s }
-#slowness[data-strength=off] b:first-child::before, #slowness[data-strength=original] b:nth-child(2)::before, #slowness[data-strength=strong] b:nth-child(3)::before, #slowness[data-strength=extreme] b:last-child::before { opacity: 1 }
-#lens b { padding-inline: .7rem }
-#lens[data-angle=wide] b:first-child, #lens[data-angle=close] b:nth-child(2), #lens[data-angle=low] b:last-child,
-#slowness[data-strength=off] b:first-child, #slowness[data-strength=original] b:nth-child(2), #slowness[data-strength=strong] b:nth-child(3), #slowness[data-strength=extreme] b:last-child,
-#clothing[data-clothing=shorts] b:first-child, #clothing[data-clothing=briefs] b:nth-child(2), #clothing[data-clothing=thong] b:last-child { color: var(--ink) }
+.selector i { display: flex; gap: .3rem; margin-left: auto; font-style: normal; font-size: 1.05rem }
+.selector button { position: relative; isolation: isolate; min-width: 2.1em; min-height: var(--touch); padding-inline: .5em; color: var(--lilac); letter-spacing: .01em; white-space: nowrap; transition: color .12s }
+.selector button::before { content: ''; position: absolute; z-index: -1; inset: calc((var(--touch) - 2.5rem) / 2) 0; border-radius: .35rem; background: var(--plum); box-shadow: 0 .2rem 0 var(--night); transform: skewX(var(--slant)); transition: background .12s }
+.selector button:active { translate: 0 .12rem }
+.selector button[aria-pressed=true] { color: var(--ink) }
+.selector button[aria-pressed=true]::before { background: var(--gold) }
 
 kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75em; padding: 0 .5em; font: inherit; font-size: .93em; color: var(--ink); background: var(--paper); border-radius: .35em; box-shadow: 0 .2em 0 #b293af }
 kbd svg { width: 1em; height: 1em }
@@ -314,9 +304,10 @@ body.chill #rest .slab::before { border-color: #ffffff2e; background: #120b2861;
 .chill #rest .go { color: var(--paper) }
 .chill #rest .go::before { border: .1rem solid #ffffff59; background: #ffffff33; box-shadow: none; animation: none }
 .chill #rest .chip::before { background: #ffffff1f; box-shadow: none }
-.chill #rest :is(.chip, .toggle) svg, .chill #so-far { color: #ffffffc4 }
+.chill #rest :is(.chip, .toggle, .selector) svg, .chill #so-far { color: #ffffffc4 }
 .chill #rest .toggle > i::before { background: #120b2852 }
-.chill #rest .toggle > i::after, .chill #slowness b::before { background: #ffffffc4 }
+.chill .selector button::before { background: #ffffff1f; box-shadow: none }
+.chill #rest .toggle > i::after, .chill .selector button[aria-pressed=true]::before { background: #ffffffc4 }
 body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 
 /* Wardrobe. */
@@ -368,10 +359,10 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 #so-far { margin-top: .6rem; font-size: 1.35rem; color: var(--lilac) }
 #rest .chip { width: 100%; font-size: 1.35rem }
 #rest .chip::before { background: var(--plum) }
-#rest .toggle { margin-top: .5rem }
+#rest :is(.toggle, .selector) { margin-top: .5rem }
 #clothing[hidden] { display: none }
-#clothing b { padding-inline: .34rem }
-#clothing > i { font-size: .9rem; letter-spacing: .015em }
+#slowness i { font-size: .88rem }
+#clothing i { font-size: .9rem }
 
 /* Results. */
 #over .slab { display: grid; grid-template-columns: auto 1fr; align-content: center; gap: .85rem 1.4rem }
@@ -466,9 +457,11 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   body[data-mode=wardrobe] #legend { visibility: hidden; opacity: 0 }
   #rest .slab { padding-bottom: calc(var(--bottom) + 6.2rem) }
   #rest .slab { gap: .7rem }
-  #rest .toggle { margin-top: 0 }
-  /* Tall phones have the least room beside the label. */
-  #slowness > i { font-size: min(.9rem, 2.85vw) }
+  #rest :is(.toggle, .selector) { margin-top: 0 }
+  /* As large as the room beside the label allows. */
+  .selector i { gap: .2rem }
+  #slowness i { font-size: min(.92rem, (100vw - 12rem) / 19) }
+  #clothing i { font-size: min(.95rem, (100vw - 12.4rem) / 14.4) }
   #points { font-size: 3.3rem }
   /* Right above the button, within reach of the thumb, and in two rows so that every name fits. */
   #venues { display: grid; grid-template-columns: 1fr 1fr; width: min(82vw, 25rem); gap: .7rem .6rem; margin-top: auto }
@@ -580,7 +573,7 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   }
   #rest h1 { grid-column: 1 / -1; margin: 0 auto; font-size: 2.7rem }
   #so-far { grid-column: 1 / -1; margin: 0 }
-  #rest .toggle { grid-column: 1 / -1; margin: 0 }
+  #rest :is(.toggle, .selector) { grid-column: 1 / -1; margin: 0 }
   #rest .go { font-size: 1.5rem; min-height: var(--touch) }
   #rest .chip { font-size: 1.15rem }
   body[data-mode=paused] #legend { visibility: hidden; opacity: 0 }
@@ -588,7 +581,7 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 /* Wide ones need the switches in pairs as well. */
 @media (max-height: 680px) and (min-aspect-ratio: 1/1) {
   #rest .slab { width: min(100vw, 56rem); grid-template-columns: 1fr 1.12fr; gap: clamp(2px, (100vh - 262px) / 6, 1rem) 2rem; padding-right: 4.2rem }
-  #rest .toggle { grid-column: auto }
+  #rest :is(.toggle, .selector) { grid-column: auto }
 }
 
 @media (prefers-reduced-motion: no-preference) {

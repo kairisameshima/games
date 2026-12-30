@@ -14,6 +14,7 @@ import { VENUES, VENUE_NAMES, type Venue } from './route.ts'
 import { clamp } from './course.ts'
 import { comboStage, POINTS, Run, STEP, type Crash, type Cue } from './run.ts'
 import { Scores } from './scores.ts'
+import { Selector } from './selector.ts'
 import { SlowMotion, type Strength, STRENGTHS } from './slow-motion.ts'
 import { Music } from './music.ts'
 import { Sounds } from './sound.ts'
@@ -79,11 +80,13 @@ const skate = element<HTMLButtonElement>('#skate')
 const logo = element('.logo')
 const caption = element('#caption')
 const shelf = element('#shelf')
-const lens = element('#lens')
 const ANGLE_NAMES: Record<Angle, string> = { wide: 'Far', close: 'Near', low: 'Low' }
-const slowness = element('#slowness')
 const STRENGTH_NAMES: Record<Strength, string> = { off: 'Off', original: 'Original', strong: 'Strong', extreme: 'Extreme' }
 const CLOTHING_NAMES: Record<Clothing, string> = { shorts: 'Shorts', briefs: 'Briefs', thong: 'V-Cut' }
+const clothingRow = element('#clothing')
+const lens = new Selector(element('#lens'), ANGLE_NAMES, chooseCamera)
+const slowness = new Selector(element('#slowness'), STRENGTH_NAMES, chooseStrength)
+const cut = new Selector(clothingRow, CLOTHING_NAMES, chooseClothing)
 const tunes = element('#tunes')
 const marvels = element('#marvels')
 const audio = element('#audio')
@@ -92,7 +95,6 @@ const loading = element('#loading')
 const bestChip = element<HTMLButtonElement>('#best')
 const cover = element('#cover')
 const versionLabel = element('#version')
-const clothingButton = element<HTMLButtonElement>('#clothing')
 
 let mode: Mode = 'loading'
 let run: Run
@@ -229,23 +231,18 @@ function switchUltimates(): void {
 }
 
 function tapVersion(): void {
-  if (!clothingButton.hidden || ++versionTaps !== 7) return
-  clothingButton.hidden = false
+  if (!clothingRow.hidden || ++versionTaps !== 7) return
+  clothingRow.hidden = false
   save('clothing', 'shorts')
   const note = element('#clothing-note')
   note.textContent = 'Clothing unlocked! Pause a run to change it.'
   setTimeout(() => { note.textContent = '' }, 4500)
 }
 
-function showClothing(): void {
-  clothingButton.dataset.clothing = clothing
-  clothingButton.setAttribute('aria-label', `Clothing: ${CLOTHING_NAMES[clothing]}`)
-}
-
-function switchClothing(event: Event): void {
-  clothing = picked(CLOTHING, clothing, event)
+function chooseClothing(choice: Clothing): void {
+  clothing = choice
   save('clothing', clothing)
-  showClothing()
+  cut.show(clothing)
   view.setClothing(clothing)
   if (mode === 'paused') render(0)
 }
@@ -260,40 +257,24 @@ function updateStart(): void {
   }
 }
 
-/** What a tap on a switch chooses: the option under the finger, or the next one if that is on already or the tap was beside them all. */
-function picked<T>(options: readonly T[], present: T, event?: Event): T {
-  const choices = event ? [...(event.currentTarget as Element).querySelectorAll('b')] : [], option = options[choices.indexOf(event?.target as HTMLElement)]
-  return option && option !== present ? option : options[(options.indexOf(present) + 1) % options.length]
-}
-
-function switchCamera(event?: Event): void {
+function chooseCamera(choice: Angle): void {
   if (mode !== 'playing' && mode !== 'paused') return
-  angle = picked(ANGLES, angle, event)
+  angle = choice
   save('camera', angle)
   view.film(angle, mode !== 'playing')
-  showAngle()
+  lens.show(angle)
   sounds.unlock()
   sounds.swish()
   if (mode === 'paused') render(0)
   else hud.trick(`${ANGLE_NAMES[angle]} camera`)
 }
 
-function showAngle(): void {
-  lens.dataset.angle = angle
-  lens.setAttribute('aria-label', `Camera: ${ANGLE_NAMES[angle]}`)
-}
-
-function switchStrength(event: Event): void {
-  slow.strength = picked(STRENGTHS, slow.strength, event)
-  save('slow-motion', slow.strength)
-  showStrength()
+function chooseStrength(choice: Strength): void {
+  slow.strength = choice
+  save('slow-motion', choice)
+  slowness.show(choice)
   sounds.unlock()
   sounds.swish()
-}
-
-function showStrength(): void {
-  slowness.dataset.strength = slow.strength
-  slowness.setAttribute('aria-label', `Slow motion: ${STRENGTH_NAMES[slow.strength]}`)
 }
 
 function resize(): void {
@@ -661,7 +642,7 @@ function key(event: KeyboardEvent): void {
     if (mode === 'wardrobe' || mode === 'board') back()
     else pause()
   } else if (code === 'KeyF') void switchFullScreen()
-  else if (code === 'KeyC') switchCamera()
+  else if (code === 'KeyC') chooseCamera(ANGLES[(ANGLES.indexOf(angle) + 1) % ANGLES.length])
   else if (code === 'KeyR' && mode === 'paused') restart()
   else if (mode === 'wardrobe' && (left || right)) wardrobe.step(left ? -1 : 1)
   else if (mode !== 'playing') {
@@ -884,11 +865,10 @@ document.body.dataset.input = handheld ? 'touch' : 'keys'
 versionLabel.textContent = `v${version}`
 versionLabel.addEventListener('click', tapVersion)
 versionLabel.addEventListener('keydown', event => { if (event.repeat && event.key === 'Enter') event.preventDefault() })
-clothingButton.hidden = !unlockedClothing
-clothingButton.addEventListener('click', switchClothing)
-showClothing()
-showAngle()
-showStrength()
+clothingRow.hidden = !unlockedClothing
+cut.show(clothing)
+lens.show(angle)
+slowness.show(slow.strength)
 updateBest()
 updateSound()
 const wardrobe = new Wardrobe(career, change, changeRide)
@@ -912,8 +892,6 @@ element('#outfits').addEventListener('click', () => openWardrobe(null))
 element('#back').addEventListener('click', back)
 element('#reward').addEventListener('click', () => openWardrobe(offered))
 bestChip.addEventListener('click', () => openBoard(mode === 'over' ? 'over' : 'ready'))
-lens.addEventListener('click', switchCamera)
-slowness.addEventListener('click', switchStrength)
 tunes.setAttribute('aria-checked', String(musical))
 tunes.addEventListener('click', switchMusic)
 marvels.setAttribute('aria-checked', String(awed))
