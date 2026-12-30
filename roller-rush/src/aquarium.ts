@@ -2,10 +2,13 @@ import * as T from 'three'
 import { atmosphere, LAMP, weather } from './atmosphere.ts'
 import { METER, seeded } from './course.ts'
 import { Crowd, VISITORS } from './crowd.ts'
+import { Edges } from './edges.ts'
+import { Exhibits } from './exhibits.ts'
 import { HALL } from './headroom.ts'
 import { Jellies, type Tank } from './jellies.ts'
 import { Stamp, type Kit } from './kit.ts'
 import { loadTexture } from './library.ts'
+import { ornamentsBetween } from './ornaments.ts'
 import { center, heading } from './path.ts'
 import type { Stretch } from './route.ts'
 import { FLOOR, type Frame, type Scenery } from './scenery.ts'
@@ -15,24 +18,44 @@ import { sweep } from './sweep.ts'
 import { AHEAD, Vault } from './vault.ts'
 
 const CHUNK = 20
+/** Metres of the wall below the gallery in one piece, and of the foot of the glass. */
+const WALL = 3.5
+const PLINTH = 4
 const STEP = 10
 const BEHIND = 12
 const MARGIN = 3
+/** Chunks behind the part that is laid out which are kept, because she may look back from a loop. */
+const KEPT = 2
 const NEAR = 64
 
 /** The floor of the gallery, in metres from the middle of the track. */
 const GALLERY_NEAR = 4.16
 const GALLERY_FAR = HALL.right
 const LEFT = Math.PI / 2
-const TOWARD_GLASS = -Math.PI / 2
+const TOWARD_TRACK = -Math.PI / 2
+/** By how much the strollers keep closer to the track than elsewhere, because shops stand behind them. */
+const SHIFT = -0.85
+/** The line of the shops, and of the foot of the glass behind them. */
+const SHOPS = 8.35
+const PLINTHS = 10.42
+
+/** What stands in the gallery, one line for every chunk, and then all over again: metres along the chunk and from the track, and the turn. */
+type Spot = readonly [name: string, along: number, across?: number, yaw?: number]
+const PLAN: readonly (readonly Spot[])[] = [
+  [['octo_shop', 5.2], ['blub_table', 11.4, 7.9, 0.4], ['blub_table', 14.2, 8.9, 2]],
+  [['penguin_house', 6.4, 7.95], ['wave_bench', 13.4, 8.9], ['screen_pillar', 11.2, 7.6, 0]],
+  [['photo_shark', 4.4, 8.7], ['wave_bench', 11.6, 8.9], ['poster_stand', 15.2, 9.4]],
+  [['sushi_bar', 4.8, 8.6], ['screen_pillar', 9.4, 7.6, 0], ['blub_table', 13.4, 8.6, 1.2]],
+  [['octo_wall', 5.4, 9.3], ['wave_bench', 12.4, 8.9], ['poster_stand', 15.4, 9.4]],
+  [['blub_bar', 4.4, 8.6], ['blub_table', 9.2, 7.9, 0.2], ['blub_table', 11.8, 8.9, 1.4], ['blub_table', 14.4, 7.8, 2.6]],
+]
+/** In this chunk of the plan a whale hangs from the roof, if that is not higher than its wires are long. */
+const BONES = { chunk: 2, along: 9, across: 6.4, height: 6.4, slack: 0.8 }
 
 /** Most copies of each asset that can be inside the visible stretch at once. */
 const LIMITS: Readonly<Record<string, number>> = {
-  lamp_jelly: 26, gallery_bench: 28, info_pillar: 22, touch_pool: 8, cylinder_tank: 18,
-  penguin_window: 6, souvenir_cart: 6, low_wall_rail: 110, rope_post: 60, planter_gallery: 16,
-  banner_shark: 10, banner_ray: 10, banner_jelly: 10, banner_tank: 10,
-  starfish: 60, rock_arch: 14,
-  shipwreck: 6, ruin_gate: 6, sub_pod: 6, clam_giant: 10,
+  lamp_jelly: 26, cylinder_tank: 18, starfish: 60, octo_shop: 4, blub_table: 16, penguin_house: 4, wave_bench: 10, screen_pillar: 7, photo_shark: 4, poster_stand: 7, sushi_bar: 4, octo_wall: 4, blub_bar: 4,
+  whale_bones: 4, sea_plinth_a: 32, sea_plinth_b: 32, tank_castle: 3, treasure_chest: 4, galleon: 3, old_diver: 3, temple: 3,
 }
 
 /** Where the tank in chunk `k` stands, independent of any other random draw in that chunk. */
@@ -41,46 +64,35 @@ function tankPosition(k: number): { s: number; across: number } {
   return { s: k * CHUNK + 17.5 + random() * 2, across: 9.9 + random() * 0.4 }
 }
 
-/** Dark polished floor with glowing guide lines toward the glass, and the gentle play of caustics. */
+/** The floor of the gallery: stone in dark and light waves, as on an old promenade by the sea, polished until it mirrors everything. After dark a line of light runs along every wave. */
 function galleryMaterial(uniforms: Record<string, T.IUniform>): T.Material {
-  return weather(new T.MeshStandardMaterial({ color: 0x08121a, roughness: 0.2 }), {
+  return weather(new T.MeshStandardMaterial({ roughness: 0.2 }), {
     key: 'aquarium-gallery', uniforms,
     vertexPars: 'attribute vec2 deckAt; varying vec2 vDeck;',
     displace: 'vDeck = deckAt;',
     fragmentPars: /* glsl */`
       varying vec2 vDeck;
       uniform sampler2D uGrunge;
-      float rnd(float n) { return fract(sin(n * 91.345) * 47453.5453); }`,
+      float rnd(vec2 n) { return fract(sin(dot(n, vec2(41.3, 289.1))) * 43758.5453); }`,
     surface: /* glsl */`
-      float o = vDeck.x - ${GALLERY_NEAR.toFixed(2)};
-      float along = vDeck.y;
+      float o = vDeck.x - ${GALLERY_NEAR.toFixed(2)}, along = vDeck.y;
       vec3 grime = texture2D(uGrunge, vec2(o * 0.08, along * 0.055)).rgb;
-      vec2 tile = vec2(o, along) / 1.7;
-      vec2 seam = abs(fract(tile) - 0.5) * 1.7 - 0.82;
-      float gap = smoothstep(0.0, 0.025, max(seam.x, seam.y));
+      // The waves come in time with the ribs above them.
+      float wave = (o + 0.42 * sin(along * ${(2 * Math.PI / 7).toFixed(4)}) + 0.14 * sin(along * ${(6 * Math.PI / 7).toFixed(4)} + 1.0)) / 1.62;
+      float side = abs(fract(wave) - 0.5) * 2.0, blur = max(fwidth(wave) * 2.0, 0.02);
+      float light = smoothstep(0.5 - blur, 0.5 + blur, side);
+      vec2 chip = floor(vDeck / 0.09);
+      float grain = mix(rnd(chip), 0.5, clamp(fwidth(along) * 14.0, 0.0, 1.0));
+      vec3 dark = mix(vec3(0.012, 0.070, 0.095), vec3(0.020, 0.110, 0.130), grain), pale = mix(vec3(0.42, 0.50, 0.48), vec3(0.60, 0.66, 0.61), grain);
       float caustic = ripplesAt(vec3(vWorld.x, 0.0, vWorld.z)) * uRipples;
-      // Near-black and glossy, never flat grey: it should read as polished stone reflecting the tanks above.
-      diffuseColor.rgb = mix(vec3(0.018, 0.03, 0.038), vec3(0.01, 0.018, 0.024), gap) * mix(0.82, 1.2, grime.r) * (1.0 + 0.18 * caustic);
-      surfaceRoughness = clamp(0.05 + grime.g * 0.08 - gap * 0.03, 0.02, 0.22);
-      occlusion = 0.8 + 0.2 * grime.b;
+      diffuseColor.rgb = mix(dark, pale, light) * mix(0.8, 1.12, grime.r) * (1.0 + 0.25 * caustic);
+      surfaceRoughness = clamp(0.06 + grime.g * 0.1 + 0.05 * light, 0.03, 0.24);
+      occlusion = 0.72 + 0.28 * smoothstep(0.0, 0.5, o);
       slope = vec2(0.0);
-      // Two glowing lanes guide visitors toward the glass, pulsing gently along their length.
-      float laneA = abs(o - 1.1), laneB = abs(o - 4.3);
-      float pulse = 0.55 + 0.45 * sin(along * 0.85 - uTime * 1.6);
-      float lineA = (1.0 - smoothstep(0.0, 0.065, laneA)) * pulse;
-      float lineB = (1.0 - smoothstep(0.0, 0.065, laneB)) * (1.0 - pulse);
-      // Inlaid glowing animal icons set into the lane every few metres: a simple body and tail fin.
-      float spacing = 6.0;
-      float cell = floor(along / spacing);
-      float cy = cell * spacing + spacing * 0.5 + (rnd(cell) - 0.5) * 1.6;
-      float lane = rnd(cell + 30.0) > 0.5 ? 1.1 : 4.3;
-      vec2 iconP = vec2(o - lane, along - cy) * vec2(1.5, 1.0) * (rnd(cell + 10.0) > 0.5 ? 1.0 : -1.0);
-      float body = length(iconP) - 0.42;
-      float tail = length((iconP - vec2(0.55, 0.0)) * vec2(1.7, 1.0)) - 0.2;
-      float icon = (1.0 - smoothstep(-0.02, 0.07, min(body, tail)));
-      vec3 iconColor = mix(vec3(1.0, 0.55, 0.2), vec3(0.3, 1.0, 0.9), step(0.5, rnd(cell + 50.0)));
-      glow = vec3(0.3, 1.0, 0.95) * lineA * 1.3 + vec3(1.0, 0.35, 0.78) * lineB * 1.3 + icon * iconColor * 1.1 + caustic * 0.08 * vec3(0.4, 0.9, 1.0);`,
-    mirror: '0.38 + 0.12 * gap',
+      float line = 1.0 - smoothstep(0.03, 0.03 + blur * 1.5, abs(side - 0.5)), pulse = 0.55 + 0.45 * sin(along * 0.45 - uTime * 1.6 + floor(wave) * 2.1);
+      vec3 neon = mix(vec3(0.25, 1.0, 0.95), vec3(1.0, 0.35, 0.8), mod(floor(wave + 0.5), 2.0));
+      glow = neon * line * pulse * (0.10 + 1.15 * uDusk) + caustic * 0.08 * vec3(0.4, 0.9, 1.0);`,
+    mirror: '0.34',
   })
 }
 
@@ -103,6 +115,8 @@ export class Aquarium implements Scenery {
   private readonly galleryPanels: Panel[] = []
   private readonly crowd: Crowd
   private readonly life: SeaLife
+  private readonly exhibits: Exhibits
+  private readonly edges: Edges
   private readonly jellies: Jellies
   private readonly bed: SeaBed
   private readonly shaftMesh: T.Mesh
@@ -117,10 +131,20 @@ export class Aquarium implements Scenery {
     this.vault = new Vault(kit, grunge)
     this.gallery = galleryMaterial({ uGrunge: { value: grunge } })
     this.bed = new SeaBed(sand, sandNormal, grunge)
-    this.crowd = new Crowd(kit, FLOOR, VISITORS)
+    this.crowd = new Crowd(kit, FLOOR, VISITORS, SHIFT)
+    this.exhibits = new Exhibits(kit)
     this.life = new SeaLife(kit, this.vault.rise)
     this.jellies = new Jellies(tanksBetween, this.vault.rise)
-    this.root.add(this.vault.root, this.bed.root, this.life.root, this.jellies.root, this.crowd.root)
+    this.root.add(this.vault.root, this.bed.root, this.life.root, this.jellies.root, this.crowd.root, this.exhibits.root)
+    this.edges = new Edges(kit, this.root, {
+      // On the side of the reef there is only glass.
+      rail: 'hall_rail', across: 4.4, post: 'hall_post', sign: 'hall_name', drop: 0.62, sides: () => [1],
+      others: { pool_wall: 200, pool_wall_marks: 60 },
+      furnish: ({ from, to }, put) => {
+        const count = Math.ceil((to - from) / WALL) + 1
+        for (let i = 0; i < count; i++) put(i === 1 ? 'pool_wall_marks' : 'pool_wall', (from + to) / 2 + (i - (count - 1) / 2) * WALL, GALLERY_NEAR + 0.04, FLOOR, TOWARD_TRACK)
+      },
+    })
     for (const [name, limit] of Object.entries(LIMITS)) this.stamps.set(name, new Stamp(kit.asset(name), limit, this.root))
     this.shaftMesh = shaftField()
     const geometry = this.shaftMesh.geometry
@@ -133,7 +157,7 @@ export class Aquarium implements Scenery {
 
   static async load(kit: Kit): Promise<Aquarium> {
     const [, sand, sandNormal, grunge] = await Promise.all([
-      kit.add(['aquarium', 'oceanarium', 'sealife', 'people'], ['aquarium_signs', 'aquarium_leaf', 'oceanarium_signs']),
+      kit.add(['aquarium', 'oceanarium', 'sealife', 'people'], ['aquarium_signs', 'oceanarium_signs']),
       loadTexture('sand_c', 'color', true),
       loadTexture('sand_n', 'data', true),
       loadTexture('grunge', 'data', true),
@@ -142,18 +166,20 @@ export class Aquarium implements Scenery {
   }
 
   update(frame: Frame): void {
-    const { s, time, stretch } = frame
-    const start = Math.floor((s - BEHIND) / STEP) * STEP
+    const { anchor, time, stretch } = frame
+    const start = Math.floor((anchor - BEHIND) / STEP) * STEP
     if (stretch !== this.stretch) this.move(stretch)
     const fresh = start !== this.start
-    if (fresh) this.lay(start, s + AHEAD)
+    if (fresh) this.lay(start, anchor + AHEAD)
     else this.bed.update()
     this.vault.update(frame, start, this.nearEnd, fresh)
+    this.edges.update(frame.gaps(), start, this.nearEnd, stretch)
+    this.exhibits.update(frame)
     // Both keep above the roof.
     this.life.update(frame)
     this.jellies.update(frame)
-    this.crowd.stroll(Math.max(s - BEHIND, stretch.from + MARGIN), Math.min(s + AHEAD, stretch.to - MARGIN), time, this.nearEnd)
-    this.placeShafts(s)
+    this.crowd.stroll(Math.max(anchor - BEHIND, stretch.from + MARGIN), Math.min(anchor + AHEAD, stretch.to - MARGIN), time, this.nearEnd)
+    this.placeShafts(frame.s)
   }
 
   private move(stretch: Stretch): void {
@@ -173,7 +199,7 @@ export class Aquarium implements Scenery {
     for (const stamp of this.stamps.values()) stamp.clear()
     this.crowd.clear(Math.max(start, from + MARGIN), to - MARGIN)
     this.bed.lay(start, end, this.stretch)
-    this.keep(this.galleryPanels, chunk, last)
+    this.keep(this.galleryPanels, chunk - KEPT, last)
     for (let k = chunk; k <= last; k++) {
       if (!this.galleryPanels.some(p => p.chunk === k)) this.pave(k)
       this.furnish(k)
@@ -201,7 +227,7 @@ export class Aquarium implements Scenery {
     this.root.add(gallery)
   }
 
-  private put(name: string, s: number, across: number, yaw = 0, size = 1, height = 0): void {
+  private put(name: string, s: number, across: number, yaw = 0, size = 1, height = FLOOR): void {
     if (s < this.start || s < this.stretch.from + MARGIN || s > this.stretch.to - MARGIN) return
     const matrix = new T.Matrix4().compose(
       new T.Vector3(center(s) + across, height, -s), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), heading(s) + yaw), new T.Vector3(size, size, size),
@@ -238,50 +264,36 @@ export class Aquarium implements Scenery {
   }
 
   private furnish(k: number): void {
-    const start = k * CHUNK
-    const random = seeded(Math.imul(k + 70000, 2654435761))
+    const start = k * CHUNK, random = seeded(Math.imul(k + 70000, 2654435761)), plan = ((k % PLAN.length) + PLAN.length) % PLAN.length
     for (let i = 0; i < CHUNK / LAMP.spacing; i++) this.put('lamp_jelly', start + LAMP.offset + i * LAMP.spacing, LAMP.across)
-    this.gallery_(k, start, random)
-    this.reef(start, random)
-  }
-
-  /** Gallery furniture at a steady rhythm: a bench and a pillar in every chunk, a low wall and rail
-   * along the outer glass, rope and brass posts at the edge of the track, and a warm shine every 20 m. */
-  private gallery_(k: number, start: number, random: () => number): void {
-    this.put('gallery_bench', start + 3 + random() * 3, 5.9 + random() * 0.4, LEFT)
-    this.crowd.sit(start + 3.4, 5.95, TOWARD_GLASS, random, start + 3 > this.nearEnd)
-    this.put('info_pillar', start + 9 + random() * 3, 9.0 + random() * 0.6)
-    this.put('gallery_bench', start + 14 + random() * 3, 6.2 + random() * 0.4, LEFT)
+    for (const [name, along, across = SHOPS, yaw = TOWARD_TRACK] of PLAN[plan]) this.put(name, start + along, across, yaw)
+    if (plan === BONES.chunk && this.vault.rise(start + BONES.along) < BONES.slack) this.put('whale_bones', start + BONES.along, BONES.across, TOWARD_TRACK, 1, FLOOR + BONES.height)
     const tank = tankPosition(k)
     this.put('cylinder_tank', tank.s, tank.across)
-    if (k % 3 === 0) this.put('touch_pool', start + 9, 6.6)
-    if (k % 4 === 1) this.put('penguin_window', start + 12, 10.5)
-    if (k % 4 === 2) this.put('souvenir_cart', start + 7, 7.2, TOWARD_GLASS)
-    if (k % 4 === 2) this.put('planter_gallery', start + 7.8, 6.3)
-    for (let i = 0; i < CHUNK / 2; i++) this.put('low_wall_rail', start + i * 2 + 1, 10.65, LEFT)
-    for (let i = 0; i < CHUNK / 4; i++) this.put('rope_post', start + i * 4 + 1, 4.4, LEFT)
-    const banners = ['banner_shark', 'banner_ray', 'banner_jelly', 'banner_tank'] as const
-    this.put(banners[((k % banners.length) + banners.length) % banners.length], start + 10, 10.55, 0, 1, 2.4)
-    for (const s of [start + 1.5, start + 6, start + 11, start + 16]) {
-      if (random() > 0.6) continue
-      this.crowd.stand(Math.floor(random() * 7), s, 6.4 + random() * 3, TOWARD_GLASS + (random() - 0.5) * 0.6, random, s > this.nearEnd)
+    for (let i = 0; i < CHUNK / PLINTH; i++) this.put(i % 2 ? 'sea_plinth_a' : 'sea_plinth_b', start + (i + 0.5) * PLINTH, PLINTHS, TOWARD_TRACK)
+    this.visitors(start, PLAN[plan], random)
+    for (let i = 0; i < 4; i++) {
+      const s = start + random() * CHUNK, across = -5.2 - random() * 3
+      this.put('starfish', s, across, random() * 6.28, 1 + random() * 0.8, bedAt(s, across) - 0.15)
     }
-    if (random() < 0.6) this.crowd.chat(start + 14, 8.2, random, start + 14 > this.nearEnd)
+    for (const { name, s, across, yaw, size } of ornamentsBetween(start, start + CHUNK)) this.put(name, s, across, yaw, size, bedAt(s, across) - 0.12)
   }
 
-  /** What lies on the sea bed: something big now and then, where the reef leaves room for it, and small things near the glass. */
-  private reef(start: number, random: () => number): void {
-    const lies = (name: string, across: number, size: number): void => {
-      const s = start + random() * CHUNK
-      this.put(name, s, across, random() * 6.28, size, bedAt(s, across) - 0.15)
+  /** People at everything that there is to see, and some on the benches. */
+  private visitors(start: number, spots: readonly Spot[], random: () => number): void {
+    const far = (s: number): boolean => s > this.nearEnd
+    for (const [name, along, across = SHOPS] of spots) {
+      const s = start + along
+      if (name === 'wave_bench') {
+        for (const seat of [-0.8, 0.5]) if (random() < 0.7) this.crowd.sit(s + seat, across, TOWARD_TRACK, random, far(s))
+        continue
+      }
+      if (name === 'blub_table' || name === 'screen_pillar' || name === 'poster_stand') continue
+      // They look at it, and one of them has turned around for whoever comes by on skates.
+      for (const [i, beside] of [-1.5, -0.2, 1.2].entries()) if (random() < 0.62) this.crowd.stand(Math.floor(random() * 7) + i, s + beside, across - 0.95 - random() * 0.35, (i === 1 ? TOWARD_TRACK : LEFT) + (random() - 0.5) * 0.6, random, far(s))
     }
-    const feature = random()
-    if (feature < 0.12) lies('shipwreck', -21 - random() * 3, 1)
-    else if (feature < 0.24) lies('ruin_gate', -20 - random() * 3, 1.2)
-    else if (feature < 0.36) lies('sub_pod', -20 - random() * 4, 1)
-    if (random() < 0.25) lies('rock_arch', -23 - random() * 4, 1.3 + random() * 0.8)
-    if (random() < 0.4) lies('clam_giant', -8 - random() * 4, 0.9 + random() * 0.4)
-    for (let i = 0; i < 4; i++) lies('starfish', -5.2 - random() * 3, 1 + random() * 0.8)
+    if (random() < 0.7) this.crowd.stand(Math.floor(random() * 7), start + 16.4, 5.4 + random() * 0.3, TOWARD_TRACK, random, far(start + 16))
+    if (random() < 0.6) this.crowd.chat(start + 16.6, 8.4, random, far(start + 16))
   }
 }
 

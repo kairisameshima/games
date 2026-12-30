@@ -43,6 +43,7 @@ export class Crowd {
   readonly root = new T.Group()
   private readonly floor: number
   private readonly cast: Cast
+  private readonly shift: number
   /** Everyone who stays put. */
   private readonly settled: readonly string[]
   private readonly stamps = new Map<string, Stamp>()
@@ -50,9 +51,11 @@ export class Crowd {
   private start = 0
   private end = 0
 
-  constructor(kit: Kit, floor: number, cast: Cast) {
+  /** `shift` moves the strollers, in metres away from the track. */
+  constructor(kit: Kit, floor: number, cast: Cast, shift = 0) {
     this.floor = floor
     this.cast = cast
+    this.shift = shift
     this.settled = [...new Set([...cast.standing, ...cast.chatting, ...cast.sitting, cast.leaning])]
     for (const name of [...this.settled, ...cast.walking]) this.stamps.set(name, new Stamp(kit.asset(name), LIMIT, this.root, { tinted: true }))
   }
@@ -111,7 +114,7 @@ export class Crowd {
         const random = seeded(Math.imul(place * 2 + file + 9000, 2654435761))
         if (random() > PRESENCE) continue
         const s = place * SPACING + drift + random() * SPACING * 0.6
-        const lane = across + random() * 0.3
+        const lane = across + this.shift + random() * 0.3
         const yaw = direction > 0 ? Math.PI : 0
         const first = Math.floor(random() * walking.length)
         this.put(walking[first], s, lane, yaw, random, s > nearEnd)

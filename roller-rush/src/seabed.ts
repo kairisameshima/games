@@ -4,6 +4,7 @@ import { CORALS, grow, PATTERN, type Coral } from './corals.ts'
 import { seeded } from './course.ts'
 import { handheld } from './device.ts'
 import { part, sheerLighting, skin, Stamp } from './kit.ts'
+import { clearedAt } from './ornaments.ts'
 import { center, heading } from './path.ts'
 import type { Stretch } from './route.ts'
 
@@ -11,6 +12,8 @@ const { smoothstep } = T.MathUtils
 
 /** Metres of the course that are built and planted at a time. */
 const CHUNK = 20
+/** Pieces that are kept behind her, because she may look back from a loop. */
+const KEPT = 2
 /** Nothing stands this close to the end of the place, or it would show inside a tunnel. */
 const MARGIN = 3
 /** Metres from the middle of the track to the glass. */
@@ -47,13 +50,15 @@ export function bedAt(s: number, across: number): number {
   const lumps = hills(s / 3.4, across / 3.4) * 1.6 + hills(s / 1.5 + 40, across / 1.5) * 0.6 - 1.05
   if (!left) return LEDGE + smoothstep(beyond, 0, 3.2) * (1 - smoothstep(beyond, 6, 10)) * (1.7 + 3 * swell) + lumps * 0.7 * smoothstep(beyond, 0.5, 2.5)
   const climb = smoothstep(beyond, 0.6, 10) * (1 - 0.8 * smoothstep(beyond, 12, 17)), behind = smoothstep(beyond, 18, 26) * (1.5 + 5 * hills(s / 31, 11))
-  return SAND + climb * (2.1 + 3.7 * swell) + behind + lumps * smoothstep(beyond, 1.2, 4.5)
+  // Around an ornament the bed is flat sand that rises a little, so that all of it is in sight.
+  const cleared = clearedAt(s, across), reef = climb * (2.1 + 3.7 * swell) + lumps * smoothstep(beyond, 1.2, 4.5)
+  return SAND + reef + (climb * 1.5 + 0.12 * lumps - reef) * cleared + behind
 }
 
 /** How much of the bed is living rock and not sand, from 0 to 1. */
 function rockAt(s: number, across: number): number {
   const beyond = across < 0 ? -across - GLASS.left : across - GLASS.right
-  return smoothstep(beyond, 0.5, across < 0 ? 2.8 : 1.4) * smoothstep(hills(s / 6.5 + 9, across / 6.5), 0.2, 0.42)
+  return smoothstep(beyond, 0.5, across < 0 ? 2.8 : 1.4) * smoothstep(hills(s / 6.5 + 9, across / 6.5), 0.2, 0.42) * (across < 0 ? 1 - clearedAt(s, across) : 1)
 }
 
 /** Colours that grow side by side. Real reefs are patchworks of such families. */
@@ -200,8 +205,9 @@ export class SeaBed {
       for (const bed of this.beds.splice(0)) this.drop(bed)
     }
     const first = Math.floor(Math.max(from, stretch.from) / CHUNK), last = Math.floor(Math.min(to, stretch.to - 0.01) / CHUNK)
-    for (const bed of this.beds) if (bed.chunk < first || bed.chunk > last) this.drop(bed)
-    this.beds = this.beds.filter(({ chunk }) => chunk >= first && chunk <= last)
+    const keeps = ({ chunk }: Bed): boolean => chunk >= first - KEPT && chunk <= last
+    for (const bed of this.beds) if (!keeps(bed)) this.drop(bed)
+    this.beds = this.beds.filter(keeps)
     this.missing = []
     for (let chunk = first; chunk <= last; chunk++) if (!this.beds.some(bed => bed.chunk === chunk)) this.missing.push(chunk)
     this.from = from

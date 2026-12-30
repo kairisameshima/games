@@ -299,8 +299,8 @@ def main() -> None:
         for _ in range(15):
             fish(draw, rng.uniform(x0 + 60, x1 - 60), rng.uniform(y0 + 40, y1 - 40), rng.uniform(56, 96), rng.choice([(255, 122, 80), (255, 206, 70), (250, 250, 250), (180, 110, 240)]), rng.choice((-1, 1)))
 
-    mural()
     shops()
+    mural()
     notices()
     species()
     screens()
