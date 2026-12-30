@@ -73,6 +73,10 @@ test('each flip of the board clears her soles and ends where it began, turned as
   }
 })
 
+test('her feet are out of the way of a turning board', () => {
+  for (const { name, pose: shape, boardSpin } of BOARD_STYLES.air) if (boardSpin) assert.ok(shape.footYL >= 0.44 && shape.footYR >= 0.44, name)
+})
+
 test('every grind has a truck or the belly of the board on the middle of the rail', () => {
   const truck = 0.28, contact = { '50-50': [[0, -truck], [0, truck]], '5-0': [[0, truck]], nosegrind: [[0, -truck]], boardslide: [[0, 0]], tailslide: [[0, 0.36]] } as const
   for (const { name, pose: shape, tap } of BOARD_GRINDS) for (const held of [shape, tap.pose]) {

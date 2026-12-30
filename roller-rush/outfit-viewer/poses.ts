@@ -58,7 +58,7 @@ function onBoard(id: string, name: string, shape: Pose, situation: Situation = {
 function jumped(id: string, name: string, top: Pose, spin?: BoardSpin): Move {
   const shape = (time: number): Pose => {
     const t = time / TRICK_SECONDS, { top: up, down, landed } = JUMP
-    const highest = spin ? boardFlipShape(spin, turnedBoard(t)) : top
+    const highest = spin ? boardFlipShape(top, spin, turnedBoard(t)) : top
     const air = mix(mix(BOARD_POP, highest, smooth(0.08, up, t)), BOARD_EXTEND, smooth(down - 0.14, down, t))
     return mix(mix(BOARD_CROUCH, air, smooth(0, 0.08, t)), mix(BOARD_LAND, BOARD_CROUCH, smooth(landed, 1, t)), smooth(down, landed, t))
   }

@@ -32,9 +32,9 @@ const FULL_TURN = Math.PI * 2
 const FLAT = 80 * Math.PI / 180
 /** Seconds from touching down to skating on. */
 const LANDING_TIME = 0.46
+/** Seconds that a board needs for two rolls or a whole turn upright. Any faster is a blur. */
+const DOUBLE_FLIP_TIME = 0.3
 /** Seconds that she holds a pose for a well-timed tap, and how much of it she shows if the tap was only good. */
-/** A board that turns all the way around upright in less than these seconds is a blur. */
-const FULL_YAW_TIME = 0.3
 const STYLE_TIMES: Readonly<Record<Stage, number>> = { air: 0.4, rail: 0.4, wall: 0.4, slide: 0.42, loop: 0.66 }
 const HALF_STYLE = 0.6
 /** Seconds of the run that an ultimate trick takes. The camera goes around her while hardly any of them pass. */
@@ -261,7 +261,7 @@ export class Performer {
     // Curved track is long enough for any of them.
     const roomy = run.loop !== null || run.spin === 0 && this.remaining(run) > STYLE_TIMES[stage] * TURNED
     const styles = this.ride === 'skates' ? STYLES[stage] : stage === 'rail' ? [this.boardGrind.tap] : BOARD_STYLES[stage]
-    const hasty = flipTime(this.remaining(run)) < FULL_YAW_TIME
+    const hasty = flipTime(this.remaining(run)) < DOUBLE_FLIP_TIME
     do this.style = styles[this.rounds[stage]++ % styles.length]
     while (this.style.trick && !roomy || hasty && this.style.boardSpin && Math.max(Math.abs(this.style.boardSpin.roll) / 2, Math.abs(this.style.boardSpin.yaw)) === 1)
     this.hand = run.riding?.side ?? (run.grinding ? this.grindSide : this.jump % 2 ? 1 : -1)
@@ -483,7 +483,7 @@ export class Performer {
   private styling(base: Pose): Pose {
     const share = smooth(0, 0.2, this.styled) * (1 - smooth(0.68, 1, this.styled)) * this.flair
     if (share === 0) return base
-    const { boardSpin } = this.style, pose = boardSpin ? boardFlipShape(boardSpin, this.flipped) : this.style.pose
+    const { boardSpin } = this.style, pose = boardSpin ? boardFlipShape(this.style.pose, boardSpin, this.flipped) : this.style.pose
     return mix(base, this.hand > 0 ? pose : mirror(pose), share)
   }
 
