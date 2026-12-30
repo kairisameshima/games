@@ -1,7 +1,7 @@
 /** The places a run leads through, in the order they come. */
-export const VENUES = ['pier', 'school', 'aquarium'] as const
+export const VENUES = ['pier', 'school', 'aquarium', 'brooklyn'] as const
 export type Venue = (typeof VENUES)[number]
-export const VENUE_NAMES: Readonly<Record<Venue, string>> = { pier: 'Boardwalk', school: 'School Festival', aquarium: 'Aquarium' }
+export const VENUE_NAMES: Readonly<Record<Venue, string>> = { pier: 'Boardwalk', school: 'School Festival', aquarium: 'Aquarium', brooklyn: 'Brooklyn' }
 
 /** Whether a platform with palms stands on the sea side of the boardwalk there. They come in chunks of this many metres. */
 export const BOARDWALK_CHUNK = 28

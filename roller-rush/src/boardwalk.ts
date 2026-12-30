@@ -114,10 +114,11 @@ function groundMaterial(uniforms: Record<string, T.IUniform>): T.Material {
         surfaceRoughness = clamp(packed.b + 0.1, 0.35, 1.0);
       }
       slopeUv = vDeck;
-      // Night damp: hosed-down boards pick up the lights.
-      float damp = uDusk * smoothstep(0.35, 0.7, grime.b * 0.6 + fine.r * 0.45);
-      surfaceRoughness = mix(surfaceRoughness, 0.14, damp * 0.75);
-      diffuseColor.rgb *= 1.0 - 0.32 * damp;
+      // Night damp: hosed-down boards pick up the lights. The wet patches are large and soft, because fine ones would look like frost.
+      float damp = uDusk * (0.35 + 0.45 * smoothstep(0.5, 0.85, grime.r));
+      surfaceRoughness = mix(surfaceRoughness, 0.14, damp);
+      slope *= 1.0 - 0.5 * damp;
+      diffuseColor.rgb *= 1.0 - 0.4 * damp;
       occlusion = smoothstep(4.0, 4.5, abs(o)) * 0.25 + 0.75;`,
     lighting: groundLighting,
     mirror: '0.12 + 0.7 * damp',

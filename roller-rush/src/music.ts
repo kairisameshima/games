@@ -4,7 +4,7 @@ const FILES = import.meta.glob<string>('./assets/music/*.mp3', { eager: true, qu
 /** Seconds from the start of a file to its loop. What lies around the loop repeats it, so the delay that a decoder adds is not heard. */
 const LEAD = 0.25
 /** Length of each loop in seconds. */
-const LOOPS: Readonly<Record<Venue, number>> = { pier: 38.713271, school: 36.366917, aquarium: 39.082563 }
+const LOOPS: Readonly<Record<Venue, number>> = { pier: 38.713271, school: 36.366917, aquarium: 39.082563, brooklyn: 41.739138 }
 /** Under the sounds of the skating, which tell the player what happens. */
 const LOUDNESS = 0.3
 /** Seconds until a change of loudness is mostly done. */

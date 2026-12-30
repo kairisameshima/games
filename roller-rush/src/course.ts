@@ -23,6 +23,8 @@ const STACK_HEIGHT = 108
 const SIGN_HALF = 50
 const BLOCK_HALF = 27
 export const CRAWL_HALF = 100
+/** How much longer than a plain sign such a tunnel can be. */
+const CRAWL_LONGEST = 2 * (CRAWL_HALF + 2 * 0.75 * METER + 22 - SIGN_HALF)
 /** How far before the end of a deck the pads lie. */
 const PAD_INSET = 62
 /** Lane in which stars float along a wall. */
@@ -87,7 +89,7 @@ const HELIX = { radius: 8, height: 350, span: 2.2, twice: 24 }
 /** A corkscrew: its radius in metres, the seconds that a turn should take, the most metres that it may take, and the speeds in metres per second between which it has two. Beyond that two would not fit between the tunnels. */
 const CORKSCREW = { radius: 3.4, time: 2.3, longest: 66, twice: { from: 17, to: 28 } }
 /** How high above the ground the track may climb in each place. In the glass tunnel of the aquarium it stays flat. */
-const CEILING: Readonly<Record<Venue, number>> = { pier: 950, school: 450, aquarium: 0 }
+const CEILING: Readonly<Record<Venue, number>> = { pier: 950, school: 450, aquarium: 0, brooklyn: 450 }
 /** What needs more height than the glass tunnel has. */
 const TOWERING: ReadonlySet<Exit> = new Set(['mega', 'loop', 'helix', 'corkscrew'])
 /** Seconds that a climb takes and how steep it is on average, and the least seconds of a dive and what it takes for every unit of height. */
@@ -650,18 +652,19 @@ export class Course {
     // Something that waits for room gets it.
     const count = id <= FREE ? 1 : this.waiting(cursor) ?? Math.floor(this.random() * (2.5 + difficulty + this.paceAt(cursor) * 0.35))
     // Where no other deck fits in any more before the tunnel, obstacles fill the rest.
-    for (let i = 0; cursor < limit - stride * 0.8 && (i < count || limit - cursor < calm * DECK_ROOM); i++) {
+    const last = limit - stride * 0.8
+    for (let i = 0; cursor < last && (i < count || limit - cursor < calm * DECK_ROOM); i++) {
       cursor = this.roll(id, cursor, limit, tempo)
-      if (cursor >= limit - stride * 0.8) break
-      cursor += this.place(id, cursor, this.y, tempo)
+      if (cursor >= last) break
+      cursor += this.place(id, cursor, last, tempo)
       cursor += stride * (1.43 - difficulty * 0.44 + this.random() * 0.32)
     }
     return this.roll(id, cursor, limit, tempo)
   }
 
-  /** One obstacle with its stars. Returns the length by which it is longer than others. */
-  private place(id: number, x: number, y: number, { speed, boost }: Tempo): number {
-    const roll = this.random()
+  /** One obstacle with its stars, none of it beyond `last` if it is longer than others. Returns the length by which it is. */
+  private place(id: number, x: number, last: number, { speed, boost }: Tempo): number {
+    const roll = this.random(), { y } = this
     if (id === FIRST.wall || (id >= FREE && roll < 0.25)) {
       this.shiftLine()
       for (const lane of LANES) if (lane !== this.line) this.hazards.push({ kind: 'wall', lane, span: 1, x, half: BLOCK_HALF, y, golden: false })
@@ -676,7 +679,8 @@ export class Course {
       this.trail(x + 40, x + 40 + speed * 0.3, y - 39, y - 39, 0, 4)
       return 0
     }
-    if (id === FIRST.crawl || (id >= FREE && roll < 0.49)) {
+    // Right after a crawl she has to jump, so it needs room before the edge.
+    if ((id === FIRST.crawl || (id >= FREE && roll < 0.49)) && x + CRAWL_LONGEST < last) {
       const half = CRAWL_HALF + Math.floor(this.random() * 3) * 0.75 * METER + 22
       this.hazards.push({ kind: 'gate', x: x + half - SIGN_HALF, half, y, span: 3, lane: 0, golden })
       this.trail(x, x + half * 2 - SIGN_HALF * 2, y - 39, y - 39, 0, 5)

@@ -654,7 +654,7 @@ test('there is a way through the course at the highest pace, and still one after
 test('every trick on something golden is an ultimate one, and no trick is without that', () => {
   const seen = new Set<string>()
   for (let seed = 0; seed < 60; seed++) {
-    const run = new Run(seed), player = new Player()
+    const run = new Run(seed), player = new Player(), gold = new Set<number>()
     while (!run.crash && run.distance < 4000) {
       // With the highest combo most of them come.
       run.combo = Math.max(run.combo, COMBO_STAGES.at(-1)!)
@@ -667,8 +667,11 @@ test('every trick on something golden is an ultimate one, and no trick is withou
       const holds = run.flight ?? run.loop ?? run.riding ?? (run.grinding ? rail : undefined)
       const trick = run.events.some(cue => cue === 'perfect' || cue === 'good'), ultimate = run.events.includes('ultimate')
       if (trick && holds) assert.equal(ultimate, holds.golden, `seed ${seed} at ${run.distance} m`)
+      // At a high pace the course forgets what threw her up before she is down again.
+      for (const { end, golden } of [...course.decks, ...course.rails, ...course.loops]) if (golden) gold.add(end)
+      for (const { x, golden } of course.hazards) if (golden) gold.add(x)
       if (ultimate) {
-        const near = [...[...course.decks, ...course.rails, ...course.loops].map(({ end, golden }) => ({ x: end, golden })), ...course.hazards].some(({ x, golden }) => golden && Math.abs(x - run.x) < run.speed * 3)
+        const near = [...gold].some(x => Math.abs(x - run.x) < run.speed * 3)
         assert.ok(holds?.golden || near, `seed ${seed} at ${run.distance} m has nothing golden`)
         seen.add(opening?.stage ?? 'flip')
       }

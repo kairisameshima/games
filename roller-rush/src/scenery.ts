@@ -4,6 +4,9 @@ import type { Stretch } from './route.ts'
 /** Height of the ground beside the track. */
 export const FLOOR = -0.48
 
+/** A gap in the track, in metres along the course. `height` is the one of the deck behind it, and `wall` the side on which she rides a wall over it, or 0. */
+export type Gap = { from: number; to: number; height: number; wall: -1 | 0 | 1 }
+
 /** What the scenery needs to know in every frame. */
 export type Frame = {
   /** Where she is, in metres along the course. */
@@ -15,6 +18,8 @@ export type Frame = {
   stretch: Stretch
   /** Metres by which the track stands above its usual height at a point, for whatever hangs over it. */
   lift: (s: number) => number
+  /** The gaps between here and as far as the course is known. */
+  gaps: () => readonly Gap[]
 }
 
 /** Everything around the track in one venue. */

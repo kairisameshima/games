@@ -16,7 +16,7 @@ type Set = Readonly<Record<Piece, Stamp>>
 /** Those that move are placed in every frame, all others only when the course changes. */
 const MOVING: readonly Piece[] = ['pad_skin', 'mover', 'mover_left', 'mover_right']
 /** Files of every place. The first obstacles of the boardwalk are older and have no prefix. */
-const SIGNS: Readonly<Record<Venue, readonly string[]>> = { pier: ['gadgets_pier_signs'], school: ['gadgets_school_signs'], aquarium: ['gadgets_aquarium_signs'] }
+const SIGNS: Readonly<Record<Venue, readonly string[]>> = { pier: ['gadgets_pier_signs'], school: ['gadgets_school_signs'], aquarium: ['gadgets_aquarium_signs'], brooklyn: ['gadgets_brooklyn_signs'] }
 const OLD: ReadonlySet<Piece> = new Set(['arch', 'barrier_a', 'barrier_b', 'barrier_wide', 'gate_a', 'gate_wide', 'wall_a', 'wall_b'])
 
 /** Metres from the start to the gate over it. */

@@ -33,6 +33,7 @@ export type Mood = {
 }
 /**
  * `open` is false under water, where there are no clouds and no stars. `pool` is half the width of the water below the track, or 0 for an open sea.
+ * Where it is below 0, the track runs over dry ground, and the water begins that many metres to its left.
  * `blur` is the share of the usual motion blur. It takes everything for standing still, so it would smear fish that swim along with her.
  */
 export type Climate = { day: Mood; night: Mood; open: boolean; pool: number; blur: number }
@@ -102,4 +103,22 @@ const aquarium: Climate = {
   },
 }
 
-export const CLIMATES: Readonly<Record<Venue, Climate>> = { pier, school, aquarium }
+// Late sun from across the river, ahead of her to the left. It lights the fronts to the right, and the sky turns lilac above it.
+const across = Math.atan2(-0.62, -1)
+const brooklyn: Climate = {
+  open: true, pool: -23, blur: 1,
+  day: {
+    zenith: radiance(0x5a62c8, 0.6), upper: radiance(0x9c8ee6, 0.8), lower: radiance(0xe8a8c8, 0.92), horizon: radiance(0xf6b6a4, 0.94), sunward: radiance(0xffc46a, 1.35),
+    glow: radiance(0xffb050, 1.3), disc: radiance(0xffe8b4, 34), cloudLight: radiance(0xffd6b4, 2.3), cloudShade: radiance(0xb492cc, 0.95),
+    key: radiance(0xffcf90, 7), sea: radiance(0x2a5a80, 0.32), lamp: new T.Color(13, 8.6, 4.2), wash: new T.Color(1, 0.34, 0.5),
+    sun: toward(Math.sin(across), 0.2, Math.cos(across)), shine: toward(-0.74, 0.62, -0.42), haze: new T.Vector2(0.003, 0.022), motley: 0.45, ripples: 0, exposure: 0.9, bloom: 0.045,
+  },
+  night: {
+    zenith: radiance(0x120f44, 0.38), upper: radiance(0x2c1f78, 0.4), lower: radiance(0x6a2f8c, 0.38), horizon: radiance(0xa84a86, 0.36), sunward: radiance(0xff7a62, 0.46),
+    glow: radiance(0xffa0c0, 0.2), disc: radiance(0xfff0dc, 5.5), cloudLight: radiance(0xc8709c, 0.4), cloudShade: radiance(0x34246a, 0.34),
+    key: radiance(0xa8a4ff, 1.5), sea: radiance(0x14285c, 0.2), lamp: new T.Color(13, 8.6, 4.2), wash: new T.Color(1, 0.3, 0.46),
+    sun: toward(Math.sin(across), 0.3, Math.cos(across)), shine: toward(-0.5, 0.66, -0.5), haze: new T.Vector2(0.0032, 0.024), motley: 0.55, ripples: 0, exposure: 1.42, bloom: 0.1,
+  },
+}
+
+export const CLIMATES: Readonly<Record<Venue, Climate>> = { pier, school, aquarium, brooklyn }

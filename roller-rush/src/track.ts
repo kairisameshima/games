@@ -98,6 +98,22 @@ Floor gymFloor(float o, float along, float scheme, vec3 grime) {
   color = mix(color, team, ink(abs(abs(o - 0.35) - 2.15) - 0.024) * 0.9);
   return Floor(color, team, vec3(0.88, 0.86, 0.80), 1.0, 0.45, 0.0);
 }
+// A playground painted by the neighbours: big plain shapes in warm colours over plum.
+Floor playgroundFloor(float o, float along, float scheme) {
+  vec3 base = scheme < 0.5 ? vec3(0.200, 0.030, 0.165) : scheme < 1.5 ? vec3(0.105, 0.045, 0.250) : vec3(0.260, 0.045, 0.080);
+  vec3 field = scheme < 0.5 ? vec3(0.440, 0.050, 0.250) : scheme < 1.5 ? vec3(0.260, 0.080, 0.430) : vec3(0.560, 0.130, 0.070);
+  vec3 pop = scheme < 0.5 ? vec3(0.930, 0.330, 0.050) : scheme < 1.5 ? vec3(0.050, 0.400, 0.420) : vec3(0.930, 0.480, 0.060);
+  float cell = floor(along / 17.0), at = along - (cell + 0.5) * 17.0, side = mod(cell, 2.0) * 2.0 - 1.0;
+  float slant = o * side + at * 0.42;
+  vec3 color = mix(base, field, ink(slant));
+  color = mix(color, mix(base, field, 0.5), ink(abs(slant - 0.9) - 0.4));
+  float big = length(vec2(o + side * 2.1, at - 1.5));
+  color = mix(color, mix(field, pop, 0.55), ink(big - 2.3));
+  color = mix(color, base, ink(big - 1.45));
+  color = mix(color, mix(field, pop, 0.8), ink(big - 0.75));
+  color = mix(color, vec3(0.88, 0.80, 0.68), ink(abs(length(vec2(o - side * 1.6, at + 4.0)) - 1.7) - 0.04) * 0.8);
+  return Floor(color, pop, vec3(0.90, 0.83, 0.72), 0.0, 0.9, 0.0);
+}
 // Deep blue resin with currents and rings like rising bubbles. Its lines glow by day as well.
 Floor aquariumFloor(float o, float along, float scheme) {
   vec3 base = vec3(0.006, 0.040, 0.095), field = scheme < 0.5 ? vec3(0.008, 0.150, 0.230) : scheme < 1.5 ? vec3(0.030, 0.085, 0.260) : vec3(0.006, 0.175, 0.200);
@@ -154,7 +170,8 @@ function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
       if (dark) ground = Floor(vec3(0.02, 0.02, 0.034), vec3(0.03, 0.03, 0.05), vec3(0.6), 1.0, 0.4, 0.0);
       else if (uVenue < 0.5) ground = boardwalkFloor(o, along, scheme);
       else if (uVenue < 1.5) ground = gymFloor(o, along, scheme, grime);
-      else ground = aquariumFloor(o, along, scheme);
+      else if (uVenue < 2.5) ground = aquariumFloor(o, along, scheme);
+      else ground = playgroundFloor(o, along, scheme);
       vec3 color = ground.color;
       // Painted shoulders.
       float shoulder = abs(o) - 3.12;
@@ -257,10 +274,10 @@ function edgeMaterial(golden: boolean): T.Material {
     surface: /* glsl */`
       float down = vEdge.x;
       float bolt = length(vec2(fract(vEdge.y / 0.75) - 0.5, (down - 0.34) / 0.75) * 0.75);
-      // Steel at the sea, wood at school, enamel under water.
-      vec3 steel = uVenue < 0.5 ? vec3(0.115, 0.095, 0.2) : uVenue < 1.5 ? vec3(0.34, 0.17, 0.07) : vec3(0.02, 0.10, 0.17);
+      // Steel at the sea, wood at school, enamel under water, and the green of old railways in the city.
+      vec3 steel = uVenue < 0.5 ? vec3(0.115, 0.095, 0.2) : uVenue < 1.5 ? vec3(0.34, 0.17, 0.07) : uVenue < 2.5 ? vec3(0.02, 0.10, 0.17) : vec3(0.02, 0.13, 0.08);
       float stripes = (1.0 - smoothstep(0.0, 0.02, abs(fract(vEdge.y / 0.9) - 0.5) - 0.25));
-      vec3 stripe = uVenue < 0.5 ? vec3(0.88, 0.2, 0.13) : uVenue < 1.5 ? mix(vec3(0.86, 0.84, 0.78), vec3(0.78, 0.05, 0.06), stripes) : vec3(0.95, 0.42, 0.1);
+      vec3 stripe = uVenue < 0.5 ? vec3(0.88, 0.2, 0.13) : uVenue < 1.5 ? mix(vec3(0.86, 0.84, 0.78), vec3(0.78, 0.05, 0.06), stripes) : uVenue < 2.5 ? vec3(0.95, 0.42, 0.1) : vec3(0.93, 0.36, 0.05);
       diffuseColor.rgb = mix(vec3(0.72, 0.74, 0.78), steel, smoothstep(0.055, 0.062, down));
       surfaceMetal = 1.0 - smoothstep(0.055, 0.062, down);
       diffuseColor.rgb = mix(diffuseColor.rgb, stripe, smoothstep(0.11, 0.118, down) * (1.0 - smoothstep(uVenue > 0.5 && uVenue < 1.5 ? 0.322 : 0.207, uVenue > 0.5 && uVenue < 1.5 ? 0.33 : 0.215, down)));

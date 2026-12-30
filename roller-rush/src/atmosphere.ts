@@ -28,7 +28,7 @@ export const atmosphere = {
   uRipples: { value: first.ripples },
   /** 1 under an open sky with clouds and stars, 0 under water. */
   uOpen: { value: 1 },
-  /** Half the width of the water below the track, or 0 for an open sea. */
+  /** Half the width of the water below the track, 0 for an open sea, or below 0 the line to the left of the track where it begins. */
   uPool: { value: 0 },
   /** Which place the track is painted for, as an index into VENUES. */
   uVenue: { value: 0 },

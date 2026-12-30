@@ -253,11 +253,13 @@ function schoolyardMaterial(uniforms: Record<string, T.IUniform>): T.Material {
       }
       diffuseColor.rgb = color;
       slope = vec2(0.0);
-      surfaceRoughness = mix(rough, 0.18, uDusk * smoothstep(0.3, 0.7, grime.b));
-      diffuseColor.rgb *= 1.0 - 0.3 * uDusk * smoothstep(0.3, 0.7, grime.b);
+      // Damp after dark, in large soft patches, because fine ones would look like frost.
+      float damp = uDusk * (0.3 + 0.5 * smoothstep(0.5, 0.85, grime.r));
+      surfaceRoughness = mix(rough, 0.16, damp);
+      diffuseColor.rgb *= 1.0 - 0.35 * damp;
       occlusion = smoothstep(4.0, 4.6, abs(o - 9.4)) * 0.2 + 0.8;`,
     lighting: groundLighting,
-    mirror: '0.03 + 0.5 * uDusk * smoothstep(0.3, 0.7, grime.b)',
+    mirror: '0.03 + 0.6 * damp',
   })
 }
 

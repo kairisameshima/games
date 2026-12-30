@@ -458,9 +458,10 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   #rest .slab:has(#clothing:not([hidden])) { gap: .7rem }
   #rest .slab:has(#clothing:not([hidden])) .toggle { margin-top: 0 }
   #points { font-size: 3.3rem }
-  /* Right above the button, within reach of the thumb. */
-  #venues { width: min(86vw, 25rem); gap: .6rem; margin-top: auto }
-  .venue { flex: 1; width: auto; height: 5.2rem }
+  /* Right above the button, within reach of the thumb, and in two rows so that every name fits. */
+  #venues { display: grid; grid-template-columns: 1fr 1fr; width: min(82vw, 25rem); gap: .7rem .6rem; margin-top: auto }
+  .venue { width: auto; height: max(3.7rem, 44px) }
+  .venue img { object-position: 50% 42% }
   .venue span { font-size: max(.92rem, 11px) }
   body[data-mode=over] #outfits span { display: none }
   /* A high score of seven digits leaves no room for how many she has. */

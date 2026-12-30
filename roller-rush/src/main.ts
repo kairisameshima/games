@@ -720,7 +720,8 @@ function step(): void {
       else murmur(cue)
       continue
     }
-    career.record(cue, run)
+    // Outfits ask for falls into the sea.
+    career.record(cue, { fell: run.fell && !view.whereabouts(run).dry })
     if (cue === 'star' || cue === 'shield') hud.collect(view.spot())
     if (cue === 'combo') hud.banner(`${run.combo} combo!`, 'combo', stage)
     else if (cue === 'ultimate') {

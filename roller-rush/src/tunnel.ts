@@ -18,7 +18,7 @@ const OVERLAP = 0.6
 const CURTAIN_INSET = 0.4
 
 /** Light inside the tunnel that leads to a place, as radiance of its rings. */
-const LIGHTS: Readonly<Record<Venue, T.Color>> = { pier: new T.Color(9.5, 4.6, 2.1), school: new T.Color(9, 5.6, 3.4), aquarium: new T.Color(2, 7.4, 9.4) }
+const LIGHTS: Readonly<Record<Venue, T.Color>> = { pier: new T.Color(9.5, 4.6, 2.1), school: new T.Color(9, 5.6, 3.4), aquarium: new T.Color(2, 7.4, 9.4), brooklyn: new T.Color(9.4, 6, 2.2) }
 
 /** Points of the cross-section from the left foot over the top to the right foot, and how far each is along it. */
 function profile(): { x: number; y: number; along: number }[] {
@@ -74,22 +74,24 @@ function wallMaterial(uniforms: Record<string, T.IUniform>): T.Material {
       varying vec2 vWall;
       uniform float uNext;
       vec3 random3(vec2 p) { return fract(sin(vec3(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)), dot(p, vec2(419.2, 371.9)))) * 43758.5453); }
-      // Shapes that drift around the vault, one in every cell of a grid: confetti falls, bubbles rise, and sparks run ahead over the sea.
+      // Shapes that drift around the vault, one in every cell of a grid: confetti falls, bubbles rise, sparks run ahead over the sea, and the lights of trains in the colours of their lines.
       vec3 show(vec2 p) {
-        float fall = uNext < 0.5 ? 0.0 : uNext < 1.5 ? 1.0 : -1.0;
+        bool trains = uNext > 2.5, streaks = uNext < 0.5 || trains;
+        float fall = streaks ? 0.0 : uNext < 1.5 ? 1.0 : -1.0;
         float height = min(p.x, ${(profile().at(-1)!.along).toFixed(3)} - p.x);
-        vec2 q = vec2(height + fall * uTime * 1.3, p.y - (uNext < 0.5 ? uTime * 5.0 : 0.0)) / vec2(0.95, uNext < 0.5 ? 2.4 : 0.95);
+        vec2 q = vec2(height + fall * uTime * 1.3, p.y - (streaks ? uTime * (trains ? 11.0 : 5.0) : 0.0)) / vec2(trains ? 0.7 : 0.95, trains ? 5.0 : streaks ? 2.4 : 0.95);
         vec2 cell = floor(q);
         vec3 r = random3(cell + step(p.x, ${(profile().at(-1)!.along / 2).toFixed(3)}) * 57.0);
-        vec2 d = (fract(q) - 0.5 - (r.xy - 0.5) * 0.5) * vec2(0.95, uNext < 0.5 ? 2.4 : 0.95);
+        vec2 d = (fract(q) - 0.5 - (r.xy - 0.5) * 0.5) * vec2(trains ? 0.7 : 0.95, trains ? 5.0 : streaks ? 2.4 : 0.95);
         float size = 0.14 + 0.2 * r.z;
-        float disc = length(uNext < 0.5 ? d * vec2(2.6, 0.55) : d);
-        float shape = uNext > 1.5 ? (1.0 - smoothstep(0.03, 0.075, abs(disc - size))) : (1.0 - smoothstep(size - 0.07, size, disc));
+        float disc = length(trains ? d * vec2(1.7, 0.16) : streaks ? d * vec2(2.6, 0.55) : d);
+        float shape = uNext > 1.5 && !trains ? (1.0 - smoothstep(0.03, 0.075, abs(disc - size))) : (1.0 - smoothstep(size - 0.07, size, disc));
         vec3 party = r.y < 0.25 ? vec3(1.0, 0.16, 0.12) : r.y < 0.5 ? vec3(1.0, 0.68, 0.08) : r.y < 0.75 ? vec3(0.12, 0.5, 1.0) : vec3(1.0, 0.9, 0.82);
         vec3 sea = mix(vec3(0.05, 0.4, 0.9), vec3(0.3, 1.0, 0.9), r.y);
         vec3 dusk = mix(vec3(1.0, 0.36, 0.16), vec3(1.0, 0.72, 0.3), r.y);
-        float wave = (1.0 - smoothstep(0.0, 0.2, abs(height - 1.6 - 0.5 * sin(p.y * 0.55 - uTime * 2.4) - 0.25 * sin(p.y * 1.3 - uTime * 3.1))));
-        vec3 color = shape * (uNext < 0.5 ? dusk : uNext < 1.5 ? party : sea);
+        vec3 lines = r.y < 0.25 ? vec3(1.0, 0.62, 0.05) : r.y < 0.5 ? vec3(0.08, 0.3, 1.0) : r.y < 0.75 ? vec3(1.0, 0.1, 0.07) : vec3(0.08, 0.8, 0.26);
+        float wave = trains ? 0.0 : (1.0 - smoothstep(0.0, 0.2, abs(height - 1.6 - 0.5 * sin(p.y * 0.55 - uTime * 2.4) - 0.25 * sin(p.y * 1.3 - uTime * 3.1))));
+        vec3 color = shape * (uNext < 0.5 ? dusk : uNext < 1.5 ? party : trains ? lines : sea);
         return color + wave * 0.7 * (uNext < 0.5 ? vec3(0.1, 0.7, 0.8) : uNext < 1.5 ? vec3(0.9, 0.3, 0.1) : vec3(0.1, 0.5, 1.0));
       }`,
     surface: /* glsl */`

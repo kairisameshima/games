@@ -841,8 +841,8 @@ export class Performer {
     this.rig.bend('eyeR', this.eyes)
   }
 
-  /** Hands the body over to physics, starting from the pose on screen. */
-  crash(run: Run): void {
+  /** Hands the body over to physics, starting from the pose on screen. With `dry` there is a floor below the track and no water. */
+  crash(run: Run, dry: boolean): void {
     const base = this.root.position
     const ground = (x: number, z: number): number | null => {
       const at = -(base.z + z) * METER
@@ -855,13 +855,14 @@ export class Performer {
     }
     const direction = this.travel(Math.max(run.speed / run.boost / METER, 6))
     direction.y = -run.vy / HEIGHT
-    const terrain = { floor: run.fell ? () => null : ground, water: SEA_LEVEL - base.y, wall: this.stopper(run, base) }
+    const bottom = SEA_LEVEL - base.y
+    const terrain = { floor: run.fell ? () => dry ? bottom : null : ground, water: dry ? -Infinity : bottom, wall: this.stopper(run, base) }
     this.tumble = new Tumble(this.rig, this.root.quaternion, direction, run.crash ?? 'gap', terrain)
     if (this.board) {
       const position = this.board.group.position.clone(), quaternion = this.board.group.quaternion.clone()
       this.root.remove(this.board.group)
       const velocity = direction.clone().multiplyScalar(0.6).add(new T.Vector3(0, 2.2, 0))
-      const restHeight = (run.fell ? null : ground(0, 0)) ?? position.y - 3
+      const restHeight = (run.fell ? dry ? bottom : null : ground(0, 0)) ?? position.y - 3
       this.flyaway = new Flyaway(this.board, position, quaternion, velocity, restHeight)
       this.root.add(this.flyaway.group)
       this.board = null

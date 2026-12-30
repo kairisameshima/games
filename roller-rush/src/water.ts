@@ -45,8 +45,8 @@ ${courseShader}
 ${seaSlope}
 void main() {
   float o = vWorld.x - courseCenter(-vWorld.z);
-  // In a hall there is only the water below the track.
-  if (uPool > 0.0 && abs(o) > uPool) discard;
+  // In a hall there is only the water below the track, and in the city only the river beside it.
+  if (uPool > 0.0 ? abs(o) > uPool : uPool < 0.0 && o > uPool) discard;
   vec3 ray = vWorld - cameraPosition;
   float range = length(ray);
   ray /= range;

@@ -19,6 +19,7 @@ import { Performer, type Still } from './performer.ts'
 import { Pipeline, type Extras, type Look } from './pipeline.ts'
 import { clamp, groundAt, HEIGHT, LANE_WIDTH, METER } from './course.ts'
 import type { Venue } from './route.ts'
+import type { Gap } from './scenery.ts'
 import type { Cue, Run } from './run.ts'
 import { heroFill, Skater } from './skater.ts'
 import type { Clothing } from './underlayer.ts'
@@ -239,9 +240,9 @@ export class ChaseView {
     this.world.reset(venue)
   }
 
-  /** Where she is, for whatever should fit the place. */
-  whereabouts(run: Run): { venue: Venue; tunnel: boolean } {
-    return { venue: this.world.venue, tunnel: this.world.inTunnel(run.x / METER) }
+  /** Where she is, for whatever should fit the place. It is dry where a floor lies below the track instead of water. */
+  whereabouts(run: Run): { venue: Venue; tunnel: boolean; dry: boolean } {
+    return { venue: this.world.venue, tunnel: this.world.inTunnel(run.x / METER), dry: this.world.dry }
   }
 
   /** Turns her by hand, in radians. */
@@ -429,7 +430,7 @@ export class ChaseView {
       camera.kick(1.2)
       performer.cheer(0.7)
     } else if (cue === 'crash') {
-      performer.crash(run)
+      performer.crash(run, this.world.dry)
       camera.shake(1)
       effects.dust(feet, travel, 14, 2.4)
       if (!run.fell) effects.sparks(middle, travel.multiplyScalar(0.3), 18)
@@ -461,6 +462,14 @@ export class ChaseView {
   private lift(run: Run, s: number): number {
     const x = s * METER, deck = run.course.decks.find(({ end }) => end >= x)
     return deck ? Math.max(0, -groundAt(deck, Math.max(x, deck.start)) / HEIGHT) : 0
+  }
+
+  /** The gaps between the decks, for whatever stands around them. */
+  private gaps({ course: { decks, boards } }: Run): Gap[] {
+    return decks.slice(1).map((next, i): Gap => {
+      const { end } = decks[i]
+      return { from: end / METER, to: next.start / METER, height: -next.y / HEIGHT, wall: boards.find(board => board.start < next.start && board.end > end)?.side ?? 0 }
+    }).filter(({ from, to }) => to > from)
   }
 
   private mark(run: Run): void {
@@ -524,7 +533,7 @@ export class ChaseView {
   private picture(run: Run, time: number, dt: number): void {
     const { camera, performer, look, effects } = this
     const s = run.x / METER
-    this.world.update(s, time, dt, camera.lens, at => this.lift(run, at))
+    this.world.update(s, time, dt, camera.lens, at => this.lift(run, at), () => this.gaps(run))
     this.sun.position.copy(keyDirection)
     this.sun.color.copy(keyColor)
     this.water.follow(camera.lens)

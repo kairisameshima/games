@@ -16,16 +16,20 @@ const DRUMS: Partial<Record<Cue, readonly [struck: number, rings: number, durati
 }
 /** What a place sounds like from afar: noise around a pitch, in how wide a band, how loud, and how much and how often it swells. */
 const AIRS: Readonly<Record<Venue, { pitch: number; focus: number; level: number; swell: number; rate: number }>> = {
-  // Surf, a crowd, and the hum of deep water.
+  // Surf, a crowd, the hum of deep water, and traffic.
   pier: { pitch: 430, focus: 0.5, level: 0.055, swell: 0.75, rate: 0.13 },
   school: { pitch: 640, focus: 1.4, level: 0.05, swell: 0.3, rate: 0.7 },
   aquarium: { pitch: 120, focus: 1.1, level: 0.2, swell: 0.35, rate: 0.19 },
+  brooklyn: { pitch: 230, focus: 0.6, level: 0.085, swell: 0.45, rate: 0.21 },
 }
 /** Beats of the drum at the festival, in seconds, and how long until they start over. */
 const TAIKO = [0, 0.42, 0.84, 1.05, 1.26, 2.1, 2.31, 2.52]
 const TAIKO_BAR = 5.2
 /** Average seconds between two groups of bubbles. */
 const BUBBLES = 1.7
+/** Average seconds between two cars that honk, and the two tones of a horn in hertz. */
+const HONKS = 7
+const HORN = [370, 466] as const
 /** How much of every sound comes back in a tunnel, after how many seconds, and how much of that again. */
 const ECHO = { level: 0.42, delay: 0.085, again: 0.46 }
 const TONE_TIME = 0.23
@@ -113,6 +117,10 @@ export class Sounds {
     } else if (venue === 'aquarium') {
       this.accent = now + BUBBLES * (0.4 + Math.random() * 1.2)
       for (let i = 0; i < 4; i++) this.note(260 + Math.random() * 300, 700 + Math.random() * 500, i * 0.07 + Math.random() * 0.05, 0.08, 0.014)
+    } else if (venue === 'brooklyn') {
+      this.accent = now + HONKS * (0.4 + Math.random() * 1.2)
+      const pitch = 0.9 + Math.random() * 0.25, twice = Math.random() < 0.5
+      if (!tunnel) for (const tone of HORN) for (const delay of twice ? [0, 0.17] : [0]) this.note(tone * pitch, tone * pitch, delay, twice ? 0.12 : 0.34, 0.011)
     }
   }
 
