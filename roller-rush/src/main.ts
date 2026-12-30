@@ -82,7 +82,7 @@ const shelf = element('#shelf')
 const lens = element('#lens')
 const ANGLE_NAMES: Record<Angle, string> = { wide: 'Far', close: 'Near', low: 'Low' }
 const slowness = element('#slowness')
-const STRENGTH_NAMES: Record<Strength, string> = { original: 'Original', strong: 'Strong', extreme: 'Extreme' }
+const STRENGTH_NAMES: Record<Strength, string> = { off: 'Off', original: 'Original', strong: 'Strong', extreme: 'Extreme' }
 const CLOTHING_NAMES: Record<Clothing, string> = { shorts: 'Shorts', briefs: 'Briefs', thong: 'V-Cut' }
 const tunes = element('#tunes')
 const marvels = element('#marvels')
@@ -242,8 +242,8 @@ function showClothing(): void {
   clothingButton.setAttribute('aria-label', `Clothing: ${CLOTHING_NAMES[clothing]}`)
 }
 
-function switchClothing(): void {
-  clothing = CLOTHING[(CLOTHING.indexOf(clothing) + 1) % CLOTHING.length]
+function switchClothing(event: Event): void {
+  clothing = picked(CLOTHING, clothing, event)
   save('clothing', clothing)
   showClothing()
   view.setClothing(clothing)
@@ -260,9 +260,15 @@ function updateStart(): void {
   }
 }
 
-function switchCamera(): void {
+/** What a tap on a switch chooses: the option under the finger, or the next one if that is on already or the tap was beside them all. */
+function picked<T>(options: readonly T[], present: T, event?: Event): T {
+  const choices = event ? [...(event.currentTarget as Element).querySelectorAll('b')] : [], option = options[choices.indexOf(event?.target as HTMLElement)]
+  return option && option !== present ? option : options[(options.indexOf(present) + 1) % options.length]
+}
+
+function switchCamera(event?: Event): void {
   if (mode !== 'playing' && mode !== 'paused') return
-  angle = ANGLES[(ANGLES.indexOf(angle) + 1) % ANGLES.length]
+  angle = picked(ANGLES, angle, event)
   save('camera', angle)
   view.film(angle, mode !== 'playing')
   showAngle()
@@ -277,8 +283,8 @@ function showAngle(): void {
   lens.setAttribute('aria-label', `Camera: ${ANGLE_NAMES[angle]}`)
 }
 
-function switchStrength(): void {
-  slow.strength = STRENGTHS[(STRENGTHS.indexOf(slow.strength) + 1) % STRENGTHS.length]
+function switchStrength(event: Event): void {
+  slow.strength = picked(STRENGTHS, slow.strength, event)
   save('slow-motion', slow.strength)
   showStrength()
   sounds.unlock()

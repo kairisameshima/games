@@ -2,7 +2,7 @@ import { smooth } from './moves.ts'
 import type { Run } from './run.ts'
 
 /** How strong it is, as the player likes it. */
-export const STRENGTHS = ['original', 'strong', 'extreme'] as const
+export const STRENGTHS = ['off', 'original', 'strong', 'extreme'] as const
 export type Strength = (typeof STRENGTHS)[number]
 
 /** How fast the world still is, and for how many seconds that holds at the calm pace. */
@@ -18,7 +18,7 @@ type Feel = {
   short: Size
   brief: Size | null
 }
-const FEELS: Record<Strength, Feel> = {
+const FEELS: Record<Exclude<Strength, 'off'>, Feel> = {
   original: { slow: 0.3, back: 0.55, faster: 0, long: { rate: 0.2, holds: 0.4 }, short: { rate: 0.2, holds: 0.4 }, brief: null },
   strong: { slow: 0.16, back: 0.4, faster: 0.3, long: { rate: 0.07, holds: 0.95 }, short: { rate: 0.16, holds: 0.5 }, brief: { rate: 0.4, holds: 0.2 } },
   extreme: { slow: 0.16, back: 0.4, faster: 0.3, long: { rate: 0.03, holds: 1.7 }, short: { rate: 0.07, holds: 1 }, brief: { rate: 0.25, holds: 0.4 } },
@@ -38,6 +38,7 @@ export class SlowMotion {
   private lowest = 1
 
   begin(run: Run, perfect: boolean): void {
+    if (this.strength === 'off') return
     const feel = FEELS[this.strength], size = !perfect ? feel.brief : deserves(run) ? feel.long : feel.short
     if (!size) return
     const until = feel.slow + size.holds * (1 + feel.faster * (run.boost - 1))

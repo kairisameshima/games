@@ -67,7 +67,8 @@ test('a perfect trick leaves a second to look around near the top, longer when s
 
 test('every strength gives more time than the one before, and even the extreme one is over when she lands', () => {
   for (const meters of [100, 5000]) {
-    const [original, strong, extreme] = STRENGTHS.map(strength => jumpAt(meters, strength))
+    const [off, original, strong, extreme] = STRENGTHS.map(strength => jumpAt(meters, strength))
+    assert.deepEqual([off.slow, off.lands], [0, 1])
     assert.ok(strong.slow > original.slow + 0.4, `${original.slow.toFixed(2)} and ${strong.slow.toFixed(2)} s`)
     assert.ok(extreme.slow > strong.slow + 0.6, `${strong.slow.toFixed(2)} and ${extreme.slow.toFixed(2)} s`)
     assert.ok(extreme.lands > 0.8, `lands at ${extreme.lands.toFixed(2)} of the pace`)
