@@ -11,6 +11,7 @@ import { Gadgets } from './gadgets.ts'
 import { goldenSpot } from './glitter.ts'
 import { Glow } from './glow.ts'
 import { Guard } from './guard.ts'
+import { Hoop, type Timing } from './hoop.ts'
 import { Kit } from './kit.ts'
 import { loadTexture } from './library.ts'
 import type { Outfit, OutfitId } from './outfits.ts'
@@ -79,10 +80,13 @@ export class ChaseView {
   private readonly effects: Effects
   private readonly glow: Glow
   private readonly beat = new Beat()
+  private readonly hoop: Hoop
   private readonly guard: Guard
   /** How far the camera has come on its way around her in an ultimate trick, from 0 to 1. */
   orbit = 0
-  /** Whether the ring may show when to tap for an extra trick. */
+  /** What shows when to tap for an extra trick. */
+  timing: Timing = 'original'
+  /** Whether it may show that now. */
   offersTricks = true
   /** Tells when what was drawn is really on screen. */
   readonly arrival: Arrival
@@ -93,7 +97,7 @@ export class ChaseView {
   private readonly water: Water
   private readonly performer: Performer
   private readonly look: Look = {
-    exposure: 1, bloom: 0.05, speed: 0, shutter: 0, aperture: 0, focus: 4, rider: new T.Vector3(), floor: 0, fade: 0, flash: new T.Color(0, 0, 0),
+    exposure: 1, bloom: 0.05, speed: 0, shutter: 0, aperture: 0, focus: 4, rider: new T.Vector3(), reach: 1, floor: 0, fade: 0, flash: new T.Color(0, 0, 0),
   }
   /** Whether everything has been drawn once. */
   private warm = false
@@ -126,6 +130,7 @@ export class ChaseView {
     this.pipeline = new Pipeline(renderer, water.waves)
     this.effects = new Effects(water.waves)
     this.glow = new Glow(this.effects)
+    this.hoop = new Hoop(this.effects)
     this.guard = new Guard(kit)
     this.track = track
     this.gadgets = gadgets
@@ -139,7 +144,7 @@ export class ChaseView {
     shadow.radius = 2.4
     // Front to back, so that a GPU without hidden surface removal skips what is behind the skater and the track.
     for (const [order, { root }] of [this.performer, track, gadgets, world].entries()) root.renderOrder = order - 4
-    this.scene.add(this.sun, this.sky.dome, water.mesh, track.root, gadgets.root, world.root, this.performer.root, this.effects.root, this.glow.root, this.beat.mesh, this.guard.root)
+    this.scene.add(this.sun, this.sky.dome, water.mesh, track.root, gadgets.root, world.root, this.performer.root, this.effects.root, this.glow.root, this.beat.mesh, this.hoop.root, this.guard.root)
     this.resize()
   }
 
@@ -301,6 +306,7 @@ export class ChaseView {
     this.effects.reset()
     this.glow.reset()
     this.beat.reset()
+    this.hoop.reset()
     this.guard.reset()
     this.gadgets.reset()
     this.reel.clear()
@@ -409,16 +415,17 @@ export class ChaseView {
     } else if (cue === 'perfect' || cue === 'good') {
       const perfect = cue === 'perfect'
       performer.strike(run, perfect)
-      this.beat.judge(perfect ? 2 : 1)
+      this.answer(perfect ? 2 : 1)
       effects.burst(middle, travel, perfect ? GOLD : TEAL, perfect ? 22 : 8)
       performer.cheer(perfect ? 1 : 0.6)
     } else if (cue === 'ultimate') {
       performer.excel(run)
-      // Its answer to the tap would stand still in front of her.
+      // The answer to the tap would stand still in front of her.
       this.beat.reset()
+      this.hoop.reset()
       effects.burst(middle, travel, GOLD, 30)
       performer.cheer(1)
-    } else if (cue === 'miss') this.beat.judge(0.5)
+    } else if (cue === 'miss') this.answer(0.5)
     else if (cue === 'mega' || cue === 'loop' || cue === 'helix' || cue === 'corkscrew') {
       this.shower(travel, 40)
       effects.sparks(feet, travel, 30)
@@ -480,6 +487,12 @@ export class ChaseView {
     }
   }
 
+  /** Answers a tap: 2 was perfect, 1 good, and 0.5 a miss. */
+  private answer(grade: number): void {
+    if (this.timing === 'hoop') this.hoop.judge(grade)
+    else this.beat.judge(grade)
+  }
+
   /** `dt` are the seconds that pass in the world, and `passed` those of the player, which are more in slow motion. */
   draw(run: Run, time: number, dt: number, ready: boolean, passed = dt): void {
     const { camera, performer, effects } = this
@@ -528,7 +541,9 @@ export class ChaseView {
       const spot = goldenSpot(run)
       if (spot) effects.twinkle(spot, GOLD)
     }
-    this.beat.update(run, this.offersTricks && !this.replaying, performer.middle, camera.lens, camera.closeness, passed)
+    const offered = this.offersTricks && !this.replaying
+    this.beat.update(run, offered && this.timing === 'original', performer.middle, camera.lens, camera.closeness, passed)
+    this.hoop.update(run, offered && this.timing === 'hoop', performer.middle, performer.upright, camera.lens.position, camera.closeness, dt, passed)
     if ((run.grinding && !run.loop) || run.riding) effects.sparks(new T.Vector3(center(s) + run.lane * LANE_WIDTH, -run.y / HEIGHT + 0.02, -s), performer.travel(run.speed / METER), Math.round(dt * (run.riding ? 90 : 260)))
     if (run.pace && !run.crash) {
       this.gusts += Math.min(run.pace, 5) * 8 * dt
@@ -551,6 +566,7 @@ export class ChaseView {
     // Soft enough for the title to stand out, sharp enough to tell the places apart.
     look.aperture = Math.max(camera.titleWeight * 0.6, camera.awe * AWED)
     look.rider.copy(performer.middle)
+    look.reach = Math.max(1, this.hoop.reach)
     look.focus = camera.focusOn(performer.middle)
     look.floor = -run.y / HEIGHT
     const hidden = this.warm ? [] : this.unveil()

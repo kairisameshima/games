@@ -207,6 +207,17 @@ export class Effects {
     }
   }
 
+  /** Sparks off the light of a hoop, outward and a little of the way with her. */
+  shatter(hoop: T.Matrix4, travel: T.Vector3, color: T.Color, count: number): void {
+    const drift = travel.clone().multiplyScalar(0.4)
+    for (let i = 0; i < count; i++) {
+      const angle = (i + Math.random()) / count * Math.PI * 2, out = new T.Vector3(Math.cos(angle), Math.sin(angle), 0)
+      const v = out.clone().transformDirection(hoop).multiplyScalar(0.8 + Math.random() * 2.4).add(drift), at = out.applyMatrix4(hoop)
+      if (i % 4) this.emit('spark', at, v, color, 0.006 + Math.random() * 0.005, 0.25 + Math.random() * 0.35, drift)
+      else this.emit('glint', at, v, color, 0.05 + Math.random() * 0.05, 0.3 + Math.random() * 0.3)
+    }
+  }
+
   /** A pop that is left behind as the skater moves on. */
   burst(at: T.Vector3, travel: T.Vector3, color: T.Color, count: number): void {
     const drift = travel.clone().multiplyScalar(0.55)

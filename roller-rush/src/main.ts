@@ -5,6 +5,7 @@ import { ANGLES, type Angle } from './camera.ts'
 import { Career } from './career.ts'
 import { Coach } from './coach.ts'
 import { calm, handheld } from './device.ts'
+import { type Timing, TIMINGS } from './hoop.ts'
 import { Hud } from './hud.ts'
 import { watchLoading } from './library.ts'
 import type { Outfit } from './outfits.ts'
@@ -83,10 +84,12 @@ const caption = element('#caption')
 const shelf = element('#shelf')
 const ANGLE_NAMES: Record<Angle, string> = { wide: 'Far', close: 'Near', low: 'Low' }
 const STRENGTH_NAMES: Record<Strength, string> = { off: 'Off', original: 'Original', strong: 'Strong', extreme: 'Extreme' }
+const TIMING_NAMES: Record<Timing, string> = { original: 'Original', hoop: 'Hoop' }
 const CLOTHING_NAMES: Record<Clothing, string> = { shorts: 'Shorts', briefs: 'Briefs', thong: 'V-Cut' }
 const clothingRow = element('#clothing')
 const lens = new Selector(element('#lens'), ANGLE_NAMES, chooseCamera)
 const slowness = new Selector(element('#slowness'), STRENGTH_NAMES, chooseStrength)
+const timing = new Selector(element('#timing'), TIMING_NAMES, chooseTiming)
 const cut = new Selector(clothingRow, CLOTHING_NAMES, chooseClothing)
 const tunes = element('#tunes')
 const marvels = element('#marvels')
@@ -274,6 +277,14 @@ function chooseStrength(choice: Strength): void {
   slow.strength = choice
   save('slow-motion', choice)
   slowness.show(choice)
+  sounds.unlock()
+  sounds.swish()
+}
+
+function chooseTiming(choice: Timing): void {
+  view.timing = choice
+  save('timing', choice)
+  timing.show(choice)
   sounds.unlock()
   sounds.swish()
 }
@@ -892,6 +903,8 @@ const view = await ChaseView.load(canvas, career.worn, venue, career.ride).catch
 sounds.ride = career.ride
 view.film(angle, true)
 view.setClothing(clothing)
+view.timing = TIMINGS.find(name => name === recall('timing')) ?? view.timing
+timing.show(view.timing)
 venues.mark(venue, 'ready')
 for (const place of VENUES) if (place !== venue) venues.mark(place, 'loading')
 for (const button of document.querySelectorAll('.go')) button.addEventListener('click', start)

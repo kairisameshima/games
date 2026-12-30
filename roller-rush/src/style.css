@@ -591,7 +591,7 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 }
 
 /* Short screens need the two actions side by side to keep all switches full size. */
-@media (max-height: 540px), (max-height: 680px) and (min-aspect-ratio: 1/1) {
+@media (max-height: 600px), (max-height: 680px) and (min-aspect-ratio: 1/1) {
   #rest .slab {
     display: grid; grid-template-columns: 1.2fr 1fr; grid-template-rows: var(--touch) auto; grid-auto-rows: var(--touch);
     align-content: start; align-items: center; gap: clamp(2px, (100vh - 350px) / 7, 1rem) 1rem; padding-block: var(--top) .5rem;
@@ -607,6 +607,14 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 @media (max-height: 680px) and (min-aspect-ratio: 1/1) {
   #rest .slab { width: min(100vw, 56rem); grid-template-columns: 1fr 1.12fr; gap: clamp(2px, (100vh - 262px) / 6, 1rem) 2rem; padding-right: 4.2rem }
   #rest :is(.toggle, .selector) { grid-column: auto }
+}
+
+/* With clothing there are six rows below the buttons. */
+@media (min-height: 681px) and (max-height: 800px) and (min-aspect-ratio: 1/1) {
+  #rest .slab:has(#clothing:not([hidden])) { gap: .7rem }
+}
+@media (max-height: 480px) and (max-aspect-ratio: 1/1) {
+  #rest .slab:has(#clothing:not([hidden])) #so-far { display: none }
 }
 
 @media (prefers-reduced-motion: no-preference) {

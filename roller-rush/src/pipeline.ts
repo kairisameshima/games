@@ -210,13 +210,14 @@ varying vec2 vUv;
 uniform sampler2D uColor;
 uniform mat4 uPrevious;
 uniform vec3 uRider;
+uniform float uReach;
 uniform float uFloor;
 uniform float uShutter;
 uniform float uAspect;
 ${geometry}
 float guard(vec3 world) {
   vec3 d = (world - uRider) * vec3(1.0, 0.72, 1.0);
-  return (1.0 - smoothstep(1.0, 1.25, length(d))) * smoothstep(0.015, 0.05, world.y - uFloor);
+  return (1.0 - smoothstep(uReach, uReach + 0.25, length(d))) * smoothstep(0.015, 0.05, world.y - uFloor);
 }
 vec3 worldAt(vec2 uv) { return (uCameraWorld * vec4(viewAt(uv), 1.0)).xyz; }
 void main() {
@@ -466,6 +467,8 @@ export type Look = {
   aperture: number
   focus: number
   rider: T.Vector3
+  /** Metres around the rider in which everything moves along and stays crisp. */
+  reach: number
   floor: number
   fade: number
   flash: T.Color
@@ -515,7 +518,7 @@ export class Pipeline {
     ...this.common, uScene: { value: this.scene.texture }, uOcclusion: { value: this.occlusion[0].texture }, uMirror: { value: this.mirror[0].texture }, uHalfTexel: { value: this.half },
   })
   private readonly motionPass = pass(motionShader, {
-    ...this.common, uColor: { value: this.lit.texture }, uPrevious: { value: this.previous }, uRider: { value: new T.Vector3() }, uFloor: { value: 0 },
+    ...this.common, uColor: { value: this.lit.texture }, uPrevious: { value: this.previous }, uRider: { value: new T.Vector3() }, uReach: { value: 1 }, uFloor: { value: 0 },
     uShutter: { value: 0 },
   })
   /** Parts that the graphics chip knows already. */
@@ -641,6 +644,7 @@ export class Pipeline {
       if (look.aperture > 0.01) this.defocus(this.lit, this.moved)
       const motion = this.uniforms(this.motionPass)
       motion.uRider.value.copy(look.rider)
+      motion.uReach.value = look.reach
       motion.uFloor.value = look.floor
       motion.uShutter.value = look.shutter
       this.draw(this.motionPass, this.moved)
