@@ -7,7 +7,7 @@ import { Coach } from './coach.ts'
 import { calm, handheld } from './device.ts'
 import { Hud } from './hud.ts'
 import { watchLoading } from './library.ts'
-import { smooth, TRICK_NAMES } from './moves.ts'
+import { smooth } from './moves.ts'
 import type { Outfit } from './outfits.ts'
 import { element } from './page.ts'
 import { Report } from './report.ts'
@@ -628,7 +628,7 @@ function step(): void {
     else if (cue === 'arrive') hud.banner(worth(VENUE_NAMES[view.whereabouts(run).venue], cue), 'arrive')
     else if (cue === 'perfect') hud.perfect(`Perfect ${view.style.name}${inRow}`)
     else if (cue === 'good') hud.trick(`Good${inRow}`)
-    else if (cue === 'flip') hud.trick(worth(TRICK_NAMES[view.trick], cue))
+    else if (cue === 'flip') hud.trick(worth(view.trickName, cue))
     else if (tricks[cue]) hud.trick(worth(tricks[cue]!, cue))
   }
   run.events.length = 0

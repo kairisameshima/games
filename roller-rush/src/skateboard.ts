@@ -216,10 +216,11 @@ export function flipTime(left: number): number {
   return T.MathUtils.clamp(left - FLIP_TIME.spare, FLIP_TIME.least, FLIP_TIME.most)
 }
 
-/** Moves a board that lies below her feet to where it is at the share `t` of a flip: once around its length, or half around upright. At the end it lies there again. */
-export function flipOver(kind: BoardSpin, t: number, position: T.Vector3, quaternion: T.Quaternion): void {
+/** Moves a board that lies below her feet to where it is at the share `t` of a flip. At the end it lies there again, both of its ends being alike. */
+export function flipOver({ roll, yaw }: BoardSpin, t: number, position: T.Vector3, quaternion: T.Quaternion): void {
   position.addScaledVector(basisY.copy(UP).applyQuaternion(quaternion), -FLIP_GAP * Math.sin(Math.PI * t) ** 0.6)
-  quaternion.multiply(turned.setFromAxisAngle(kind === 'long' ? ALONG : UP, (kind === 'long' ? 2 : 1) * Math.PI * T.MathUtils.smoothstep(t, 0, 1)))
+  const angle = 2 * Math.PI * T.MathUtils.smoothstep(t, 0, 1)
+  quaternion.multiply(turned.setFromAxisAngle(UP, yaw * angle)).multiply(turned.setFromAxisAngle(ALONG, roll * angle))
 }
 
 const GRAVITY = 9.8

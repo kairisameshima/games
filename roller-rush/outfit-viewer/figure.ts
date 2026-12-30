@@ -146,7 +146,7 @@ export class Figure {
     if (move.trick) performer.trick = move.trick
     // Only a style that turns moves her as a whole. Its pose is held all the time.
     if (move.style) performer.style = move.style
-    if (move.board) performer.style = { name: move.name, pose: STAND, boardSpin: move.board.spin }
+    if (move.board) performer.style = { pose: STAND, ...move.style, name: move.name, boardSpin: move.board.spin }
     performer.flipped = move.board?.spin ? turnedBoard(this.playhead / move.seconds) : 1
     performer.styled = move.style?.turn || move.style?.trick ? this.playhead / move.seconds : 1
     performer.hand = performer.flair = 1

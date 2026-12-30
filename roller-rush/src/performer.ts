@@ -3,9 +3,9 @@ import { GRINDS } from './clips.ts'
 import { facing, newSpot, spotAt } from './coils.ts'
 import { Body, standsOn } from './motion.ts'
 import {
-  APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRIND, BOARD_LAND, BOARD_LOOPING, BOARD_POP, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TRICKS, BOARD_TUCK,
-  boardFlipShape, boardPush, boardPushTime, boardTrickShape, pushing, CARVE_RIGHT, CHANNELS, DUCK, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, strideTime, STYLES, TRICKS, trickShape, trickTurn, TWIRL, QUICK_ULTIMATES, ULTIMATES, waver,
-  type Channel, type Pose, type Style, type Trick,
+  APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRABS, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_POP, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_ULTIMATES,
+  boardFlipShape, boardGrabShape, boardPush, boardPushTime, pushing, CARVE_RIGHT, CHANNELS, DUCK, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, strideTime, STYLES, TRICK_NAMES, TRICKS, trickShape, trickTurn, TWIRL, quick, ULTIMATES, waver,
+  type Channel, type Grab, type Pose, type Style, type Trick,
 } from './moves.ts'
 import type { Outfit } from './outfits.ts'
 import { center, curvature, heading } from './path.ts'
@@ -33,6 +33,8 @@ const FLAT = 80 * Math.PI / 180
 /** Seconds from touching down to skating on. */
 const LANDING_TIME = 0.46
 /** Seconds that she holds a pose for a well-timed tap, and how much of it she shows if the tap was only good. */
+/** A board that turns all the way around upright in less than these seconds is a blur. */
+const FULL_YAW_TIME = 0.3
 const STYLE_TIMES: Readonly<Record<Stage, number>> = { air: 0.4, rail: 0.4, wall: 0.4, slide: 0.42, loop: 0.66 }
 const HALF_STYLE = 0.6
 /** Seconds of the run that an ultimate trick takes. The camera goes around her while hardly any of them pass. */
@@ -79,6 +81,8 @@ export class Performer {
   /** Away from whatever she skates on. */
   readonly upright = new T.Vector3(0, 1, 0)
   trick: Trick = 'front'
+  /** How she holds the board in it. */
+  grab: Grab = BOARD_GRABS[0]
   tumble: Tumble | null = null
   /** Angle at which the player has turned her on the wardrobe screen. */
   heading = 0
@@ -244,8 +248,10 @@ export class Performer {
 
   /** Picks the next trick. Each one comes round before any repeats. */
   startTrick(): void {
-    const tricks = this.ride === 'board' ? BOARD_TRICKS : TRICKS
-    this.trick = tricks[this.tricks++ % tricks.length]
+    if (this.ride === 'board') {
+      this.grab = BOARD_GRABS[this.tricks++ % BOARD_GRABS.length]
+      this.trick = this.grab.trick
+    } else this.trick = TRICKS[this.tricks++ % TRICKS.length]
   }
 
   /** Shows a trick that fits where she is. After a perfect tap it is complete, with a turn where it has one. */
@@ -254,9 +260,10 @@ export class Performer {
     // Two flips at once would be a mess, and one that is not over at the landing would put her on her head.
     // Curved track is long enough for any of them.
     const roomy = run.loop !== null || run.spin === 0 && this.remaining(run) > STYLE_TIMES[stage] * TURNED
-    const styles = this.ride === 'board' ? BOARD_STYLES[stage] : STYLES[stage]
+    const styles = this.ride === 'skates' ? STYLES[stage] : stage === 'rail' ? [this.boardGrind.tap] : BOARD_STYLES[stage]
+    const hasty = flipTime(this.remaining(run)) < FULL_YAW_TIME
     do this.style = styles[this.rounds[stage]++ % styles.length]
-    while (this.style.trick && !roomy)
+    while (this.style.trick && !roomy || hasty && this.style.boardSpin && Math.max(Math.abs(this.style.boardSpin.roll) / 2, Math.abs(this.style.boardSpin.yaw)) === 1)
     this.hand = run.riding?.side ?? (run.grinding ? this.grindSide : this.jump % 2 ? 1 : -1)
     this.styled = 0
     this.lasting = STYLE_TIMES[stage]
@@ -271,6 +278,15 @@ export class Performer {
         this.flair = 1
       }
     }
+  }
+
+  private get boardGrind(): (typeof BOARD_GRINDS)[number] {
+    return BOARD_GRINDS[Math.max(0, this.grinds - 1) % BOARD_GRINDS.length]
+  }
+
+  /** What the trick of her double jump is called. */
+  get trickName(): string {
+    return this.ride === 'board' ? this.grab.name : TRICK_NAMES[this.trick]
   }
 
   /** How far her back foot is off the board for a push. */
@@ -291,16 +307,11 @@ export class Performer {
   /** Makes the trick that she just began an ultimate one: a bigger one if there is time for it before she lands or her rail ends, and otherwise a quick one in the air and the same one on a rail. */
   excel(run: Run): void {
     this.flair = 1
-    // No golden version of a board trick yet: she just holds what she is already doing a little longer.
-    if (this.ride === 'board') {
-      this.lasting = ULTIMATE_TIME
-      return
-    }
     if (run.spin > 0 || run.riding || run.sliding) return
     const left = run.flight ? (run.flight.end - run.x) / run.speed : run.grinding || run.loop ? run.holdsFor : this.remaining(run)
     const short = left < ULTIMATE_TIME * HOPPED
     if (short && (run.grinding || run.loop)) return
-    const styles = short ? QUICK_ULTIMATES : ULTIMATES
+    const all = this.ride === 'board' ? BOARD_ULTIMATES : ULTIMATES, styles = short ? quick(all) : all
     this.style = styles[this.ultimates++ % styles.length]
     this.lasting = short ? STYLE_TIMES.air : ULTIMATE_TIME
     this.styled = 0
@@ -430,9 +441,9 @@ export class Performer {
   }
 
   private boardShape(run: Run, state: State, drive: number, time: number): Pose {
-    if (state === 'trick') return boardTrickShape(1 - run.spin)
+    if (state === 'trick') return boardGrabShape(this.grab.pose, 1 - run.spin)
     if (state === 'air') return this.styling(this.boardAir(run))
-    if (state === 'grind') return this.styling(waver({ ...BOARD_GRIND }, time, 0.8))
+    if (state === 'grind') return this.styling(waver({ ...this.boardGrind.pose }, time, 0.8))
     if (run.loop) return this.styling(waver({ ...BOARD_LOOPING }, time, 0.4))
     if (state === 'ride') return this.styling(waver({ ...(run.riding!.side > 0 ? BOARD_RIDE_RIGHT : BOARD_RIDE_LEFT) }, time, 0.35))
     const out = this.styling(this.boardGround(run, drive))
@@ -453,7 +464,7 @@ export class Performer {
   }
 
   private boardAir(run: Run): Pose {
-    return mix(mix(BOARD_POP, BOARD_TUCK, smooth(0.06, 0.2, run.airborne)), BOARD_EXTEND, smooth(0.24, 0.05, this.remaining(run)))
+    return mix(mix(BOARD_POP, BOARD_APEX[this.jump % BOARD_APEX.length], smooth(0.06, 0.2, run.airborne)), BOARD_EXTEND, smooth(0.24, 0.05, this.remaining(run)))
   }
 
   private boardIdle(time: number): Pose {

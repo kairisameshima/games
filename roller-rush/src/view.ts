@@ -397,8 +397,8 @@ export class ChaseView {
     else effects.confetti(performer.middle, travel, count)
   }
 
-  get trick(): Performer['trick'] {
-    return this.performer.trick
+  get trickName(): string {
+    return this.performer.trickName
   }
 
   get style(): Performer['style'] {

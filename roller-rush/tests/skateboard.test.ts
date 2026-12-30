@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BufferAttribute, BufferGeometry, Quaternion, Vector3 } from 'three'
 import { Body, standsOn } from '../src/motion.ts'
-import { BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_GRIND, BOARD_LAND, BOARD_LOOPING, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_TUCK, boardPush, pushing, type Pose } from '../src/moves.ts'
+import { APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_GRABS, BOARD_GRIND, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, STYLES, TRICKS, ULTIMATES, boardPush, pushing, type Pose } from '../src/moves.ts'
 import { Run, STEP } from '../src/run.ts'
 import { DECK_HEIGHT, DECK_WIDTH, flipOver, flipTime, plantedPose, pruneForBoard } from '../src/skateboard.ts'
 import { skeleton } from './skeleton.ts'
@@ -49,22 +49,70 @@ test('in a push the front foot stays on the board, the back one reaches the road
   }
 })
 
-test('a flip turns the board once around its length or half around upright, clear of her soles, and ends where it began', () => {
-  for (const [kind, axis, whole] of [['long', new Vector3(1, 0, 0), 2], ['flat', new Vector3(0, 0, 1), 1]] as const) {
-    let turned = 0, last = 0
+test('each flip of the board clears her soles and ends where it began, turned as often as its name says', () => {
+  for (const { name, boardSpin } of BOARD_STYLES.air) {
+    if (!boardSpin) continue
+    const { roll, yaw } = boardSpin
+    let rolled = 0, turned = 0, last = new Quaternion()
     for (let t = 0; t <= 1.0001; t += 0.02) {
       const position = new Vector3(), quaternion = new Quaternion()
-      flipOver(kind, Math.min(1, t), position, quaternion)
-      const spun = axis.clone().applyQuaternion(quaternion), angle = kind === 'long' ? Math.atan2(spun.y, spun.x) : Math.atan2(spun.x, spun.z)
-      turned += Math.atan2(Math.sin(angle - last), Math.cos(angle - last))
-      last = angle
+      flipOver(boardSpin, Math.min(1, t), position, quaternion)
+      const step = last.clone().invert().multiply(quaternion)
+      rolled += 2 * Math.asin(step.z)
+      turned += 2 * Math.asin(new Vector3(0, 0, 1).applyQuaternion(last).cross(new Vector3(0, 0, 1).applyQuaternion(quaternion)).y / 2)
+      last = quaternion.clone()
       for (const x of [-1, 1]) for (const z of [-1, 1]) {
         const { y } = new Vector3(x * DECK_WIDTH / 2, 0, z * 0.25).applyQuaternion(quaternion).add(position)
-        assert.ok(y < 0.02, `${kind}: an edge is ${(y * 1000).toFixed(0)} mm above her soles at ${t.toFixed(2)}`)
+        assert.ok(y < 0.02, `${name}: an edge is ${(y * 1000).toFixed(0)} mm above her soles at ${t.toFixed(2)}`)
       }
-      if (t === 0 || t >= 1) assert.ok(position.length() < 1e-6, `${kind}: the board is not below her feet at ${t}`)
     }
-    assert.ok(Math.abs(turned - whole * Math.PI) < 1e-3, `${kind} turns ${(turned * 180 / Math.PI).toFixed(0)} degrees`)
+    const up = new Vector3(0, 1, 0).applyQuaternion(last), along = new Vector3(0, 0, 1).applyQuaternion(last)
+    assert.ok(up.y > 0.999 && Math.abs(along.z) > 0.999, `${name}: she lands on a board that is not flat below her`)
+    if (yaw === 0) assert.ok(Math.abs(rolled / (2 * Math.PI) - roll) < 0.02, `${name} rolls ${(rolled / 2 / Math.PI).toFixed(2)} times`)
+    assert.ok(Math.abs(turned / (2 * Math.PI) - yaw) < 0.02, `${name} turns ${(turned / 2 / Math.PI).toFixed(2)} times`)
+  }
+})
+
+test('every grind has a truck or the belly of the board on the middle of the rail', () => {
+  const truck = 0.28, contact = { '50-50': [[0, -truck], [0, truck]], '5-0': [[0, truck]], nosegrind: [[0, -truck]], boardslide: [[0, 0]], tailslide: [[0, 0.36]] } as const
+  for (const { name, pose: shape, tap } of BOARD_GRINDS) for (const held of [shape, tap.pose]) {
+    const { position, quaternion } = stand(held, 0), slides = name.endsWith('slide')
+    for (const [x, z] of contact[name as keyof typeof contact]) {
+      const spot = new Vector3(x, slides ? -0.012 : -DECK_HEIGHT, z).applyQuaternion(quaternion).add(position)
+      assert.ok(Math.abs(spot.x) < 0.05, `${name}: ${(spot.x * 1000).toFixed(0)} mm beside the rail`)
+      assert.ok(Math.abs(spot.y) < 0.035, `${name}: ${(spot.y * 1000).toFixed(0)} mm above the rail`)
+    }
+  }
+})
+
+test('the board has as many moves as the skates, everywhere', () => {
+  for (const stage of ['air', 'wall', 'slide', 'loop'] as const) assert.equal(BOARD_STYLES[stage].length, STYLES[stage].length, stage)
+  for (const [name, board, skates] of [['rail', BOARD_GRINDS, STYLES.rail], ['double jump', BOARD_GRABS, TRICKS], ['jump', BOARD_APEX, APEX], ['ultimate', BOARD_ULTIMATES, ULTIMATES]] as const) assert.equal(board.length, skates.length, name)
+})
+
+test('in every grab a hand is on the board', () => {
+  for (const { name, pose: shape } of BOARD_GRABS) {
+    const { position, quaternion } = stand(shape, 0)
+    const gaps = (['L', 'R'] as const).map(side => {
+      const hand = body.rig.position(`middle${side}`).clone().sub(position).applyQuaternion(quaternion.clone().invert())
+      return hand.distanceTo(new Vector3(Math.max(-DECK_WIDTH / 2, Math.min(DECK_WIDTH / 2, hand.x)), 0, Math.max(-0.4, Math.min(0.4, hand.z))))
+    })
+    assert.ok(Math.min(...gaps) < 0.07, `${name}: the hands are ${gaps.map(gap => Math.round(gap * 1000))} mm from the board`)
+  }
+})
+
+test('a hand touches down in the slides that lean on it', () => {
+  for (const { name, pose: shape } of [BOARD_STYLES.wall[2], BOARD_STYLES.slide[1]]) {
+    stand(shape, 0)
+    const height = Math.min(...(['L', 'R'] as const).map(side => body.rig.position(`middle${side}`).y))
+    assert.ok(height > 0 && height < 0.06, `${name}: the hand is ${Math.round(height * 1000)} mm above the ground`)
+  }
+})
+
+test('both feet stay on the board in every grind and grab', () => {
+  for (const [name, shape] of [...BOARD_GRINDS.flatMap(({ name, pose: shape, tap }) => [[name, shape], [name, tap.pose]] as const), ...[...BOARD_GRABS, ...BOARD_STYLES.wall.filter(style => !style.boardSpin), ...BOARD_STYLES.slide, ...BOARD_STYLES.loop].map(({ name, pose: shape }) => [name, shape] as const)]) {
+    const { front, back } = stand(shape, 0)
+    for (const { x, y, z } of [front, back]) assert.ok(Math.abs(y) < 0.012 && Math.abs(x) < DECK_WIDTH / 3 && Math.abs(z) > 0.14 && Math.abs(z) < 0.32, `${name}: a foot is at ${[x, y, z].map(v => Math.round(v * 1000))} mm on the board`)
   }
 })
 

@@ -1,6 +1,6 @@
 import { GRINDS } from '../src/clips.ts'
 import {
-  APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRIND, BOARD_LAND, BOARD_POP, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, boardFlipShape, boardPush, boardPushTime, boardTrickShape,
+  APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRABS, BOARD_GRINDS, BOARD_LAND, BOARD_POP, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, boardFlipShape, boardPush, boardPushTime, boardGrabShape,
   CARVE_RIGHT, DUCK, GRIND, LAND, LAUNCH, mix, pose, pushing, RIDE_RIGHT, smooth, STYLES, stride, strideTime, TRICK_NAMES, TRICKS, trickShape, waver, type BoardSpin, type Pose, type Style, type Trick,
 } from '../src/moves.ts'
 import type { Stage } from '../src/run.ts'
@@ -65,8 +65,6 @@ function jumped(id: string, name: string, top: Pose, spin?: BoardSpin): Move {
   return { id: `board-${id}`, name, group: BOARD_GROUP, seconds: TRICK_SECONDS, shape, speed: ROLLING, board: { spin } }
 }
 
-const [KICKFLIP, SHOVE] = BOARD_STYLES.air
-
 /** The share of a jump in which the board turns. */
 export function turnedBoard(share: number): number {
   return Math.min(1, Math.max(0, (share - 0.14) / (JUMP.down - 0.22)))
@@ -93,13 +91,15 @@ export const MOVES: readonly Move[] = [
   onBoard('crouch', 'Crouch', BOARD_CROUCH),
   onBoard('left', 'Carve left', BOARD_CARVE_LEFT, { lean: -0.9 }),
   onBoard('right', 'Carve right', BOARD_CARVE_RIGHT, { lean: 0.9 }),
-  jumped('ollie', 'Ollie', BOARD_TUCK),
-  jumped('kickflip', 'Kickflip', KICKFLIP.pose, KICKFLIP.boardSpin),
-  jumped('shove', 'Pop shove-it', SHOVE.pose, SHOVE.boardSpin),
+  ...BOARD_APEX.map((top, i) => jumped(['ollie', 'boned', 'shifty'][i], ['Ollie', 'Boned ollie', 'Shifty'][i], top)),
+  ...BOARD_STYLES.air.map(({ name, pose: top, boardSpin }) => jumped(name.replaceAll(' ', '-'), name[0].toUpperCase() + name.slice(1), top, boardSpin)),
   onBoard('slide', 'Powerslide', BOARD_SLIDE),
-  onBoard('grind', '50-50', BOARD_GRIND),
+  ...BOARD_GRINDS.map(({ name, pose: shape }) => onBoard(name, name[0].toUpperCase() + name.slice(1), shape)),
   onBoard('wall', 'Board wall ride', BOARD_RIDE_RIGHT, { tilt: 1 }),
-  { id: 'board-grab', name: 'Grab spin', group: BOARD_GROUP, seconds: TRICK_SECONDS, shape: time => boardTrickShape(time / TRICK_SECONDS), speed: ROLLING, trick: 'spin', board: {} },
+  ...(['wall', 'slide', 'loop'] as const).flatMap(stage => BOARD_STYLES[stage].map(style => ({ ...tapped(stage, style), id: `board-${stage}-${style.name.replaceAll(' ', '-')}`, group: `Skateboard, ${stage}`, board: { spin: style.boardSpin } }))),
+  ...BOARD_GRABS.map(({ trick, name, pose: grab }): Move => ({
+    id: `board-${trick}`, name: name.replace('!', ''), group: BOARD_GROUP, seconds: TRICK_SECONDS, shape: time => boardGrabShape(grab, time / TRICK_SECONDS), speed: ROLLING, trick, board: {},
+  })),
   ...TRICKS.map(flip),
   ...(['air', 'rail', 'wall', 'slide'] as const).flatMap(stage => STYLES[stage].map(style => tapped(stage, style))),
 ]
