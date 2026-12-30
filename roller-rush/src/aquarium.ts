@@ -2,6 +2,7 @@ import * as T from 'three'
 import { atmosphere, LAMP, weather } from './atmosphere.ts'
 import { METER, seeded } from './course.ts'
 import { Crowd, VISITORS } from './crowd.ts'
+import { HALL } from './headroom.ts'
 import { Jellies, type Tank } from './jellies.ts'
 import { Stamp, type Kit } from './kit.ts'
 import { loadTexture } from './library.ts'
@@ -11,27 +12,23 @@ import { FLOOR, type Frame, type Scenery } from './scenery.ts'
 import { bedAt, SeaBed } from './seabed.ts'
 import { SeaLife } from './sealife.ts'
 import { sweep } from './sweep.ts'
+import { AHEAD, Vault } from './vault.ts'
 
 const CHUNK = 20
 const STEP = 10
 const BEHIND = 12
 const MARGIN = 3
-const AHEAD = 180
 const NEAR = 64
 
-/** Cross-section of the hall, metres across the middle of the track and up from the deck. */
-const LEFT_EDGE = -4.6
+/** The floor of the gallery, in metres from the middle of the track. */
 const GALLERY_NEAR = 4.16
-const GALLERY_FAR = 10.8
-const VAULT_APEX = 9.0
-const VAULT_FOOT = -0.5
-const RIB_SPACING = 7
+const GALLERY_FAR = HALL.right
 const LEFT = Math.PI / 2
 const TOWARD_GLASS = -Math.PI / 2
 
 /** Most copies of each asset that can be inside the visible stretch at once. */
 const LIMITS: Readonly<Record<string, number>> = {
-  rib_arch: 40, lamp_jelly: 26, gallery_bench: 28, info_pillar: 22, touch_pool: 8, cylinder_tank: 18,
+  lamp_jelly: 26, gallery_bench: 28, info_pillar: 22, touch_pool: 8, cylinder_tank: 18,
   penguin_window: 6, souvenir_cart: 6, low_wall_rail: 110, rope_post: 60, planter_gallery: 16,
   banner_shark: 10, banner_ray: 10, banner_jelly: 10, banner_tank: 10,
   starfish: 60, rock_arch: 14,
@@ -42,62 +39,6 @@ const LIMITS: Readonly<Record<string, number>> = {
 function tankPosition(k: number): { s: number; across: number } {
   const random = seeded(Math.imul(k + 71000, 2654435761))
   return { s: k * CHUNK + 17.5 + random() * 2, across: 9.9 + random() * 0.4 }
-}
-
-/** The vault's cross-section, left foot to right foot: a half-ellipse, flattened at both feet. */
-function vaultProfile(): { x: number; y: number }[] {
-  const mid = (LEFT_EDGE + GALLERY_FAR) / 2, half = (GALLERY_FAR - LEFT_EDGE) / 2
-  const points: { x: number; y: number }[] = [{ x: LEFT_EDGE, y: VAULT_FOOT }]
-  const steps = 22
-  for (let i = 0; i <= steps; i++) {
-    const a = Math.PI * i / steps
-    points.push({ x: mid - Math.cos(a) * half, y: Math.max(Math.sin(a) * VAULT_APEX, VAULT_FOOT) })
-  }
-  points.push({ x: GALLERY_FAR, y: FLOOR })
-  return points
-}
-
-function stripsOf(points: readonly { x: number; y: number }[]): { x1: number; y1: number; x2: number; y2: number }[] {
-  const strips: { x1: number; y1: number; x2: number; y2: number }[] = []
-  for (let i = 0; i < points.length - 1; i++) strips.push({ x1: points[i].x, y1: points[i].y, x2: points[i + 1].x, y2: points[i + 1].y })
-  return strips
-}
-
-const VAULT_STRIPS = stripsOf(vaultProfile())
-
-/** Glass that must not hide the sea behind it: a fresnel sheet that reflects the water above and the ribs,
- * with faint panel joints, bubbles and drops. Colour and fog come from the shared sky model. */
-function glassMaterial(uniforms: Record<string, T.IUniform>): T.Material {
-  const material = weather(new T.MeshStandardMaterial({ color: 0xcdeeea, roughness: 0.04, metalness: 0.0, side: T.DoubleSide }), {
-    key: 'aquarium-glass', uniforms,
-    fragmentPars: 'uniform sampler2D uGrunge;',
-    surface: /* glsl */`
-      vec3 worldNormal = inverseTransformDirection(normalize(vNormal), viewMatrix);
-      vec3 viewDir = normalize(cameraPosition - vWorld);
-      float facing = clamp(dot(viewDir, worldNormal), 0.0, 1.0);
-      // Almost clear head-on; only the steepest grazing angles turn it into a mirror.
-      float fresnel = 0.02 + 0.55 * pow(1.0 - facing, 7.0);
-      vec3 reflected = reflect(-viewDir, worldNormal);
-      vec3 sky = skyGradient(reflected);
-      float along = -vWorld.z;
-      float rib = (1.0 - smoothstep(0.0, 0.12, abs(mod(along + ${(RIB_SPACING / 2).toFixed(2)}, ${RIB_SPACING.toFixed(2)}) - ${(RIB_SPACING / 2).toFixed(2)})));
-      float band = (1.0 - smoothstep(0.0, 0.06, abs(mod(vWorld.y + 0.9, 1.8) - 0.9)));
-      float joints = max(rib * 0.25, band * 0.12);
-      vec3 speck = texture2D(uGrunge, vWorld.xz * 1.8 + vWorld.y * 0.6).rgb;
-      float drop = smoothstep(0.82, 0.98, speck.g) * 0.4;
-      // A faint tint only, so the reef beyond stays the main thing in view.
-      diffuseColor.rgb = mix(vec3(1.0), vec3(0.86, 0.97, 0.96), joints * 0.6 + drop * 0.3);
-      surfaceRoughness = clamp(0.04 + joints * 0.2 + drop * 0.25, 0.02, 0.4);
-      occlusion = 1.0;
-      glow = ripplesAt(vWorld) * uRipples * vec3(0.55, 0.95, 0.9) * 0.3;
-      diffuseColor.rgb = mix(diffuseColor.rgb, sky, clamp(fresnel * 1.3 + drop * 0.2, 0.0, 0.7));
-      // Real transparency, not the screen-space mirror (that one assumes flat horizontal ground).
-      diffuseColor.a = clamp(fresnel * 0.7 + joints * 0.12 + drop * 0.1 + 0.05, 0.0, 0.85);
-    `,
-  })
-  material.transparent = true
-  material.depthWrite = false
-  return material
 }
 
 /** Dark polished floor with glowing guide lines toward the glass, and the gentle play of caustics. */
@@ -156,14 +97,13 @@ function disposePanels(root: T.Group, panels: Panel[]): void {
  * to the right, a reef outside the glass to the left, and the open sea pressing in from every side. */
 export class Aquarium implements Scenery {
   readonly root = new T.Group()
-  private readonly glass: T.Material
+  private readonly vault: Vault
   private readonly gallery: T.Material
   private readonly stamps = new Map<string, Stamp>()
-  private readonly vaultPanels: Panel[] = []
   private readonly galleryPanels: Panel[] = []
   private readonly crowd: Crowd
   private readonly life: SeaLife
-  private readonly jellies = new Jellies(tanksBetween)
+  private readonly jellies: Jellies
   private readonly bed: SeaBed
   private readonly shaftMesh: T.Mesh
   private readonly shaftTop: T.InstancedBufferAttribute
@@ -173,13 +113,14 @@ export class Aquarium implements Scenery {
   private start = Number.NaN
   private stretch: Stretch = { from: 0, to: 0 }
 
-  private constructor(kit: Kit, life: SeaLife, sand: T.Texture, sandNormal: T.Texture, grunge: T.Texture) {
-    this.glass = glassMaterial({ uGrunge: { value: grunge } })
+  private constructor(kit: Kit, sand: T.Texture, sandNormal: T.Texture, grunge: T.Texture) {
+    this.vault = new Vault(kit, grunge)
     this.gallery = galleryMaterial({ uGrunge: { value: grunge } })
     this.bed = new SeaBed(sand, sandNormal, grunge)
     this.crowd = new Crowd(kit, FLOOR, VISITORS)
-    this.life = life
-    this.root.add(this.bed.root, life.root, this.jellies.root, this.crowd.root)
+    this.life = new SeaLife(kit, this.vault.rise)
+    this.jellies = new Jellies(tanksBetween, this.vault.rise)
+    this.root.add(this.vault.root, this.bed.root, this.life.root, this.jellies.root, this.crowd.root)
     for (const [name, limit] of Object.entries(LIMITS)) this.stamps.set(name, new Stamp(kit.asset(name), limit, this.root))
     this.shaftMesh = shaftField()
     const geometry = this.shaftMesh.geometry
@@ -191,24 +132,26 @@ export class Aquarium implements Scenery {
   }
 
   static async load(kit: Kit): Promise<Aquarium> {
-    const [life, , sand, sandNormal, grunge] = await Promise.all([
-      SeaLife.load(kit),
-      kit.add(['aquarium', 'people'], ['aquarium_signs', 'aquarium_leaf']),
+    const [, sand, sandNormal, grunge] = await Promise.all([
+      kit.add(['aquarium', 'oceanarium', 'sealife', 'people'], ['aquarium_signs', 'aquarium_leaf', 'oceanarium_signs']),
       loadTexture('sand_c', 'color', true),
       loadTexture('sand_n', 'data', true),
       loadTexture('grunge', 'data', true),
     ])
-    return new Aquarium(kit, life, sand, sandNormal, grunge)
+    return new Aquarium(kit, sand, sandNormal, grunge)
   }
 
   update(frame: Frame): void {
     const { s, time, stretch } = frame
-    this.life.update(frame)
-    this.jellies.update(frame)
     const start = Math.floor((s - BEHIND) / STEP) * STEP
     if (stretch !== this.stretch) this.move(stretch)
-    if (start !== this.start) this.lay(start, s + AHEAD)
+    const fresh = start !== this.start
+    if (fresh) this.lay(start, s + AHEAD)
     else this.bed.update()
+    this.vault.update(frame, start, this.nearEnd, fresh)
+    // Both keep above the roof.
+    this.life.update(frame)
+    this.jellies.update(frame)
     this.crowd.stroll(Math.max(s - BEHIND, stretch.from + MARGIN), Math.min(s + AHEAD, stretch.to - MARGIN), time, this.nearEnd)
     this.placeShafts(s)
   }
@@ -216,7 +159,6 @@ export class Aquarium implements Scenery {
   private move(stretch: Stretch): void {
     this.stretch = stretch
     this.start = Number.NaN
-    disposePanels(this.root, this.vaultPanels)
     disposePanels(this.root, this.galleryPanels)
   }
 
@@ -231,10 +173,9 @@ export class Aquarium implements Scenery {
     for (const stamp of this.stamps.values()) stamp.clear()
     this.crowd.clear(Math.max(start, from + MARGIN), to - MARGIN)
     this.bed.lay(start, end, this.stretch)
-    this.keep(this.vaultPanels, chunk, last)
     this.keep(this.galleryPanels, chunk, last)
     for (let k = chunk; k <= last; k++) {
-      if (!this.vaultPanels.some(p => p.chunk === k)) this.pave(k)
+      if (!this.galleryPanels.some(p => p.chunk === k)) this.pave(k)
       this.furnish(k)
     }
     for (const stamp of this.stamps.values()) stamp.commit()
@@ -253,11 +194,6 @@ export class Aquarium implements Scenery {
   private pave(k: number): void {
     const start = Math.max(k * CHUNK, this.stretch.from), end = Math.min((k + 1) * CHUNK, this.stretch.to)
     if (end <= start) return
-    const vault = new T.Mesh(sweep(start * METER, end * METER, () => 0, VAULT_STRIPS, [0, 0, 0, 0], 1), this.glass)
-    vault.position.z = -start
-    vault.renderOrder = 10
-    this.vaultPanels.push({ mesh: vault, chunk: k })
-    this.root.add(vault)
     const gallery = new T.Mesh(sweep(start * METER, end * METER, () => 0, [{ x1: GALLERY_NEAR, y1: FLOOR, x2: GALLERY_FAR, y2: FLOOR }], [0, 0, 0, 0], 2), this.gallery)
     gallery.position.z = -start
     gallery.receiveShadow = true
@@ -304,7 +240,6 @@ export class Aquarium implements Scenery {
   private furnish(k: number): void {
     const start = k * CHUNK
     const random = seeded(Math.imul(k + 70000, 2654435761))
-    for (let i = 0; i < CHUNK / RIB_SPACING; i++) this.put('rib_arch', start + i * RIB_SPACING, 0)
     for (let i = 0; i < CHUNK / LAMP.spacing; i++) this.put('lamp_jelly', start + LAMP.offset + i * LAMP.spacing, LAMP.across)
     this.gallery_(k, start, random)
     this.reef(start, random)
@@ -366,9 +301,9 @@ const SHAFT_LENGTH = 16
 /** Where the light shafts live: outside the near and far glass, and a few above the roof. Never
  * inside the hall itself, so they never compete with the reef or the gallery for attention. */
 const SHAFT_ZONES: readonly { acrossMin: number; acrossMax: number; topY: number; spacing: number; count: number }[] = [
-  { acrossMin: -22, acrossMax: -7, topY: VAULT_APEX + 1.5, spacing: 20, count: 5 },
-  { acrossMin: 13, acrossMax: 20, topY: VAULT_APEX + 1.5, spacing: 20, count: 5 },
-  { acrossMin: -2, acrossMax: 4, topY: VAULT_APEX + 8, spacing: 34, count: 4 },
+  { acrossMin: -22, acrossMax: -7, topY: HALL.apex + 1.5, spacing: 20, count: 5 },
+  { acrossMin: 13, acrossMax: 20, topY: HALL.apex + 1.5, spacing: 20, count: 5 },
+  { acrossMin: -2, acrossMax: 4, topY: HALL.apex + 8, spacing: 34, count: 4 },
 ]
 
 /** One instanced mesh, one draw call: 14 flat quads that turn around their own long axis to always

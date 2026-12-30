@@ -74,7 +74,7 @@ export class World {
   private async build(venue: Venue, camera: T.Camera, prepare: (root: T.Object3D) => Promise<void>): Promise<void> {
     const [scenery] = await Promise.all([this.scenery(venue), this.gadgets.equip(venue)])
     // Some of it is only made when it comes into view, and nothing may be new to the graphics chip by then.
-    scenery.update({ s: 0, time: 0, dt: 0, camera, stretch: legStretch(0), lift: () => 0, gaps: () => [] })
+    scenery.update({ s: 0, time: 0, dt: 0, camera, stretch: legStretch(0), lift: () => 0, gaps: () => [], peaks: () => [] })
     scenery.root.visible = false
     this.tunnel.furnish(venue, this.kit)
     this.root.add(scenery.root)
@@ -146,7 +146,7 @@ export class World {
   }
 
   /** `s` is where she is, in metres along the course. */
-  update(s: number, time: number, dt: number, camera: T.Camera, lift: Frame['lift'], gaps: Frame['gaps']): void {
+  update(s: number, time: number, dt: number, camera: T.Camera, { lift, gaps, peaks }: Pick<Frame, 'lift' | 'gaps' | 'peaks'>): void {
     const eye = -camera.position.z
     if (this.built === this.leg && eye > tunnelAfter(this.leg).from + EXCHANGE) this.enter(this.leg + 1)
     if (this.built !== this.leg && s > tunnelAfter(this.leg).from - SIGHT) {
@@ -159,7 +159,7 @@ export class World {
     // Before the exchange the curtain hides that there is nothing behind it.
     this.tunnel.veil(this.built === this.leg ? 1 : 1 - this.adapted)
     this.light(s, time)
-    this.places.get(this.route[this.leg])!.scenery.update({ s, time, dt, camera, stretch: this.stretch, lift, gaps })
+    this.places.get(this.route[this.leg])!.scenery.update({ s, time, dt, camera, stretch: this.stretch, lift, gaps, peaks })
   }
 
   private light(s: number, time: number): void {

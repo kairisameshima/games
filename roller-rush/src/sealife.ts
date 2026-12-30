@@ -7,8 +7,9 @@ import type { Stretch } from './route.ts'
 import type { Frame, Scenery } from './scenery.ts'
 import { bedAt } from './seabed.ts'
 
-/** Metres from the middle of the track. Nothing swims where the hall is: between the two walls below the roof. */
-export const HALL = { left: -4.8, right: 11.2, roof: 9.6 }
+/** Metres by which the roof of the hall is higher at a point of the course than on flat ground. */
+export type Rise = (s: number) => number
+
 /** Up to this far ahead animals are drawn in full and throw shadows. */
 const NEAR = 24
 /** Metres over which they fade in and out where a place begins and ends. */
@@ -194,6 +195,8 @@ class Patrol {
 
 /** The great ones: a whale shark that passes beside her and then above her, rays in the light over the roof, turtles, and now and then a sunfish. */
 class Giants {
+  /** Metres before and behind an animal at which it looks how high the roof is, so that it climbs in good time. */
+  private static readonly FORESIGHT = [-14, -7, 0, 7, 14] as const
   /** Seconds between two visits of the whale shark, and how long one takes. */
   private static readonly VISIT = 44
   private static readonly STAY = 30
@@ -202,8 +205,10 @@ class Giants {
   private readonly turtle: Kind
   private readonly sunfish: Kind
   private readonly barracuda: Kind
+  private readonly rise: Rise
 
-  constructor(kit: Kit, root: T.Object3D) {
+  constructor(kit: Kit, root: T.Object3D, rise: Rise) {
+    this.rise = rise
     this.whale = new Kind(kit, 'whale_shark', 1, 0, 2.6, root)
     this.manta = new Kind(kit, 'manta', 3, 0.05, 2, root)
     this.turtle = new Kind(kit, 'turtle', 4, 0.35, 1.2, root)
@@ -221,6 +226,11 @@ class Giants {
     for (const kind of kinds) kind.end()
   }
 
+  /** Metres by which something that swims above the roof has to be higher at a point. */
+  private over(s: number): number {
+    return Math.max(...Giants.FORESIGHT.map(ahead => this.rise(s + ahead)))
+  }
+
   private visit({ s, time }: Frame): void {
     const { VISIT, STAY } = Giants, turn = Math.floor((time + 21) / VISIT), t = ((time + 21) % VISIT) / STAY
     // It comes up quickly, glides for a long while where the camera sees it best, even on a narrow phone, and falls back.
@@ -228,7 +238,7 @@ class Giants {
     if (t < 1) {
       const above = turn % 2 === 1
       // Beside her it comes close to the glass and leaves again. Above her it crosses from left to right.
-      const spot = above ? { across: -17 + 25 * t, height: 12.7 + 0.6 * Math.sin(t * 5), yaw: -0.2, roll: 0.1 } : { across: -17.5 + 7.6 * Math.sin(Math.PI * Math.min(1, t * 1.15)), height: 3 + 1.4 * Math.cos(t * 4), yaw: -0.16 * Math.cos(Math.PI * t), roll: 0.08 * Math.sin(t * 6) }
+      const spot = above ? { across: -17 + 25 * t, height: 13.9 + this.over(s + ahead) + 0.6 * Math.sin(t * 5), yaw: -0.2, roll: 0.1 } : { across: -17.5 + 7.6 * Math.sin(Math.PI * Math.min(1, t * 1.15)), height: 3 + 1.4 * Math.cos(t * 4), yaw: -0.16 * Math.cos(Math.PI * t), roll: 0.08 * Math.sin(t * 6) }
       this.whale.put({ s: s + ahead, pitch: 0.04 * Math.cos(t * 5), size: 1.15, ...spot }, 1, 0)
     }
     const far = wrap(140 - time * 2.6, -20, 190)
@@ -238,9 +248,9 @@ class Giants {
   private soar({ s, time }: Frame): void {
     for (let i = 0; i < 3; i++) {
       // Wide loops over the roof, banked like gliders.
-      const a = time * 0.19 + i * 2.2, dAcross = -12 * 0.19 * Math.sin(a), dAhead = 21 * 0.31 * Math.cos(a * 1.63 + i)
+      const a = time * 0.19 + i * 2.2, dAcross = -12 * 0.19 * Math.sin(a), dAhead = 21 * 0.31 * Math.cos(a * 1.63 + i), at = s + 27 + 21 * Math.sin(a * 1.63 + i)
       this.manta.put({
-        s: s + 27 + 21 * Math.sin(a * 1.63 + i), across: -1 + 12 * Math.cos(a), height: 12.1 + i * 0.7 + 0.5 * Math.sin(a * 2.3),
+        s: at, across: -1 + 12 * Math.cos(a), height: 12.9 + this.over(at) + i * 0.7 + 0.5 * Math.sin(a * 2.3),
         yaw: -Math.atan2(dAcross, 9 + dAhead), pitch: 0.06 * Math.cos(a * 2.3), roll: -0.42 * Math.cos(a), size: 0.95 + i * 0.12,
       }, 1, i * 0.33)
     }
@@ -250,7 +260,7 @@ class Giants {
     for (let i = 0; i < 4; i++) {
       const ahead = wrap(i * 29 + 12 - time * (2.6 + i * 0.35), -12, 98), sway = time * 0.33 + i * 1.7, over = i === 2
       this.turtle.put({
-        s: s + ahead, across: over ? -2 + 4 * Math.sin(sway * 0.6) : -7.3 - i * 0.9 - 0.7 * Math.sin(sway), height: over ? 11 + 0.4 * Math.sin(sway) : 4.2 + i * 0.7 + 0.9 * Math.sin(sway * 1.2),
+        s: s + ahead, across: over ? -2 + 4 * Math.sin(sway * 0.6) : -7.3 - i * 0.9 - 0.7 * Math.sin(sway), height: over ? 12 + this.over(s + ahead) + 0.4 * Math.sin(sway) : 4.2 + i * 0.7 + 0.9 * Math.sin(sway * 1.2),
         yaw: 0.2 * Math.cos(sway), pitch: 0.16 * Math.cos(sway * 1.2), roll: 0.16 * Math.sin(sway * 1.2), size: 1.35 + 0.12 * i,
       }, 0.9 + 0.1 * i, i * 0.29)
     }
@@ -271,13 +281,8 @@ export class SeaLife implements Scenery {
   readonly root = new T.Group()
   private readonly groups: readonly { update(frame: Frame): void }[]
 
-  private constructor(kit: Kit) {
-    this.groups = [new Stream(kit, this.root), new Tornado(kit, this.root), new Reef(kit, this.root), new Patrol(kit, this.root), new Giants(kit, this.root)]
-  }
-
-  static async load(kit: Kit): Promise<SeaLife> {
-    await kit.add(['sealife'], [])
-    return new SeaLife(kit)
+  constructor(kit: Kit, rise: Rise) {
+    this.groups = [new Stream(kit, this.root), new Tornado(kit, this.root), new Reef(kit, this.root), new Patrol(kit, this.root), new Giants(kit, this.root, rise)]
   }
 
   update(frame: Frame): void {

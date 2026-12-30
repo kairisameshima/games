@@ -13,13 +13,13 @@ import { Glow } from './glow.ts'
 import { Kit } from './kit.ts'
 import { loadTexture } from './library.ts'
 import type { Outfit, OutfitId } from './outfits.ts'
+import { gapsOf, liftAt, peaksOf } from './outline.ts'
 import { Pace } from './pace.ts'
 import { center } from './path.ts'
 import { Performer, type Still } from './performer.ts'
 import { Pipeline, type Extras, type Look } from './pipeline.ts'
 import { clamp, groundAt, HEIGHT, LANE_WIDTH, METER } from './course.ts'
 import type { Venue } from './route.ts'
-import type { Gap } from './scenery.ts'
 import type { Cue, Run } from './run.ts'
 import { heroFill, Skater } from './skater.ts'
 import type { Clothing } from './underlayer.ts'
@@ -240,6 +240,11 @@ export class ChaseView {
     this.world.reset(venue)
   }
 
+  /** What a leg of the run shows. */
+  placeAt(leg: number): Venue {
+    return this.world.venueAt(leg)
+  }
+
   /** Where she is, for whatever should fit the place. It is dry where a floor lies below the track instead of water. */
   whereabouts(run: Run): { venue: Venue; tunnel: boolean; dry: boolean } {
     return { venue: this.world.venue, tunnel: this.world.inTunnel(run.x / METER), dry: this.world.dry }
@@ -458,20 +463,6 @@ export class ChaseView {
     return this.performer.style
   }
 
-  /** Metres by which the track is higher than the ground at a point of the course. */
-  private lift(run: Run, s: number): number {
-    const x = s * METER, deck = run.course.decks.find(({ end }) => end >= x)
-    return deck ? Math.max(0, -groundAt(deck, Math.max(x, deck.start)) / HEIGHT) : 0
-  }
-
-  /** The gaps between the decks, for whatever stands around them. */
-  private gaps({ course: { decks, boards } }: Run): Gap[] {
-    return decks.slice(1).map((next, i): Gap => {
-      const { end } = decks[i]
-      return { from: end / METER, to: next.start / METER, height: -next.y / HEIGHT, wall: boards.find(board => board.start < next.start && board.end > end)?.side ?? 0 }
-    }).filter(({ from, to }) => to > from)
-  }
-
   private mark(run: Run): void {
     const { marker } = this.effects
     marker.visible = false
@@ -533,7 +524,7 @@ export class ChaseView {
   private picture(run: Run, time: number, dt: number): void {
     const { camera, performer, look, effects } = this
     const s = run.x / METER
-    this.world.update(s, time, dt, camera.lens, at => this.lift(run, at), () => this.gaps(run))
+    this.world.update(s, time, dt, camera.lens, { lift: at => liftAt(run.course, at), gaps: () => gapsOf(run.course), peaks: () => peaksOf(run.course) })
     this.sun.position.copy(keyDirection)
     this.sun.color.copy(keyColor)
     this.water.follow(camera.lens)
@@ -543,7 +534,7 @@ export class ChaseView {
     performer.palms(this.palms)
     this.glow.update(run, dt, performer.travel(run.speed / METER), atmosphere.uFeet.value, this.palms, performer.outfit.trail)
     this.track.update(run, time)
-    this.gadgets.update(run, time, dt, leg => this.world.venueAt(leg))
+    this.gadgets.update(run, time, dt, leg => this.placeAt(leg))
     if (Math.random() < dt * GLITTER_RATE) {
       const spot = goldenSpot(run)
       if (spot) effects.twinkle(spot, GOLD)

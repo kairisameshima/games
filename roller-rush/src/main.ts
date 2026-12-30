@@ -100,7 +100,7 @@ const versionLabel = element('#version')
 const clothingButton = element<HTMLButtonElement>('#clothing')
 
 let mode: Mode = 'loading'
-let run = new Run(7)
+let run: Run
 let clock = 0
 let last = 0
 let accumulated = 0
@@ -354,6 +354,8 @@ async function pickVenue(next: Venue): Promise<void> {
   save('venue', next)
   await draw(true)
   await view.visit(venue)
+  // The course of the old one leads through other places.
+  begin(true)
   render(0)
   frameTitle()
   // Behind the curtain the player may have chosen a third one, which then follows by itself.
@@ -402,6 +404,7 @@ function enter(next: Mode): void {
 /** Sets up a new run, behind the title or right away. */
 function begin(title: boolean, chill = false): void {
   run = new Run(Math.floor(Math.random() * 4294967296), venue, chill)
+  run.course.placeAt = leg => view.placeAt(leg)
   document.body.classList.toggle('chill', chill)
   view.reset(title)
   hud.reset()
@@ -929,6 +932,7 @@ document.addEventListener('visibilitychange', () => {
     quiet()
   }
 })
+begin(true)
 mode = 'ready'
 // The first frame compiles every shader. Drawn now, the wait falls behind the loading bar and not on a frozen title.
 render(0)

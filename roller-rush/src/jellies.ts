@@ -4,17 +4,18 @@ import { seeded } from './course.ts'
 import { handheld } from './device.ts'
 import { center } from './path.ts'
 import type { Frame, Scenery } from './scenery.ts'
-import { HALL } from './sealife.ts'
+import { HALL } from './headroom.ts'
+import type { Rise } from './sealife.ts'
 
 /** Glass cylinder in the gallery: the middle of its floor, and its size in metres. */
 export type Tank = { position: T.Vector3; radius: number; height: number }
 
 type Swarm = { across: readonly [from: number, to: number]; height: readonly [from: number, to: number]; count: number; size: readonly [from: number, to: number] }
 
-/** Around the hall: over the reef, above the roof and beyond the gallery. Across and height are metres from the middle of the deck, a size is the radius of a bell. */
+/** Around the hall: over the reef, above the roof and beyond the gallery. Across and height are metres from the middle of the deck, a size is the radius of a bell. Where the roof rises, all of them spread out upward with it. */
 const SWARMS: readonly Swarm[] = [
   { across: [HALL.left - 12, HALL.left - 2.4], height: [0.5, 9.5], count: 46, size: [0.32, 0.85] },
-  { across: [-9, 14], height: [HALL.roof + 2.2, HALL.roof + 6], count: 30, size: [0.45, 1.1] },
+  { across: [-9, 14], height: [HALL.apex + 1.8, HALL.apex + 5.4], count: 30, size: [0.45, 1.1] },
   { across: [HALL.right + 3, HALL.right + 11], height: [0.5, 8.5], count: 22, size: [0.35, 0.8] },
 ]
 /** Metres behind and ahead of her that they fill, and how fast they fall behind, in metres per second. Slower than she skates, so that each one stays in sight for a while. */
@@ -200,6 +201,7 @@ export class Jellies implements Scenery {
   private readonly water: T.InstancedMesh
   private readonly drifters: readonly Drifter[]
   private readonly tanksBetween: (from: number, to: number) => readonly Tank[]
+  private readonly rise: Rise
   private readonly matrix = new T.Matrix4()
   private readonly at = new T.Vector3()
   private readonly turn = new T.Quaternion()
@@ -207,8 +209,9 @@ export class Jellies implements Scenery {
   private readonly size = new T.Vector3()
   private count = 0
 
-  constructor(tanksBetween: (from: number, to: number) => readonly Tank[]) {
+  constructor(tanksBetween: (from: number, to: number) => readonly Tank[], rise: Rise) {
     this.tanksBetween = tanksBetween
+    this.rise = rise
     const random = seeded(97), between = ([from, to]: readonly [number, number]): number => from + (to - from) * random()
     this.drifters = SWARMS.flatMap(swarm => Array.from({ length: Math.round(swarm.count * FEWER) }, () => ({
       swarm, ahead: random() * (RANGE.ahead + RANGE.behind), across: between(swarm.across), height: between(swarm.height), pace: DRIFT.slowest + (DRIFT.fastest - DRIFT.slowest) * random(),
@@ -240,7 +243,7 @@ export class Jellies implements Scenery {
       const along = s - RANGE.behind + (((ahead - time * pace) % span) + span) % span
       // They come and go one by one, and none pops up at the far end.
       const strength = T.MathUtils.smoothstep(out - rank, 0, 0.12) * T.MathUtils.smoothstep(s + RANGE.ahead - along, 0, 16) * T.MathUtils.smoothstep(Math.min(along - stretch.from, stretch.to - along), 0, EDGE)
-      if (strength > 0.01) this.put(along, across + 0.5 * Math.sin(time * 0.21 + lean), height + 0.6 * Math.sin(time * 0.33 + phase * 6.283), size, 0.24, lean + time * 0.1, [speed, phase, arms, strength], color)
+      if (strength > 0.01) this.put(along, across + 0.5 * Math.sin(time * 0.21 + lean), height * (1 + this.rise(along) / HALL.apex) + 0.6 * Math.sin(time * 0.33 + phase * 6.283), size, 0.24, lean + time * 0.1, [speed, phase, arms, strength], color)
     }
     const tanks = this.tanksBetween(Math.max(s - RANGE.behind, stretch.from), Math.min(s + RANGE.ahead * 1.6, stretch.to)).slice(0, TANKS)
     this.water.count = tanks.length

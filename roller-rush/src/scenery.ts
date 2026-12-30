@@ -7,6 +7,9 @@ export const FLOOR = -0.48
 /** A gap in the track, in metres along the course. `height` is the one of the deck behind it, and `wall` the side on which she rides a wall over it, or 0. */
 export type Gap = { from: number; to: number; height: number; wall: -1 | 0 | 1 }
 
+/** A point of something that leads above the decks, or of her flight through the air: metres along the course, and how high it reaches there. */
+export type Peak = { s: number; top: number }
+
 /** What the scenery needs to know in every frame. */
 export type Frame = {
   /** Where she is, in metres along the course. */
@@ -20,6 +23,8 @@ export type Frame = {
   lift: (s: number) => number
   /** The gaps between here and as far as the course is known. */
   gaps: () => readonly Gap[]
+  /** Everything above the decks as far as the course is known, in points a few metres apart, for whatever has a roof. */
+  peaks: () => readonly Peak[]
 }
 
 /** Everything around the track in one venue. */

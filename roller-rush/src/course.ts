@@ -88,9 +88,9 @@ const LOOP_TAIL = 0.3
 const HELIX = { radius: 8, height: 350, span: 2.2, twice: 24 }
 /** A corkscrew: its radius in metres, the seconds that a turn should take, the most metres that it may take, and the speeds in metres per second between which it has two. Beyond that two would not fit between the tunnels. */
 const CORKSCREW = { radius: 3.4, time: 2.3, longest: 66, twice: { from: 17, to: 28 } }
-/** How high above the ground the track may climb in each place. In the glass tunnel of the aquarium it stays flat. */
-const CEILING: Readonly<Record<Venue, number>> = { pier: 950, school: 450, aquarium: 0, brooklyn: 450 }
-/** What needs more height than the glass tunnel has. */
+/** How high above the ground the track may climb in each place. In the aquarium a glass roof has to rise along with it. */
+const CEILING: Readonly<Record<Venue, number>> = { pier: 950, school: 450, aquarium: 330, brooklyn: 450 }
+/** What needs height above the track, and room for it in the plan of a stretch. */
 const TOWERING: ReadonlySet<Exit> = new Set(['mega', 'loop', 'helix', 'corkscrew'])
 /** Seconds that a climb takes and how steep it is on average, and the least seconds of a dive and what it takes for every unit of height. */
 const CLIMB = { time: 1.6, grade: 0.52 }
@@ -283,7 +283,8 @@ export class Course {
   /** Height of the track where it is being built, and its hills so far. */
   private y = 0
   private slopes: Slope[] = []
-  private readonly first: Venue
+  /** What a leg shows. The world knows better than the plan, because it leaves out a place that has not arrived in time. */
+  placeAt: (leg: number) => Venue
   /** The pace never goes up, and there are no stars. */
   private readonly chill: boolean
   /** The helix behind the last deck, if there is one. */
@@ -291,7 +292,7 @@ export class Course {
 
   /** `first` is the place where the course begins. */
   constructor(seed: number, first: Venue, chill = false) {
-    this.first = first
+    this.placeAt = leg => venueOf(leg, first)
     this.chill = chill
     this.random = seeded(seed)
     this.fortune = seeded(seed ^ 0x2f6e2b1)
@@ -385,7 +386,7 @@ export class Course {
 
   /** Height at which the next deck starts. On high ground a gap may end far below. */
   private level({ end, exit }: Deck, id: number, { calm }: Tempo): number {
-    if (id < 3 || this.ceiling(end) === 0 || this.begins(end)) return 0
+    if (id < 3 || this.begins(end)) return 0
     if (exit === 'helix') return this.y - this.winding!.rise
     // Tunnels lie on the ground, and so does what follows them.
     if (tunnelDeck(legAt(end / METER)).start - end < calm * DECK_ROOM) return 0
@@ -395,7 +396,7 @@ export class Course {
   }
 
   private venueAt(x: number): Venue {
-    return venueOf(legAt(x / METER), this.first)
+    return this.placeAt(legAt(x / METER))
   }
 
   private ceiling(x: number): number {
@@ -418,14 +419,14 @@ export class Course {
   private waiting(x: number): number | null {
     const late = this.late.filter(exit => !TOWERING.has(exit) || this.raised !== legAt(x / METER))
     if (late.some(exit => this.suits(exit))) return 0
-    return this.ceiling(x) > 0 && late.some(exit => TOWERING.has(exit)) ? 1 : null
+    return late.some(exit => TOWERING.has(exit)) ? 1 : null
   }
 
-  /** Every stretch with room above it gets something big, or fast runs would have none: all of it needs more track the faster she is. */
+  /** Every stretch gets something big, or fast runs would have none: all of it needs more track the faster she is. */
   private plan(leg: number): void {
-    if (leg === this.planned || CEILING[venueOf(leg, this.first)] === 0) return
+    if (leg === this.planned) return
     this.planned = leg
-    const kinds: Exit[] = venueOf(leg, this.first) === 'pier' ? ['mega', 'helix', 'loop', 'corkscrew'] : ['corkscrew', 'mega', 'loop']
+    const kinds: Exit[] = this.placeAt(leg) === 'pier' ? ['mega', 'helix', 'loop', 'corkscrew'] : ['corkscrew', 'mega', 'loop']
     if (!this.late.some(exit => kinds.includes(exit))) this.late.push(kinds[this.bigs++ % kinds.length])
   }
 
@@ -439,7 +440,7 @@ export class Course {
   private suits(exit: Exit): boolean {
     const x = this.decks.at(-1)!.end, venue = this.venueAt(x)
     if (this.begins(x) && (exit === 'ramp' || TOWERING.has(exit))) return false
-    return exit === 'helix' ? venue === 'pier' : venue !== 'aquarium' || !TOWERING.has(exit)
+    return exit !== 'helix' || venue === 'pier'
   }
 
   private choose(id: number, before: Exit): Exit {

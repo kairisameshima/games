@@ -17,7 +17,6 @@ OUT = ASSETS / 'aquarium.glb'
 TAU = 2 * math.pi
 
 # --------------------------------------------------------------------- palette --
-STEEL = srgb(0x9FB2BE)
 STEEL_DARK = srgb(0x3A4650)
 STEEL_DARKER = srgb(0x1E262C)
 GLOW_TEAL = srgb(0x6BFBEF)
@@ -28,7 +27,6 @@ WRECK_WOOD = srgb(0x4B382A)
 WRECK_WOOD_DARK = srgb(0x2A1F16)
 RUST = srgb(0xC1552E)
 RUST_DARK = srgb(0x7A3620)
-BONE = srgb(0xE9E2D0)
 WHITE = srgb(0xFFFFFF)
 
 CORAL_MAGENTA = srgb(0xE23D9C)
@@ -107,49 +105,6 @@ def wavy_rings(length: float, amp: float, waves: float, depth: float, thickness:
 
 
 # ============================================================== structural --
-
-def rib_arch(name: str = 'rib_arch') -> bpy.types.Object:
-    """One steel rib of the vault, from the near footing beside the track to the gallery's back wall:
-    a slim double profile in brushed steel with a continuous cyan light on the inner edge, joined to its
-    neighbours (7 m away) by three longitudinal beams that meet theirs halfway."""
-    build = Build(name)
-    gallery_floor = -0.48  # matches the shared FLOOR constant (src/scenery.ts)
-    half_span = 3.5  # half of RIB_SPACING, so beam stubs from neighbours meet in the middle
-    steps = 40
-    profile = []
-    arch_pts = [
-        (-4.75, -0.65), (-4.75, 1.5), (-4.05, 3.55), (-2.55, 5.6), (-0.75, 7.15),
-        (1.3, 8.15), (3.5, 8.6), (5.7, 8.5), (7.6, 7.75), (9.15, 6.3), (10.2, 4.3), (10.75, 2.0), (10.85, gallery_floor),
-    ]
-    total = sum(math.hypot(arch_pts[i + 1][0] - arch_pts[i][0], arch_pts[i + 1][1] - arch_pts[i][1]) for i in range(len(arch_pts) - 1))
-    profile.append(arch_pts[0])
-    for i in range(len(arch_pts) - 1):
-        x0, z0 = arch_pts[i]
-        x1, z1 = arch_pts[i + 1]
-        seg = math.hypot(x1 - x0, z1 - z0)
-        n = max(1, round(steps * seg / total))
-        for k in range(1, n + 1):
-            t = k / n
-            profile.append((x0 + (x1 - x0) * t, z0 + (z1 - z0) * t))
-    for sign, off in ((-1, -0.055), (1, 0.055)):
-        path = [Vector((x, off, z)) for x, z in profile]
-        build.tube('steel', STEEL, path, radius=0.045, steps=8, caps=True)
-    # Cross-ties between the two rails, every few points.
-    for i in range(0, len(profile), 6):
-        x, z = profile[i]
-        build.box('steel', STEEL_DARK, (x, 0, z), (0.02, 0.15, 0.03), bevel=0.006)
-    light_path = [Vector((x, -0.12, z)) for x, z in profile]
-    build.tube('lamp', GLOW_TEAL, light_path, radius=0.026, steps=6, caps=True)
-    for x, z in (profile[0], profile[-1]):
-        build.box('steel', STEEL_DARKER, (x, 0, z - 0.1), (0.5, 0.5, 0.22), bevel=0.02)
-    # Three longitudinal beams, one near each foot and one at the apex, reaching halfway to the next rib.
-    for frac in (0.06, 0.5, 0.94):
-        idx = min(len(profile) - 1, int(frac * (len(profile) - 1)))
-        x, z = profile[idx]
-        for sign in (-1, 1):
-            build.tube('steel', STEEL_DARK, [(x, 0, z), (x, sign * half_span, z)], radius=0.035, steps=8, caps=True)
-    return build.finish()
-
 
 def lamp_jelly(name: str = 'lamp_jelly') -> bpy.types.Object:
     """Street light replacement: a glowing jellyfish on a slim stem, at the shared LAMP positions."""
@@ -584,7 +539,6 @@ def aquarium_facade(name: str = 'aquarium_facade') -> bpy.types.Object:
 
 
 ASSETS_LIST = [
-    lambda: [rib_arch()],
     lambda: [lamp_jelly()],
     lambda: [gallery_bench()],
     lambda: [info_pillar()],
