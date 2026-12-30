@@ -683,8 +683,14 @@ export class Performer {
     out.elbowL += 4 * Math.sin(time * 1.35 - 0.9)
     out.shrugL += 1.2 * breath
     out.shrugR += 1.2 * breath
-    // A hand beside a skirt needs more room than one beside a trouser leg.
-    if (this.rig.has('skirt1_1')) out.outL += 13
+    // Keep the free hand clear of the flare and rest the open right hand over the pleats, not through them.
+    if (this.rig.has('skirt1_1')) {
+      out.outL += 13
+      out.outR = 64
+      out.elbowR = 95
+      out.twistR = 38
+      out.fistR = 0
+    }
     return out
   }
 

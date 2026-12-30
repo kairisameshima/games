@@ -780,11 +780,11 @@ def swing(obj: bpy.types.Object, cone: Cone, turn: np.ndarray, down: np.ndarray)
     return bones
 
 
-def skirt(under: bpy.types.Object) -> tuple[bpy.types.Object, dict[str, tuple[str, Vector, Vector]]]:
+def skirt(under: bpy.types.Object, *, hem: float = SKIRT_HEM, flare: float = SKIRT_FLARE) -> tuple[bpy.types.Object, Bones]:
     """A pleated skirt, with chains of bones all around it."""
     turn = 2 * np.pi * (np.arange(PLEATS)[:, None] + PLEAT[None, :, 0]).ravel() / PLEATS
     fold = np.tile(PLEAT[:, 1], PLEATS)
-    close = cone_around([under], SKIRT_HEM, SKIRT_FLARE)
+    close = cone_around([under], hem, flare)
     down = np.linspace(0, 1, len(close.z))
     cone = Cone(close.z, close.ways, close.girth + SKIRT_HIP_ROOM * rig.smoothstep(0.0, 0.1, down)[:, None])
     rows = cone.at(turn)
