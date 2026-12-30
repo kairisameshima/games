@@ -5,6 +5,7 @@ import { OUTFITS, outfitNamed, type Outfit, type OutfitId } from '../src/outfits
 import { Run } from '../src/run.ts'
 import type { Ride } from '../src/skateboard.ts'
 import { ChaseView } from '../src/view.ts'
+import { DEFAULT_BUST_MM, fitBust } from '../src/bust-fit.ts'
 import { MOVES, turnedBoard, type Move } from './poses.ts'
 
 /** Parts of the game's view that the game keeps to itself. */
@@ -66,6 +67,7 @@ export class Figure {
   move: Move = MOVES[0]
   playhead = 0
   private clock = 0
+  private bustDepth = DEFAULT_BUST_MM
   private readonly view: ChaseView
   private readonly inside: Inside
   private readonly run = new Run(7)
@@ -113,9 +115,16 @@ export class Figure {
     this.studio.visible = !shown
   }
 
+  /** Absolute offset from the export, not an addition to the game's fit. */
+  setBust(depth: number): void {
+    this.bustDepth = depth
+    fitBust(this.inside.performer.root, depth)
+  }
+
   async wear(id: OutfitId, fresh = false): Promise<void> {
     if (fresh) for (const ride of ['skates', 'board']) this.inside.closet.delete(`${id}:${ride}`)
     await this.view.wear(outfitNamed(id), false, this.wanted)
+    fitBust(this.inside.performer.root, this.bustDepth)
     this.settle()
   }
 

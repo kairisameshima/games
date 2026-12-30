@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { weather } from './atmosphere.ts'
+import { fitBust } from './bust-fit.ts'
 import { addLightSurface, castLightly, detailReady } from './detail.ts'
 import { handheld } from './device.ts'
 import { fabric, piping, printSurface, printVertex } from './fabric.ts'
@@ -170,6 +171,7 @@ export class Skater {
     this.height = height
     if (!face) throw new Error('The skater model has no head mesh')
     this.face = face
+    fitBust(scene)
     // Reads the rest pose, so it has to exist before she moves for the first time.
     this.rig = new Rig(scene, bones)
   }

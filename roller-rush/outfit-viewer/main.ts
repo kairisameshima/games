@@ -1,6 +1,7 @@
 import { Figure, OUTFITS, WHOLE_BODY, type Aim, type Anchor } from './figure.ts'
 import { alternateOf, ORIGINALS, originalOf, type OutfitId } from '../src/outfits.ts'
 import { MOVES, type Move } from './poses.ts'
+import { DEFAULT_BUST_MM, MAX_BUST_MM } from '../src/bust-fit.ts'
 
 type Spot = { x: number; y: number }
 type Note = {
@@ -10,6 +11,7 @@ type Note = {
   build: number
   pose: string
   playhead: number
+  bust?: number
   aim: Aim
   point: [number, number, number] | null
   anchor: Anchor | null
@@ -33,6 +35,8 @@ const PICTURE_WIDTH = 1400
 const POLL = 4000
 const MARK = '#ffd83d'
 const INK = '#16181d'
+const TORSO: Omit<Aim, 'yaw'> = { pitch: 0.025, distance: 2.25, target: [0, 1.315, 0] }
+const THREE_QUARTER = Math.PI / 3
 
 function element<Kind extends Element = HTMLElement>(selector: string): Kind {
   return document.querySelector<Kind>(selector)!
@@ -44,6 +48,8 @@ const loading = element('#loading'), news = element('#news'), list = element('#n
 const sendButton = element<HTMLButtonElement>('#send button'), status = element('#send p')
 const playButton = element<HTMLButtonElement>('#play'), slider = element<HTMLInputElement>('#playhead'), slow = element<HTMLInputElement>('#slow')
 const arrowButton = element('#arrow')
+const bust = element<HTMLInputElement>('#bust'), bustValue = element<HTMLOutputElement>('#bust-value')
+const resetBust = element<HTMLButtonElement>('#reset-bust'), torso = element<HTMLInputElement>('#torso')
 
 const outfitButtons = new Map<OutfitId, HTMLButtonElement>()
 const swatchButtons: HTMLButtonElement[] = []
@@ -64,6 +70,11 @@ const start = new URLSearchParams(location.hash.slice(1))
 const first = OUTFITS.find(({ id }) => id === start.get('outfit'))?.id ?? 'classic'
 worn[first] = builds[first]
 const figure = await Figure.load(canvas, first)
+bust.max = String(MAX_BUST_MM)
+torso.checked = start.get('view') === 'torso'
+const firstYaw = Number(start.get('yaw') ?? defaultYaw())
+frameAt(Number.isFinite(firstYaw) ? firstYaw : defaultYaw())
+setBust(Number(start.get('bust') ?? DEFAULT_BUST_MM))
 figure.strike(moveNamed(start.get('pose') ?? 't'))
 if (figure.misplaced) await figure.wear(first)
 
@@ -101,6 +112,36 @@ function tell(text: string, wrong = false): void {
 }
 
 // --- Outfit, pose and time. ---
+
+function setBust(mm: number): void {
+  // Range inputs clamp and snap a shared link's value to the available steps.
+  bust.valueAsNumber = Number.isFinite(mm) ? mm : DEFAULT_BUST_MM
+  const depth = bust.valueAsNumber
+  const label = depth ? `+${(depth / 10).toFixed(1)} cm` : 'Original'
+  bustValue.value = label
+  bust.setAttribute('aria-valuetext', label)
+  resetBust.textContent = depth ? 'Original' : 'Game fit'
+  resetBust.disabled = false
+  figure.setBust(depth)
+  stale = true
+}
+
+function defaultYaw(): number {
+  return torso.checked ? THREE_QUARTER : 0
+}
+
+function frameAt(yaw = defaultYaw()): void {
+  figure.aim = { yaw, ...structuredClone(torso.checked ? TORSO : WHOLE_BODY) }
+  stale = true
+}
+
+function updateLink(): void {
+  const hash = new URLSearchParams({ outfit: figure.outfit.id, pose: figure.move.id })
+  hash.set('bust', bust.value)
+  if (torso.checked) hash.set('view', 'torso')
+  if (figure.aim.yaw !== defaultYaw()) hash.set('yaw', String(figure.aim.yaw))
+  history.replaceState(null, '', `#${hash}`)
+}
 
 async function wear(id: OutfitId, fresh = false): Promise<void> {
   if (busy) return
@@ -161,7 +202,7 @@ function refresh(): void {
     if (here && item.getAttribute('aria-current') !== 'true') item.scrollIntoView({ block: 'nearest', inline: 'center' })
     item.setAttribute('aria-current', String(here))
   }
-  history.replaceState(null, '', `#outfit=${figure.outfit.id}&pose=${figure.move.id}`)
+  updateLink()
   const { id } = figure.outfit
   news.hidden = worn[id] === builds[id]
   news.querySelector('span')!.textContent = `${outfitName(id)} was rebuilt.`
@@ -208,6 +249,7 @@ async function visit(note: Note): Promise<void> {
   close()
   if (figure.outfit.id !== note.outfit) await wear(note.outfit)
   play(false)
+  setBust(note.bust ?? 0)
   figure.aim = structuredClone(note.aim)
   strike(moveNamed(note.pose), note.playhead)
 }
@@ -242,6 +284,7 @@ function saveNote(): void {
   // The view may have been turned while writing. The picture and the way back show what was seen last.
   note.aim = structuredClone(figure.aim)
   note.playhead = figure.playhead
+  note.bust = bust.valueAsNumber
   if (fresh) draft.notes.push(note)
   note.picture = photograph(note)
   close()
@@ -383,6 +426,7 @@ canvas.addEventListener('pointermove', event => {
 })
 
 canvas.addEventListener('pointerup', () => {
+  if (drag?.kind === 'turn') updateLink()
   if (drag?.kind === 'arrow') {
     choose('look')
     write(drag.note, true)
@@ -476,10 +520,20 @@ element<HTMLInputElement>('#scenery').addEventListener('change', event => {
   figure.scenery((event.target as HTMLInputElement).checked)
   stale = true
 })
+bust.addEventListener('input', () => setBust(bust.valueAsNumber))
+bust.addEventListener('change', updateLink)
+resetBust.addEventListener('click', () => {
+  setBust(bust.valueAsNumber ? 0 : DEFAULT_BUST_MM)
+  updateLink()
+})
+torso.addEventListener('change', () => {
+  frameAt()
+  updateLink()
+})
 for (const item of document.querySelectorAll<HTMLButtonElement>('#angles button')) {
   item.addEventListener('click', () => {
-    figure.aim = { yaw: Number(item.dataset.yaw), ...structuredClone(WHOLE_BODY) }
-    stale = true
+    frameAt(Number(item.dataset.yaw))
+    updateLink()
   })
 }
 news.querySelector('button')!.addEventListener('click', () => {
@@ -502,6 +556,8 @@ addEventListener('keydown', event => {
     return
   }
   if (event.metaKey || event.ctrlKey || event.altKey) return
+  if (event.target instanceof HTMLInputElement && event.target.type === 'range' && event.key.startsWith('Arrow')) return
+  if (event.key === ' ' && (event.target === torso || event.target === resetBust)) return
   const acts: Record<string, () => void> = {
     ArrowLeft: () => stepPose(-1), ArrowRight: () => stepPose(1),
     ArrowUp: () => void wear(step(ORIGINALS, originalOf(figure.outfit), -1).id), ArrowDown: () => void wear(step(ORIGINALS, originalOf(figure.outfit), 1).id),
