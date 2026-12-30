@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { weather } from './atmosphere.ts'
 import { addLightSurface, castLightly, detailReady } from './detail.ts'
-import { fabric } from './fabric.ts'
+import { handheld } from './device.ts'
+import { fabric, piping, printSurface, printVertex } from './fabric.ts'
 import { HipFit } from './hip-fit.ts'
 import { loadModel, loadTexture } from './library.ts'
 import type { Dye, Outfit } from './outfits.ts'
@@ -210,7 +211,8 @@ export class Skater {
     const metres = { value: scene.getObjectByName('rig')!.userData.metres as number }
     const sparkles = { uGlitter: { value: outfit.glitters ? 1 : 0 }, uMetres: metres }
     const wear = { uColor: { value: wearColor }, uRelief: { value: wearRelief }, uMasks: { value: wearMasks }, uWeave: { value: weave }, ...sparkles }
-    const fit = scene.getObjectByName('briefL') ? await HipFit.create(scene, outfit, skin => insetMaterial(skin, outfit)) : undefined
+    const print = scene.getObjectByName('briefL') ? fabric(outfit) : undefined
+    const fit = print && await HipFit.create(scene, outfit, skin => insetMaterial(skin, weave, print))
     const gear = { uColor: { value: gearColor }, uRelief: { value: gearRelief }, uMasks: { value: gearMasks }, uWheels: { value: new T.Color(outfit.wheels) }, ...sparkles }
     await detailReady
     const eye = scene.getObjectByName('eyeL')!
@@ -218,7 +220,7 @@ export class Skater {
     scene.updateMatrixWorld(true)
     const centre = eye.getWorldPosition(new T.Vector3())
     return new Skater(outfit, scene, {
-      cloth: clothMaterial(wear, outfit, !!fit), head: skinMaterial(wear, true), limbs: skinMaterial(wear, false, fit), gear: gearMaterial(gear), shell: shellMaterial(gear),
+      cloth: clothMaterial(wear, outfit, print), head: skinMaterial(wear, true), limbs: skinMaterial(wear, false, fit), gear: gearMaterial(gear), shell: shellMaterial(gear),
       hair: hairMaterial(outfit.dye, outfit.split ?? outfit.dye), eyes: eyeMaterial(centre, (ball.max.y - ball.min.y) / 2, outfit.eyes),
     }, [wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks], ride, fit)
   }
@@ -236,40 +238,56 @@ type Textures = Record<string, T.IUniform>
 /** Leaves out every other pixel of sheer cloth, so that what lies behind it shows without any sorting. */
 const thin = 'if (vSheer > 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 0.5) discard;'
 
-function clothMaterial(uniforms: Textures, outfit: Outfit, fitted: boolean): T.Material {
+type Fabric = ReturnType<typeof fabric>
+
+function clothMaterial(uniforms: Textures, outfit: Outfit, print?: Fabric): T.Material {
   const material = new T.MeshStandardMaterial({ side: T.DoubleSide })
-  const sheer = outfit.sheer === true, print = fabric(outfit.id)
+  const sheer = outfit.sheer === true
   return weather(material, {
-    key: `skater-cloth-${sheer}-${print?.kind ?? 'plain'}`, uniforms: { ...uniforms, ...heroFill, ...print?.uniforms },
+    key: `skater-cloth-${sheer}-${!!print}`, uniforms: { ...uniforms, ...heroFill, ...print?.briefs },
     vertexPars: `${atlasVertex}
-      ${print ? 'varying vec3 vPrint;' : ''}
+      ${print ? printVertex + 'varying vec3 vPrint;' : ''}
       attribute vec4 color;
       ${sheer ? 'varying float vSheer;' : ''}`,
     // Loose panels ripple in the airflow. The mask is painted per vertex.
     displace: `${atlasPlace}
-      ${fitted ? 'vAtlas.x -= 2.0 * floor((uv.x + 0.25) / 2.0);' : ''}
-      ${print?.vertex ?? ''}
+      ${print ? `
+      float tile = floor((uv.x + 0.25) / 2.0);
+      vAtlas.x -= 2.0 * tile;
+      vPrint = vec3(printPoint(position), tile);` : ''}
       ${sheer ? 'vSheer = color.b;' : ''}
       float ripple = sin(uTime * 31.0 + position.y * 38.0 + color.g * 6.0) * 0.55 + sin(uTime * 47.0 - position.y * 61.0 + position.x * 40.0) * 0.45;
       transformed += objectNormal * color.r * uWind * (0.0022 + 0.0038 * ripple);`,
     fragmentPars: `${atlas} ${glitter} ${fillPars} uniform sampler2D uWeave; ${sheer ? 'varying float vSheer;' : ''}
-      ${print ? 'varying vec3 vPrint; uniform vec3 uGround, uAccent, uTrim;' : ''}`,
+      ${print ? printSurface + 'varying vec3 vPrint;' : ''}`,
     surface: /* glsl */`
       ${sheer ? thin : ''}
-      vec3 tint = texture2D(uColor, vAtlas).rgb;
-      ${print?.surface ?? ''}
-      vec3 packed = texture2D(uRelief, vAtlas).rgb;
       vec4 masks = texture2D(uMasks, vAtlas);
-      vec2 weaveUv = vAtlas * uMetres / ${WEAVE_TILE};
-      vec3 weave = texture2D(uWeave, weaveUv).rgb;
-      diffuseColor.rgb = tint * mix(1.0, 0.82 + 0.36 * weave.b, masks.b * 0.6);
-      slope = slopeOf(packed.rg) + slopeOf(weave.rg) * masks.b * 0.55;
-      slopeUv = vAtlas;
-      surfaceRoughness = packed.b;
-      surfaceMetal = masks.g;
       occlusion = masks.r;
-      glow = shine(tint, masks.a);
-      float fuzz = masks.b;`,
+      float fuzz = masks.b;
+      ${print ? `
+      vec4 footprint = vec4(dFdx(vPrint.xy), dFdy(vPrint.xy));
+      if (vPrint.z > 0.5) {
+        // The first tagged tile is fabric, the other two are its rolled bindings.
+        Textile panel = textile(vPrint.xy, footprint, 0.0, vec4(0.0, 1.0, 0.0, step(1.5, vPrint.z)));
+        diffuseColor.rgb = panel.color;
+        slope = panel.slope;
+        slopeUv = vPrint.xy;
+        surfaceRoughness = panel.rough;
+        surfaceMetal = panel.metal;
+        fuzz = uFinish.y;
+      } else` : ''} {
+        vec3 tint = texture2D(uColor, vAtlas).rgb;
+        vec3 packed = texture2D(uRelief, vAtlas).rgb;
+        vec2 weaveUv = vAtlas * uMetres / ${WEAVE_TILE};
+        vec3 weave = texture2D(uWeave, weaveUv).rgb;
+        diffuseColor.rgb = tint * mix(1.0, 0.82 + 0.36 * weave.b, masks.b * 0.6);
+        slope = slopeOf(packed.rg) + slopeOf(weave.rg) * masks.b * 0.55;
+        slopeUv = vAtlas;
+        surfaceRoughness = packed.b;
+        surfaceMetal = masks.g;
+        glow = shine(tint, masks.a);
+      }`,
     // Fibres catch light at grazing angles.
     finish: /* glsl */`
       float graze = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.2);
@@ -331,27 +349,33 @@ function skinMaterial(uniforms: Textures, head: boolean, fit?: HipFit): T.Materi
 }
 
 /** Skin under the separate briefs panel, or skin and the inlaid V-Cut. */
-function insetMaterial(skin: T.Data3DTexture, outfit: Outfit): T.Material {
-  const trim = new T.Color(outfit.wheels)
-  const knit = new T.Color(0x181827).lerp(trim, 0.035)
-  return weather(new T.MeshPhysicalMaterial({ ior: 1.42, side: T.DoubleSide }), {
-    key: 'skater-inset', uniforms: { ...heroFill, uSkin: { value: skin }, uTrim: { value: trim }, uKnit: { value: knit } },
-    vertexPars: 'varying vec3 vSkinPoint; varying float vEdge;',
-    displace: 'vSkinPoint = position; vEdge = uv.x;',
-    fragmentPars: `${skinVolume} ${fillPars} uniform bool uBriefs; uniform vec3 uKnit, uTrim; varying float vEdge;`,
+function insetMaterial(skin: T.Data3DTexture, weave: T.Texture, print: Fabric): T.Material {
+  const material = new T.MeshPhysicalMaterial({ ior: 1.42, side: T.DoubleSide })
+  return weather(material, {
+    key: 'skater-inset', uniforms: { ...heroFill, uSkin: { value: skin }, uWeave: { value: weave }, ...print.inset(material, handheld) },
+    vertexPars: `${printVertex} varying vec3 vSkinPoint, vPrint;`,
+    displace: 'vSkinPoint = position; vPrint = vec3(printPoint(position), uv.x * 1000.0);',
+    fragmentPars: `${skinVolume} ${fillPars} uniform bool uBriefs; uniform sampler2D uWeave; varying vec3 vPrint;
+      ${printSurface} ${piping}`,
     surface: /* glsl */`
       vec4 skin = skinAtRest();
       diffuseColor.rgb = skin.rgb;
       occlusion = skin.a;
       surfaceRoughness = 0.50;
       if (!uBriefs) {
-        float aa = clamp(0.5 * fwidth(vEdge), 0.00035, 0.005);
-        float cloth = smoothstep(-aa, aa, vEdge);
-        float piping = 1.0 - smoothstep(0.001 - aa, 0.001 + aa, abs(vEdge - 0.002));
-        vec3 fabric = mix(uKnit, uTrim, 0.55 * piping * min(1.0, 0.001 / aa));
-        diffuseColor.rgb = mix(skin.rgb, fabric, cloth);
-        occlusion = mix(skin.a, 0.88, cloth);
-        surfaceRoughness = mix(0.50, 0.87, cloth);
+        float aa = clamp(0.5 * fwidth(vPrint.z), 0.35, 5.0);
+        float cloth = smoothstep(-aa, aa, vPrint.z);
+        vec4 tape = edging(vPrint.xy, vPrint.z, aa);
+        vec4 footprint = vec4(dFdx(vPrint.xy), dFdy(vPrint.xy));
+        slopeUv = vPrint.xy;
+        if (cloth > 0.0) {
+          Textile panel = textile(vPrint.xy, footprint, 0.5, tape);
+          diffuseColor.rgb = mix(skin.rgb, panel.color, cloth);
+          occlusion = mix(skin.a, 0.88, cloth);
+          surfaceRoughness = mix(0.50, panel.rough, cloth);
+          surfaceMetal = panel.metal * cloth;
+          slope = panel.slope * cloth;
+        }
       }`,
     lighting: skinLighting,
     finish: fill,
