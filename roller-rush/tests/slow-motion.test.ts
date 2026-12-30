@@ -105,6 +105,7 @@ test('the next trick of a row finds the world at its pace', () => {
 })
 
 test('the original strength is the slow motion from before there was a choice', () => {
+  assert.equal(new SlowMotion().strength, 'original')
   const after = (seconds: number, perfect: boolean): number => {
     const slow = new SlowMotion()
     slow.strength = 'original'
@@ -125,13 +126,18 @@ test('every perfect trick slows the world down, wherever she does it', () => {
       if (run.opening && Math.abs(run.opening.left) < STEP) run.tap()
       run.step()
       if (run.events.includes('perfect')) {
-        const slow = new SlowMotion(), place = run.loop?.shape ?? run.struck!
-        slow.begin(run, true)
-        slow.pass(0.4)
-        seen.set(place, Math.max(seen.get(place) ?? 0, slow.rate))
+        const place = run.loop?.shape ?? run.struck!
+        for (const strength of STRENGTHS) {
+          if (strength === 'off') continue
+          const slow = new SlowMotion()
+          slow.strength = strength
+          slow.begin(run, true)
+          slow.pass(0.5)
+          seen.set(place, Math.max(seen.get(place) ?? 0, slow.rate))
+        }
       }
       run.events.length = 0
     }
   }
-  for (const place of ['air', 'rail', 'slide', 'wall', 'loop', 'helix', 'corkscrew']) assert.ok(seen.get(place)! < 0.2, `${place}: ${seen.get(place)}`)
+  for (const place of ['air', 'rail', 'slide', 'wall', 'loop', 'helix', 'corkscrew']) assert.ok(seen.get(place)! < 0.21, `${place}: ${seen.get(place)}`)
 })

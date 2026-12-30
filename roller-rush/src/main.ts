@@ -107,7 +107,7 @@ let rate = 1
 let waited = 0
 /** Slow motion for well-timed tricks, and for those on something golden. */
 const slow = new SlowMotion()
-slow.strength = STRENGTHS.find(name => name === recall('slow-motion')) ?? 'strong'
+slow.strength = STRENGTHS.find(name => name === recall('slow-motion')) ?? slow.strength
 const ultimate = new Ultimate()
 let stoppedAt = 0
 /** When she crashed, and whether that is being replayed. */

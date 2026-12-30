@@ -35,11 +35,11 @@ const LEVEL = 200
 /** What a well-timed trick earns: the world slows down, which shows it off and leaves time to read the way ahead. All times are those of the player. */
 export class SlowMotion {
   /** Counts from the next trick on. */
-  strength: Strength = 'strong'
+  strength: Strength = 'original'
   private since = Infinity
   private until = 0
   private back = 0
-  private feel = FEELS.strong
+  private feel = FEELS.original
   private lowest = 1
 
   begin(run: Run, perfect: boolean): void {
