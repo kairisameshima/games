@@ -4,7 +4,7 @@ import { addLightSurface, castLightly, detailReady, type Detail } from './detail
 import { loadModel } from './library.ts'
 import type { Outfit } from './outfits.ts'
 
-export const CLOTHING = ['shorts', 'briefs', 'thong'] as const
+export const CLOTHING = ['shorts', 'briefs', 'thong', 't-back'] as const
 export type Clothing = typeof CLOTHING[number]
 
 type Pattern = { geometry: T.BufferGeometry; joints: string[]; detail: Detail }

@@ -190,6 +190,13 @@ export class Strands {
 
   constructor(rig: Rig) {
     this.rig = rig
+    // Move only the fitted skirt's seat contacts. Shifting the thigh
+    // capsules as well would change how the front lifts over a raised knee.
+    if (rig.has('briefL')) {
+      for (const solid of this.legs) {
+        if (solid.joint === 'hips') solid.offset = solid.offset.clone().setZ(0.024)
+      }
+    }
     const strand = (joints: string[], tip: T.Vector3 | null, stiffness: number, phase: number, base: Strand['base'] = 'head', feel = HAIR, covers: Strand['covers'] = null, girth = 0): Strand => {
       const points = joints.map(joint => rig.rest(joint))
       const segments = points.slice(1).map((p, i) => new T.Vector3().subVectors(p, points[i]))

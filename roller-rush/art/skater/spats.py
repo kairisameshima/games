@@ -98,13 +98,11 @@ def fitted_insert(body: bpy.types.Object) -> bpy.types.Object:
     rig.place(body.data, co)
     support_insert(body, co)
     d = cut_distance(co)
-    # The leg laps inside the intact thigh, then runs outside it before the
-    # hidden triangles end. The other end turns in under the outfit's belt.
-    lap = -0.004 + 0.007 * rig.smoothstep(0.743, 0.757, z)
-    lap *= rig.smoothstep(0.824, 0.789, z)
-    # Inside the leg the phone mesh spans the curve with a longer chord.
+    # Cross the intact thigh gradually so the overlap doesn't form a ridge.
+    # The phone mesh spans a longer chord on the inside and needs more room.
     inner = rig.smoothstep(0.110, 0.056, np.abs(x))
-    lap += 0.0052 * inner * rig.smoothstep(0.750, 0.765, z) * rig.smoothstep(0.817, 0.788, z)
+    lap = -0.004 + (0.0058 + 0.0022 * inner) * rig.smoothstep(0.743, 0.773, z)
+    lap *= rig.smoothstep(0.824, 0.775, z)
     lap -= 0.011 * rig.smoothstep(0.960, 0.995, z)
     normal = normals_of(body.data)
     rig.place(body.data, co + lap[:, None] * normal)

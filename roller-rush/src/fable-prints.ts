@@ -80,6 +80,7 @@ const cable: Mark = p => {
 
 export const fablePrints = {
   darkelf: {
+    tBack: { original: [0x066457, 0xc4ffb0, 0x251845, 0xffcd55], alternate: [0x0d4b40, 0xfbf2c4, 0xd6973e, 0xffe49a] },
     briefs: {
       finish: 'embroidery', original: [0x1e1440, 0x22c488, 0x9a6d27, 0xe0b656], alternate: [0xe1ded6, 0x268a71, 0xb7832e, 0xeeae34],
       paint(p) {
@@ -110,6 +111,7 @@ export const fablePrints = {
     },
   },
   kitsune: {
+    tBack: { original: [0x15385a, 0x53dbff, 0xec2838, 0xffe5ad], alternate: [0x782045, 0xe7b2ff, 0x20102c, 0xd69bff] },
     briefs: {
       finish: 'satin', original: [0xf6ebd3, 0x7e0c1c, 0xc4142a, 0x35b6ff], alternate: [0x1d1b1b, 0xdc9aff, 0xc4142a, 0xab35ff],
       paint(p) {
@@ -130,6 +132,7 @@ export const fablePrints = {
     },
   },
   ninja: {
+    tBack: { original: [0x6126ae, 0x26153d, 0xd493ff, 0x70f6ec], alternate: [0xaa1635, 0x300e1f, 0xf9eff1, 0xffb886] },
     briefs: {
       finish: 'sport', original: [0x15131f, 0x2c2450, 0x8a3ce0, 0xc28af6], alternate: [0xe4e6e7, 0x5a1a1f, 0xe03c4a, 0xff94a1],
       paint(p) {
@@ -148,6 +151,7 @@ export const fablePrints = {
     },
   },
   valkyrie: {
+    tBack: { original: [0x4873ad, 0xe6faff, 0x0f214a, 0xffd064], alternate: [0x2c2532, 0xff914c, 0xda853c, 0xffe2b0] },
     briefs: {
       finish: 'metallic', original: [0x142a5c, 0x5382d2, 0xe6bc58, 0xced6e2], alternate: [0x5c2c14, 0xe68758, 0x2c313a, 0xe68758],
       paint(p) {
@@ -167,6 +171,7 @@ export const fablePrints = {
     },
   },
   maid: {
+    tBack: { original: [0x504158, 0xf9f4ff, 0x171321, 0xd0bef6], alternate: [0x5b1939, 0xfff3e8, 0xf780ac, 0xffd9c8] },
     briefs: {
       finish: 'lace', original: [0x17151c, 0x494054, 0xf5f2ec, 0xb6b5ce], alternate: [0x6f2a41, 0xa44666, 0xf5f2ec, 0xf981a6],
       paint(p) {
@@ -185,6 +190,7 @@ export const fablePrints = {
     },
   },
   nurse: {
+    tBack: { original: [0xf96c98, 0xfff6f9, 0xab123e, 0xffffff], alternate: [0x931742, 0xffc4d9, 0x24172c, 0xff7bb1] },
     briefs: {
       finish: 'cotton', original: [0xf8f4f5, 0xd9cbd2, 0xf58bb0, 0xd9487e], alternate: [0x1d1b1b, 0x665265, 0xf58bb0, 0xee6298],
       paint(p) {
@@ -207,6 +213,7 @@ export const fablePrints = {
     },
   },
   dirndl: {
+    tBack: { original: [0x781d32, 0xfff7d2, 0x086442, 0xffc858], alternate: [0x1b305d, 0xffdcec, 0xd63a69, 0xffd360] },
     briefs: {
       finish: 'embroidery', original: [0x0f7a48, 0xfff3da, 0xe8b84a, 0x171420], alternate: [0xb82a5a, 0xbfe0f2, 0xe8b84a, 0x1c2850],
       paint(p) {
@@ -226,6 +233,7 @@ export const fablePrints = {
     },
   },
   panda: {
+    tBack: { original: [0x53201d, 0xffb165, 0xf6dbb4, 0xffebcc], alternate: [0xe6e3dc, 0x2d2632, 0x19161e, 0xa695ae] },
     briefs: {
       finish: 'cotton', original: [0xf5ead6, 0x8a3e20, 0xdcc6a0, 0x5c2812], alternate: [0xd8d8dc, 0x6e6e70, 0xb4b4b8, 0x323234],
       paint(p) {
