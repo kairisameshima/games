@@ -1,5 +1,6 @@
 import { version } from '../package.json'
 import './style.css'
+import { Bests, marksOf } from './bests.ts'
 import { Board } from './board.ts'
 import { ANGLES, type Angle } from './camera.ts'
 import { Career } from './career.ts'
@@ -64,6 +65,11 @@ const MUSIC_BEHIND = 0.4
 /** The same while the camera goes around her in an ultimate trick, and seconds after the tap at which it all goes on. */
 const MUSIC_HELD = 0.2
 const ULTIMATE_HELD = 2.5
+/** Share of her that shows above a panel on an upright screen, and the most that all of her may take, as a share of its height. */
+const WAIST_UP = 0.6
+const TALLEST = 0.62
+/** Share of her room that stays free above her for raised arms and a hop. */
+const HEADROOM = 0.36
 /** Radians the skater turns per pixel of dragging on the wardrobe screen. */
 const TURN_PER_PIXEL = 0.012
 const hints: Record<Crash, string> = {
@@ -99,6 +105,10 @@ const loading = element('#loading')
 const bestChip = element<HTMLButtonElement>('#best')
 const cover = element('#cover')
 const versionLabel = element('#version')
+const results = element('#over')
+const panel = element('#over .slab')
+const headline = element('#headline')
+const panelOfBoard = element('#board .slab')
 
 let mode: Mode = 'loading'
 let run: Run
@@ -131,10 +141,10 @@ let surpassedScore = false
 let boardFrom: 'ready' | 'over' = 'ready'
 /** The place that was chosen and is not here yet. */
 let heading: Venue | null = null
+/** She cheers a new best, for which the results leave her more room at first. */
+let cheering = false
 /** Outfits unlocked in the current run. */
 let fresh: Outfit[] = []
-/** Where the row under the results leads. */
-let offered: Outfit | null = null
 /** The outfit she is waiting for. */
 let dressing: Outfit | null = null
 
@@ -148,7 +158,20 @@ const coach = new Coach(recall('coach'))
 const hud = new Hud(coach)
 const scores = new Scores(recall('scores'))
 const board = new Board(scores)
-const report = new Report(share => sounds.tick(share), () => sounds.fanfare())
+/** The highest that each number under the results has been. Three of them were counted for the outfits before. */
+const bests = new Bests(recall('bests'), { distance: career.totals.best, combo: career.totals.combo, streak: career.totals.streak })
+const report = new Report({
+  ticked: share => sounds.tick(share),
+  passed: () => {
+    sounds.fanfare()
+    view.react('proud')
+  },
+  raised: () => {
+    cheering = false
+    frameTitle()
+  },
+  revealed: beaten => beaten ? sounds.ding() : sounds.tick(1),
+})
 const swipes = new Swipes(swipe)
 sounds.muted = recall('mute') === 'true'
 /** Whether there is music. Muting silences it along with everything else. */
@@ -295,6 +318,11 @@ function resize(): void {
   render(0)
 }
 
+/** Whether she stands at the start and faces the player, beside or behind a menu. */
+function onStage(): boolean {
+  return mode === 'ready' || mode === 'wardrobe' || mode === 'over' || mode === 'board'
+}
+
 /** Height at which a part of the page belongs, wherever an animation has it right now. */
 function topOf(part: HTMLElement): number {
   return part.offsetTop + (part.offsetParent instanceof HTMLElement ? topOf(part.offsetParent) : 0)
@@ -302,19 +330,33 @@ function topOf(part: HTMLElement): number {
 
 /** Fit the skater between the stacked controls, or below the outfit button on a wide title screen. */
 function frameTitle(): void {
-  if (mode !== 'ready' && mode !== 'wardrobe') return
+  if (!onStage()) return
   const { clientWidth: width, clientHeight: height } = canvas
   // A page in the background may have no size for a while.
   if (!height) return
+  const below = (part: HTMLElement): number => (topOf(part) + part.offsetHeight) / height
   if (width > height) {
     // Leave room above tall hats on the title and below the skates for the wardrobe controls.
-    view.frameTitle(mode === 'ready'
-      ? { top: (topOf(navigation) + navigation.offsetHeight) / height + 0.035, bottom: 0.92 }
-      : { top: 0.1, bottom: 0.87 })
+    const top = below(navigation) + 0.035
+    if (mode === 'wardrobe') view.frameTitle({ top: 0.1, bottom: 0.87 })
+    else if (mode === 'over') view.frameTitle({ top: cheering ? top + (0.94 - top) * HEADROOM : top, bottom: 0.94, middle: (1 + panel.offsetWidth / width) / 2 })
+    else view.frameTitle({ top, bottom: 0.92 })
     return
   }
-  const [above, below, gap] = mode === 'ready' ? [logo, venues.root, 0.02] : [caption, shelf, 0.045]
-  view.frameTitle({ top: (topOf(above) + above.offsetHeight) / height + 0.015, bottom: topOf(below) / height - gap })
+  if (mode === 'over' || mode === 'board') {
+    // Most of an upright screen belongs to the panel, so she stands behind it.
+    const top = below(navigation) + 0.02
+    if (mode === 'over' && cheering) {
+      const bottom = 1 - (parseFloat(results.style.getPropertyValue('--low')) - headline.offsetTop) / height - 0.07
+      view.frameTitle({ top: top + (bottom - top) * HEADROOM, bottom })
+      return
+    }
+    const free = topOf(mode === 'over' ? headline : panelOfBoard) / height - top
+    view.frameTitle({ top, bottom: top + Math.max(free, Math.min(free / WAIST_UP, TALLEST)) })
+    return
+  }
+  const [above, under, gap] = mode === 'ready' ? [logo, venues.root, 0.02] : [caption, shelf, 0.045]
+  view.frameTitle({ top: below(above) + 0.015, bottom: topOf(under) / height - gap })
 }
 
 /** Opens the leaderboard, from the title or from the results. */
@@ -324,12 +366,13 @@ function openBoard(from: 'ready' | 'over'): void {
   boardFrom = from
   enter('board')
   board.refresh()
+  frameTitle()
 }
 
 function closeBoard(): void {
   if (mode !== 'board') return
   enter(boardFrom)
-  if (boardFrom === 'ready') frameTitle()
+  frameTitle()
 }
 
 /** The back chip means different things depending on what it is behind. */
@@ -411,6 +454,8 @@ function trick(): void {
 
 function enter(next: Mode): void {
   versionTaps = 0
+  // The score would go on counting into whatever comes next. The leaderboard only lies on top of it.
+  if (mode === 'over' && next !== 'board') report.stop()
   mode = next
   document.body.dataset.mode = mode
   accumulated = 0
@@ -423,7 +468,6 @@ function begin(title: boolean, chill = false): void {
   document.body.classList.toggle('chill', chill)
   view.reset(title)
   hud.reset()
-  report.stop()
   fresh = []
   slow.reset()
   ultimate.reset()
@@ -451,7 +495,6 @@ function start(): void {
     enter('playing')
     return
   }
-  if (mode === 'over') begin(false)
   launch()
 }
 
@@ -474,7 +517,7 @@ function restart(): void {
 /** Back to the title, from a run that is paused or over. */
 function leave(): void {
   if (mode !== 'paused' && mode !== 'over') return
-  begin(true)
+  if (mode === 'paused') begin(true)
   enter('ready')
   updateStart()
   frameTitle()
@@ -536,17 +579,25 @@ function skip(): void {
 
 /** Brings up the results. */
 function conclude(): void {
-  if (replaying) view.resume()
+  const ended = run, looks = fresh, marks = marksOf(ended), record = ended.score > scores.best
   replaying = false
   document.body.classList.remove('replay')
+  // She is back at the start, where she shows what she makes of it and the next run goes on from without a cut.
+  begin(true)
+  cheering = record && !calm
+  void draw(false)
   enter('over')
   stoppedAt = performance.now()
-  report.show(run, scores, { venue, outfit: career.worn.id }, lastInitials, onInitials)
+  report.show(ended, marks, bests.beat(marks), scores, { venue, outfit: career.worn.id }, lastInitials, onInitials)
+  save('bests', bests.serialize())
   updateBest()
-  offered = wardrobe.report(fresh)
+  wardrobe.report(looks)
   wardrobe.refresh()
+  frameTitle()
+  if (!record) view.react('sore')
   // Ready before the player gets to try it on.
-  for (const outfit of fresh) view.prepare(outfit).catch(unavailable)
+  const newest = looks.at(-1)
+  if (newest) view.prepare(newest).catch(unavailable)
 }
 
 /** The initials on the board changed, by a run that just made it or by the player steering a wheel. */
@@ -561,7 +612,6 @@ function onInitials(initials: string): void {
 function openWardrobe(outfit: Outfit | null): void {
   if (mode !== 'ready' && mode !== 'over') return
   sounds.unlock()
-  if (mode === 'over') begin(true)
   enter('wardrobe')
   wardrobe.refresh()
   updateStart()
@@ -779,7 +829,7 @@ function render(dt: number, passed = dt): void {
   if (!run.grounded && !run.riding) run.y += run.vy * accumulated * rate
   view.offersTricks = !coach.busy && !ultimate.active
   view.orbit = ultimate.turn
-  view.draw(run, clock, dt, mode === 'ready' || mode === 'wardrobe' || (mode === 'board' && boardFrom === 'ready'), passed)
+  view.draw(run, clock, dt, onStage(), passed)
   run.x = x
   run.y = y
 }
@@ -833,7 +883,7 @@ function tick(now: number): void {
   ultimate.pass(passed)
   document.body.classList.toggle('ultimate', ultimate.active && mode === 'playing')
   if (waited > PATIENCE) coach.skip()
-  if (mode === 'over' || mode === 'crashed') rate = 0.3 + 0.7 * clamp((now - crashedAt - SLOW_MOTION) / 260)
+  if (mode === 'crashed') rate = 0.3 + 0.7 * clamp((now - crashedAt - SLOW_MOTION) / 260)
   else rate += (wantedRate() - rate) * (1 - Math.exp(-22 * passed))
   const dt = Math.min(0.075, passed) * rate
   clock += dt
@@ -890,7 +940,7 @@ lens.show(angle)
 slowness.show(slow.strength)
 updateBest()
 updateSound()
-const wardrobe = new Wardrobe(career, change, changeRide, () => {
+const wardrobe = new Wardrobe(career, change, changeRide, openWardrobe, () => {
   remember()
   sounds.fanfare()
 })
@@ -914,7 +964,6 @@ element('#restart').addEventListener('click', restart)
 element('#home').addEventListener('click', leave)
 element('#outfits').addEventListener('click', () => openWardrobe(null))
 element('#back').addEventListener('click', back)
-element('#reward').addEventListener('click', () => openWardrobe(offered))
 bestChip.addEventListener('click', () => openBoard(mode === 'over' ? 'over' : 'ready'))
 tunes.setAttribute('aria-checked', String(musical))
 tunes.addEventListener('click', switchMusic)

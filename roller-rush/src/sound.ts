@@ -258,6 +258,12 @@ export class Sounds {
     this.note(420 + 520 * share, 440 + 540 * share, 0, 0.05)
   }
 
+  /** A number that has never been as high. */
+  ding(): void {
+    this.note(1175, 1175, 0, 0.1)
+    this.note(1568, 1568, 0.08, 0.26)
+  }
+
   /** One beat before the run goes on, or the last one. */
   beat(last: boolean): void {
     this.note(last ? 880 : 440, last ? 880 : 440, 0, last ? 0.34 : 0.14)

@@ -391,29 +391,39 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 #versus span { white-space: nowrap }
 #versus b { display: block; font-size: 1.7rem; font-weight: 900; font-style: italic; letter-spacing: -.03em; color: var(--paper) }
 .record #versus b { color: var(--gold) }
-#reached { font-size: 2.1rem; font-weight: 900; font-style: italic; line-height: .9 }
-#reached b { margin-right: .06em; font-size: 5.6rem; letter-spacing: -.045em; font-variant-numeric: tabular-nums }
-#reached small { display: block; margin-top: .2rem; font-size: 1.1rem; font-weight: 800; font-style: normal; letter-spacing: .02em; color: var(--lilac); white-space: nowrap }
+#reached { font-size: 2.1rem; font-weight: 900; font-style: italic }
+/* As tall as its comma, which would run into the line below. */
+#reached b { display: block; line-height: 1; margin-right: .06em; font-size: min(5.6rem, 39rem / var(--digits, 1)); letter-spacing: -.045em; font-variant-numeric: tabular-nums }
+#reached small:empty { display: none }
+#reached small { display: block; font-size: 1.1rem; font-weight: 800; font-style: normal; letter-spacing: .02em; color: var(--lilac); white-space: nowrap }
 .record #reached { color: var(--gold) }
 /* The tip about what went wrong does not belong next to a record. */
 .record #reason { display: none }
 /* A race against the best run, which has its flag on the bar. */
-#race { position: relative; height: 1.15rem; margin-top: .9rem; border-radius: .25rem; background: var(--night); transform: skewX(var(--slant)) }
+#race { position: relative; align-self: center; height: 1.15rem; margin-top: .9rem; transition: opacity .2s; border-radius: .25rem; background: var(--night); transform: skewX(var(--slant)) }
 #race::before { content: ''; position: absolute; inset: .18rem; width: calc(var(--share, 0) * 100% - .36rem); border-radius: .12rem; background: repeating-linear-gradient(90deg, #ffffff38 0 .5rem, #fff0 .5rem 1rem), linear-gradient(90deg, #ff6b2d, var(--gold)) }
 #race svg { --flag: var(--coral); position: absolute; left: calc(var(--best, 0) * 100% - .4rem); bottom: 0; width: 2.3rem; height: 2.3rem; color: var(--paper) }
 #race.first svg { display: none }
 #stats { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: .6rem 0; margin-top: .3rem; font-size: var(--fine); letter-spacing: .03em; color: var(--lilac) }
 #stats b { display: block; font-size: 2rem; font-weight: 900; font-style: italic; letter-spacing: -.03em; line-height: 1.1; color: var(--paper); text-transform: none }
-#stats i { font-style: inherit }
+#stats i { font-size: .58em; font-style: inherit; letter-spacing: 0 }
+#stats li { opacity: 0 }
+#stats li.shown { opacity: 1 }
+/* Never as high before. */
+#stats .beaten b { color: var(--gold) }
+#stats .beaten b::after { content: 'New'; display: inline-block; margin-left: .3rem; padding: .16em .42em .2em; border-radius: .3em; background: var(--coral); color: var(--paper); font-size: max(.72rem, 10px); font-style: normal; font-weight: 800; letter-spacing: .02em; line-height: 1; text-transform: uppercase; vertical-align: .85em; rotate: 7deg }
 /* The initials of an arcade high score, one wheel per letter: a tap on its top or bottom half steps the letter that way. */
-#enter { grid-row: 4; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .7rem .8rem .7rem 1.2rem; border-radius: .75rem; background: linear-gradient(100deg, #7b2f8f, #d0406f); box-shadow: inset 0 0 0 .18rem var(--gold) }
+#enter { grid-row: 4; display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .7rem .75rem .7rem 1rem; border-radius: .75rem; background: linear-gradient(100deg, #7b2f8f, #d0406f); box-shadow: inset 0 0 0 .18rem var(--gold) }
 #enter p { font-size: 1.1rem; letter-spacing: .02em; white-space: nowrap }
-#enter p b { display: block; margin-bottom: .1rem; font-size: 2rem; font-weight: 900; font-style: italic; letter-spacing: -.03em; color: var(--gold) }
+#enter p b { display: block; margin-bottom: .1rem; font-size: 1.75rem; font-weight: 900; font-style: italic; letter-spacing: -.03em; color: var(--gold) }
 #initials { display: flex; gap: .5rem }
 /* Each half is big enough for a thumb. */
 .letter { display: grid; justify-items: center; align-content: space-between; width: max(3.1rem, 44px); height: max(5.6rem, 84px); padding: .5rem 0; border-radius: .55rem; background: var(--night); cursor: pointer }
-/* The board has the room of the race. */
-.placed :is(#race, #reason) { display: none }
+/* The letters take the place of the race once that is run. */
+#enter { transition: opacity .24s, scale .3s cubic-bezier(.2, .9, .3, 1.3) }
+#over:not(.counted) #enter { opacity: 0; scale: .9; pointer-events: none }
+.placed.counted #race { opacity: 0 }
+.placed #reason { display: none }
 .letter:focus-visible { outline: .18rem solid #fff; outline-offset: .2rem }
 .letter b { font-size: 2.1rem; font-weight: 900; line-height: 1 }
 .letter svg { width: 1rem; height: 1rem; color: var(--gold) }
@@ -432,6 +442,17 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 #reward.new b { grid-column: 1 }
 #reward.new em { grid-area: 1 / 2 / 3; align-self: center; padding: .55rem .85rem; color: var(--ink); background: var(--gold); border-radius: .4rem }
 #enter[hidden] { display: none }
+/* Everything that a run has unlocked, to be pushed along if it is a lot. */
+#looks { grid-row: 6; min-width: 0; padding: .65rem 0 .7rem 1.1rem; border-radius: .75rem; background: linear-gradient(100deg, #7b2f8f, #d0406f); box-shadow: inset 0 0 0 .18rem var(--gold) }
+#looks[hidden] { display: none }
+#looks p { display: flex; align-items: baseline; justify-content: space-between; gap: .8rem; margin-right: 1.1rem; font-size: var(--fine); letter-spacing: .03em; white-space: nowrap }
+#looks b { font-size: 1.6rem; font-weight: 900; font-style: italic; letter-spacing: -.03em; color: var(--gold) }
+#looks div { display: flex; gap: .5rem; margin-right: .18rem; padding: .45rem 1.1rem .1rem 0; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 2.6rem), #0000); mask-image: linear-gradient(90deg, #000 calc(100% - 2.6rem), #0000) }
+#looks div, #looks button { touch-action: pan-x }
+#looks button { flex: none; width: max(3.6rem, 44px); height: max(3.6rem, 44px); border: .18rem solid var(--night); border-radius: .6rem; background: linear-gradient(#a98be0, #ffab7a); overflow: hidden }
+#looks img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 12% }
+#looks { transition: opacity .2s }
+#over:not(.settled) #looks { opacity: 0; pointer-events: none }
 
 @media (hover: hover) {
   .go:not(:disabled):hover, #chill:not(:disabled):hover { scale: 1.04 }
@@ -517,7 +538,7 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   #rest h1 { font-size: 4.6rem }
   #headline { font-size: 4.4rem }
   #over .slab { column-gap: .8rem }
-  #reached b { font-size: 4.4rem }
+  #reached b { font-size: min(4.4rem, 29.5rem / var(--digits, 1)) }
   #over #versus { font-size: 1rem }
   /* A narrow window on a computer has no room for the last key. */
   #legend .keys li:last-child { display: none }
@@ -535,19 +556,11 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 
 @media (max-height: 460px) and (min-aspect-ratio: 1/1) {
   .slab { gap: .6rem; padding-block: 6.3rem 1rem; justify-content: flex-start }
-  #over .slab { gap: .3rem; padding-top: 6.4rem }
-  #headline { font-size: 3rem }
-  #reason { display: none }
-  #reached b { font-size: 3.4rem }
-  #reached small { display: none }
-  #race { display: none }
   #rest h1, #outfit { font-size: 3.8rem }
   #venues { gap: .5rem; margin-top: .8rem }
   .venue { width: 8.6rem; height: max(3.4rem, 44px) }
   .letter { height: var(--touch); padding: .1rem 0 }
   .letter b { font-size: 1.4rem }
-  #enter { padding: .4rem .6rem .4rem 1rem }
-  #enter p b { font-size: 1.5rem }
   #starts { margin-top: .8rem }
   #task { margin-top: .5rem }
   #outfit { font-size: min(2.6rem, 45rem / var(--letters)) }
@@ -566,10 +579,7 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 /* The smallest phones, held sideways. */
 @media (max-height: 345px) and (min-aspect-ratio: 1/1) {
   .slab { gap: .5rem; padding-block: 4.4rem .6rem; padding-inline: 1.3rem; justify-content: flex-start }
-  #headline { font-size: 2.3rem }
   .slab .outfit { aspect-ratio: 1.22 }
-  #over .slab { gap: .15rem }
-  #stats { margin-top: 0 }
   /* The first run explains the moves, and the pictures need the room. */
   body #legend { visibility: hidden !important }
   #title { padding-bottom: var(--bottom) }
@@ -581,17 +591,7 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   #board h1, #rest h1, #outfit { margin: -.6rem 0 1.7rem 8.8rem; font-size: 2.2rem }
   #outfit { font-size: min(2.2rem, 36rem / var(--letters)) }
   #swatches { margin-left: 8.8rem }
-  #headline { margin: -.6rem 0 0 11.6rem }
-  #board .slab, #rest .slab, #closet .slab, #over .slab { padding-top: 2.4rem }
-  /* The score and its rank matter most; everything around them gives way. */
-  #reached b { font-size: 2.6rem }
-  #reached small, #race, #reward { display: none }
-  #enter p { display: none }
-  #enter { margin-top: 0 }
-  /* One row has room for five. */
-  #stats { grid-template-columns: repeat(5, auto); column-gap: .6rem; row-gap: 0 }
-  #stats li:nth-child(5) { display: none }
-  #stats b { font-size: 1.3rem }
+  #board .slab, #rest .slab, #closet .slab { padding-top: 2.4rem }
 }
 
 /* Short screens need the two actions side by side to keep all switches full size. */
@@ -611,6 +611,40 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 @media (max-height: 680px) and (min-aspect-ratio: 1/1) {
   #rest .slab { width: min(100vw, 56rem); grid-template-columns: 1fr 1.12fr; gap: clamp(2px, (100vh - 262px) / 6, 1rem) 2rem; padding-right: 4.2rem }
   #rest :is(.toggle, .selector) { grid-column: auto }
+}
+
+/* The results stand in two columns there, and leave her the rest. */
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) {
+  #over .slab { width: min(100vw, max(78vw, 552px), 60rem); grid-template-columns: auto minmax(min-content, 1fr) minmax(236px, 1fr); align-content: center; gap: .5rem 1.2rem; padding: calc(var(--top) + var(--touch) + .3rem) 3.6rem .6rem max(env(safe-area-inset-left) + .8rem, 1.9rem) }
+  #over #headline { grid-area: 1 / 1 / 2 / 3; font-size: 2.9rem }
+  #reason { display: none }
+  #over #reached { grid-area: 2 / 1 }
+  #reached b { font-size: min(3.3rem, 21rem / var(--digits, 1)) }
+  #over #versus { grid-area: 2 / 2; padding-bottom: 0 }
+  #versus b { font-size: 1.4rem }
+  #over :is(#race, #enter) { grid-area: 3 / 1 / 4 / 3 }
+  #enter { gap: .5rem; padding: .35rem .45rem .35rem .75rem }
+  #enter p { font-size: var(--fine) }
+  #enter p b { font-size: 1.35rem }
+  #initials { gap: .35rem }
+  .letter { width: 44px }
+  #over #stats { grid-area: 1 / 3 / 3 / 4; align-self: end; gap: .3rem .5rem; margin: 0 }
+  #stats b { font-size: 1.6rem; white-space: nowrap }
+  /* Above the end of its number, where it takes up no room. */
+  #stats .beaten b::after { position: absolute; margin: -.5rem 0 0 -.35rem }
+  #reward.new em { display: none }
+  #over :is(#looks, #reward) { grid-area: 3 / 3 }
+  #looks { padding-block: .3rem }
+  #looks div { padding-top: .2rem }
+  #over #again { grid-area: 4 / 1 / 5 / 4; min-height: var(--touch); font-size: 1.7rem }
+}
+/* Next to nothing is left on the smallest upright phones. */
+@media (max-height: 580px) and (max-aspect-ratio: 1/1) {
+  #over .slab { gap: .55rem }
+  #headline { margin-top: -3.6rem; font-size: 3.6rem }
+}
+@media (max-height: 480px) and (max-aspect-ratio: 1/1) {
+  .placed #stats, #reason, #reward { display: none }
 }
 
 /* With clothing there are six rows below the buttons. */
@@ -651,11 +685,15 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 #coach[data-way=tap] .finger::after { animation: press 1.15s infinite }
 @keyframes press { 0%, 100% { translate: 0 -3.4rem; scale: 1 } 24% { translate: 0 -2.2rem; scale: .86 } 42%, 100% { translate: 0 -3.4rem; scale: 1 } }
 #banner { animation: hatch .5s linear infinite }
+  #stats .shown { animation: land .3s cubic-bezier(.2, .9, .3, 1.35) }
+  .settled #looks button { animation: turn .42s calc(var(--i) * 70ms) cubic-bezier(.2, .9, .3, 1.2) backwards }
   .record #headline { animation: slam .4s cubic-bezier(.2, .9, .3, 1.2) }
   [data-stage="5"] { animation: rainbow 1.6s linear infinite }
   @keyframes rise { from { opacity: 0; translate: 0 1.8rem } }
   @keyframes drop { from { opacity: 0; translate: 0 var(--from, -4rem) } }
   @keyframes enter { from { opacity: 0; translate: -12rem 0 } }
+  @keyframes land { from { opacity: 0; scale: 1.35 } }
+  @keyframes turn { from { opacity: 0; transform: perspective(22rem) rotateY(-95deg) scale(.86) } }
   @keyframes slam { from { scale: 1.32; opacity: 0 } 60% { scale: .97; opacity: 1 } }
   @keyframes pop { from { scale: .7; opacity: 0 } }
   @keyframes sheen { from, 72% { background-position: 160% 0, 0 0 } to { background-position: -60% 0, 0 0 } }
@@ -667,6 +705,8 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 @media (prefers-reduced-motion: no-preference) and (max-aspect-ratio: 1/1) {
   .slab { translate: 0 112% }
   body[data-mode=playing] .logo { translate: 0 -9rem }
+  /* As far as the end of the race, with some ink below it. */
+  body[data-mode=over] #over.low .slab { translate: 0 calc(100% - var(--low) - var(--bottom) - 1.2rem) }
   /* Its two parts come from opposite sides. */
   #closet .slab { translate: 0 }
 }

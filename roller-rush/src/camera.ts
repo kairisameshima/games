@@ -2,7 +2,7 @@ import * as T from 'three'
 import { newSpot, spotAt } from './coils.ts'
 import { calm } from './device.ts'
 import { Filmer } from './filmer.ts'
-import { fitted, usable, type Room } from './framing.ts'
+import { fitted, standoff, usable, type Room } from './framing.ts'
 import { Hills } from './hills.ts'
 import { center, curvature, heading } from './path.ts'
 import type { Performer } from './performer.ts'
@@ -18,11 +18,6 @@ export const ANGLES = ['wide', 'close', 'low'] as const
 export type Angle = (typeof ANGLES)[number]
 /** Seconds it takes to go from one camera to the other in the middle of a run. */
 const SWITCH_TIME = 0.7
-/** Seconds after a wipeout at which the camera starts to turn away from the results, and how long it takes. */
-const ASIDE_DELAY = 0.45
-const ASIDE_TIME = 0.9
-/** How far she moves out of the middle of the picture then, as a share of the way to its edge. */
-const ASIDE = 0.45
 /** Radians that the camera leans with her when she rides a wall. */
 const RIDE_LEAN = 0.23
 /** In a loop the camera rides along: metres behind her along the track and above it, in the wide, the close and the low view, and its angle of view. */
@@ -71,6 +66,9 @@ export class ChaseCamera {
   /** The band in use, on its way to `room`. */
   private band: Room | null = null
   private tall = 0
+  /** Where she stands from left to right in it, and how much of that she is away from her usual place. */
+  private middle = 0.5
+  private moved = 0
   private lane = 0
   private lift = 0
   /** Metres that the ground rises with every metre. */
@@ -225,14 +223,20 @@ export class ChaseCamera {
     const titleFocus = new T.Vector3(center(s) - 0.92 * (1 - portrait) + drift * 0.5, 0.93, -s)
     let titleFov = 40
     if (this.room) {
-      const { top, bottom } = this.room
+      const { top, bottom, middle } = this.room
       const tall = performer.height - SLOUCH
       this.tall = this.band ? damp(this.tall, tall, 11, dt) : tall
+      this.moved = this.band ? damp(this.moved, middle === undefined ? 0 : 1, 11, dt) : middle === undefined ? 0 : 1
       this.band = this.band ? { top: damp(this.band.top, top, 11, dt), bottom: damp(this.band.bottom, bottom, 11, dt) } : { top, bottom }
-      const distance = title.z - titleFocus.z
-      const { slope, spread } = fitted(usable(this.band), title.y, distance, this.tall)
+      const away = standoff(this.band), distance = (title.z - titleFocus.z) * away
+      title.z = titleFocus.z + distance
+      const { slope, spread } = fitted(usable(this.band, away), title.y, distance, this.tall)
       titleFocus.y = title.y + slope * distance
       titleFov = 2 * Math.atan(spread) / DEG2RAD
+      if (middle !== undefined) this.middle = this.moved > 0.01 ? damp(this.middle, middle, 11, dt) : middle
+      const beside = center(s) - (2 * this.middle - 1) * spread * lens.aspect * distance + drift
+      title.x = lerp(title.x, beside, this.moved)
+      titleFocus.x = lerp(titleFocus.x, beside, this.moved)
     }
 
     lens.position.lerpVectors(chase, title, this.reveal)
@@ -258,14 +262,7 @@ export class ChaseCamera {
       this.look.copy(this.wreckLook)
     }
     const toward = this.look.clone().sub(lens.position)
-    let yaw = Math.atan2(-toward.x, -toward.z)
-    let pitch = Math.atan2(toward.y, Math.hypot(toward.x, toward.z))
-    if (run.crash) {
-      // The results cover the left side of a wide screen and the lower part of an upright one.
-      const share = ASIDE * eased(clamp((this.wreck - ASIDE_DELAY) / ASIDE_TIME)), reach = Math.tan(lens.fov * DEG2RAD / 2)
-      if (lens.aspect > 1) yaw += Math.atan(share * reach * lens.aspect)
-      else pitch -= Math.atan(share * reach)
-    }
+    const yaw = Math.atan2(-toward.x, -toward.z), pitch = Math.atan2(toward.y, Math.hypot(toward.x, toward.z))
     // Noise rather than random jumps, so the shake has direction and frame-rate does not matter.
     const jolt = this.trauma ** 2
     const buzz = run.grinding ? 0.0035 : run.riding ? 0.002 : 0.0011 * speed * (run.grounded ? 1 : 0.3) * (1 - this.reveal)

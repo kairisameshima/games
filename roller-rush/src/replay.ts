@@ -75,9 +75,4 @@ export class Reel<F> {
       time: this.time, passed: this.time - before, share: (this.time - this.start) / (end - this.start), first: before === this.start, hit: before < crash && this.time >= crash,
     }
   }
-
-  /** The last picture, which is what is really there. */
-  get latest(): F {
-    return this.frames.at(-1)!.frame
-  }
 }

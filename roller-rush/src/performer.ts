@@ -9,6 +9,7 @@ import {
 } from './moves.ts'
 import type { Outfit } from './outfits.ts'
 import { center, curvature, heading } from './path.ts'
+import { type Mood, reaction } from './reactions.ts'
 import type { Rig } from './rig.ts'
 import { clamp, groundAt, HALF_TRACK, HEIGHT, LANE_WIDTH, loopAt, METER } from './course.ts'
 import type { Run, Stage } from './run.ts'
@@ -186,6 +187,9 @@ export class Performer {
   private hasLast = false
   private blink = 1.4
   private joy = 0
+  /** How she takes the run that is over, and for how many seconds she has. */
+  private mood: Mood | null = null
+  private felt = 0
   private readonly gaze = new T.Vector2()
   private started = 0
   private readonly eyes = new T.Quaternion()
@@ -267,6 +271,7 @@ export class Performer {
     this.facing = title ? Math.PI : 0
     this.started = title ? 0 : 1
     this.bounce = this.bounceRate = this.joy = 0
+    this.mood = null
     this.landing = LANDING_TIME
     this.styled = 1
     this.phase = 0.12
@@ -277,6 +282,12 @@ export class Performer {
     this.hasLast = false
     this.strands.reset()
     for (const channel of CHANNELS) this.offset[channel] = this.offsetRate[channel] = 0
+  }
+
+  /** Shows what she makes of the run, while she stands and faces the player. */
+  react(mood: Mood): void {
+    this.mood = mood
+    this.felt = 0
   }
 
   /** Picks the next trick. Each one comes round before any repeats. */
@@ -502,7 +513,9 @@ export class Performer {
     if (!run.grounded && !this.style.turn && this.stage === 'slide') this.styled = 1
     const state = this.choose(run, ready)
     const pulledIn = Math.sin(Math.PI * this.twirl)
-    const idling = this.ride === 'board' ? this.boardIdle(time) : this.idle(time)
+    const boarding = this.ride === 'board', resting = boarding ? this.boardIdle(time) : this.idle(time)
+    this.felt += dt
+    const idling = this.mood ? reaction(this.mood, this.felt, resting, boarding) : resting
     const grounding = this.ride === 'board' ? this.boardGround(run, drive) : this.ground(run, drive)
     const target = ready || rolling < 1 ? mix(mix(idling, TWIRL, pulledIn), grounding, rolling) : this.shape(run, state, drive, time)
     this.blend(state, target, dt)
@@ -830,10 +843,13 @@ export class Performer {
     if (this.blink < -0.16) this.blink = 1.6 + Math.random() * 3.4
     const lids = this.blink < 0 ? Math.sin(Math.PI * clamp(-this.blink / 0.16)) : 0
     const thrill = !ready && !run.grounded ? 0.35 : 0
-    this.skater.express('blink', lids)
-    this.skater.express('smile', ready ? 1.25 + 0.15 * Math.sin(time * 0.8) : clamp(0.22 + this.joy + thrill))
+    const wince = ready && this.mood === 'sore' ? smooth(0.1, 0.25, this.felt) * (1 - smooth(0.9, 1.2, this.felt)) : 0
+    this.skater.express('blink', Math.max(lids, 0.8 * wince))
+    // Her smile comes back with the shrug.
+    const hurt = ready && this.mood === 'sore' ? 1 - smooth(1.5, 2.2, this.felt) : 0, cheering = ready && this.mood === 'proud' ? 1 - smooth(1.2, 2, this.felt) : 0
+    this.skater.express('smile', ready ? (1.25 + 0.15 * Math.sin(time * 0.8) + 0.5 * cheering) * (1 - 0.95 * hurt) : clamp(0.22 + this.joy + thrill))
     this.skater.express('focus', ready ? 0 : clamp(0.5 - this.joy))
-    this.skater.express('shout', clamp(this.joy - 0.5) * 0.7)
+    this.skater.express('shout', Math.max(clamp(this.joy - 0.5) * 0.7, 0.3 * cheering, 0.2 * hurt))
   }
 
   private sway(speed: number, dt: number): void {

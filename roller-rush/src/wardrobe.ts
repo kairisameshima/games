@@ -53,13 +53,19 @@ export class Wardrobe {
   private readonly owned = element('#outfits b')
   private readonly rail = element('#rail')
   private readonly reward = element<HTMLButtonElement>('#reward')
+  private readonly looks = element('#looks')
+  /** Where the row under the results leads. */
+  private offered: Outfit | null = null
+  private readonly visit: (outfit: Outfit) => void
   private readonly unlocked = element('#unlocked')
   private readonly ride = element<HTMLButtonElement>('#ride')
 
-  /** `change` is called with every outfit the player picks, `changeRide` with the switch below. */
-  constructor(career: Career, change: (outfit: Outfit) => void, changeRide: (ride: Ride) => void, discovered: () => void) {
+  /** `change` is called with every outfit the player picks, `changeRide` with the switch below, and `visit` with one that is offered under the results. */
+  constructor(career: Career, change: (outfit: Outfit) => void, changeRide: (ride: Ride) => void, visit: (outfit: Outfit) => void, discovered: () => void) {
     this.career = career
     this.change = change
+    this.visit = visit
+    this.reward.addEventListener('click', () => { if (this.offered) visit(this.offered) })
     this.shown = this.worn = career.worn
     if (career.afterDark) this.showTabs()
     else this.listenForHold(discovered)
@@ -280,12 +286,17 @@ export class Wardrobe {
     unlocked.animate({ opacity: [0, 1, 1, 0], translate: calm ? ['0', '0', '0', '0'] : ['0 5rem', '0 0', '0 0', '0 5rem'], offset: [0, 0.09, 0.92, 1] }, { duration: ANNOUNCEMENT, easing: 'ease-out' })
   }
 
-  /** After a run: what was unlocked, or how far the nearest goal is. Returns the outfit the row leads to. */
-  report(fresh: readonly Outfit[]): Outfit | null {
-    const { career, reward } = this
-    const outfit = fresh.at(-1) ?? career.next()
-    reward.hidden = !outfit
-    if (!outfit) return null
+  /** After a run: everything that was unlocked, or how far the nearest goal is. */
+  report(fresh: readonly Outfit[]): void {
+    const { career, reward, looks } = this, several = fresh.length > 1
+    const outfit = this.offered = fresh.at(-1) ?? career.next()
+    looks.hidden = !several
+    reward.hidden = several || !outfit
+    if (several) {
+      looks.querySelector('b')!.textContent = `${fresh.length} new looks`
+      looks.querySelector('div')!.replaceChildren(...fresh.map((look, i) => this.sample(look, i)))
+    }
+    if (reward.hidden || !outfit) return
     const unlocked = fresh.includes(outfit)
     reward.classList.toggle('new', unlocked)
     reward.querySelector('img')!.src = picture(outfit)
@@ -293,6 +304,17 @@ export class Wardrobe {
     reward.querySelector('b')!.textContent = unlocked ? outfit.name : outfit.goal!.task
     reward.querySelector('em')!.textContent = unlocked ? 'Try it on' : tally(career, outfit)
     fill(reward.querySelector<HTMLElement>('.bar')!, career.progress(outfit))
-    return outfit
+  }
+
+  /** One of several outfits that a run unlocked. */
+  private sample(outfit: Outfit, place: number): HTMLButtonElement {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.setAttribute('aria-label', outfit.name)
+    button.style.setProperty('--i', String(place))
+    button.innerHTML = '<img alt="" draggable="false">'
+    button.querySelector('img')!.src = picture(outfit)
+    button.addEventListener('click', () => this.visit(outfit))
+    return button
   }
 }

@@ -26,6 +26,7 @@ import type { Cue, Run } from './run.ts'
 import { heroFill, Skater } from './skater.ts'
 import type { Clothing } from './underlayer.ts'
 import type { Ride } from './skateboard.ts'
+import type { Mood } from './reactions.ts'
 import { Reel } from './replay.ts'
 import { Sky } from './sky.ts'
 import { spread } from './spread.ts'
@@ -339,14 +340,6 @@ export class ChaseView {
     return { hit, over: false }
   }
 
-  /** Leaves the replay for what is really there. */
-  resume(): void {
-    this.replaying = false
-    const { run, her } = this.reel.latest
-    this.performer.show(run, her, her, 0)
-    this.cut()
-  }
-
   /** Nothing that glows or flies about survives a cut to another time. */
   private cut(): void {
     this.effects.reset()
@@ -449,6 +442,12 @@ export class ChaseView {
       effects.dust(feet, travel, 14, 2.4)
       if (!run.fell) effects.sparks(middle, travel.multiplyScalar(0.3), 18)
     }
+  }
+
+  /** She shows what she makes of the run that is over. */
+  react(mood: Mood): void {
+    this.performer.react(mood)
+    if (mood === 'proud') this.shower(STILL, 48)
   }
 
   /** For something bigger than a trick. */

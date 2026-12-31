@@ -1,20 +1,26 @@
-import { METER } from './course.ts'
+import { MARKS, type Mark, type Marks } from './bests.ts'
+import { calm } from './device.ts'
 import type { OutfitId } from './outfits.ts'
 import { element } from './page.ts'
 import type { Venue } from './route.ts'
 import { BOARD_SIZE, LETTERS, tidyInitials, type Score, type Scores } from './scores.ts'
-import type { Run } from './run.ts'
 
-/** Milliseconds: the panel arrives, then the score counts up. */
+/** Milliseconds: the panel arrives, the score counts up, and after a pause the numbers below it come one after the other. A new best is cheered for a while first. */
 const ARRIVES = 450
 const COUNT = 1000
+const PAUSE = 160
+const CHEERED = 1900
+const APART = 105
 /** Steps of the count that make a sound. */
 const TICKS = 16
 /** Share of the bar that the longer of the two runs fills. */
 const FULL = 0.9
 
-/** A score that is being counted up. Beyond `mark` it is a record. */
-type Count = { value: number; end: number; mark: number; start: number; ticks: number }
+/** A score that is being counted up. Beyond `mark` it is a record. `shown` are the numbers below it that are there already. */
+type Count = { value: number; end: number; mark: number; start: number; ticks: number; pause: number; shown: number }
+
+/** What the results answer to: `ticked` while the score counts, with how far it is, `passed` when it goes past the old best, `raised` when the panel comes up as far as it goes, and `revealed` with every number below the score. */
+type Answers = { ticked: (share: number) => void; passed: () => void; raised: () => void; revealed: (beaten: boolean) => void }
 
 /** The place a run began, and what she wore for it. */
 export type RunContext = { venue: Venue; outfit: OutfitId }
@@ -107,45 +113,46 @@ export class Report {
   private readonly race = element('#race')
   private readonly margin = element('#versus b')
   private readonly versus = element('#versus span')
-  private readonly skated = element('#skated')
-  private readonly peak = element('#peak')
-  private readonly streak = element('#streak')
-  private readonly stars = element('#collected')
-  private readonly timed = element('#timed')
-  private readonly speed = element('#fastest')
+  /** The cells of the numbers, in the order of `MARKS`. */
+  private readonly cells = [...element('#stats').children] as HTMLElement[]
   private readonly enter = element('#enter')
+  private readonly title = element('#enter p b')
   private readonly letters: readonly LetterSpinner[]
-  private readonly ticked: (share: number) => void
-  private readonly passed: () => void
-  private count: Count = { value: 0, end: 1, mark: Infinity, start: 0, ticks: 0 }
+  private readonly answers: Answers
+  private count: Count = { value: 0, end: 1, mark: Infinity, start: 0, ticks: 0, pause: 0, shown: 0 }
+  private beaten: ReadonlySet<Mark> = new Set()
   private frame = 0
   /** The entry this run made on the board, while its initials are still being chosen. */
   private entered: Score | null = null
   private onInitials: (initials: string) => void = () => {}
 
-  /** `ticked` is called while it counts, with how far it is, and `passed` when it goes past the old best. */
-  constructor(ticked: (share: number) => void, passed: () => void) {
-    this.ticked = ticked
-    this.passed = passed
+  constructor(answers: Answers) {
+    this.answers = answers
     this.letters = [1, 2, 3].map(position => new LetterSpinner(position, this.relabel))
     for (const [i, spinner] of this.letters.entries()) {
       spinner.left = () => this.letters[(i + this.letters.length - 1) % this.letters.length].root.focus()
       spinner.right = () => this.letters[(i + 1) % this.letters.length].root.focus()
     }
     element('#initials').append(...this.letters.map(spinner => spinner.root))
+    // Whoever has seen enough gets the rest at once.
+    this.panel.addEventListener('click', event => {
+      if (event.target instanceof Element && !event.target.closest('button, .letter')) this.count.start = -Infinity
+    })
   }
 
-  /** `initials` is what was typed last time, kept as the default. `onInitials` hears every change, including the one this run makes on its own. */
-  show(run: Run, scores: Scores, context: RunContext, initials: string, onInitials: (initials: string) => void): void {
-    const { score } = run, best = scores.best, record = score > best, end = Math.max(score, best, 1)
-    write(this.skated, `${run.distance.toLocaleString('en-US')} m`)
-    write(this.peak, run.bestCombo.toLocaleString('en-US'))
-    write(this.streak, run.bestStreak.toLocaleString('en-US'))
-    write(this.stars, run.stars.toLocaleString('en-US'))
-    write(this.timed, run.perfects.toLocaleString('en-US'))
-    write(this.speed, String(Math.round(run.topSpeed / METER * 3.6)))
+  /** `beaten` are the numbers that were never as high. `initials` is what was typed last time, kept as the default. `onInitials` hears every change, including the one this run makes on its own. */
+  show({ score, distance }: { score: number; distance: number }, marks: Marks, beaten: ReadonlySet<Mark>, scores: Scores, context: RunContext, initials: string, onInitials: (initials: string) => void): void {
+    const best = scores.best, record = score > best, end = Math.max(score, best, 1)
+    for (const [i, mark] of MARKS.entries()) {
+      write(this.cells[i].querySelector('span')!, marks[mark].toLocaleString('en-US'))
+      this.cells[i].className = beaten.has(mark) ? 'beaten' : ''
+    }
+    this.beaten = beaten
+    this.reached.style.setProperty('--digits', String(score.toLocaleString('en-US').length))
     this.headline.textContent = 'Wipeout!'
-    this.panel.classList.remove('record')
+    this.panel.classList.remove('record', 'counted', 'settled')
+    // At first only the score and the race come up, so that she can cheer in full view.
+    this.panel.classList.toggle('low', record && !calm)
     this.race.classList.toggle('first', best === 0)
     this.race.style.setProperty('--best', String(best / end * FULL))
     this.margin.textContent = best ? Math.abs(score - best).toLocaleString('en-US') : ''
@@ -154,17 +161,21 @@ export class Report {
     this.onInitials = onInitials
     const placement = scores.rank(score)
     const placed = placement <= BOARD_SIZE
-    write(this.rank, placed ? `${ordinal(placement)} best score` : '')
-    this.enter.hidden = !placed
-    this.panel.classList.toggle('placed', placed)
-    this.entered = placed ? scores.add({ initials: tidyInitials(initials), score, distance: run.distance, ...context }) : null
+    // On a board with free places every run is among the best ten, which is nothing to celebrate yet.
+    const earned = placed && (placement === 1 || scores.entries.length >= BOARD_SIZE)
+    write(this.rank, placed && placement > 1 ? `${ordinal(placement)} best score` : '')
+    this.enter.hidden = !earned
+    this.panel.classList.toggle('placed', earned)
+    write(this.title, placement === 1 ? 'Top score!' : 'Top 10!')
+    this.entered = placed ? scores.add({ initials: tidyInitials(initials), score, distance, ...context }) : null
     if (this.entered) {
       for (const [spinner, letter] of this.letters.map((spinner, i) => [spinner, this.entered!.initials[i]] as const)) spinner.set(letter)
       onInitials(this.entered.initials)
     }
 
     // The very first run has nothing to pass, so it is a record once it is counted.
-    this.count = { value: score, end, mark: record ? best || score - 1 : Infinity, start: performance.now() + ARRIVES, ticks: 0 }
+    this.count = { value: score, end, mark: record ? best || score - 1 : Infinity, start: calm ? -Infinity : performance.now() + ARRIVES, ticks: 0, pause: record ? CHEERED : PAUSE, shown: 0 }
+    this.panel.style.setProperty('--low', `${this.race.offsetTop + this.race.offsetHeight}px`)
     this.draw(0)
     this.stop()
     this.frame = requestAnimationFrame(this.advance)
@@ -181,17 +192,32 @@ export class Report {
   }
 
   private readonly advance = (now: number): void => {
-    const { count } = this
-    const t = Math.min(1, Math.max(0, (now - count.start) / COUNT)), at = Math.round(count.value * (1 - (1 - t) ** 3))
+    const { count, answers, cells, panel } = this, since = now - count.start
+    const t = Math.min(1, Math.max(0, since / COUNT)), at = Math.round(count.value * (1 - (1 - t) ** 3))
     this.draw(at)
-    if (t * TICKS > count.ticks + 1) this.ticked(++count.ticks / TICKS)
+    if (t < 1 && t * TICKS > count.ticks + 1) answers.ticked(++count.ticks / TICKS)
     if (at > count.mark) {
       count.mark = Infinity
       this.headline.textContent = 'New best!'
-      this.panel.classList.add('record')
-      this.passed()
+      panel.classList.add('record')
+      answers.passed()
     }
-    if (t < 1) this.frame = requestAnimationFrame(this.advance)
+    if (since >= COUNT + count.pause) {
+      if (!panel.classList.contains('counted')) {
+        panel.classList.add('counted')
+        panel.classList.remove('low')
+        answers.raised()
+      }
+      const due = Math.min(cells.length, Math.floor((since - COUNT - count.pause) / APART) + 1), rushed = due - count.shown > 1
+      while (count.shown < due) {
+        cells[count.shown].classList.add('shown')
+        // All at once they would only make noise.
+        if (!rushed) answers.revealed(this.beaten.has(MARKS[count.shown]))
+        count.shown++
+      }
+    }
+    if (count.shown < cells.length) this.frame = requestAnimationFrame(this.advance)
+    else panel.classList.add('settled')
   }
 
   private draw(value: number): void {

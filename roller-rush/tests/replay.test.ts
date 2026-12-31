@@ -30,7 +30,6 @@ test('a replay runs from before the crash to after it, slowest at the crash, at 
     assert.ok(Math.abs(last - 10 - AFTER) <= 1 / Math.min(recorded, 90) + 1e-6, `ends at ${last}`)
     assert.ok(Math.abs(slowestAt - 10) < 0.4, `slowest at ${slowestAt}`)
     assert.ok(seconds > 3.5 && seconds < 7, `takes ${seconds} s`)
-    assert.equal(reel.latest.time, last)
   }
 })
 
