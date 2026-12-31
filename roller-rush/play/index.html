@@ -11,9 +11,9 @@
   </script>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2321183f'/%3E%3Cpath fill='%23ffcc29' d='M16 2L21 11L31 12L24 20L26 30L16 25L6 30L8 20L1 12L11 11Z'/%3E%3C/svg%3E">
-  <script type="module" crossorigin src="./assets/index-CzdVzSYj.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/skateboard-C7daE_-r.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-OswxCUB-.css">
+  <script type="module" crossorigin src="./assets/index-CqNlYccX.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/skateboard-D9cC0UdL.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-CsiaEK7Z.css">
 </head>
 <body data-mode="loading" data-input="keys">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -55,10 +55,10 @@
         <div id="score"><b id="points">0</b></div>
         <div id="far"><b id="distance">0</b>m</div>
         <div id="revs"><svg><use href="#go"/></svg></div>
-        <div id="meter">
+        <div id="meter" data-stage="0">
           <div class="shield"><i id="ring"><svg class="star"><use href="#gold"/></svg><svg class="guard"><use href="#shield"/></svg></i><b id="charge"></b></div>
           <i id="times">×1</i>
-          <div><b id="combo">0</b><small>Stars</small><i id="climb" class="bar"></i></div>
+          <div><b id="combo">0</b><small>Stars</small><i id="climb" class="bar" data-stage="1"></i></div>
         </div>
       </div>
       <div id="trick"></div>
@@ -140,18 +140,12 @@
         <div id="reached"><b>0</b><small id="rank"></small></div>
         <div id="race"><svg><use href="#flag"/></svg></div>
         <p id="versus"><b></b><span></span></p>
-        <ul id="stats">
-          <li><b id="skated"></b>Distance</li>
-          <li><b id="peak"></b>Best combo</li>
-          <li><b id="streak"></b>Trick streak</li>
-          <li><b id="collected"></b>Stars</li>
-          <li><b id="timed"></b>Perfect tricks</li>
-          <li><b><i id="fastest"></i> km/h</b>Top speed</li>
-        </ul>
+        <ul id="stats"><li><b><span></span><i> m</i></b>Distance</li><li><b><span></span></b>Best combo</li><li><b><span></span></b>Trick streak</li><li><b><span></span></b>Stars</li><li><b><span></span></b>Perfect tricks</li><li><b><span></span><i> km/h</i></b>Top speed</li></ul>
         <div id="enter" hidden>
           <p><b>Top 10!</b>Your initials</p>
           <div id="initials"></div>
         </div>
+        <div id="looks" hidden><p><b></b><span>Tap one to try it on</span></p><div></div></div>
         <button id="reward"><img alt="" draggable="false"><span><small></small><em></em><b></b><i class="bar"></i></span></button>
         <button id="again" class="go"><span>Try again</span><svg><use href="#go"/></svg></button>
       </div>
