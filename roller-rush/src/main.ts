@@ -99,6 +99,7 @@ const lens = new Selector(element('#lens'), ANGLE_NAMES, chooseCamera)
 const slowness = new Selector(element('#slowness'), STRENGTH_NAMES, chooseStrength)
 const timing = new Selector(element('#timing'), TIMING_NAMES, chooseTiming)
 const cut = new Selector(clothingRow, CLOTHING, chooseClothing)
+const wrap = element('#wrap')
 const tunes = element('#tunes')
 const marvels = element('#marvels')
 const afloat = element('#afloat')
@@ -193,6 +194,7 @@ let lastInitials = recall('initials') ?? 'YOU'
 const savedClothing = recall('clothing')
 const unlockedClothing = savedClothing !== null && Object.hasOwn(CLOTHING, savedClothing)
 let clothing: Clothing = unlockedClothing ? savedClothing as Clothing : 'shorts'
+let wrapOn = recall('wrap') !== 'off'
 let versionTaps = 0
 const venues = new Venues(venue, pickVenue)
 
@@ -289,8 +291,14 @@ function chooseClothing(choice: Clothing): void {
   clothing = choice
   save('clothing', clothing)
   cut.show(clothing)
-  view.setClothing(clothing)
+  view.setClothing(clothing, wrapOn)
   if (mode === 'paused') render(0)
+}
+
+function applyWrap(): void {
+  wrap.setAttribute('aria-checked', String(wrapOn))
+  wrap.querySelector('b')!.textContent = wrapOn ? 'On' : 'Off'
+  view.setClothing(clothing, wrapOn)
 }
 
 function updateStart(): void {
@@ -979,7 +987,12 @@ const view = await ChaseView.load(canvas, career.worn, venue, career.ride).catch
 })
 tellRide(career.ride)
 view.film(angle, true)
-view.setClothing(clothing)
+applyWrap()
+wrap.addEventListener('click', () => {
+  wrapOn = !wrapOn
+  save('wrap', wrapOn ? 'on' : 'off')
+  applyWrap()
+})
 view.timing = TIMINGS.find(name => name === recall('timing')) ?? view.timing
 timing.show(view.timing)
 venues.mark(venue, 'ready')

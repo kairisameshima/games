@@ -132,6 +132,7 @@ export class Performer {
   get ride(): Ride { return this.skater.ride }
   private skater: Skater
   private clothing: Clothing = 'shorts'
+  private wrap = true
   private body: Body
   private strands: Strands
   /** Clothes to change into at the far side of a twirl. */
@@ -245,9 +246,10 @@ export class Performer {
     return this.skater.height
   }
 
-  setClothing(choice: Clothing): void {
+  setClothing(choice: Clothing, wrap: boolean): void {
     this.clothing = choice
-    this.skater.fit?.underlayer.setClothing(choice)
+    this.wrap = wrap
+    this.skater.fit?.underlayer.setClothing(choice, wrap)
   }
 
   /** Changes clothes, and with them the ride. With `twirl` it happens while her back is turned, otherwise at once. */
@@ -269,7 +271,7 @@ export class Performer {
     this.root.add(this.next.root)
     this.skater = this.next
     // Apply the current preference at handoff, even for a cached or mid-twirl outfit.
-    this.skater.fit?.underlayer.setClothing(this.clothing)
+    this.skater.fit?.underlayer.setClothing(this.clothing, this.wrap)
     this.next = null
     this.rig = this.skater.rig
     const { wheelSpin } = this.body

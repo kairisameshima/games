@@ -22,6 +22,7 @@ export type BaseId =
   | 'disconight' | 'bloomnight' | 'midnight' | 'cowgirlnight' | 'cybernight' | 'bridenight' | 'kitsunenight' | 'idolnight' | 'gothnight'
   | 'racenight' | 'flamenconight' | 'angelnight' | 'balletnight' | 'dragonnight' | 'piratenight' | 'witchnight' | 'spynight' | 'galnight'
   | 'campusnight' | 'serafukunight' | 'velvetthorn' | 'pearldiver' | 'deconoir' | 'silkmoth'
+  | 'walkoff' | 'whaletail' | 'viponly' | 'sincity' | 'wetwild' | 'baddecisions' | 'privatedance' | 'roomservice' | 'nostrings' | 'beachclub'
 
 /** An alternate shares its original's id with `-alt` after it. */
 export type OutfitId = BaseId | `${BaseId}-alt`
@@ -46,6 +47,8 @@ export type Outfit = {
   glitters?: true
   /** Part of it is as thin as tulle. */
   sheer?: true
+  /** The sheer skirt is removable independently of the cut beneath it. */
+  detachable?: true
   /** Stars, shields and celebrations throw pixel hearts. */
   hearts?: true
   /** Light that the wheels leave behind, right behind them and at the far end. */
@@ -153,6 +156,16 @@ const NIGHT: readonly Original[] = [
   { id: 'pearldiver', name: 'Pearl Diver', goal: { tally: 'shields', target: 28, task: 'Use up 28 shields' }, dye: [0x734934, 0xe3ad6f, 0xfff2c3], eyes: 0x49c5bc, wheels: 0x70ffe0, glitters: true, trail: [0xeaffdb, 0x25c9be] },
   { id: 'deconoir', name: 'Deco Noir', goal: { tally: 'flips', target: 150, task: 'Land 150 flips' }, dye: [0x100e1e, 0x202139, 0x635076], eyes: 0xe3a647, wheels: 0xffc04d, glitters: true, trail: [0xffeb99, 0xe57a23] },
   { id: 'silkmoth', name: 'Silk Moth', goal: { tally: 'bounces', target: 200, task: 'Bounce 200 times' }, dye: [0x241454, 0x8149ce, 0xb2fff1], eyes: 0x73edcd, wheels: 0x94ffed, sheer: true, trail: [0xa5ffed, 0x9964ff] },
+  { id: 'walkoff', name: 'Walk of Shame', goal: { tally: 'falls', target: 6, task: 'Fall in the water 6 times' }, dye: [0x1e1323, 0x592138, 0xd52651], eyes: 0x8eaf9c, wheels: 0xfa395a, hearts: true, trail: [0xffe4c4, 0xc51548] },
+  { id: 'whaletail', name: 'Whale Tail', goal: { tally: 'flips', target: 48, task: 'Land 48 flips' }, dye: [0x6f3e32, 0xf6b170, 0xffeac1], split: [0x94235a, 0xff68b9, 0xffc9fa], eyes: 0x69c0ee, wheels: 0xff68b9, glitters: true, trail: [0x99eaff, 0xff68b9] },
+  { id: 'viponly', name: 'VIP Only', goal: { tally: 'stars', target: 600, task: 'Collect 600 stars' }, dye: [0x5d133f, 0xf23996, 0xffc6e3], eyes: 0xae80ff, wheels: 0xff65cb, glitters: true, trail: [0xffc5e9, 0xef1b9f] },
+  { id: 'sincity', name: 'Sin City', goal: { tally: 'grinds', target: 60, task: 'Land 60 rail grinds' }, dye: [0x140f16, 0x3e101e, 0xa00c24], eyes: 0xef9c45, wheels: 0xe81941, trail: [0xffbd58, 0xde153c] },
+  { id: 'wetwild', name: 'Wet & Wild', goal: { tally: 'shields', target: 24, task: 'Use up 24 shields' }, dye: [0x09204c, 0x008dba, 0x45fff2], eyes: 0x43efc6, wheels: 0xe6ff35, sheer: true, trail: [0xe6ff35, 0x12dcdb] },
+  { id: 'baddecisions', name: 'Bad Decisions', goal: { tally: 'smashes', target: 72, task: 'Smash 72 stacks' }, dye: [0x19121d, 0x3b2221, 0x921f13], split: [0x820810, 0xfa3f28, 0xffb340], eyes: 0xe19043, wheels: 0xfd3439, trail: [0xffab47, 0xfd3439] },
+  { id: 'privatedance', name: 'Private Dance', goal: { tally: 'perfects', target: 200, task: 'Hit 200 perfect tricks' }, dye: [0x220f24, 0x762744, 0xef9c45], eyes: 0xb555bc, wheels: 0xf7c953, glitters: true, trail: [0xffdf7c, 0xb02e9d] },
+  { id: 'roomservice', name: 'Room Service', goal: { tally: 'hops', target: 45, task: 'Hop to 45 rails' }, dye: [0x291329, 0x992442, 0xff95a7], eyes: 0xb67470, wheels: 0xff95a7, hearts: true, trail: [0xffbbc1, 0xb11145] },
+  { id: 'nostrings', name: 'No Strings', goal: { tally: 'rides', target: 65, task: 'Ride 65 walls' }, dye: [0x1e0c40, 0x7125b6, 0xfa46ca], eyes: 0xeac757, wheels: 0xf13bd9, sheer: true, detachable: true, trail: [0xf13bd9, 0x7717c8] },
+  { id: 'beachclub', name: 'Beach Club', goal: { tally: 'bounces', target: 95, task: 'Bounce 95 times' }, dye: [0x7b4526, 0xdb9a53, 0xffefb7], eyes: 0x169d9f, wheels: 0xff8752, glitters: true, trail: [0xffe58c, 0x18d0c5] },
 ]
 
 for (const outfit of NIGHT) outfit.afterDark = true
@@ -166,7 +179,8 @@ function alternate(original: Original): Outfit {
   const colorway = COLORWAYS[original.id]
   return {
     id: `${original.id}-alt`, name: colorway.name, goal: colorway.goal, dye: colorway.dye, split: colorway.split, eyes: colorway.eyes,
-    wheels: colorway.wheels, glitters: original.glitters, sheer: original.sheer, hearts: original.hearts, trail: colorway.trail, base: original.id, afterDark: original.afterDark,
+    wheels: colorway.wheels, glitters: original.glitters, sheer: original.sheer, detachable: original.detachable, hearts: original.hearts,
+    trail: colorway.trail, base: original.id, afterDark: original.afterDark,
   }
 }
 

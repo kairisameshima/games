@@ -10,7 +10,8 @@ const WORTH_REDUCING = 300
 const KEPT = [{ name: 'normal', size: 3, weight: 0.05 }, { name: 'color', size: 3, weight: 0.05 }, { name: 'finish', size: 1, weight: 0.02 }] as const
 
 /** Entries of an index that holds the full surface followed by a simplified one over the same vertices. */
-export type Detail = { full: number; light: number }
+type Counts = { full: number; light: number }
+export type Detail = Counts & { skip?: Counts }
 
 export const detailReady = MeshoptSimplifier.ready
 
@@ -69,7 +70,13 @@ export function castLightly(mesh: T.Mesh, detail: Detail): void {
   mesh.castShadow = true
   // Clothing can shorten either draw range without moving the shadow indices.
   const start = detail.full
-  mesh.onBeforeShadow = () => mesh.geometry.setDrawRange(start, detail.light)
-  mesh.onAfterShadow = () => mesh.geometry.setDrawRange(0, detail.full)
+  mesh.onBeforeShadow = () => {
+    const skip = detail.skip?.light ?? 0
+    mesh.geometry.setDrawRange(start + skip, detail.light - skip)
+  }
+  mesh.onAfterShadow = () => {
+    const skip = detail.skip?.full ?? 0
+    mesh.geometry.setDrawRange(skip, detail.full - skip)
+  }
   if (!cutOut) mesh.customDepthMaterial = depthMaterial(mesh)
 }

@@ -201,8 +201,8 @@ export class ChaseView {
     return skater
   }
 
-  setClothing(choice: Clothing): void {
-    this.performer.setClothing(choice)
+  setClothing(choice: Clothing, wrap: boolean): void {
+    this.performer.setClothing(choice, wrap)
   }
 
   /** What she rides right now. */

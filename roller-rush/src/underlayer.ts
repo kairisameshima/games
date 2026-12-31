@@ -48,20 +48,27 @@ async function load(): Promise<Patterns> {
   return { shorts: pattern('spats'), inset: pattern('inset') }
 }
 
-function knit(outfit: Outfit, hem: number): T.MeshStandardMaterial {
+function knit(outfit: Outfit, bounds: T.Box3): T.MeshStandardMaterial {
   const trim = new T.Color(outfit.wheels)
   const ink = new T.Color(0x181827).lerp(trim, 0.018)
+  const lowRise = (outfit.base ?? outfit.id) === 'whaletail'
   return weather(new T.MeshStandardMaterial({ color: ink, side: T.DoubleSide, roughness: 0.87 }), {
-    key: 'skater-spats', uniforms: { uTrim: { value: trim }, uHem: { value: hem } },
+    key: `skater-spats-${lowRise}`,
+    uniforms: { uTrim: { value: trim }, uHem: { value: bounds.min.y }, uRise: { value: bounds.max.y - bounds.min.y } },
     vertexPars: 'uniform float uHem; varying vec3 vCut;',
     displace: 'vCut = vec3(abs(position.x), position.y - uHem, position.z);',
-    fragmentPars: 'uniform vec3 uTrim; varying vec3 vCut;',
+    fragmentPars: 'uniform vec3 uTrim; uniform float uRise; varying vec3 vCut;',
     surface: /* glsl */`
       float sidePanel = smoothstep(0.11, 0.14, vCut.x) * (1.0 - smoothstep(0.024, 0.027, abs(vCut.z)));
       float aa = max(0.0005, 0.5 * fwidth(vCut.y));
       float tape = 1.0 - smoothstep(0.002 - aa, 0.002 + aa, abs(vCut.y - 0.009));
       diffuseColor.rgb *= 1.0 + 0.52 * sidePanel;
       diffuseColor.rgb = mix(diffuseColor.rgb, uTrim, tape * 0.55 * min(1.0, 0.003 / aa));
+      ${lowRise ? `
+      float welt = uRise - vCut.y;
+      float elastic = 1.0 - smoothstep(0.014 - aa, 0.014 + aa, welt);
+      float stitch = 1.0 - smoothstep(0.001 - aa, 0.001 + aa, abs(welt - 0.019));
+      diffuseColor.rgb = mix(diffuseColor.rgb, uTrim, 0.88 * elastic + 0.60 * stitch);` : ''}
     `,
   })
 }
@@ -115,6 +122,8 @@ export class Underlayer {
   private inset?: BoundInset
   private panel!: { geometry: T.BufferGeometry; active: Detail; original: Detail; hidden: Detail }
   private choice: Clothing = 'shorts'
+  private readonly detachable: boolean
+  private skirt?: Detail
 
   static async create(scene: T.Object3D, outfit: Outfit, inset: (skin: T.Data3DTexture) => Inset): Promise<Underlayer> {
     patterns ??= load().catch(error => { patterns = undefined; throw error })
@@ -124,7 +133,8 @@ export class Underlayer {
 
   private constructor(source: Patterns, cloth: T.SkinnedMesh, outfit: Outfit, skin: T.Data3DTexture, inset: (skin: T.Data3DTexture) => Inset) {
     this.skin = skin
-    this.shorts = bind(source.shorts, cloth, 'spats', knit(outfit, source.shorts.geometry.boundingBox!.min.y))
+    this.detachable = !!outfit.detachable
+    this.shorts = bind(source.shorts, cloth, 'spats', knit(outfit, source.shorts.geometry.boundingBox!))
     this.bindInset = () => {
       const { material, select } = inset(skin)
       return { mesh: bind(source.inset, cloth, 'inset', material), select }
@@ -145,27 +155,41 @@ export class Underlayer {
     const covered = cloth
       ? (a: number, b: number, c: number) => !!(fitIndex.getX(a) || fitIndex.getX(b) || fitIndex.getX(c))
       : (a: number, b: number, c: number) => {
-          const y = (position.getY(a) + position.getY(b) + position.getY(c)) / 3
-          return y > hem && y < waist && Math.abs(position.getX(a)) < 0.20
+          // The waist overlap is narrower than a phone triangle. Cutting by
+          // centroid can leave a notch above the waistband on low rises.
+          const ya = position.getY(a), yb = position.getY(b), yc = position.getY(c)
+          return Math.max(ya, yb, yc) < waist && (ya + yb + yc) / 3 > hem && Math.abs(position.getX(a)) < 0.20
         }
     const index = geometry.index!.array
     const hidden = { full: partition(index, 0, active.full, covered), light: partition(index, active.full, active.light, covered) }
-    if (cloth) this.panel = { geometry, active, original: { ...active }, hidden }
+    if (cloth) {
+      this.panel = { geometry, active, original: { ...active }, hidden }
+      if (this.detachable) {
+        // [sheer skirt | fixed cloth | briefs] lets the two ends change
+        // independently, including their shadows, without another draw.
+        const { color } = geometry.attributes
+        const fixed = (a: number) => color.getZ(a) < 0.5
+        this.skirt = { full: partition(index, 0, hidden.full, fixed), light: partition(index, active.full, hidden.light, fixed) }
+      }
+    }
     Object.assign(active, hidden)
     geometry.setDrawRange(0, active.full)
   }
 
-  setClothing(choice: Clothing): void {
-    if (choice === this.choice) return
-    if (choice !== 'shorts') {
+  setClothing(choice: Clothing, wrap: boolean): void {
+    const { geometry, active, original, hidden } = this.panel
+    const skip = wrap ? undefined : this.skirt
+    if (choice === this.choice && active.skip === skip) return
+    if (choice !== 'shorts' && choice !== this.choice) {
       this.inset ??= this.bindInset()
       this.inset.select(choice)
     }
     this.choice = choice
     this.shorts.visible = choice === 'shorts'
     if (this.inset) this.inset.mesh.visible = choice !== 'shorts'
-    const { geometry, active, original, hidden } = this.panel
     Object.assign(active, choice === 'briefs' ? original : hidden)
-    geometry.setDrawRange(0, active.full)
+    active.skip = skip
+    const start = skip?.full ?? 0
+    geometry.setDrawRange(start, active.full - start)
   }
 }

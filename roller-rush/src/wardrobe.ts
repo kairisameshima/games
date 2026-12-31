@@ -42,6 +42,7 @@ export class Wardrobe {
   private readonly buttons = new Map<Outfit, HTMLButtonElement>()
   /** The original and the alternate, in that order. */
   private readonly swatches: readonly HTMLButtonElement[]
+  private readonly wrap = element('#wrap')
   private readonly name = element<HTMLButtonElement>('#outfit')
   private readonly tabs = element('#collections')
   private readonly day = collection('#originals', false)
@@ -84,7 +85,7 @@ export class Wardrobe {
         target.tab.focus()
       })
     }
-    this.swatches = [...element('#swatches').querySelectorAll('button')]
+    this.swatches = [...element('#swatches').querySelectorAll<HTMLButtonElement>('.swatch')]
     this.swatches.forEach((button, i) => {
       button.innerHTML = '<img alt="" draggable="false" loading="lazy"><svg><use href="#lock"/></svg><i class="bar"></i>'
       button.addEventListener('click', () => this.pick(i === 0 ? originalOf(this.shown) : alternateOf(this.shown)))
@@ -261,6 +262,7 @@ export class Wardrobe {
     this.open.classList.toggle('new', anyNew)
     this.owned.textContent = `${owned}/${total}`
     const pair = [original, alternateOf(original)]
+    this.wrap.hidden = !original.detachable
     this.swatches.forEach((button, i) => {
       const outfit = pair[i]
       const owned = career.owns(outfit)

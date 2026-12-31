@@ -164,6 +164,7 @@ export class Skater {
     this.root = scene
     this.textures = textures
     const bones = new Map<string, T.Bone>()
+    const base = outfit.base ?? outfit.id
     let face: T.SkinnedMesh | null = null
     let height = 0
     scene.traverse(node => {
@@ -172,10 +173,11 @@ export class Skater {
       const kind = (node.material as T.Material).name
       node.material = materials[kind]
       if (fit && (kind === 'cloth' || kind === 'gear' || kind === 'shell')) fitWaist(node.geometry)
-      // The diving boots also have fabric straps. Knitted leg warmers on other outfits stay on the shin.
+      // The diver's straps and the clear rain covers leave with the skates.
+      const covers = kind === 'cloth' && base === 'wetwild'
       if (shop) {
-        if (kind === 'gear' || kind === 'cloth' && (outfit.base ?? outfit.id) === 'diver') shop.removeSkates(node)
-      } else if (kind === 'gear' || kind === 'shell') softenBoots(node)
+        if (kind === 'gear' || covers || kind === 'cloth' && base === 'diver') shop.removeSkates(node)
+      } else if (kind === 'gear' || kind === 'shell' || covers) softenBoots(node)
       node.receiveShadow = true
       // An opaque shadow from the sunglasses would hide the eyes behind them.
       if (kind !== 'lens') {
@@ -441,7 +443,9 @@ const insetCut = /* glsl */`
     float panel = -roundedJoin(-side, -bottom, mix(0.010, 0.024, turn));
     panel *= 1.0 + 0.72 * turn * (1.0 - turn);
     float band = p.y - waist;
-    if (!tBack) return roundedJoin(panel, band, mix(0.014, 0.024, turn));
+    // Stop at the binding, not at the uneven intersection of the skin
+    // overlaps. A low-rise waist leaves that intersection in plain view.
+    if (!tBack) return min(0.014 - band, roundedJoin(panel, band, mix(0.014, 0.024, turn)));
     return min(0.005 - band, roundedJoin(panel, band + 0.005, mix(0.003, 0.021, turn)));
   }
 `

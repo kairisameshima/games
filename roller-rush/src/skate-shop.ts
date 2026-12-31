@@ -5,6 +5,7 @@ import { CLUB } from './club-decks.ts'
 import { COAST } from './coast-decks.ts'
 import { NIGHT } from './night-decks.ts'
 import { STAGE } from './stage-decks.ts'
+import { VELVET } from './velvet-decks.ts'
 import type { BaseId, Outfit } from './outfits.ts'
 import type { Inks, Panel, SkateArt } from './skate-art.ts'
 import { Pen, type Mark } from './thread.ts'
@@ -12,7 +13,7 @@ import { Pen, type Mark } from './thread.ts'
 export { createSkateboard } from './board-model.ts'
 export { laceUp, removeSkates } from './sneakers.ts'
 
-const prints: Record<BaseId, SkateArt> = { ...COAST, ...ARCADE, ...STAGE, ...CLUB, ...CITY, ...NIGHT }
+const prints: Record<BaseId, SkateArt> = { ...COAST, ...ARCADE, ...STAGE, ...CLUB, ...CITY, ...NIGHT, ...VELVET }
 
 /** Quarter panels in profile: measured from the toe, with the top of the sidewall at 108. */
 const panels: Record<Panel, string> = {
