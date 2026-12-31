@@ -5,7 +5,8 @@ import * as T from 'three'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Chain } from '../src/chain.ts'
-import { holdAt, measure, type Grip } from '../src/grip.ts'
+import { LANE_WIDTH } from '../src/course.ts'
+import { gripAt, holdAt, measure, type Grip } from '../src/grip.ts'
 import { Body } from '../src/motion.ts'
 import { SIDES } from '../src/rig.ts'
 import { VENUES } from '../src/route.ts'
@@ -31,7 +32,8 @@ async function obstacles(): Promise<Map<string, Grip>> {
       node.updateMatrixWorld(true)
       const parts: T.BufferGeometry[] = []
       node.traverse(part => { if (part instanceof T.Mesh) parts.push(part.geometry.clone().applyMatrix4(part.matrixWorld)) })
-      found.set(node.name, measure(parts))
+      const relief = measure(parts)
+      for (const lane of node.name.endsWith('wide') ? [-1, 0, 1] : [0]) found.set(`${node.name} in lane ${lane}`, gripAt(relief, lane * LANE_WIDTH))
     }
   }
   return found
@@ -60,16 +62,17 @@ test('her hands find a hold on everything that is in her way in every place, unl
   assert.equal(fitting([...all.values()][0], 0.05, 0.05).length, 0, 'a hop that is over at once is too short for any')
 })
 
-test('with her hands on it, nothing of her is inside of what she vaults', () => {
+test('with her hands or a foot on it, nothing of her is inside of what she vaults', () => {
   const body = new Body(skeleton(), true), at = new T.Vector3()
   for (const vault of VAULTS) {
     body.solve(vault.over, 0, 0)
-    const hand = vault.hands.L === undefined ? 'R' : 'L', { y, z } = halfway(new T.Vector3().copy(body.rig.position(`arm${hand}`)), vault)
+    const steps = !Object.keys(vault.hands).length, { y, z } = halfway(new T.Vector3().copy(body.rig.position(steps ? 'footR' : 'armL')), vault), top = steps ? 0 : y - ABOVE_HOLD
+    if (steps) assert.equal(vault.over.footYR, 0, `${vault.name}: the foot is not on it`)
     for (const [joint, radius] of [['hips', 0.1], ['spine', 0.09], ['shinL', 0.05], ['shinR', 0.05], ['footL', 0.05], ['footR', 0.05]] as const) {
       halfway(at.copy(body.rig.position(joint)), vault)
       // Legs to both sides of something narrow may hang down, and so may whatever has passed it or is yet to come.
       if (Math.abs(at.z - z) > 0.3 || Math.abs(at.x) > (vault.needs.to ?? Infinity) / 2) continue
-      const free = at.y - radius - (y - ABOVE_HOLD)
+      const free = at.y - radius - top
       assert.ok(free > -0.02, `${vault.name}: ${joint} is ${(-free * 100).toFixed(0)} cm inside of it`)
     }
   }

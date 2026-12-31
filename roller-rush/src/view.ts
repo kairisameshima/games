@@ -139,7 +139,7 @@ export class ChaseView {
     this.track = track
     this.gadgets = gadgets
     this.performer = new Performer(skater)
-    this.performer.runner.gripOf = hazard => gadgets.gripOf(hazard, this.placeAt(legAt(hazard.x / METER)))
+    this.performer.runner.gripOf = (hazard, x) => gadgets.gripOf(hazard, x, this.placeAt(legAt(hazard.x / METER)))
     const { shadow } = this.sun
     this.sun.castShadow = true
     shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE)

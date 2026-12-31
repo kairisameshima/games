@@ -1,16 +1,16 @@
 import type { Grip } from './grip.ts'
 import { MEETING, SPRING } from './feet.ts'
-import { mirror, mix, PENCIL, pose, smooth, SPIRE, TUCK, type Pose } from './moves.ts'
+import { mirror, mix, PENCIL, pose, smooth, SPIRE, SPLIT, TUCK, type Pose } from './moves.ts'
 import type { Side } from './rig.ts'
 
 /**
- * A way over something with her hands on it. To add one, add it to `VAULTS`: how high and how far away she has to pass follows from its poses and from what she vaults.
- * The poses are drawn for the side on which the left hand comes first, and she does it to the other side as well. On the way there she reaches for the thing, over it she is as
- * in `over`, and `leave` is how she gets away from it.
+ * A way over something with her hands or a foot on it. To add one, add it to `VAULTS`: how high and how far away she has to pass follows from its poses and from what she
+ * vaults. The poses are drawn for the side on which the left hand or the right foot comes first, and she does it to the other side as well. On the way there she reaches for the
+ * thing, over it she is as in `over`, and `leave` is how she gets away from it.
  */
 export type Vault = {
   name: string
-  /** Where each hand goes, in metres to the right of her middle. */
+  /** Where each hand goes, in metres to the right of her middle. In one without any she steps onto the thing with her right foot, which is on the ground in `over`. */
   hands: Partial<Record<Side, number>>
   reach: Pose
   over: Pose
@@ -140,6 +140,26 @@ export const VAULTS: readonly Vault[] = [
     }),
   },
   {
+    // One foot on top of it in full stride, and on without losing any pace.
+    name: 'step vault', hands: {}, needs: { before: 0.14, behind: 0.16, from: 0.3 },
+    finish: { name: 'step vault webster', turn: 'front', pose: SPLIT },
+    reach: pose({
+      hipY: 0.02, hipPitch: 12, hipYaw: 10, spinePitch: 8, spineYaw: -18, headPitch: -14,
+      L: { footX: 0.09, footY: 0.36, footZ: 0.52, footPitch: 70, knee: 6, swing: 62, out: 26, elbow: 62, fist: 24 },
+      R: { footX: 0.07, footY: 0.36, footZ: -0.44, footPitch: -4, knee: 6, swing: -40, out: 36, elbow: 56, fist: 24 },
+    }),
+    over: pose({
+      hipY: -0.17, hipPitch: 18, hipYaw: 2, spinePitch: 12, spineYaw: -4, headPitch: -22,
+      L: { footX: 0.1, footY: 0.42, footZ: 0.2, footPitch: 62, knee: 8, swing: 6, out: 44, elbow: 64, fist: 24 },
+      R: { footX: 0.04, footY: 0, footZ: -0.04, footPitch: 4, knee: 8, swing: 10, out: 44, elbow: 64, fist: 24 },
+    }),
+    leave: pose({
+      hipY: 0.04, hipPitch: 6, hipYaw: -10, spinePitch: 2, spineYaw: 16, headPitch: -12,
+      L: { footX: 0.09, footY: 0.52, footZ: -0.32, footPitch: 10, knee: 6, swing: -36, out: 34, elbow: 70, fist: 24 },
+      R: { footX: 0.07, footY: 0.06, footZ: 0.5, footPitch: 68, knee: 4, swing: 84, out: 24, elbow: 66, fist: 24, shrug: 6 },
+    }),
+  },
+  {
     // Whoever is small and round gets both hands on the head and the legs to either side.
     name: 'leapfrog', hands: { L: -0.08, R: 0.08 }, needs: { before: 0.14, behind: 0.16, to: 0.7 },
     finish: { name: 'leapfrog flip', turn: 'front', pose: TUCK },
@@ -163,9 +183,9 @@ export const HIGHEST = 1.18
 const LOWEST = 0.35
 
 /** Those of the vaults that work on a thing, with so many seconds before and after her hands touch it. */
-export function fitting({ crest, width, holds }: Grip, before: number, behind: number): Vault[] {
+export function fitting({ crest, width, step, holds }: Grip, before: number, behind: number): Vault[] {
   if (crest > HIGHEST || Math.max(...holds.map(hold => hold.y)) < LOWEST) return []
-  return VAULTS.filter(({ needs }) => before >= needs.before && behind >= needs.behind && width >= (needs.from ?? 0) && width <= (needs.to ?? Infinity))
+  return VAULTS.filter(({ hands, needs }) => before >= needs.before && behind >= needs.behind && width >= (needs.from ?? 0) && width <= (needs.to ?? Infinity) && (step || Object.keys(hands).length))
 }
 
 /** Her shape in a vault: `before` runs from 0 where she takes off to 1 where her hands are on the thing, and `behind` from there to 1 where she lands. */

@@ -5,9 +5,9 @@ import { holdAt, type Grip } from './grip.ts'
 import type { Chain } from './chain.ts'
 import type { Body } from './motion.ts'
 import { mirror, mix, smooth, waver, type Pose, type Style } from './moves.ts'
-import { center } from './path.ts'
+import { center, heading } from './path.ts'
 import { SIDES, sideSign, type Side } from './rig.ts'
-import type { Run } from './run.ts'
+import { STEP, type Run } from './run.ts'
 import { cadence, sprint, trail } from './sprint.ts'
 import { fitting, VAULTS, vaultShape, type Vault } from './vaults.ts'
 
@@ -31,7 +31,7 @@ const LETS_GO = 0.12
 /** Metres from a shoulder at which a hand begins to reach for its hold, and at which it is there. */
 const REACHES = { from: 0.72, there: 0.46 }
 /** Metres from a hold up to her shoulder when she is right above it. */
-export const ABOVE_HOLD = 0.35
+export const ABOVE_HOLD = 0.32
 /** Least seconds for one more turn on the way down, and the share of that way after which it is over. */
 const FINISH_TIME = 0.24
 const FINISHED = 0.92
@@ -78,8 +78,8 @@ export class Runner {
   sinks = 0
   /** How much of her weight lies on the floor instead of on her feet, from 0 to 1. */
   floored = 0
-  /** Finds the holds of what stands in her way. */
-  gripOf: (hazard: Hazard) => Grip | null = () => null
+  /** Finds the holds of what stands in her way, where she passes it so many metres to the right of its middle. */
+  gripOf: (hazard: Hazard, x: number) => Grip | null = () => null
   private phase = 0.1
   /** The leg that goes first: 1 is the right one. */
   private side: 1 | -1 = 1
@@ -197,28 +197,38 @@ export class Runner {
   /** The vault for this leap, if there is something in the way that one of them fits. */
   private over(run: Run, left: number, body: Body): Vaulting | null {
     const { speed, x, y, vy, targetLane } = run, end = x + left * speed
-    const hazard = run.course.hazards.find(h => WAYS[h.kind] === 'over' && h.x > x && h.x < end && Math.abs(targetLane - h.lane) < h.span / 2 + 0.06), grip = hazard && this.gripOf(hazard)
-    if (!hazard || !grip) return null
+    const hazard = run.course.hazards.find(h => WAYS[h.kind] === 'over' && h.x > x && h.x < end && Math.abs(targetLane - h.lane) < h.span / 2 + 0.06)
+    if (!hazard) return null
+    // It stands square to the track, and where that bends, one side of something wide is nearer than the other.
+    const s = hazard.x / METER, bend = heading(s), aside = hazard.span === 1 ? 0 : (targetLane - hazard.lane) * LANE_WIDTH, passed = aside * Math.cos(bend)
+    const grip = this.gripOf(hazard, passed)
+    if (!grip) return null
     // Straight out of a roll one more turn would be a mess.
     const seconds = (hazard.x - x) / speed, able = fitting(grip, seconds, left - seconds).filter(({ turn }) => !turn || !this.rolls)
     if (!able.length) return null
-    const vault = this.following(able), { side } = this, holds: Vaulting['holds'] = {}, across = hazard.span === 1 ? hazard.lane : targetLane, s = hazard.x / METER
+    const vault = this.following(able), { side } = this, holds: Vaulting['holds'] = {}
     // Where her shoulders are in that pose decides where the rest of her passes.
     body.solve(vault.over, 0, 0)
     let height = 0, deep = 0, hands = 0
     for (const hand of SIDES) {
       // Mirrored, the left hand does what the right one would.
-      const aside = vault.hands[side > 0 ? hand : hand === 'L' ? 'R' : 'L']
-      if (aside === undefined) continue
-      const hold = holdAt(grip, side * aside)
-      holds[hand] = new T.Vector3(center(s) + across * LANE_WIDTH + hold.x, -hazard.y / HEIGHT + hold.y, hold.z - s)
+      const reach = vault.hands[side > 0 ? hand : hand === 'L' ? 'R' : 'L']
+      if (reach === undefined) continue
+      const hold = holdAt(grip, side * reach)
+      holds[hand] = new T.Vector3(passed + hold.x, hold.y, hold.z).applyAxisAngle(UP, bend).add(along.set(center(s) + hazard.lane * LANE_WIDTH, -hazard.y / HEIGHT, -s))
       const shoulder = halfway(spot.copy(body.rig.position(`arm${side > 0 ? hand : hand === 'L' ? 'R' : 'L'}`)), vault)
       height += hold.y + ABOVE_HOLD - shoulder.y
       deep += hold.z - shoulder.z
       hands++
     }
-    const at = hazard.x - deep / hands * METER, time = (at - x) / speed
-    const flies = -(y + vy * time + run.gravity / 2 * time * time) / HEIGHT, passes = -hazard.y / HEIGHT + height / hands
+    if (!hands && grip.step) {
+      height = grip.step.y
+      deep = grip.step.z - vault.over.footZR
+      hands = 1
+    }
+    const at = hazard.x - (deep / hands - aside * Math.sin(bend)) * Math.cos(bend) * METER, time = (at - x) / speed
+    // The run pulls her down before it moves her, in every step.
+    const flies = -(y + vy * time + run.gravity / 2 * time * (time + STEP)) / HEIGHT, passes = -hazard.y / HEIGHT + height / hands
     return { vault, side, from: x, at, until: end, sinks: flies - passes, holds, share: 1, dropped: false, touched: false, turns: null }
   }
 
@@ -265,7 +275,7 @@ export class Runner {
     const { before, behind } = this.progress(run, vaulted), away = behind > 0 ? behind : 1 - before
     if (behind > 0 && !vaulted.touched) {
       vaulted.touched = true
-      if (!vaulted.dropped) this.count(this.foot, true)
+      if (!vaulted.dropped) this.count(vaulted.side > 0 ? 1 : 0, Object.keys(vaulted.holds).length > 0)
     }
     const tent = 1 - (Math.hypot(away, PUSH_ROUND) - PUSH_ROUND) / (Math.hypot(1, PUSH_ROUND) - PUSH_ROUND)
     return vaulted.sinks * tent * vaulted.share
@@ -421,6 +431,7 @@ function rounded(behind: number): number {
 const FULL_TURN = Math.PI * 2
 const ACROSS = new T.Vector3(1, 0, 0)
 const ALONG = new T.Vector3(0, 1, 0)
+const UP = new T.Vector3(0, 1, 0)
 const UPRIGHT = new T.Quaternion()
 const added = new T.Quaternion()
 const normal = new T.Vector3()

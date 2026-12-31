@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { BOARD_FOOT, CRAWL_HALF, groundAt, HEIGHT, laneOf, LANE_WIDTH, METER, type Board, type Course, type Hazard } from './course.ts'
 import { Debris } from './debris.ts'
-import { measure, type Grip } from './grip.ts'
+import { gripAt, measure, type Grip, type Relief } from './grip.ts'
 import { GOLDEN, Stamp, type Kit } from './kit.ts'
 import { center, heading } from './path.ts'
 import { DEBRIS, KINDS, modelOf, modelsOf, PIECES, type Kind, type Piece } from './pieces.ts'
@@ -61,7 +61,7 @@ export class Gadgets {
   private readonly moving: Stamp[] = []
   private readonly debris = new Map<Venue, Debris>()
   /** What her hands find on the models, measured when it is needed first. */
-  private readonly grips = new Map<string, Grip>()
+  private readonly reliefs = new Map<string, Relief>()
   private layout = ''
   /** The pads that she landed on last, by their place on the course, and when. */
   private swung = { x: 0, lane: 0, at: -SWING_TIME }
@@ -93,12 +93,14 @@ export class Gadgets {
     this.layout = ''
   }
 
-  /** Where her hands find hold on something that stands in her way in a place. */
-  gripOf(hazard: Hazard, venue: Venue): Grip {
+  /** Where she finds hold on something that stands in her way in a place, when she passes it so many metres to the right of its middle. */
+  gripOf(hazard: Hazard, x: number, venue: Venue): Grip {
     const { name, parts } = stampOf(hazard, this.sets.get(venue)!).asset, yaw = facing(hazard), key = `${name} ${yaw}`
-    let grip = this.grips.get(key)
-    if (!grip) this.grips.set(key, grip = measure(parts.map(({ geometry }) => geometry), yaw))
-    return grip
+    let relief = this.reliefs.get(key)
+    if (!relief) this.reliefs.set(key, relief = measure(parts.map(({ geometry }) => geometry), yaw))
+    const grip = gripAt(relief, x)
+    // Nobody steps onto something that walks.
+    return hazard.from === undefined ? grip : { ...grip, step: null }
   }
 
   /** A pad swings after it threw her, and a stack falls apart. */
