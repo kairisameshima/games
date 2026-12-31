@@ -555,7 +555,7 @@ export class ChaseView {
     const { runner } = performer, rolls = performer.ride !== 'parkour'
     this.footfall = rolls || this.replaying || runner.steps === this.steps ? null : runner.handed ? 'hands' : 'foot'
     this.steps = runner.steps
-    if (this.footfall && !(run.grinding && !run.loop)) effects.dust(this.footfall === 'hands' ? this.palms[0] : atmosphere.uFeet.value[runner.foot], performer.travel(run.speed / METER), 2, 0.5)
+    if (this.footfall && !(run.grinding && !run.loop)) effects.kick(this.footfall === 'hands' ? this.palms[0] : atmosphere.uFeet.value[runner.foot], performer.travel(run.speed / METER), clamp((run.speed / METER - 9) / 20))
     this.glow.update(run, dt, performer.travel(run.speed / METER), atmosphere.uFeet.value, this.palms, performer.outfit.trail)
     this.track.update(run, time)
     this.gadgets.update(run, time, dt, leg => this.placeAt(leg))

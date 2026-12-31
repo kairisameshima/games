@@ -1,12 +1,12 @@
 import * as T from 'three'
 import { clamp, HEIGHT, LANE_WIDTH, METER, type Hazard } from './course.ts'
-import { BALL, LEAPS, MEETING, RAIL_SLIDES, SIDE_LEAP, SLIDES, SPRING, STANDING } from './feet.ts'
+import { BALL, LEAPS, MEETING, RAIL_SLIDES, READY, SIDE_LEAP, SLIDES, SPRING, STANDING } from './feet.ts'
 import { holdAt, type Grip } from './grip.ts'
 import type { Chain } from './chain.ts'
 import type { Body } from './motion.ts'
 import { mirror, mix, smooth, waver, type Pose, type Style } from './moves.ts'
 import { center } from './path.ts'
-import { SIDES, type Side } from './rig.ts'
+import { SIDES, sideSign, type Side } from './rig.ts'
 import type { Run } from './run.ts'
 import { cadence, sprint, trail } from './sprint.ts'
 import { fitting, VAULTS, vaultShape, type Vault } from './vaults.ts'
@@ -18,6 +18,8 @@ const ROLL_CUT = 0.2
 /** The middle of her when she is rolled up, and when she is long, in metres above her feet. */
 const BALL_CENTRE = new T.Vector3(0, 0.74, -0.1)
 const CENTRE = new T.Vector3(0, 0.92, 0)
+/** Seconds between two times that she warms up while she waits, for how long she does, and how often she bounces in that time. */
+const WARMING_UP = { every: 9, lasts: 2.4, bounces: 5 }
 /** Speeds in metres per second between which an easy run becomes a sprint. */
 const SPRINTS = { from: 4, until: 13 }
 /** How she gets past each kind of thing. */
@@ -285,7 +287,19 @@ export class Runner {
     out.elbowL += 4 * Math.sin(time * 1.35 - 0.9)
     out.shrugL += 1.2 * breath
     out.shrugR += 1.2 * breath
-    return out
+    const { every, lasts, bounces } = WARMING_UP, at = time % every, share = smooth(0, 0.35, at) * (1 - smooth(lasts - 0.4, lasts, at))
+    if (share === 0) return out
+    // Up on her toes and down again, shaking out both arms.
+    const ready = { ...READY }, bounce = Math.sin(Math.PI * bounces * at / lasts) ** 2, shake = Math.sin(at * 31)
+    ready.hipY += 0.07 * bounce
+    for (const side of SIDES) {
+      ready[`footPitch${side}`] += 30 * bounce
+      ready[`swing${side}`] += 5 * shake * sideSign(side)
+      ready[`elbow${side}`] += 9 * shake
+      ready[`wrist${side}`] += 26 * Math.sin(at * 31 - 0.9)
+      ready[`shrug${side}`] += 5 * bounce
+    }
+    return mix(out, ready, share)
   }
 
   private stride(pace: number, time: number): Pose {

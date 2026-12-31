@@ -11,6 +11,12 @@ export const STANDING = pose({
   R: { footX: 0.055, footZ: 0.02, footYaw: 8, knee: 4, swing: -14, out: 46, elbow: 78, twist: 74, wrist: -30, palm: -30, fist: 22 },
 })
 
+/** On both feet with loose arms, ready to go. */
+export const READY = pose({
+  hipY: -0.035, hipPitch: 5, spinePitch: 5, headPitch: -7,
+  both: { footX: 0.12, footYaw: 8, knee: 10, swing: 12, out: 17, elbow: 40, wrist: 10, fist: 30 },
+})
+
 /** Off the left foot, the right knee and both arms driving up. */
 export const SPRING = pose({
   hipY: 0.03, hipPitch: 6, hipYaw: 8, spinePitch: -2, spineYaw: -14, headPitch: -8,

@@ -196,8 +196,23 @@ export class Effects {
     }
   }
 
+  /** What a foot kicks up behind it when it pushes off: more and higher with more `force`, which is 0 for an easy run and 1 for the fastest. */
+  kick(at: T.Vector3, travel: T.Vector3, force: number): void {
+    const color = this.dustColor()
+    for (let i = 0; i < 9 + Math.round(9 * force); i++) {
+      // Most of it comes along for a moment, or it would be behind the lens before anybody sees it.
+      const v = new T.Vector3((Math.random() - 0.5) * (1.2 + force), 0.5 + Math.random() * (0.9 + force), 0).addScaledVector(travel, 0.62 + Math.random() * 0.26)
+      const from = new T.Vector3((Math.random() - 0.5) * 0.2, 0.03 + Math.random() * 0.06, (Math.random() - 0.5) * 0.3).add(at)
+      this.emit('dust', from, v, color, 0.1 + Math.random() * (0.1 + 0.05 * force), 0.22 + Math.random() * 0.3)
+    }
+  }
+
+  private dustColor(): T.Color {
+    return atmosphere.uUpper.value.clone().lerp(atmosphere.uHorizon.value, 0.5).multiplyScalar(0.8).add(keyColor.clone().multiplyScalar(0.07))
+  }
+
   dust(at: T.Vector3, travel: T.Vector3, count: number, spread: number): void {
-    const color = atmosphere.uUpper.value.clone().lerp(atmosphere.uHorizon.value, 0.5).multiplyScalar(0.8).add(keyColor.clone().multiplyScalar(0.07))
+    const color = this.dustColor()
     for (let i = 0; i < count * 2; i++) {
       // Low and wide, thrown out to both sides from under the wheels.
       const side = i % 2 ? 1 : -1, reach = 0.35 + Math.random() * 0.65
