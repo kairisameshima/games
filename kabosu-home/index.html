@@ -17,8 +17,40 @@
   <main>
     <header>
       <h1><img src="brand/kabosu-games-dark.svg" width="464" height="140" alt="Kabosu Games"></h1>
+      <nav aria-label="Shelves">
+        <a href="#games">Games<span> (current)</span></a>
+        <a href="#beta">Beta<span> (current)</span></a>
+      </nav>
     </header>
-    <ul class="shelf" role="list" aria-label="Games">
+    <section id="beta" tabindex="-1" aria-label="Beta builds">
+      <p>Betas are unfinished and keep their own saves.</p>
+      <ul class="builds" role="list">
+        <li>
+          <a href="https://thong-roller-rush-preview.kairisameshima.workers.dev/roller-rush/play/">
+            <img src="covers/roller-rush.webp" width="800" height="1120" alt="">
+            <div>
+              <strong>Roller Rush</strong>
+              <h2>Floating text</h2>
+              <p>Double-jump to see trick names fly past the camera.</p>
+              <span class="play">Try beta</span>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a href="https://outfit-public-roller-rush-preview.kairisameshima.workers.dev/roller-rush/play/">
+            <img src="covers/roller-rush.webp" width="800" height="1120" alt="">
+            <div>
+              <strong>Roller Rush</strong>
+              <h2>Lighter outfits</h2>
+              <p>Switch outfits and check that each one loads fast and looks right.</p>
+              <span class="play">Try beta</span>
+            </div>
+          </a>
+        </li>
+      </ul>
+      <p class="empty">No betas are open right now.</p>
+    </section>
+    <ul id="games" class="shelf" role="list" aria-label="Games" tabindex="-1">
       <li class="featured">
         <a href="https://kabosugames.com/roller-rush/play/" aria-label="Roller Rush" data-description="Race the sunset boardwalk. Jump gaps, grind rails and land a perfect trick.">
           <span class="box rush" aria-hidden="true">
