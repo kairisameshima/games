@@ -47,11 +47,18 @@ const PARTS: readonly { joint: string; at: readonly [number, number, number]; ra
 const v1 = new T.Vector3()
 const v2 = new T.Vector3()
 const v3 = new T.Vector3()
+const v4 = new T.Vector3()
 const matrix = new T.Matrix4()
 
 /** Yaw is positive to the left, pitch positive forward, roll positive to the left. */
 function turn(out: T.Quaternion, pitch: number, yaw: number, roll: number): T.Quaternion {
   return out.setFromAxisAngle(Y, yaw * DEGREES).multiply(q1.setFromAxisAngle(X, -pitch * DEGREES)).multiply(q1.setFromAxisAngle(Z, roll * DEGREES))
+}
+
+/** Where a knee points straight ahead of a `leg`, wherever that leg is, and `outward` radians beside that. `facing` is where her hips face. */
+function ahead(leg: T.Vector3, facing: number, outward: number): T.Vector3 {
+  const along = v1.copy(leg).applyAxisAngle(Y, -facing), out = v3.set(0, -along.z, along.y).normalize(), beside = v2.crossVectors(along, out)
+  return out.multiplyScalar(Math.cos(outward)).addScaledVector(beside, Math.sin(outward)).applyAxisAngle(Y, facing)
 }
 
 /** What is left of an angle once a joint has given way by up to `give` degrees. */
@@ -168,9 +175,9 @@ export class Body {
     const sign = sideSign(side), give = shod ? BARE_GIVE : ANKLE_GIVE, stays = shod ? STAYS.shoe : STAYS.skate
     const pitch = p[`footPitch${side}`], yaw = -sign * p[`footYaw${side}`]
     const heading = new T.Quaternion().setFromAxisAngle(Y, yaw * DEGREES), level = turn(new T.Quaternion(), pitch, yaw, 0)
-    const { foot, axle, knee } = this.legs[side]
-    knee.set(sign * Math.sin((p[`knee${side}`] + p[`footYaw${side}`] * 0.5) * DEGREES), 0, -1)
-    knee.applyQuaternion(q2.setFromAxisAngle(Y, Math.atan2(pelvis.y, pelvis.w) * 2)).normalize()
+    const { foot, axle, knee } = this.legs[side], outward = (p[`knee${side}`] + p[`footYaw${side}`] * 0.5) * DEGREES, facing = Math.atan2(pelvis.y, pelvis.w) * 2
+    knee.set(sign * Math.sin(outward), 0, -1)
+    knee.applyQuaternion(q2.setFromAxisAngle(Y, facing)).normalize()
     // Close to a straight-forward leg the pole and the leg line up, so lift the pole.
     knee.y += 0.35
     const target = this.ankles[side], hip = rig.position(`thigh${side}`)
@@ -182,6 +189,11 @@ export class Body {
     const behind = T.MathUtils.smoothstep(p[`footY${side}`] + ankleHeight - hip.y, -0.3, 0.05) * T.MathUtils.smoothstep(p[`footZ${side}`] - hip.z, 0.2, 0.5)
     const raised = Math.max(behind, T.MathUtils.smoothstep(hoist, 0.18, 0.48))
     if (raised > 0) knee.lerp(v1.set(0, 0, -1).applyQuaternion(level), raised)
+    if (shod) {
+      // The pole nearly lines up with a leg that is folded behind her, and what is left of it would throw the knee far out to the side.
+      const leg = v4.set(sign * p[`footX${side}`], p[`footY${side}`] + ankleHeight, p[`footZ${side}`]).sub(hip).normalize(), lined = T.MathUtils.smoothstep(-leg.dot(knee.normalize()), 0.5, 0.8)
+      if (lined > 0) knee.lerp(ahead(leg, facing, sign * outward), lined)
+    }
     // The boot leans with the shin, and where the shin goes depends on how the boot leans.
     let roll = 0
     for (let round = 0; round < SETTLE_ROUNDS; round++) {
