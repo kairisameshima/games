@@ -63,8 +63,9 @@ export function sprint(phase: number, speed: number, effort: number): Pose {
   // Down on every foot and up in between, a little late, because the knee gives first.
   const sink = Math.cos((phase - held * 0.62) * Math.PI * 4)
   const arm = (side: 1 | -1): { swing: number; out: number; elbow: number; twist: number; wrist: number; fist: number; shrug: number } => {
+    // Her hands pass on the outside of her hips, clear of a skirt, and come in toward the middle only in front of her.
     const forward = side * twist, late = side * Math.cos(beat - 0.35)
-    return { swing: -12 + (45 + 12 * effort) * forward, out: 25 - 7 * forward, elbow: 88 + 16 * late, twist: 8 + 16 * forward, wrist: -6 * late, fist: 34, shrug: 4 }
+    return { swing: -12 + (45 + 12 * effort) * forward, out: 25 - 7 * forward, elbow: 88 + 16 * late, twist: -12 + 18 * forward + 18 * forward ** 2, wrist: -6 * late, fist: 34, shrug: 4 }
   }
   // Her hips turn with the legs, and her knees point ahead all the same.
   const lean = 11 + 13 * effort, hipYaw = -(9 + 3 * effort) * twist, knee = (side: 1 | -1): number => side * KNEES_STAY * hipYaw
