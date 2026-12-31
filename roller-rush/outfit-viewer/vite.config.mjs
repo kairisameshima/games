@@ -5,8 +5,6 @@ import { fileURLToPath } from 'node:url'
 const HERE = dirname(fileURLToPath(import.meta.url))
 const OUTFITS = join(HERE, '../outfits')
 const DRAFT = join(HERE, 'draft.json')
-const PORT = 5280
-const OWN_PAGES = [`http://127.0.0.1:${PORT}`, `http://localhost:${PORT}`]
 
 async function readJson(request) {
   const chunks = []
@@ -74,8 +72,12 @@ const feedback = {
             }
           }
         }
-        // Any website could send a request here, and what is sent is written to the disk.
-        if (!OWN_PAGES.includes(request.headers.origin)) return answer(response, { error: 'Not from the viewer' }, 403)
+        // Only the local viewer may write to disk. Its listening port can change with --port.
+        const port = request.socket.localPort
+        const { origin } = request.headers
+        if (origin !== `http://127.0.0.1:${port}` && origin !== `http://localhost:${port}`) {
+          return answer(response, { error: 'Not from the viewer' }, 403)
+        }
         if (request.url === '/draft') {
           writeFileSync(DRAFT, JSON.stringify(await readJson(request)))
           return answer(response, {})
@@ -112,6 +114,6 @@ export default {
   root: HERE,
   cacheDir: join(HERE, '.cache'),
   // Without hot reloading, a rebuild never throws away an arrow that is just being drawn.
-  server: { host: '127.0.0.1', port: PORT, strictPort: true, hmr: false, fs: { strict: false }, watch: { ignored: ['**/feedback/**', '**/draft.json'] } },
+  server: { host: '127.0.0.1', port: 5280, strictPort: true, hmr: false, fs: { strict: false }, watch: { ignored: ['**/feedback/**', '**/draft.json'] } },
   plugins: [feedback, newOutfits],
 }

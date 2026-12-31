@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Quaternion, Vector3 } from 'three'
+import { Line3, Quaternion, Vector3 } from 'three'
 import { Body } from '../src/motion.ts'
 import { GRINDS } from '../src/clips.ts'
-import { APEX, mirror, mix, pose, REACH, stride, STYLES } from '../src/moves.ts'
+import { APEX, BOARD_GRINDS, mirror, mix, pose, REACH, stride, STYLES, TUCK } from '../src/moves.ts'
 import { SIDES, sideSign } from '../src/rig.ts'
+import { LegSupport } from '../src/skirt-fit.ts'
 import { Strands } from '../src/strands.ts'
 import { skeleton } from './skeleton.ts'
 
@@ -47,6 +48,92 @@ test('a boot that points sideways stays where it is when it starts to tilt', () 
       return SIDES.map(side => body.ankles[side].clone())
     })
     for (const [i, side] of SIDES.entries()) assert.ok(flat[i].distanceTo(tilted[i]) < 0.001, `${side} jumps ${(flat[i].distanceTo(tilted[i]) * 1000).toFixed(0)} mm at ${footYaw} degrees`)
+  }
+})
+
+test('folding the chest towards the knees lets the shins yield without moving the boots', () => {
+  const rig = skeleton(), body = new Body(rig)
+  const folded = pose({ hipY: 0.03, hipPitch: 41, spinePitch: 39, both: { footX: 0.1, footY: 0.56, footZ: -0.03, footPitch: 30, knee: 12 } })
+  body.solve({ ...folded, spinePitch: -41 }, 0, 0)
+  const boots = SIDES.map(side => ({ position: rig.position(`foot${side}`).clone(), turn: rig.turn(`foot${side}`).clone(), knee: rig.position(`shin${side}`).clone() }))
+  body.solve(folded, 0, 0)
+  const trunk = new Line3(rig.position('hips'), rig.position('neck'))
+  for (const [i, side] of SIDES.entries()) {
+    const knee = rig.position(`shin${side}`), ankle = rig.position(`foot${side}`)
+    const gap = trunk.closestPointToPoint(knee, true, new Vector3()).distanceTo(knee)
+    assert.ok(gap > 0.235, `${side} knee crowds the ribs at ${gap} m`)
+    assert.ok(ankle.distanceTo(boots[i].position) < 0.001, `${side} ankle slides`)
+    assert.ok(rig.turn(`foot${side}`).angleTo(boots[i].turn) < 0.001, `${side} boot rolls`)
+    const give = knee.clone().sub(ankle).angleTo(boots[i].knee.sub(ankle)) * DEGREES
+    assert.ok(give > 1 && give < 12, `${side} ankle yields ${give} degrees`)
+  }
+})
+
+test('pleats stay outside the bent legs on a paused hold and through its release', () => {
+  const rig = skeleton('egirl'), body = new Body(rig), strands = new Strands(rig)
+  const facing = new Quaternion(), still = new Vector3(), closest = new Vector3()
+  const deck = { position: new Vector3(), quaternion: new Quaternion() }
+  const pleats = rig.names.filter(name => /^skirt\d+_[234]$/.test(name))
+  const makio = GRINDS.find(g => g.name === 'makio')!
+  const holds = [
+    { name: makio.name, from: makio.shape(0), to: REACH, board: false },
+    { name: 'backflip', from: TUCK, to: REACH, board: false },
+    ...BOARD_GRINDS.filter(g => g.name === '50-50' || g.name === '5-0').map(g => ({ name: g.name, from: g.tap.pose, to: g.pose, board: true })),
+  ]
+  for (const { name, from, to, board } of holds) {
+    strands.reset()
+    for (let step = 0; step <= 24; step++) {
+      body.solve(mix(from, to, step / 24), 0, 0, board ? deck : undefined)
+      strands.update(step ? 1 / 60 : 0, facing, still, still, board ? deck : null)
+      for (const side of SIDES) {
+        const shin = new Line3(rig.position(`shin${side}`), rig.position(`foot${side}`))
+        let gap = Infinity
+        for (const joint of pleats) {
+          const point = rig.position(joint)
+          gap = Math.min(gap, shin.closestPointToPoint(point, true, closest).distanceTo(point))
+        }
+        assert.ok(gap > 0.045 && gap < 1, `${name} frame ${step}: pleat ${gap} m from ${side} shin`)
+      }
+    }
+  }
+})
+
+test('a pleat crossing a returning shin folds toward the waist without sliding along the leg', () => {
+  const rig = skeleton('flamenconight'), body = new Body(rig), support = new LegSupport()
+  const lifts = [STYLES.air.find(s => s.name === 'scorpion')!, STYLES.rail.find(s => s.name === 'biellmann')!]
+  for (const { name, pose } of lifts) for (const side of SIDES) {
+    body.solve(side === 'L' ? pose : mirror(pose), 0, 0)
+    const waist = rig.position('hips'), knee = rig.position(`shin${side}`), ankle = rig.position(`foot${side}`)
+    const up = new Vector3(0, 1, 0).applyQuaternion(rig.turn('hips'))
+    support.place(waist, up, rig.position(`thigh${side}`), knee, ankle)
+    const { shin, across } = support
+    const fold = new Vector3(shin.x, shin.y, shin.z)
+    const centre = knee.clone().lerp(ankle, 0.3)
+    assert.ok(shin.w > 0.9 && fold.dot(waist.clone().sub(centre)) > 0, `${name}: fold away from the ${side} skate`)
+    // The two ends of a pleat straddle the shin. Both must land on the
+    // same section of it, including on the first frame of a paused hold.
+    for (const width of [-0.04, 0.04]) {
+      const end = centre.clone().addScaledVector(fold, width)
+      assert.ok(Math.abs(end.sub(knee).dot(across) - 0.3) < 0.001, `${name}: fold slipped along ${side} shin`)
+    }
+  }
+})
+
+test('a raised skate sweeps clear of the ribs on the way into a split or a one-foot grind', () => {
+  const rig = skeleton(), body = new Body(rig)
+  const entries = [
+    { from: REACH, to: STYLES.air.find(s => s.name === 'toe touch')! },
+    { from: GRINDS.find(g => g.name === 'low grind')!.shape(1), to: STYLES.rail.find(s => s.name === 'fishbrain')! },
+  ]
+  for (const { from, to } of entries) for (const side of SIDES) {
+    for (let step = 0; step <= 50; step++) {
+      const entry = mix(from, to.pose, step / 50)
+      body.solve(side === 'L' ? entry : mirror(entry), 0, 0)
+      const knee = rig.position(`shin${side}`)
+      const trunk = new Line3(rig.position('hips'), rig.position('neck'))
+      const gap = trunk.closestPointToPoint(knee, true, new Vector3()).distanceTo(knee)
+      assert.ok(gap > 0.24, `${side} knee cuts through ${to.name} at ${step * 2}%`)
+    }
   }
 })
 

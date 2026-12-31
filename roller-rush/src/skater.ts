@@ -12,6 +12,7 @@ import { Rig, SIDES } from './rig.ts'
 import { SeatFit, seatCuts } from './seat-fit.ts'
 import type * as SkateShop from './skate-shop.ts'
 import type { Ride, RideModel } from './skateboard.ts'
+import { SkirtFit } from './skirt-fit.ts'
 
 const WEAVE_TILE = 0.06
 const SEQUIN = 0.008
@@ -143,6 +144,7 @@ export class Skater {
   readonly height: number
   private readonly face: T.SkinnedMesh
   private readonly seat: SeatFit | undefined
+  private skirt?: SkirtFit
   private readonly shoes?: T.SkinnedMesh
   readonly board: RideModel | null
 
@@ -175,6 +177,7 @@ export class Skater {
         const detail = addLightSurface(node.geometry)
         castLightly(node, detail)
         if (kind === 'cloth' || kind === 'limbs') fit?.underlayer.cover(node.geometry, detail, kind === 'cloth')
+        if (kind === 'cloth') this.skirt = SkirtFit.attach(node)
       }
       node.frustumCulled = false
       if (kind === 'head') face = node
@@ -203,11 +206,13 @@ export class Skater {
     this.rig.apply()
     this.fit?.update(this.rig)
     this.seat?.update(this.rig)
+    this.skirt?.update(this.rig)
   }
 
   /** Frees the graphics memory of an outfit that nobody wears. */
   dispose(): void {
     this.fit?.dispose()
+    this.skirt?.dispose()
     this.board?.dispose()
     this.root.traverse(node => {
       if (!(node instanceof T.SkinnedMesh)) return
