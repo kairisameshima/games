@@ -471,6 +471,11 @@ export class ChaseView {
     return this.performer.style
   }
 
+  /** Whether that flowed from the trick before it. */
+  get linked(): boolean {
+    return this.performer.chain.length > 1
+  }
+
   private mark(run: Run): void {
     const { marker } = this.effects
     marker.visible = false

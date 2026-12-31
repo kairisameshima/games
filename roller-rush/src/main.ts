@@ -799,7 +799,7 @@ function step(): void {
       marvel()
     } else if (cue === 'faster') hud.banner(worth('Speed up!', cue), 'pace')
     else if (cue === 'arrive') hud.banner(worth(VENUE_NAMES[view.whereabouts(run).venue], cue), 'arrive')
-    else if (cue === 'perfect') hud.perfect(`Perfect ${view.style.name}${inRow}`)
+    else if (cue === 'perfect') hud.perfect(`${view.linked ? '' : 'Perfect '}${view.style.name}${inRow}`)
     else if (cue === 'good') hud.trick(`Good${inRow}`)
     else if (cue === 'flip') hud.trick(worth(view.trickName, cue))
     else if (tricks[cue]) hud.trick(worth(tricks[cue]!, cue))

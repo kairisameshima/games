@@ -245,7 +245,7 @@ body[data-mode=paused] #legend .keys li:last-child { display: none }
 #meter:is([data-stage="1"], [data-stage="2"], [data-stage="3"], [data-stage="4"], [data-stage="5"]) :is(#combo, small) { color: var(--glow) }
 @keyframes rainbow { 0%, 100% { --glow: #ff5c55 } 20% { --glow: #ffb93b } 40% { --glow: #5dff8f } 60% { --glow: #3fe5ff } 80% { --glow: #dd5cff } }
 /* What she just did, and what does not happen often, in the same place. */
-#trick { position: absolute; top: 5.5%; left: 0; right: 0; text-align: center; font-size: 2.7rem; color: var(--gold); text-shadow: 0 .1em 0 var(--ink); rotate: -3deg; opacity: 0 }
+#trick { position: absolute; top: 5.5%; left: 1.4rem; right: 1.4rem; text-align: center; text-wrap: balance; font-size: 2.7rem; color: var(--gold); text-shadow: 0 .1em 0 var(--ink); rotate: -3deg; opacity: 0 }
 #banner { position: absolute; top: 3.4%; left: 0; right: 0; width: fit-content; min-width: 33rem; margin: 0 auto; padding: .45rem 3.4rem .62rem; text-align: center; opacity: 0; background: repeating-linear-gradient(90deg, #ffffff2e 0 1.1rem, #fff0 1.1rem 2.2rem), linear-gradient(#ffffff59, #fff0 46%, #0000002e 47%), var(--glow); border-block: .3rem solid var(--ink); box-shadow: 0 .28rem 0 var(--coral), 0 .5rem 0 var(--ink); transform: rotate(-2deg) skewX(var(--slant)) }
 #banner span { display: inline-block; font-size: 3.4rem; text-shadow: 0 .09em 0 var(--ink); transform: skewX(calc(var(--slant) * -.4)) }
 #banner.pace { --glow: #ff8a3d }

@@ -1,0 +1,134 @@
+import type { Figure, Passage, Routine, Turns } from './chain.ts'
+import type { Shape } from './course.ts'
+import {
+  BERT, BOARD_FLIP_POSE, BOARD_STYLES, BOARD_TUCK, BUTTERFLY, DUCK, FLYING, FROG, GRAB, HIGH, INDY, INVERT, JAPAN, MANUAL, MELON, METHOD, mix, NOSE_MANUAL, NOSEBONE, PENCIL, PIKE, pose, ROCKET, SPIRE, SPLIT, SPREAD, STALEFISH,
+  STRADDLE, STYLES, TAILGRAB, TUCK, type Pose,
+} from './moves.ts'
+import type { Stage } from './run.ts'
+import type { Ride } from './skateboard.ts'
+
+/** A pose of one of the single tricks, as a figure. */
+function from(stage: Stage, name: string, lies?: Partial<Turns>): Figure {
+  return { name, pose: STYLES[stage].find(style => style.name === name)!.pose, lies }
+}
+function figure(name: string, pose: Pose, lies?: Partial<Turns>): Figure {
+  return { name, pose, lies }
+}
+
+// Ways through the air. She goes on turning the way she already does, so those of one routine share a direction.
+const BACK: Passage = { name: 'back tuck', through: TUCK, least: { flip: 0.4 }, more: 'flip' }
+const BACK_TWIST: Passage = { name: 'back full', through: PENCIL, least: { flip: 0.2, twist: 1 }, more: 'twist' }
+const FRONT: Passage = { name: 'front tuck', through: TUCK, least: { flip: -0.4 }, more: 'flip' }
+const FRONT_PIKE: Passage = { name: 'front pike', through: PIKE, least: { flip: -0.4 }, more: 'flip' }
+const CORK: Passage = { name: 'cork', through: mix(TUCK, GRAB, 0.55), least: { spin: 1 }, more: 'spin', tilt: 0.17 }
+const SPIN: Passage = { name: 'spin', through: SPIRE, least: { spin: 1 }, more: 'spin' }
+const WHEEL: Passage = { name: 'side flip', through: STRADDLE, least: { roll: 1 }, more: 'roll' }
+const BARREL: Passage = { name: 'barrel roll', through: PENCIL, least: { twist: 1 }, more: 'twist' }
+
+/** Lying in the air, as shares of a turn backward: on her back, upside down, and face down with her head ahead. */
+const [ON_BACK, INVERTED, DIVING] = [{ flip: 0.22 }, { flip: 0.5 }, { flip: 0.78 }]
+
+const FLIGHTS: readonly Routine[] = [
+  { links: [{ figure: from('air', 'eagle'), by: SPIN }, { figure: from('air', 'iron cross', INVERTED), by: BACK }, { figure: figure('superman', FLYING, DIVING), by: BACK_TWIST }], out: BARREL },
+  { links: [{ figure: from('air', 'daffy'), by: SPIN }, { figure: from('air', 'superstar'), by: FRONT_PIKE }, { figure: from('air', 'toe touch'), by: CORK }], out: SPIN },
+  { links: [{ figure: from('air', 'method'), by: SPIN }, { figure: figure('swan dive', BUTTERFLY, DIVING), by: FRONT }, { figure: figure('star', SPREAD, ON_BACK), by: BACK_TWIST }], out: BACK },
+  { links: [{ figure: from('air', 'scorpion'), by: SPIN }, { figure: from('air', 'russian split'), by: WHEEL }, { figure: figure('split leap', SPLIT), by: BACK }], out: SPIN },
+]
+
+// Ways along curved track. Those with a hop take her off it, and the others go round on one skate or over her hands.
+/** Tall on one skate, the other at her knee, arms overhead. */
+const TALL = pose({ L: { footX: 0.02, footY: 0, footZ: 0, footPitch: 0 } }, STYLES.air.find(({ name }) => name === 'twirl')!.pose)
+const PIROUETTE: Passage = { name: 'pirouette', through: TALL, least: { spin: 1 }, more: 'spin' }
+const SIT_SPIN: Passage = { name: 'sit spin', through: STYLES.slide.find(({ name }) => name === 'sit spin')!.pose, least: { spin: 1 }, more: 'spin' }
+const AXEL: Passage = { name: 'axel', through: SPIRE, least: { spin: 1 }, more: 'spin', hop: 0.8 }
+const HOP_CORK: Passage = { ...CORK, hop: 1.1 }
+const HOP_BACK: Passage = { name: 'backflip', through: TUCK, least: { flip: 0.9 }, hop: 1.1 }
+const HOP_FRONT: Passage = { name: 'webster', through: SPLIT, least: { flip: -0.9 }, hop: 1 }
+const HOP_WHEEL: Passage = { ...WHEEL, hop: 1.05 }
+const WALKOVER: Passage = { name: 'walkover', through: SPLIT, least: { flip: -0.4 } }
+
+/** Both skates in one line with their heels together, so she glides sideways with her chest open. */
+const SPREAD_EAGLE = figure('spread eagle', pose({
+  hipY: -0.11, hipPitch: -8, spinePitch: -14, headPitch: -8,
+  both: { footX: 0.42, footYaw: 82, knee: 62, swing: -8, out: 104, elbow: 6, fist: 6, wrist: -12, shrug: 6 },
+}), { spin: 0.25 })
+const HANDSTAND: Figure = { ...from('loop', 'handstand', INVERTED), plant: true }
+
+const ON_DECK: readonly Routine[] = [
+  {
+    links: [
+      { figure: from('wall', 'spiral'), by: AXEL }, { figure: from('rail', 'biellmann'), by: PIROUETTE }, { figure: figure('shoot the duck', DUCK), by: SIT_SPIN }, { figure: SPREAD_EAGLE, by: HOP_CORK },
+      { figure: from('rail', 'superstar'), by: HOP_BACK }, { figure: from('slide', 'hydroblade'), by: SIT_SPIN },
+    ], out: AXEL, round: true,
+  },
+  {
+    links: [
+      { figure: SPREAD_EAGLE, by: PIROUETTE }, { figure: from('wall', 'spiral'), by: HOP_FRONT }, { figure: HANDSTAND, by: WALKOVER }, { figure: from('rail', 'superstar'), by: WALKOVER },
+      { figure: from('rail', 'biellmann'), by: PIROUETTE }, { figure: from('wall', 'layback'), by: HOP_WHEEL },
+    ], out: PIROUETTE, round: true,
+  },
+]
+const ON_RAIL: readonly Routine[] = [
+  {
+    links: [
+      { figure: from('rail', 'arabesque'), by: AXEL }, { figure: from('rail', 'shoot the duck'), by: HOP_BACK }, { figure: from('rail', 'biellmann'), by: PIROUETTE },
+    ], out: AXEL, round: true,
+  },
+  {
+    links: [
+      { figure: from('rail', 'one foot'), by: PIROUETTE }, { figure: HANDSTAND, by: WALKOVER }, { figure: from('rail', 'superstar'), by: WALKOVER },
+    ], out: HOP_WHEEL, round: true,
+  },
+]
+
+// On the board she holds on to it in the figures. In between she turns together with it, or it turns below her.
+function boarded(name: string): Figure {
+  const { pose, hold } = BOARD_STYLES.air.find(style => style.name === name)!
+  return { name, pose, hold }
+}
+/** A grab with all wheels on the ground, squatting. */
+function low(name: string, grab: Pose): Figure {
+  return { name, pose: pose({ hipY: grab.hipY - grab.footYR, both: { footY: 0 } }, grab) }
+}
+const BOARD_BACK: Passage = { ...BACK, through: BOARD_TUCK }
+const BOARD_FRONT: Passage = { ...FRONT, through: BOARD_TUCK }
+const BOARD_CORK: Passage = { ...CORK, through: BOARD_TUCK }
+const BOARD_SPIN: Passage = { ...SPIN, through: BOARD_TUCK }
+const KICKFLIP: Passage = { name: 'kickflip', through: BOARD_FLIP_POSE, least: {}, boardSpin: { roll: 1, yaw: 0 } }
+const TRE_FLIP: Passage = { name: '360 flip', through: HIGH, least: {}, boardSpin: { roll: 1, yaw: -1 } }
+const BODY_FLIP: Passage = { name: 'big spin', through: FROG, least: { spin: 1 }, boardSpin: { roll: 1, yaw: 0 } }
+
+const BOARD_FLIGHTS: readonly Routine[] = [
+  { links: [{ figure: figure('method', METHOD), by: BOARD_SPIN }, { figure: figure('indy', INDY, INVERTED), by: BOARD_BACK }, { figure: figure('japan', JAPAN), by: BOARD_BACK }], out: BOARD_SPIN },
+  { links: [{ figure: figure('melon', MELON), by: BOARD_SPIN }, { figure: boarded('christ air'), by: KICKFLIP }, { figure: figure('stalefish', STALEFISH), by: BOARD_CORK }], out: TRE_FLIP },
+  { links: [{ figure: figure('nosebone', NOSEBONE), by: BOARD_SPIN }, { figure: boarded('airwalk'), by: BOARD_SPIN }, { figure: figure('tailgrab', TAILGRAB), by: BOARD_FRONT }], out: KICKFLIP },
+  { links: [{ figure: figure('rocket', ROCKET), by: BOARD_SPIN }, { figure: boarded('benihana'), by: BODY_FLIP }, { figure: figure('method', METHOD, INVERTED), by: BOARD_BACK }], out: BOARD_BACK },
+]
+
+const PIVOT: Passage = { name: 'pivot', through: MANUAL, least: { spin: 1 }, more: 'spin' }
+const POP_KICKFLIP: Passage = { ...KICKFLIP, hop: 0.6 }
+const POP_TRE_FLIP: Passage = { ...TRE_FLIP, hop: 0.7 }
+const POP_BACK: Passage = { ...HOP_BACK, through: BOARD_TUCK }
+const POP_CORK: Passage = { ...HOP_CORK, through: BOARD_TUCK }
+/** The board needs room below her on its way over. */
+const HANDPLANT: Passage = { ...WALKOVER, name: 'handplant', through: BOARD_TUCK, hop: 0.4 }
+const BOARD_CURVES: readonly Routine[] = [
+  {
+    links: [
+      { figure: figure('manual', MANUAL), by: PIVOT }, { figure: low('indy', INDY), by: POP_TRE_FLIP }, { figure: figure('nose manual', NOSE_MANUAL), by: POP_BACK }, { figure: figure('bert', BERT), by: PIVOT },
+      { figure: low('stalefish', STALEFISH), by: POP_CORK },
+    ], out: POP_KICKFLIP, round: true,
+  },
+  {
+    links: [
+      { figure: low('indy', INDY), by: POP_KICKFLIP }, { figure: { ...figure('invert', INVERT, INVERTED), plant: true }, by: HANDPLANT }, { figure: figure('manual', MANUAL), by: HANDPLANT },
+      { figure: low('stalefish', STALEFISH), by: POP_TRE_FLIP }, { figure: figure('bert', BERT), by: PIVOT },
+    ], out: PIVOT, round: true,
+  },
+]
+
+/** For the flight off a huge ramp and for curved track. They take turns. The first figure of each is upright, because nothing has turned her yet, and on track they go round and round for as long as it lasts. */
+export const ROUTINES: Readonly<Record<Ride, Readonly<Record<'flight' | Shape, readonly Routine[]>>>> = {
+  skates: { flight: FLIGHTS, loop: ON_RAIL, helix: ON_DECK, corkscrew: ON_DECK },
+  board: { flight: BOARD_FLIGHTS, loop: BOARD_CURVES, helix: BOARD_CURVES, corkscrew: BOARD_CURVES },
+}
