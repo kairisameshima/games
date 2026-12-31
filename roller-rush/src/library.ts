@@ -19,10 +19,14 @@ function locate(files: Record<string, string>, name: string): string {
   return files[match]
 }
 
+/** About as many files as a start takes. Some are only asked for when others are here, and the bar would run back then. */
+const FIRST_FILES = 40
+
 const arrived = new Map<string, number>()
+let shown = 0
 let report: (share: number) => void = () => {}
 
-/** Calls back with the share of all requested files that has arrived. */
+/** Calls back with the share of the files for a start that has arrived. It never gets smaller. */
 export function watchLoading(listener: (share: number) => void): void {
   report = listener
 }
@@ -31,7 +35,8 @@ function receive(url: string, share: number): void {
   arrived.set(url, share)
   let total = 0
   for (const part of arrived.values()) total += part
-  report(total / arrived.size)
+  shown = Math.max(shown, total / Math.max(FIRST_FILES, arrived.size))
+  report(shown)
 }
 
 async function download<File>(url: string, loader: { loadAsync(url: string, onProgress: (event: ProgressEvent) => void): Promise<File> }): Promise<File> {

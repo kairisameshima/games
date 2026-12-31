@@ -170,14 +170,15 @@ body[data-mode=failed] #loading .bar { display: none }
 #board h1 { font-size: 4rem }
 #ranks, #ranks * { touch-action: pan-y }
 #ranks { display: flex; flex-direction: column; gap: .45rem; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none }
-#ranks li { position: relative; isolation: isolate; flex: none; display: flex; align-items: center; gap: .8rem; padding: .32rem 1rem .32rem .6rem; border-radius: .6rem; background: var(--plum) }
+/* The place and the metres have the whole width below the name and the score, so that neither of those is ever cut off. */
+#ranks li { position: relative; isolation: isolate; flex: none; display: grid; grid-template: 'pos face who score' auto 'pos face where where' auto / 1.8rem 2.6rem 1fr auto; align-items: center; column-gap: .8rem; padding: .32rem 1rem .32rem .6rem; border-radius: .6rem; background: var(--plum) }
 #ranks li:first-child { background: linear-gradient(100deg, #7b2f8f, #d0406f); box-shadow: inset 0 0 0 .16rem var(--gold) }
-#ranks b.pos { width: 1.8rem; font-size: 1.3rem; text-align: center; color: var(--lilac) }
+#ranks b.pos { grid-area: pos; font-size: 1.3rem; text-align: center; color: var(--lilac) }
 #ranks li:first-child b.pos { color: var(--gold) }
-#ranks img { width: 2.6rem; height: 2.6rem; object-fit: cover; object-position: 50% 12%; border-radius: .4rem }
-#ranks .who { flex: 1; font-size: var(--fine); color: var(--lilac); white-space: nowrap }
-#ranks .who b { display: block; font-size: 1.35rem; line-height: 1; letter-spacing: .08em; color: var(--paper) }
-#ranks .score { font-size: 1.75rem; font-weight: 900; font-style: italic; letter-spacing: -.02em; font-variant-numeric: tabular-nums }
+#ranks img { grid-area: face; width: 2.6rem; height: 2.6rem; object-fit: cover; object-position: 50% 12%; border-radius: .4rem }
+#ranks .who { align-self: end; font-size: 1.35rem; line-height: 1; letter-spacing: .08em }
+#ranks .where { grid-area: where; align-self: start; font-size: var(--fine); color: var(--lilac); white-space: nowrap }
+#ranks .score { align-self: end; font-size: 1.75rem; line-height: 1; font-weight: 900; font-style: italic; letter-spacing: -.02em; font-variant-numeric: tabular-nums }
 #empty { display: none; margin-top: .4rem; font-size: 1.15rem; color: var(--lilac) }
 #board.empty #ranks { display: none }
 #board.empty #empty { display: block }
@@ -216,7 +217,7 @@ body[data-mode=paused] #legend .keys li:last-child { display: none }
 #revs i { width: 1.05rem; height: .68rem; border-radius: .1rem; background: var(--hollow); overflow: hidden }
 #revs i::before { content: ''; display: block; height: 100%; background: var(--gold); background: color-mix(in srgb, var(--coral) calc(var(--n) * 14%), var(--gold)); transform-origin: 0 50%; transform: scaleX(clamp(0, var(--steps, 0) - var(--n), 1)) }
 #meter { display: flex; align-items: center; gap: .6rem; margin: .75rem 0 0 .15rem }
-.shield { display: flex; flex-direction: column; align-items: center; gap: .15rem }
+.shield { position: relative }
 /* The ring is the way to the next shield. */
 #ring { position: relative; display: grid; place-items: center; width: 3.2rem; height: 3.2rem; border-radius: 50%; background: radial-gradient(circle closest-side, var(--ink) 72%, #fff0 75%), conic-gradient(var(--teal) calc(var(--share, 0) * 1turn), var(--hollow) 0); box-shadow: 0 0 0 .22rem var(--ink); transition: box-shadow .3s }
 #ring svg { grid-area: 1 / 1; width: 1.75rem; height: 1.75rem; transition: scale .28s cubic-bezier(.3, 1.6, .5, 1), opacity .16s }
@@ -225,12 +226,13 @@ body[data-mode=paused] #legend .keys li:last-child { display: none }
 .safe .guard { opacity: 1; scale: 1 }
 .safe .star { opacity: 0; scale: .3 }
 .safe #ring { box-shadow: 0 0 0 .22rem var(--ink), 0 0 1.2rem .3rem var(--teal) }
-/* How many of the stars toward the next shield are already hers. */
-#charge { font-size: .8rem; letter-spacing: .02em; color: var(--lilac); font-style: normal }
+/* How many of the stars toward the next shield are already hers, on the lower edge of the ring. */
+#charge { position: absolute; left: 50%; bottom: -.6rem; translate: -50%; padding: .1em .5em .14em; border-radius: .5em; background: var(--ink); font-size: max(.78rem, 11px); font-style: normal; letter-spacing: .01em; white-space: nowrap }
+#charge:empty { display: none }
 /* The multiplier that every point is worth right now. */
 #times { padding: .1em .38em .14em; font-size: 1.75rem; font-weight: 900; color: var(--ink); background: var(--glow); border-radius: .22em; box-shadow: 0 0 0 .2rem var(--ink); transform: skewX(var(--slant)) }
 [data-stage="0"] #times { display: none }
-#meter > div { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: .4rem }
+#meter > div:last-child { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: .4rem }
 #combo { font-size: 2.3rem; transform-origin: 0 100%; font-variant-numeric: tabular-nums }
 #meter small { font-size: max(1.2rem, 12.5px); letter-spacing: 0 }
 #climb { grid-column: 1 / -1; width: 6.2rem; height: .5rem; margin-top: .28rem; border: .12rem solid var(--ink); background: var(--hollow) }
@@ -483,6 +485,8 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   /* The longest name of a trick stays on one line. */
   #trick { top: 25%; font-size: min(2.35rem, 7.8vw) }
   /* From edge to edge. */
+  /* Above her head while the camera goes around her. */
+  #banner.ultimate { top: 10.5% }
   #banner { top: 24.2%; left: -1rem; right: -1rem; width: auto; min-width: 0; padding-inline: 0 }
   #banner span { font-size: 2.7rem }
   #prompt { top: 33.5% }

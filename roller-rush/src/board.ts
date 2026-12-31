@@ -6,8 +6,8 @@ import { picture } from './wardrobe.ts'
 
 function row(entry: Score, rank: number): string {
   const outfit = OUTFITS.find(outfit => outfit.id === entry.outfit)!
-  return `<b class="pos">${rank}</b><img alt="" src="${picture(outfit)}"><span class="who"><b>${entry.initials}</b>${VENUE_NAMES[entry.venue]}, ${entry.distance.toLocaleString('en-US')} m</span>` +
-    `<b class="score">${entry.score.toLocaleString('en-US')}</b>`
+  return `<b class="pos">${rank}</b><img alt="" src="${picture(outfit)}"><b class="who">${entry.initials}</b><b class="score">${entry.score.toLocaleString('en-US')}</b>` +
+    `<span class="where">${VENUE_NAMES[entry.venue]}, ${entry.distance.toLocaleString('en-US')} m</span>`
 }
 
 /** The ten best runs on this device. */

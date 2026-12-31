@@ -757,7 +757,7 @@ function step(): void {
   run.events.length = 0
   if (run.chill) return
   career.reach(run)
-  if (!surpassedScore && run.score > previousBestScore && run.score >= MIN_RECORD_SCORE) {
+  if (!surpassedScore && previousBestScore > 0 && run.score > previousBestScore && run.score >= MIN_RECORD_SCORE) {
     surpassedScore = true
     hud.banner('New best!', 'best')
     sounds.fanfare()
