@@ -160,6 +160,11 @@ export class Chain {
     return this.figure?.air && this.passage ? 1 - smooth(TOUCHES, 2 * TOUCHES, Math.abs(this.whirling - 0.5)) : 0
   }
 
+  /** Whether she is head down right now. */
+  get inverted(): boolean {
+    return Math.cos(this.turns.roll * Math.PI * 2) * Math.cos(this.turns.flip * Math.PI * 2) < 0
+  }
+
   /** Whether she will be on her hands, or is. */
   get planted(): boolean {
     return (this.whirling > 0.5 ? this.next : this.figure)?.plant === true

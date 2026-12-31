@@ -34,6 +34,7 @@ const TOE_OUT_AT_REST = Math.atan2(0.029, 0.108)
 
 const q1 = new T.Quaternion()
 const q2 = new T.Quaternion()
+const held = new T.Quaternion()
 /** What of her can touch the floor when she lies or rolls on it: a joint, how far from it the middle of that part is, and its radius. */
 const PARTS: readonly { joint: string; at: readonly [number, number, number]; radius: number }[] = [
   { joint: 'head', at: [0, 0.085, -0.01], radius: 0.14 }, { joint: 'chest', at: [0, 0.06, 0.05], radius: 0.1 }, { joint: 'spine', at: [0, 0, 0.04], radius: 0.09 }, { joint: 'hips', at: [0, -0.04, 0.05], radius: 0.105 },
@@ -279,20 +280,20 @@ export class Body {
     const target = v2.copy(rig.position(hand)).lerp(v1.copy(at).addScaledVector(normal, WRIST).addScaledVector(along, -PALM), share)
     // The elbow stays in the plane that the pose has it in, and points out and back where that plane is not clear.
     const pole = v3.subVectors(rig.position(fore), rig.position(arm)).add(v1.set(sign * 0.05, 0, 0.05))
-    const held = rig.turn(hand).clone()
+    held.copy(rig.turn(hand))
     rig.release(arm)
     const { axis, first, second } = rig.bow(arm, fore, hand, target, pole)
     // An elbow bends the other way than a knee.
     const hinge = v3.copy(axis).negate(), reach = v1.copy(second)
     rig.aim(arm, fore, v2.copy(first), hinge)
     rig.aim(fore, hand, reach, hinge)
-    const down = new T.Vector3().copy(along).addScaledVector(normal, -normal.dot(along)).normalize().negate(), palm = new T.Vector3().copy(normal).multiplyScalar(sign)
-    const flat = new T.Quaternion().setFromRotationMatrix(matrix.makeBasis(palm, down, new T.Vector3().crossVectors(palm, down))).multiply(this.arms[side].alignHand)
-    rig.orient(hand, held.slerp(flat, share))
+    v1.copy(along).addScaledVector(normal, -normal.dot(along)).normalize().negate()
+    v2.copy(normal).multiplyScalar(sign)
+    rig.orient(hand, held.slerp(q1.setFromRotationMatrix(matrix.makeBasis(v2, v1, v3.crossVectors(v2, v1))).multiply(this.arms[side].alignHand), share))
     // Half of what the hand turns about the length of the forearm shows in the middle of it.
     const turned = q1.copy(rig.turn(fore)).invert().multiply(held), length = v1.subVectors(rig.rest(fore), rig.rest(hand)).normalize()
     const twist = 2 * Math.atan2(turned.x * length.x + turned.y * length.y + turned.z * length.z, turned.w)
-    rig.orient(`foreTwist${side}`, new T.Quaternion().copy(rig.turn(fore)).multiply(q2.setFromAxisAngle(length, Math.atan2(Math.sin(twist), Math.cos(twist)) / 2)))
+    rig.orient(`foreTwist${side}`, held.copy(rig.turn(fore)).multiply(q2.setFromAxisAngle(length, Math.atan2(Math.sin(twist), Math.cos(twist)) / 2)))
     this.fingers(side, p[`fist${side}`] * (1 - share))
   }
 

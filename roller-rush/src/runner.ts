@@ -113,7 +113,7 @@ export class Runner {
   /** `pace` is how many metres per second go by below her, `left` the seconds until she lands, and `row` the tricks that she does one after the other. */
   update(run: Run, dt: number, pace: number, left: number, body: Body, row: Chain): void {
     const runs = run.grounded || run.riding !== null
-    if (row.figure?.air) this.touch(row.touching)
+    if (row.figure?.air) this.touch(row)
     else if (runs) this.step(dt, pace, run)
     else this.peak = this.ran ? run.y : Math.min(this.peak, run.y)
     if (!runs && this.ran) this.leap(run, left, body)
@@ -158,9 +158,9 @@ export class Runner {
   }
 
   /** Between two tricks in the air she comes down on her hands or on a foot, which counts as a step. */
-  private touch(touching: number): void {
+  private touch({ touching, inverted }: Chain): void {
     const touches = touching > 0.5
-    if (touches && !this.touched) this.count(this.foot)
+    if (touches && !this.touched) this.count(this.foot, inverted)
     this.touched = touches
   }
 
@@ -178,7 +178,7 @@ export class Runner {
     this.handed = handed
   }
 
-  /** Off the foot that is on the ground, or comes down next. The other one leads. */
+  /** Off the foot whose step is the nearest, whether it is just coming down or has just pushed off. The other one leads. */
   private leap(run: Run, left: number, body: Body): void {
     const q = this.phase - Math.floor(this.phase)
     this.side = q >= 0.25 && q < 0.75 ? 1 : -1
