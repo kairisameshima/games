@@ -1,0 +1,131 @@
+import type { Grip } from './grip.ts'
+import { MEETING, SPRING } from './feet.ts'
+import { mirror, mix, pose, smooth, type Pose } from './moves.ts'
+import type { Side } from './rig.ts'
+
+/**
+ * A way over something with her hands on it. To add one, add it to `VAULTS`: how high and how far away she has to pass follows from its poses and from what she vaults.
+ * The poses are drawn for the side on which the left hand comes first, and she does it to the other side as well. On the way there she reaches for the thing, over it she is as
+ * in `over`, and `leave` is how she gets away from it.
+ */
+export type Vault = {
+  name: string
+  /** Where each hand goes, in metres to the right of her middle. */
+  hands: Partial<Record<Side, number>>
+  reach: Pose
+  over: Pose
+  leave: Pose
+  /** She turns over forward once on the way, upside down while her hands are on it, or around once. */
+  turn?: 'flip' | 'spin'
+  /** What it takes: seconds before and after the hands touch it, and the width of the thing in metres. */
+  needs: { before: number; behind: number; from?: number; to?: number }
+}
+
+export const VAULTS: readonly Vault[] = [
+  {
+    // One hand down, both legs past the other side of it.
+    name: 'speed vault', hands: { L: -0.3 }, needs: { before: 0.1, behind: 0.15, from: 0.5 },
+    reach: pose({
+      hipY: 0, hipPitch: 26, hipYaw: -8, hipRoll: 16, spinePitch: 14, spineRoll: 12, spineYaw: -12, headPitch: -22, headRoll: -14,
+      L: { footX: -0.02, footY: 0.32, footZ: 0.42, footPitch: 60, knee: 6, swing: 84, out: 22, elbow: 16, wrist: 34, fist: 4 },
+      R: { footX: 0.32, footY: 0.42, footZ: -0.1, footPitch: 20, knee: 10, swing: 26, out: 70, elbow: 40, fist: 12, wrist: -12 },
+    }),
+    over: pose({
+      hipX: 0.1, hipY: 0.03, hipPitch: 12, hipYaw: -12, hipRoll: 58, spinePitch: 4, spineRoll: 14, spineYaw: -8, headPitch: -10, headRoll: -44,
+      L: { footX: -0.56, footY: 0.76, footZ: 0.24, footPitch: 40, footRoll: -30, knee: -20, swing: 4, out: 12, elbow: 10, wrist: 50, fist: 0, shrug: 10 },
+      R: { footX: 0.8, footY: 0.98, footZ: -0.16, footPitch: 24, footRoll: 30, knee: 20, swing: 14, out: 116, elbow: 18, fist: 8, wrist: -14, shrug: 8 },
+    }),
+    leave: pose({
+      hipX: 0.04, hipY: 0.02, hipPitch: 6, hipRoll: 20, spinePitch: 6, spineRoll: 6, headPitch: -8, headRoll: -16,
+      L: { footX: -0.02, footY: 0.34, footZ: 0.26, footPitch: 44, knee: 0, swing: -40, out: 34, elbow: 20, wrist: 20, fist: 6 },
+      R: { footX: 0.26, footY: 0.3, footZ: -0.4, footPitch: 0, knee: 8, swing: 30, out: 84, elbow: 34, fist: 10, wrist: -12 },
+    }),
+  },
+  {
+    // A dive with both hands down, and the legs come through between the arms.
+    name: 'kong vault', hands: { L: -0.17, R: 0.17 }, needs: { before: 0.18, behind: 0.2, from: 0.5 },
+    reach: pose({
+      hipY: 0.06, hipPitch: 62, spinePitch: 16, headPitch: -58,
+      both: { footX: 0.1, footY: 0.62, footZ: 0.66, footPitch: 84, knee: 6, swing: 128, out: 10, elbow: 12, wrist: 30, fist: 4, shrug: 8 },
+    }),
+    over: pose({
+      hipY: 0.06, hipPitch: 66, spinePitch: 34, headPitch: -62,
+      both: { footX: 0.1, footY: 0.74, footZ: 0.18, footPitch: 46, knee: 10, swing: 84, out: 6, elbow: 12, wrist: 60, fist: 0, shrug: 12 },
+    }),
+    leave: pose({
+      hipY: 0.03, hipPitch: 26, spinePitch: 20, headPitch: -30,
+      both: { footX: 0.1, footY: 0.5, footZ: -0.24, footPitch: 8, knee: 12, swing: -34, out: 30, elbow: 16, wrist: 30, fist: 6 },
+    }),
+  },
+  {
+    // Feet first, and the hands push off behind her.
+    name: 'dash vault', hands: { L: -0.2, R: 0.2 }, needs: { before: 0.18, behind: 0.18, from: 0.5 },
+    reach: pose({
+      hipY: 0.03, hipPitch: -8, hipYaw: 8, spinePitch: 6, headPitch: -4,
+      L: { footX: 0.08, footY: 0.5, footZ: -0.36, footPitch: -4, knee: 4, swing: 20, out: 40, elbow: 36, fist: 6, wrist: 10 },
+      R: { footX: 0.09, footY: 0.66, footZ: -0.62, footPitch: -14, knee: 2, swing: 34, out: 46, elbow: 30, fist: 6, wrist: 10 },
+    }),
+    over: pose({
+      hipY: 0.0, hipPitch: -44, spinePitch: 6, headPitch: 30,
+      L: { footX: 0.09, footY: 0.98, footZ: -0.68, footPitch: -24, knee: 0, swing: -26, out: 16, elbow: 4, wrist: 60, fist: 0, shrug: 12 },
+      R: { footX: 0.09, footY: 1.05, footZ: -0.7, footPitch: -24, knee: 0, swing: -26, out: 16, elbow: 4, wrist: 60, fist: 0, shrug: 12 },
+    }),
+    leave: pose({
+      hipY: 0.03, hipPitch: 4, spinePitch: 8, headPitch: -8,
+      L: { footX: 0.1, footY: 0.36, footZ: -0.24, footPitch: 4, knee: 6, swing: -46, out: 40, elbow: 16, wrist: 14, fist: 6 },
+      R: { footX: 0.1, footY: 0.32, footZ: -0.5, footPitch: -6, knee: 4, swing: -40, out: 44, elbow: 18, wrist: 14, fist: 6 },
+    }),
+  },
+  {
+    // Over it on both hands with straight legs.
+    name: 'handspring', hands: { L: -0.18, R: 0.18 }, turn: 'flip', needs: { before: 0.24, behind: 0.26, from: 0.5 },
+    reach: pose({
+      hipY: 0.03, hipPitch: 30, hipYaw: 6, spinePitch: 10, headPitch: -30,
+      L: { footX: 0.08, footY: 0.36, footZ: 0.56, footPitch: 64, swing: 150, out: 8, elbow: 8, wrist: 30, fist: 4, shrug: 12 },
+      R: { footX: 0.08, footY: 0.12, footZ: 0.06, footPitch: 40, swing: 150, out: 8, elbow: 8, wrist: 30, fist: 4, shrug: 12 },
+    }),
+    over: pose({
+      hipY: 0.03, hipPitch: -4, spinePitch: -12, headPitch: -26,
+      L: { footX: 0.1, footY: 0.12, footZ: 0.3, footPitch: 58, swing: 178, out: 2, elbow: 4, wrist: 0, fist: 0, shrug: 18 },
+      R: { footX: 0.1, footY: 0.16, footZ: -0.26, footPitch: 46, swing: 178, out: 2, elbow: 4, wrist: 0, fist: 0, shrug: 18 },
+    }),
+    leave: pose({
+      hipY: 0.02, hipPitch: -12, spinePitch: -18, headPitch: -14,
+      both: { footX: 0.1, footY: 0.14, footZ: 0.12, footPitch: 40, knee: 8, swing: 150, out: 20, elbow: 12, wrist: 0, fist: 6, shrug: 10 },
+    }),
+  },
+  {
+    // Whoever is small and round gets both hands on the head and the legs to either side.
+    name: 'leapfrog', hands: { L: -0.08, R: 0.08 }, needs: { before: 0.14, behind: 0.16, to: 0.7 },
+    reach: pose({
+      hipY: 0.05, hipPitch: 44, spinePitch: 16, headPitch: -44,
+      both: { footX: 0.3, footY: 0.42, footZ: 0.42, footPitch: 60, footYaw: 20, knee: 24, swing: 104, out: 4, elbow: 14, wrist: 30, fist: 4, shrug: 6 },
+    }),
+    over: pose({
+      hipY: 0.06, hipPitch: 46, spinePitch: 26, headPitch: -50,
+      both: { footX: 0.7, footY: 0.8, footZ: 0.0, footPitch: 20, footYaw: 40, knee: 40, swing: 66, out: 0, elbow: 14, wrist: 60, fist: 0, shrug: 10 },
+    }),
+    leave: pose({
+      hipY: 0.03, hipPitch: 12, spinePitch: 6, headPitch: -16,
+      both: { footX: 0.42, footY: 0.4, footZ: -0.16, footPitch: 10, footYaw: 24, knee: 26, swing: 10, out: 96, elbow: 14, fist: 6, wrist: -12, shrug: 8 },
+    }),
+  },
+]
+
+/** The highest thing that she gets over on her hands. Above that she leaps over it freely. */
+const HIGHEST = 1.18
+const LOWEST = 0.35
+
+/** Those of the vaults that work on a thing, with so many seconds before and after her hands touch it. */
+export function fitting({ crest, width, holds }: Grip, before: number, behind: number): Vault[] {
+  if (crest > HIGHEST || Math.max(...holds.map(hold => hold.y)) < LOWEST) return []
+  return VAULTS.filter(({ needs }) => before >= needs.before && behind >= needs.behind && width >= (needs.from ?? 0) && width <= (needs.to ?? Infinity))
+}
+
+/** Her shape in a vault: `before` runs from 0 where she takes off to 1 where her hands are on the thing, and `behind` from there to 1 where she lands. */
+export function vaultShape({ reach, over, leave }: Vault, before: number, behind: number, side: 1 | -1): Pose {
+  const shape = behind > 0
+    ? mix(mix(over, leave, smooth(0, 0.5, behind)), MEETING, smooth(0.5, 0.95, behind))
+    : mix(mix(SPRING, reach, smooth(0.08, 0.6, before)), over, smooth(0.6, 1, before))
+  return side > 0 ? shape : mirror(shape)
+}

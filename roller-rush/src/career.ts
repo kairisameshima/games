@@ -1,6 +1,6 @@
 import { OUTFITS, outfitNamed, TALLIES, type Outfit, type OutfitId, type Tally } from './outfits.ts'
 import type { Cue, Run } from './run.ts'
-import type { Ride } from './skateboard.ts'
+import { RIDES, type Ride } from './ride.ts'
 
 /** What adds to which total. The star that fills the shield is only reported as a shield. */
 const COUNTED: Partial<Record<Cue, Tally>> = {
@@ -46,7 +46,7 @@ export class Career {
       && (model === 'bloomnight' || model === 'midnight') && this.earned(worn))
     this.announced = new Set(this.catalogue.filter(outfit => this.earned(outfit)).map(outfit => outfit.id))
     if (worn && this.owns(worn)) this.chosen = worn.id
-    if (stored.ride === 'board') this.chosenRide = 'board'
+    this.chosenRide = RIDES.find(ride => ride === stored.ride) ?? this.chosenRide
   }
 
   serialize(): string {

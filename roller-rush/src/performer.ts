@@ -12,12 +12,14 @@ import type { Outfit } from './outfits.ts'
 import { center, curvature, heading } from './path.ts'
 import { type Mood, reaction } from './reactions.ts'
 import { ROUTINES } from './routines.ts'
-import type { Rig } from './rig.ts'
+import { SIDES, type Rig } from './rig.ts'
 import { clamp, groundAt, HALF_TRACK, HEIGHT, LANE_WIDTH, loopAt, METER, rampLength } from './course.ts'
 import type { Run, Stage } from './run.ts'
 import type { Skater } from './skater.ts'
 import type { Clothing } from './underlayer.ts'
-import { carry, flipOver, flipTime, Flyaway, REAR_WHEELS, steer, upend, type Ride, type RideModel } from './skateboard.ts'
+import type { Ride } from './ride.ts'
+import { Runner } from './runner.ts'
+import { carry, flipOver, flipTime, Flyaway, REAR_WHEELS, steer, upend, type RideModel } from './skateboard.ts'
 import { Strands } from './strands.ts'
 import { Tumble, type Terrain } from './tumble.ts'
 import { SEA_LEVEL } from './water.ts'
@@ -57,6 +59,9 @@ const MISSED = 0.3
 const HOPPED = 0.82
 /** Angle between where she faces and the rail to her side. */
 const RAIL_ANGLE = 1.2
+/** Degrees by which she leans on foot from one lane to the next, and radians by which she turns to where she goes. */
+const RUN_LEAN = 13
+const RUN_YAW = 0.42
 /** Angle by which she leans off a wall that she rides. Almost flat, so that it looks as if she fell the other way. */
 const RIDE_ANGLE = 64 * Math.PI / 180
 
@@ -104,7 +109,7 @@ export type Still = {
 export class Performer {
   readonly root = new T.Group()
   rig: Rig
-  /** Metres that a trick throws her above her path. */
+  /** Metres that a trick throws her above her path, or a vault takes her below it. */
   lifted = 0
   /** Centre of the body in world space, for the camera, motion blur and effects. */
   readonly middle = new T.Vector3()
@@ -117,7 +122,7 @@ export class Performer {
   /** Angle at which the player has turned her on the wardrobe screen. */
   heading = 0
   /** What she rides. Changes only at the far side of a twirl, together with her clothes. */
-  get ride(): Ride { return this.skater.board ? 'board' : 'skates' }
+  get ride(): Ride { return this.skater.ride }
   private skater: Skater
   private clothing: Clothing = 'shorts'
   private body: Body
@@ -129,6 +134,8 @@ export class Performer {
   private discarded: Skater | null = null
   /** The board, when she rides one. */
   private board: RideModel | null = null
+  /** What she does without a board and without skates. */
+  readonly runner = new Runner()
   /** A board that just left her feet in a crash, flying on its own. */
   private flyaway: Flyaway | null = null
   /** How far a flip of the board is, from 0 to 1, and how many seconds it takes. */
@@ -207,13 +214,18 @@ export class Performer {
   private readonly gaze = new T.Vector2()
   private started = 0
   private readonly eyes = new T.Quaternion()
+  /** From the world to her own space. */
+  private readonly inward = new T.Matrix4()
+  private readonly point = new T.Vector3()
+  private readonly point2 = new T.Vector3()
+  private readonly turned2 = new T.Quaternion()
 
   constructor(skater: Skater) {
     this.root.rotation.order = 'YXZ'
     this.root.add(skater.root)
     this.skater = skater
     this.rig = skater.rig
-    this.body = new Body(this.rig)
+    this.body = new Body(this.rig, skater.ride === 'parkour')
     this.strands = new Strands(this.rig)
     this.equip()
   }
@@ -254,7 +266,7 @@ export class Performer {
     this.next = null
     this.rig = this.skater.rig
     const { wheelSpin } = this.body
-    this.body = new Body(this.rig)
+    this.body = new Body(this.rig, this.ride === 'parkour')
     this.body.wheelSpin = wheelSpin
     this.strands = new Strands(this.rig)
     this.discarded?.dispose()
@@ -295,6 +307,7 @@ export class Performer {
     this.reversed = false
     this.wasGrounded = true
     this.hasLast = false
+    this.runner.reset()
     this.strands.reset()
     for (const channel of CHANNELS) this.offset[channel] = this.offsetRate[channel] = 0
   }
@@ -452,8 +465,12 @@ export class Performer {
     return new T.Vector3(-Math.sin(this.courseYaw), 0, -Math.cos(this.courseYaw)).multiplyScalar(speed)
   }
 
-  /** World positions under both skates, or under the rear wheels of the board. */
+  /** World positions under both skates or shoes, or under the rear wheels of the board. */
   soles(out: readonly T.Vector3[]): void {
+    if (this.ride === 'parkour') {
+      for (const [i, side] of SIDES.entries()) this.body.sole(side, out[i]).applyMatrix4(this.root.matrixWorld)
+      return
+    }
     if (this.board) {
       const { position, quaternion } = this.board.group
       for (const [i, wheel] of REAR_WHEELS.entries()) {
@@ -535,7 +552,7 @@ export class Performer {
 
     // Rising drive early in a run reads as acceleration.
     const drive = this.drive = clamp((calm - 9.5) / 8 + 0.6 * (1 - smooth(0.4, 2.4, run.elapsed)))
-    const cycle = this.ride === 'board' ? boardPushTime(this.phase, drive) : strideTime(drive)
+    const running = this.ride === 'parkour', cycle = this.ride === 'board' ? boardPushTime(this.phase, drive) : strideTime(drive)
     // A kick on the board keeps its pace once it has begun. Slowed down it would look like wading.
     const kicking = this.ride === 'board' && Math.max(pushing(this.phase, drive), balancing(this.phase, drive)) > 0
     if (run.grounded && !run.grinding) this.phase += dt / cycle * (kicking ? 1 : 1 - 0.75 * run.crouch - 0.35 * clamp(Math.abs(run.lean)))
@@ -566,20 +583,23 @@ export class Performer {
 
     // A trick in a slide ends with the ground. Only a turn goes on, or she would snap around.
     if (!run.grounded && !this.style.turn && this.stage === 'slide') this.styled = 1
+    // On curved track the ground goes by at a pace of its own.
+    const pace = run.loop ? this.velocity.length() : speed
+    if (running && !ready) this.runner.update(run, dt, pace, this.remaining(run), this.body)
     const state = this.choose(run, ready)
     const pulledIn = Math.sin(Math.PI * this.twirl)
-    const boarding = this.ride === 'board', resting = boarding ? this.boardIdle(time) : this.idle(time)
+    const boarding = this.ride === 'board', resting = boarding ? this.boardIdle(time) : running ? this.runner.standing(time) : this.idle(time)
     this.felt += dt
     const idling = this.mood ? reaction(this.mood, this.felt, resting, boarding) : resting
-    const grounding = this.ride === 'board' ? this.boardGround(run, drive) : this.ground(run, drive)
-    const target = ready || rolling < 1 ? mix(mix(idling, TWIRL, pulledIn), grounding, rolling) : this.shape(run, state, drive, time)
+    const grounding = boarding ? this.boardGround(run, drive) : running ? this.runner.ground(run, pace, this.sunk, time) : this.ground(run, drive)
+    const target = ready || rolling < 1 ? mix(mix(idling, TWIRL, pulledIn), grounding, rolling) : running ? this.styling(this.onFoot(run, state, pace, time)) : this.shape(run, state, drive, time)
     this.blend(state, target, dt)
 
     this.bounceRate += (-150 * this.bounce - 13 * this.bounceRate) * dt
     this.bounce = T.MathUtils.clamp(this.bounce + this.bounceRate * dt, -0.24, 0.06)
     this.landing = Math.min(LANDING_TIME, this.landing + dt)
     const bend = Math.atan(calm * calm * curvature(s) / 9.8) * T.MathUtils.RAD2DEG
-    const wantedLean = run.grounded && !run.grinding ? -21 * run.lean + 0.62 * bend * rolling : -9 * run.lean
+    const wantedLean = run.grounded && !run.grinding ? -(running ? RUN_LEAN : 21) * run.lean + 0.62 * bend * rolling : -9 * run.lean
     this.lean = T.MathUtils.damp(this.lean, wantedLean, 14, dt)
     this.body.wheelSpin += speed * dt / 0.031 * ((run.grounded && !run.grinding) || run.riding ? 1 : 0.6)
     this.look(run, s, ready, gaze, dt, time)
@@ -600,6 +620,7 @@ export class Performer {
     this.place(run, s, dt)
     this.face(run, ready, dt, time)
     if (this.board) this.placeBoard()
+    if (running && !ready) this.runner.hold(run, this.shown, this.body, this.position, this.inward.copy(this.root.matrixWorld).invert())
     this.sway(calm, dt)
     this.skater.applyPose()
     return changed
@@ -612,6 +633,20 @@ export class Performer {
     if (!run.grounded) return run.spin > 0.02 && !this.absorbed ? 'trick' : 'air'
     if (run.crouch > 0.3) return 'duck'
     return this.landing < 0.16 ? 'land' : 'stride'
+  }
+
+  /** How deep she is in her knees after a landing, from 0 to 1: she absorbs it fast and recovers slowly. */
+  private get sunk(): number {
+    return this.landing < LANDING_TIME ? smooth(-0.03, 0.07, this.landing) * (1 - smooth(0.13, LANDING_TIME, this.landing)) * clamp(0.35 + this.impact * 0.75) : 0
+  }
+
+  private onFoot(run: Run, state: State, pace: number, time: number): Pose {
+    const { runner } = this
+    if (state === 'trick') return trickShape(this.trick, 1 - run.spin)
+    if (state === 'air') return runner.air(run, this.remaining(run), time)
+    if (state === 'grind') return runner.balance(pace, time)
+    if (state === 'ride') return runner.round(pace, run.riding?.side ?? 0, time)
+    return runner.ground(run, pace, this.sunk, time)
   }
 
   private shape(run: Run, state: State, drive: number, time: number): Pose {
@@ -825,11 +860,25 @@ export class Performer {
     this.eyes.multiply(new T.Quaternion().setFromAxisAngle(X, (ready ? gaze.y * 0.1 : 0) - 0.02))
   }
 
+  /** Takes her where she is on foot: turned in a roll or over an obstacle, lower than her path in a vault, and down on the floor with whatever part of her comes first. */
+  private follow(spin: T.Quaternion): void {
+    const { root, runner, body, position } = this, { turn, pivot, sinks, floored } = runner
+    if (turn.w !== 1) {
+      root.position.add(this.point.copy(pivot).applyQuaternion(spin)).sub(this.point.copy(pivot).applyQuaternion(this.turned2.copy(spin).multiply(turn)))
+      root.quaternion.multiply(turn)
+    }
+    root.position.y -= sinks
+    if (floored === 0) return
+    const up = this.point.set(0, 1, 0).applyQuaternion(spin), above = up.dot(this.point2.subVectors(root.position, position))
+    const lies = above + body.lowest(this.point2.copy(up).applyQuaternion(this.turned2.copy(root.quaternion).invert()))
+    root.position.addScaledVector(up, -lies * floored)
+  }
+
   private place(run: Run, s: number, dt: number): void {
     const height = -run.y / HEIGHT
     this.position.set(center(s) + run.lane * LANE_WIDTH, height, -s)
     this.courseYaw = heading(s)
-    const yaw = this.courseYaw + this.facing - run.lean * 0.2 * (run.grounded ? 1 : 0.4)
+    const running = this.ride === 'parkour', yaw = this.courseYaw + this.facing - run.lean * (running ? RUN_YAW : 0.2) * (run.grounded ? 1 : 0.4)
     const spin = new T.Quaternion().setFromAxisAngle(Y, yaw)
     const slope = Math.atan(Math.tan(run.angle) * METER / HEIGHT)
     if (slope !== 0) spin.multiply(new T.Quaternion().setFromAxisAngle(X, -slope))
@@ -854,6 +903,7 @@ export class Performer {
       this.root.position.add(pivot.clone().applyQuaternion(spin)).sub(pivot.clone().applyQuaternion(spin.clone().multiply(turnBy)))
       this.root.quaternion.multiply(turnBy)
     }
+    if (running) this.follow(spin)
     if (this.chain.lift > 0) {
       const way = new T.Vector3(0, this.chain.lift, 0).applyQuaternion(spin)
       this.root.position.add(way)
@@ -864,6 +914,8 @@ export class Performer {
       this.root.position.add(way)
       this.lifted = way.y
     } else this.lifted = 0
+    // Over an obstacle on her hands she is lower than her leap.
+    if (running) this.lifted -= this.runner.sinks
     this.root.updateMatrixWorld(true)
     this.middle.set(0, CENTRE_OF_MASS - run.crouch * 0.35, 0).applyMatrix4(this.root.matrixWorld)
 

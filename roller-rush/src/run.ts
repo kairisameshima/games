@@ -242,6 +242,9 @@ export class Run {
   /** Metres by which she is further along than `x`, because a loop carries her forward and back. */
   get ahead(): number { return this.loop ? loopAt(this.loop, this.around).ahead : 0 }
 
+  /** What pulls her down right now, in units per second squared. */
+  get gravity(): number { return this.pull }
+
   landingX(y: number): number {
     const remaining = Math.sqrt(Math.max(0, this.vy ** 2 + 2 * this.pull * (y - this.y)))
     return this.x + this.speed * Math.max(0, remaining - this.vy) / this.pull

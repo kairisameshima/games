@@ -20,7 +20,7 @@ import { Selector } from './selector.ts'
 import { SlowMotion, type Strength, STRENGTHS } from './slow-motion.ts'
 import { Music } from './music.ts'
 import { Sounds } from './sound.ts'
-import type { Ride } from './skateboard.ts'
+import { RIDES, type Ride } from './ride.ts'
 import { CLOTHING, type Clothing } from './underlayer.ts'
 import { Swipes, type Way } from './swipes.ts'
 import { Venues } from './venues.ts'
@@ -155,7 +155,8 @@ const music = new Music(sounds.context)
 const career = new Career(recall('career'), Number(recall('best')))
 // For a scripted test run: an address that asks for a ride overrides what was saved.
 const urlRide = new URLSearchParams(location.search).get('ride')
-if (urlRide === 'board' || urlRide === 'skates') career.useRide(urlRide)
+const asked = RIDES.find(ride => ride === urlRide)
+if (asked) career.useRide(asked)
 const coach = new Coach(recall('coach'))
 const hud = new Hud(coach)
 const scores = new Scores(recall('scores'))

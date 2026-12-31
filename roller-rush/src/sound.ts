@@ -1,6 +1,6 @@
 import type { Venue } from './route.ts'
 import type { Cue } from './run.ts'
-import type { Ride } from './skateboard.ts'
+import type { Ride } from './ride.ts'
 
 /** Tones that glide from one pitch to another, in hertz. */
 const TONES: Partial<Record<Cue, readonly [from: number, to: number]>> = {

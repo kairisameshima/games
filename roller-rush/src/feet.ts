@@ -1,0 +1,74 @@
+import { pose, type Pose } from './moves.ts'
+
+// Poses in sneakers. The right foot is the one that pushed off and lands first, and the mirrored ones do the same with the left.
+
+/** Weight on the right leg, right hand on the hip, the other foot a little ahead. */
+export const STANDING = pose({
+  hipX: 0.035, hipY: -0.012, hipPitch: 0, hipYaw: 6, hipRoll: 4.5, spinePitch: -3, spineYaw: -4, spineRoll: -6, headPitch: -1, headRoll: 5, headYaw: -3,
+  L: { footX: 0.16, footZ: -0.1, footYaw: 24, knee: 14, swing: 4, out: 13, elbow: 18, twist: 10, wrist: 8, palm: 18, fist: 34 },
+  R: { footX: 0.055, footZ: 0.02, footYaw: 8, knee: 4, swing: -14, out: 46, elbow: 78, twist: 74, wrist: -30, palm: -30, fist: 22 },
+})
+
+/** Off the left foot, the right knee and both arms driving up. */
+export const SPRING = pose({
+  hipY: 0.03, hipPitch: 6, hipYaw: 8, spinePitch: -2, spineYaw: -14, headPitch: -8,
+  L: { footX: 0.06, footY: 0.02, footZ: 0.42, footPitch: 62, swing: 104, out: 20, elbow: 74, fist: 24, shrug: 8 },
+  R: { footX: 0.08, footY: 0.44, footZ: -0.3, footPitch: 14, knee: 4, swing: 24, out: 30, elbow: 84, fist: 24, shrug: 4 },
+})
+
+/** Ways to be in the air, one per leap. */
+export const LEAPS = [
+  // A long stride through the air, one leg far ahead and the other far behind.
+  pose({
+    hipY: 0.03, hipPitch: 10, hipYaw: 10, spinePitch: 2, spineYaw: -20, headPitch: -12, headYaw: 6,
+    L: { footX: 0.1, footY: 0.42, footZ: 0.62, footPitch: 74, knee: 6, swing: 84, out: 30, elbow: 38, fist: 10, wrist: -12, shrug: 6 },
+    R: { footX: 0.09, footY: 0.44, footZ: -0.56, footPitch: 4, knee: 4, swing: -52, out: 44, elbow: 28, fist: 10, wrist: -10 },
+  }),
+  // Knees up to her chest like a cat, arms ahead for the landing.
+  pose({
+    hipY: 0.05, hipPitch: 26, spinePitch: 20, headPitch: -28,
+    L: { footX: 0.12, footY: 0.56, footZ: 0.0, footPitch: 18, knee: 14, swing: 62, out: 34, elbow: 34, fist: 8, wrist: -16 },
+    R: { footX: 0.12, footY: 0.5, footZ: -0.14, footPitch: 10, knee: 14, swing: 50, out: 44, elbow: 30, fist: 8, wrist: -16 },
+  }),
+  // Over a hurdle: one leg straight ahead, the other folded out to the side.
+  pose({
+    hipY: 0.03, hipPitch: 26, hipYaw: 6, spinePitch: 18, spineYaw: -16, headPitch: -28,
+    L: { footX: 0.4, footY: 0.52, footZ: 0.3, footPitch: 60, footYaw: 66, knee: 66, swing: 92, out: 12, elbow: 20, fist: 8 },
+    R: { footX: 0.09, footY: 0.6, footZ: -0.68, footPitch: -12, knee: 0, swing: -46, out: 38, elbow: 46, fist: 12 },
+  }),
+] as const
+
+/** Ready to meet the ground with the right foot. */
+export const MEETING = pose({
+  hipY: -0.05, hipPitch: 14, hipYaw: -4, spinePitch: 8, spineYaw: 8, headPitch: -8,
+  L: { footX: 0.09, footY: 0.24, footZ: 0.3, footPitch: 56, knee: 8, swing: 18, out: 62, elbow: 36, fist: 14, wrist: -14, shrug: 6 },
+  R: { footX: 0.06, footY: 0, footZ: -0.27, footPitch: -4, footYaw: 5, knee: 6, swing: -26, out: 54, elbow: 40, fist: 14, wrist: -14, shrug: 4 },
+})
+
+/** From one lane to the next on the right: she leaps sideways, so that no foot has to slide. */
+export const SIDE_LEAP = pose({
+  hipX: 0.03, hipY: 0.0, hipPitch: 16, hipYaw: -14, spinePitch: 10, spineYaw: -8, spineRoll: 5, headPitch: -20, headRoll: 6,
+  L: { footX: 0.3, footY: 0.16, footZ: 0.34, footPitch: 52, footYaw: 14, knee: 10, swing: 30, out: 84, elbow: 30, fist: 12, wrist: -12, shrug: 6 },
+  R: { footX: 0.32, footY: 0.2, footZ: -0.24, footPitch: 8, footYaw: 6, knee: 18, swing: -34, out: 50, elbow: 50, fist: 16, wrist: -10 },
+})
+
+/** Ways to get under something. In those with `handed` the hand on the side of the bent leg is on the ground. */
+export const SLIDES: readonly { pose: Pose; handed?: boolean }[] = [
+  // On one hip, a leg long ahead and the other bent, a hand on the ground behind her.
+  { handed: true, pose: pose({
+    hipX: 0.02, hipY: -0.72, hipZ: 0.16, hipPitch: -30, hipYaw: 10, hipRoll: -8, spinePitch: 2, spineYaw: 6, spineRoll: 8, headPitch: 22, headYaw: -10,
+    L: { footX: 0.13, footY: 0, footZ: -0.24, footPitch: 0, footYaw: 14, knee: 26, swing: -42, out: 42, elbow: 14, wrist: 40, fist: 0, shrug: 6 },
+    R: { footX: 0.06, footY: 0.03, footZ: -0.68, footPitch: -24, footYaw: 4, knee: 6, swing: 58, out: 46, elbow: 34, fist: 10, wrist: -16 },
+  }) },
+  // On both knees, leaning back with open arms.
+  { pose: pose({
+    hipY: -0.52, hipZ: 0.02, hipPitch: -36, spinePitch: -26, headPitch: 28,
+    both: { footX: 0.13, footY: 0.0, footZ: 0.44, footPitch: 92, footYaw: 6, knee: 12, swing: -22, out: 92, elbow: 10, fist: 4, wrist: -14, shrug: 4 },
+  }) },
+]
+
+/** Rolled up small, chin on her chest and both arms around her knees. */
+export const BALL = pose({
+  hipY: -0.1, hipPitch: 58, spinePitch: 66, headPitch: 34,
+  both: { footX: 0.09, footY: 0.36, footZ: -0.02, footPitch: 24, knee: 10, swing: 58, out: 24, elbow: 96, twist: 40, wrist: 20, fist: 44 },
+})

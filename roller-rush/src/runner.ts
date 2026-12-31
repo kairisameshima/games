@@ -1,0 +1,305 @@
+import * as T from 'three'
+import { clamp, HEIGHT, LANE_WIDTH, METER, type Hazard } from './course.ts'
+import { BALL, LEAPS, MEETING, SIDE_LEAP, SLIDES, SPRING, STANDING } from './feet.ts'
+import { holdAt, type Grip } from './grip.ts'
+import type { Body } from './motion.ts'
+import { mirror, mix, smooth, waver, type Pose } from './moves.ts'
+import { center } from './path.ts'
+import { SIDES, type Side } from './rig.ts'
+import type { Run } from './run.ts'
+import { cadence, sprint, trail } from './sprint.ts'
+import { fitting, VAULTS, vaultShape, type Vault } from './vaults.ts'
+
+/** Metres that she falls before she takes the landing with a roll, seconds for a roll, and for what is left of one when she has to go on at once. */
+const ROLLS_FROM = 2.4
+const ROLL_TIME = 0.5
+const ROLL_CUT = 0.2
+/** The middle of her when she is rolled up, and when she is long, in metres above her feet. */
+const BALL_CENTRE = new T.Vector3(0, 0.74, -0.1)
+const CENTRE = new T.Vector3(0, 0.92, 0)
+/** Speeds in metres per second between which an easy run becomes a sprint. */
+const SPRINTS = { from: 4, until: 13 }
+/** Seconds in which she leaves the path of a vault that comes to nothing. */
+const LETS_GO = 0.12
+/** Metres from a shoulder at which a hand begins to reach for its hold, and at which it is there, and from the hold up to her shoulder when she is right above it. */
+const REACHES = { from: 0.72, there: 0.46, above: 0.35 }
+/** How softly her path bends where her hands push off, as a share of the way to there. */
+const PUSH_ROUND = 0.16
+
+/** A leap that leads over something on her hands. Places are along the course: where she took off, where her hands are down, and where she lands. */
+type Vaulting = {
+  vault: Vault
+  side: 1 | -1
+  from: number
+  at: number
+  until: number
+  /** Metres by which she passes lower over it than the leap alone would take her. */
+  sinks: number
+  /** Where her hands go, in the world. */
+  holds: Partial<Record<Side, T.Vector3>>
+  /** Falls to 0 when something else comes up. */
+  share: number
+}
+
+/** What she does on foot, wherever that takes more than a pose: steps that grip, vaults and rolls that leave the path of the run, and hands that hold on to things. */
+export class Runner {
+  /** Steps so far, and the foot that made the last one: 0 for the left. */
+  steps = 0
+  foot = 0
+  /** Where her body is turned besides the way she runs, about a point above her feet. */
+  readonly turn = new T.Quaternion()
+  pivot = CENTRE
+  /** Metres by which she is lower than her path. */
+  sinks = 0
+  /** How much of her weight lies on the floor instead of on her feet, from 0 to 1. */
+  floored = 0
+  /** Finds the holds of what stands in her way. */
+  gripOf: (hazard: Hazard) => Grip | null = () => null
+  private phase = 0.1
+  /** The leg that goes first: 1 is the right one. */
+  private side: 1 | -1 = 1
+  private leaps = 0
+  private slides = 0
+  private slid = false
+  private ran = true
+  private vaulted: Vaulting | null = null
+  /** Vaults in the order in which they come next. One that does not fit keeps its place. */
+  private readonly queue = [...VAULTS]
+  private rolled = 1
+  /** The highest point of this leap, as the run counts it. */
+  private peak = 0
+
+  reset(): void {
+    this.phase = 0.1
+    this.ran = true
+    this.vaulted = null
+    this.rolled = 1
+    this.sinks = this.floored = 0
+    this.turn.identity()
+  }
+
+  /** The vault that she is in, if her hands are not off the thing for long. */
+  get vault(): Vault | null {
+    return this.vaulted && this.vaulted.share === 1 ? this.vaulted.vault : null
+  }
+
+  /** `pace` is how many metres per second go by below her, and `left` the seconds until she lands. */
+  update(run: Run, dt: number, pace: number, left: number, body: Body): void {
+    const runs = run.grounded || run.riding !== null
+    if (runs) this.step(dt, pace, run)
+    else this.peak = this.ran ? run.y : Math.min(this.peak, run.y)
+    if (!runs && this.ran) this.leap(run, left, body)
+    else if (runs && !this.ran) this.land(run)
+    this.ran = runs
+    const slides = run.crouch > 0 && run.grounded && !run.grinding
+    if (slides && !this.slid) this.slides++
+    this.slid = slides
+    if (this.rolled < 1) this.rolled = Math.min(1, this.rolled + dt / (run.grounded && !run.sliding ? ROLL_TIME : ROLL_CUT))
+    this.sinks = this.follow(run, dt)
+    this.lie(run)
+  }
+
+  private step(dt: number, pace: number, run: Run): void {
+    const before = Math.floor(this.phase * 2)
+    this.phase += dt * cadence(pace) / 2
+    const now = Math.floor(this.phase * 2)
+    if (now === before || run.sliding || this.rolled < 1) return
+    this.steps++
+    this.foot = now % 2 ? 0 : 1
+  }
+
+  /** Off the foot that is on the ground, or comes down next. The other one leads. */
+  private leap(run: Run, left: number, body: Body): void {
+    const q = this.phase - Math.floor(this.phase)
+    this.side = q >= 0.25 && q < 0.75 ? 1 : -1
+    this.leaps++
+    this.vaulted = run.vy < 0 && run.spin === 0 ? this.over(run, left, body) : null
+  }
+
+  /** Down onto the foot that leads, or over a shoulder if it was a long way down. */
+  private land(run: Run): void {
+    this.phase = Math.ceil(this.phase) + (this.side > 0 ? 0 : 0.5)
+    this.steps++
+    this.foot = this.side > 0 ? 1 : 0
+    this.vaulted = null
+    if (run.grounded && !run.grinding && !run.loop && !run.sliding && (run.y - this.peak) / HEIGHT > ROLLS_FROM) this.rolled = 0
+  }
+
+  /** The vault for this leap, if there is something in the way that one of them fits. */
+  private over(run: Run, left: number, body: Body): Vaulting | null {
+    const { speed, x, y, vy, targetLane } = run, end = x + left * speed
+    const hazard = run.course.hazards.find(h => h.kind === 'barrier' && h.x > x && h.x < end && Math.abs(targetLane - h.lane) < h.span / 2 + 0.06), grip = hazard && this.gripOf(hazard)
+    if (!hazard || !grip) return null
+    const seconds = (hazard.x - x) / speed, able = fitting(grip, seconds, left - seconds)
+    if (!able.length) return null
+    const vault = this.following(able), { side } = this, holds: Vaulting['holds'] = {}, across = hazard.span === 1 ? hazard.lane : targetLane, s = hazard.x / METER
+    // Where her shoulders are in that pose decides where the rest of her passes.
+    body.solve(vault.over, 0, 0)
+    let height = 0, deep = 0, hands = 0
+    for (const hand of SIDES) {
+      // Mirrored, the left hand does what the right one would.
+      const aside = vault.hands[side > 0 ? hand : hand === 'L' ? 'R' : 'L']
+      if (aside === undefined) continue
+      const hold = holdAt(grip, side * aside)
+      holds[hand] = new T.Vector3(center(s) + across * LANE_WIDTH + hold.x, -hazard.y / HEIGHT + hold.y, hold.z - s)
+      const shoulder = spot.copy(body.rig.position(`arm${side > 0 ? hand : hand === 'L' ? 'R' : 'L'}`))
+      if (vault.turn === 'flip') shoulder.sub(CENTRE).negate().add(CENTRE)
+      height += hold.y + REACHES.above - shoulder.y
+      deep += hold.z - shoulder.z
+      hands++
+    }
+    const at = hazard.x - deep / hands * METER, time = (at - x) / speed
+    const flies = -(y + vy * time + run.gravity / 2 * time * time) / HEIGHT, passes = -hazard.y / HEIGHT + height / hands
+    return { vault, side, from: x, at, until: end, sinks: flies - passes, holds, share: 1 }
+  }
+
+  private following(able: readonly Vault[]): Vault {
+    const [vault] = this.queue.splice(this.queue.findIndex(vault => able.includes(vault)), 1)
+    this.queue.push(vault)
+    return vault
+  }
+
+  /** How far she is in a vault: from 0 at the takeoff to 1 where her hands are down, and from there to 1 where she lands. */
+  private progress({ x }: Run, { from, at, until }: Vaulting): { before: number; behind: number } {
+    return { before: clamp((x - from) / Math.max(at - from, 1)), behind: clamp((x - at) / Math.max(until - at, 1)) }
+  }
+
+  /** How much lower than her leap a vault takes her right now: least where she takes off and lands, most where her hands push her on. */
+  private follow(run: Run, dt: number): number {
+    const { vaulted } = this
+    if (!vaulted) return 0
+    // A flip of its own, a dive to the ground or anything else that was not planned ends it.
+    if (run.spin > 0 || run.flight || run.loop) vaulted.share = Math.max(0, vaulted.share - dt / LETS_GO)
+    if (vaulted.share === 0) this.vaulted = null
+    const { before, behind } = this.progress(run, vaulted), away = behind > 0 ? behind : 1 - before
+    const tent = 1 - (Math.hypot(away, PUSH_ROUND) - PUSH_ROUND) / (Math.hypot(1, PUSH_ROUND) - PUSH_ROUND)
+    return vaulted.sinks * tent * vaulted.share
+  }
+
+  /** Sets how her body is turned, and how much of it is on the floor. */
+  private lie(run: Run): void {
+    const { turn, vaulted, rolled } = this
+    turn.identity()
+    this.pivot = CENTRE
+    this.floored = run.grounded && !run.grinding && !run.loop ? smooth(0.1, 0.8, run.crouch) : 0
+    if (rolled < 1) {
+      this.pivot = BALL_CENTRE
+      this.floored = Math.max(this.floored, this.curled * (run.grounded ? 1 : 0))
+      turn.setFromAxisAngle(ACROSS, -FULL_TURN * (0.3 * rolled + 0.7 * smooth(0, 1, rolled)))
+    } else if (vaulted?.vault.turn === 'flip') {
+      const { before, behind } = this.progress(run, vaulted)
+      turn.setFromAxisAngle(ACROSS, -Math.PI * (behind > 0 ? 1 + smooth(-0.6, 0.86, behind) * 2 - 2 * smooth(-0.6, 0.86, 0) : before))
+    }
+  }
+
+  /** How much she is rolled up. */
+  private get curled(): number {
+    return smooth(0, 0.18, this.rolled) * (1 - smooth(0.74, 1, this.rolled))
+  }
+
+  standing(time: number): Pose {
+    const breath = Math.sin(time * 1.9), out = { ...STANDING }
+    out.hipX += 0.012 * Math.sin(time * 0.7)
+    out.hipY += 0.004 * breath
+    out.hipRoll += 1.2 * Math.sin(time * 0.7 + 0.4)
+    out.spinePitch += 1.3 * breath
+    out.spineYaw += 2.4 * Math.sin(time * 0.53)
+    out.headRoll += 2.2 * Math.sin(time * 0.61 + 1)
+    out.swingL += 3 * Math.sin(time * 1.35 - 0.6)
+    out.elbowL += 4 * Math.sin(time * 1.35 - 0.9)
+    out.shrugL += 1.2 * breath
+    out.shrugR += 1.2 * breath
+    return out
+  }
+
+  private stride(pace: number, time: number): Pose {
+    return trail(sprint(this.phase, pace, smooth(SPRINTS.from, SPRINTS.until, pace)), pace, time)
+  }
+
+  /** On the ground. `sunk` is how deep she is in her knees after a landing, from 0 to 1. */
+  ground(run: Run, pace: number, sunk: number, time: number): Pose {
+    let out = this.stride(pace, time)
+    const aside = smooth(0.12, 0.7, Math.abs(run.lean))
+    if (aside > 0) out = mix(out, run.lean > 0 ? SIDE_LEAP : mirror(SIDE_LEAP), aside)
+    if (sunk > 0) {
+      out.hipY -= 0.17 * sunk
+      out.hipPitch += 14 * sunk
+      out.outL += 26 * sunk
+      out.outR += 26 * sunk
+    }
+    if (this.rolled < 1) out = mix(out, BALL, this.curled)
+    if (run.crouch > 0) out = mix(out, this.low, smooth(0.05, 0.9, run.crouch))
+    return out
+  }
+
+  private get low(): Pose {
+    const { pose } = SLIDES[this.slides % SLIDES.length]
+    return this.side > 0 ? pose : mirror(pose)
+  }
+
+  air(run: Run, left: number, time: number): Pose {
+    const { vaulted, side } = this
+    let out: Pose
+    if (vaulted) {
+      const { before, behind } = this.progress(run, vaulted)
+      out = vaultShape(vaulted.vault, before, behind, vaulted.side)
+    } else {
+      const leap = LEAPS[this.leaps % LEAPS.length], opened = smooth(0.06, 0.24, run.airborne), meets = smooth(0.28, 0.07, left)
+      out = mix(mix(SPRING, leap, opened), MEETING, meets)
+      if (side < 0) out = mirror(out)
+      waver(out, time, 0.6 * opened * (1 - meets))
+    }
+    if (this.rolled < 1) out = mix(out, BALL, this.curled)
+    return run.crouch > 0 ? mix(out, this.low, 0.7 * smooth(0, 1, run.crouch)) : out
+  }
+
+  /** Along a rail: one foot in front of the other, and her arms out like wings. */
+  balance(pace: number, time: number): Pose {
+    const out = sprint(this.phase, pace, 0.3)
+    for (const side of SIDES) {
+      out[`footX${side}`] = 0.012
+      out[`swing${side}`] *= 0.32
+      out[`out${side}`] = 82
+      out[`elbow${side}`] = 14
+      out[`twist${side}`] = 0
+      out[`fist${side}`] = 6
+      out[`wrist${side}`] = -14
+    }
+    return waver(out, time, 0.8)
+  }
+
+  /** Along a wall or curved track, `aside` toward the right wall, the left one, or 0. */
+  round(pace: number, aside: number, time: number): Pose {
+    const out = this.stride(pace, time)
+    for (const side of SIDES) out[`out${side}`] += 20
+    out.headRoll -= 24 * aside
+    out.headYaw -= 10 * aside
+    return out
+  }
+
+  /** Puts her hands where they hold on to something, once everything else of her is in its place. `ground` is a point of the ground, and `into` leads from the world to her own space. */
+  hold(run: Run, pose: Pose, body: Body, ground: T.Vector3, into: T.Matrix4): void {
+    const { vaulted } = this
+    if (vaulted) {
+      const up = normal.set(0, 1, 0).transformDirection(into), ahead = along.set(0, 0, -1).transformDirection(into)
+      for (const side of SIDES) {
+        const hold = vaulted.holds[side]
+        if (!hold) continue
+        const at = spot.copy(hold).applyMatrix4(into), far = at.distanceTo(body.rig.position(`arm${side}`))
+        body.press(pose, side, at, up, ahead, vaulted.share * (1 - smooth(REACHES.there, REACHES.from, far)))
+      }
+    } else if (run.crouch > 0 && this.floored > 0 && SLIDES[this.slides % SLIDES.length].handed) {
+      // On the ground beside her, wherever the slide has that hand.
+      const side = this.side > 0 ? 'L' : 'R', up = normal.set(0, 1, 0).transformDirection(into)
+      const palm = spot.copy(body.rig.position(`middle${side}`)), high = up.dot(palm) - up.dot(floor.copy(ground).applyMatrix4(into))
+      body.press(pose, side, palm.addScaledVector(up, -high), up, along.set(this.side > 0 ? -0.5 : 0.5, 0, 0.86), this.floored)
+    }
+  }
+}
+
+const FULL_TURN = Math.PI * 2
+const ACROSS = new T.Vector3(1, 0, 0)
+const normal = new T.Vector3()
+const along = new T.Vector3()
+const spot = new T.Vector3()
+const floor = new T.Vector3()

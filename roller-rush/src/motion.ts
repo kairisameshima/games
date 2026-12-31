@@ -15,18 +15,38 @@ const AXLE_BACK = 0.028
 const AXLE_HALF_WIDTH = 0.0475
 const WHEEL_RADIUS = 0.031
 const FOOT_CENTRE = (AXLE_FRONT + AXLE_BACK) / 2
+/** Where the sole of a sneaker can touch the ground, seen from the ankle: at the heel, the ball and the tip. `half` is how far it reaches to each side there, and `rise` how much higher it lies. */
+const SOLE = [{ z: 0.06, half: 0.03, rise: 0 }, { z: -0.133, half: 0.047, rise: 0 }, { z: -0.177, half: 0.018, rise: 0.007 }] as const
 /** A flat sole spans the shallow concave of the grip. */
 const CUP = 0.003
-/** Degrees by which a boot gives sideways at the ankle, and by which its trucks tilt before the outer wheels lift. */
+/** Degrees by which a boot gives sideways at the ankle, by which its trucks tilt before the outer wheels lift, and by which an ankle gives in a sneaker. */
 const ANKLE_GIVE = 6
 const TRUCK_GIVE = 8
+const BARE_GIVE = 24
+/** How much of the way that a foot moves along when it tilts is taken back, so that what touches the ground stays where it is. A skate may roll a little. */
+const STAYS = { skate: 0.75, shoe: 1 }
+/** From a surface up to the wrist of a hand that lies flat on it, and from the wrist to the middle of the palm. */
+const WRIST = 0.035
+const PALM = 0.06
 /** Rounds in which boot and shin settle on a common angle. */
 const SETTLE_ROUNDS = 4
 const TOE_OUT_AT_REST = Math.atan2(0.029, 0.108)
 
 const q1 = new T.Quaternion()
 const q2 = new T.Quaternion()
+/** What of her can touch the floor when she lies or rolls on it: a joint, how far from it the middle of that part is, and its radius. */
+const PARTS: readonly { joint: string; at: readonly [number, number, number]; radius: number }[] = [
+  { joint: 'head', at: [0, 0.085, -0.01], radius: 0.14 }, { joint: 'chest', at: [0, 0.06, 0.05], radius: 0.1 }, { joint: 'spine', at: [0, 0, 0.04], radius: 0.09 }, { joint: 'hips', at: [0, -0.04, 0.05], radius: 0.105 },
+  ...SIDES.flatMap(side => [
+    { joint: `arm${side}`, at: [0, 0, 0], radius: 0.06 }, { joint: `fore${side}`, at: [0, 0, 0], radius: 0.045 }, { joint: `hand${side}`, at: [0, 0, 0], radius: 0.03 }, { joint: `shin${side}`, at: [0, 0, 0], radius: 0.058 },
+    { joint: `foot${side}`, at: [0, -0.09, 0.06], radius: 0.006 }, { joint: `foot${side}`, at: [0, -0.083, -0.177], radius: 0.006 }, { joint: `foot${side}`, at: [0, -0.03, -0.12], radius: 0.045 },
+  ] as const),
+]
+
 const v1 = new T.Vector3()
+const v2 = new T.Vector3()
+const v3 = new T.Vector3()
+const matrix = new T.Matrix4()
 
 /** Yaw is positive to the left, pitch positive forward, roll positive to the left. */
 function turn(out: T.Quaternion, pitch: number, yaw: number, roll: number): T.Quaternion {
@@ -45,15 +65,21 @@ function legParts() {
   return { knee: new T.Vector3(), sole: new T.Vector3(), foot: new T.Quaternion(), axle: new T.Quaternion() }
 }
 
-/** Turns a set of channels into joint rotations, with skates kept exactly on the ground. */
+/** Turns a set of channels into joint rotations, with skates or shoes kept exactly on the ground. */
 export class Body {
   readonly rig: Rig
+  /** She stands on her own soles, and so much lower than on wheels. */
+  private readonly shod: boolean
+  private readonly lower: number
   private readonly hips: T.Vector3
   private readonly torso = new T.Quaternion()
   private readonly arms: Record<Side, ArmParts>
   private readonly legs = { L: legParts(), R: legParts() }
   private readonly normal = new T.Vector3()
+  /** From the axles, or from the sole. */
   private readonly ankleHeight: number
+  /** The part of a foot that touches the ground first, seen from the ankle. */
+  private readonly anchor = new T.Vector3()
   /** From the hip to the ankle, just short of straight. */
   private readonly legLength: number
   /** Clearance of the lower skate, used for dust and shadows. */
@@ -61,10 +87,12 @@ export class Body {
   readonly ankles: Record<Side, T.Vector3> = { L: new T.Vector3(), R: new T.Vector3() }
   wheelSpin = 0
 
-  constructor(rig: Rig) {
+  constructor(rig: Rig, shod = false) {
     this.rig = rig
+    this.shod = shod
+    this.lower = shod ? DECK_HEIGHT : 0
     this.hips = rig.rest('hips').clone()
-    this.ankleHeight = rig.rest('footL').y - WHEEL_RADIUS
+    this.ankleHeight = rig.rest('footL').y - (shod ? DECK_HEIGHT : WHEEL_RADIUS)
     this.legLength = 0.998 * (rig.rest('thighL').distanceTo(rig.rest('shinL')) + rig.rest('shinL').distanceTo(rig.rest('footL')))
     const parts = (side: Side): ArmParts => {
       const hand = new T.Vector3().subVectors(rig.rest(`middle${side}`), rig.rest(`hand${side}`)).normalize()
@@ -77,7 +105,7 @@ export class Body {
   solve(p: Pose, lean: number, bounce: number, deck?: Deck, stepped = 0, free = 0): void {
     const { rig } = this
     const tilt = lean * DEGREES
-    const height = this.hips.y + p.hipY + bounce
+    const height = this.hips.y + p.hipY + bounce - this.lower
     const hips = new T.Vector3(p.hipX * Math.cos(tilt) - height * Math.sin(tilt), p.hipX * Math.sin(tilt) + height * Math.cos(tilt), this.hips.z + p.hipZ)
     const pelvis = new T.Quaternion().setFromAxisAngle(Z, tilt).multiply(turn(q2, p.hipPitch, p.hipYaw, p.hipRoll))
     rig.begin(hips, pelvis)
@@ -100,9 +128,43 @@ export class Body {
     }
   }
 
+  /** How far she reaches in a direction of her own space, measured from its origin. The least of it is where she touches a floor that `up` points away from. */
+  lowest(up: T.Vector3): number {
+    let least = Infinity
+    for (const { joint, at, radius } of PARTS) least = Math.min(least, v1.set(...at).applyQuaternion(this.rig.turn(joint)).add(this.rig.position(joint)).dot(up) - radius)
+    return least
+  }
+
+  /** Below the middle of a sneaker, in her own space. */
+  sole(side: Side, out: T.Vector3): T.Vector3 {
+    return out.set(0, -this.ankleHeight, FOOT_CENTRE).applyQuaternion(this.legs[side].foot).add(this.ankles[side])
+  }
+
+  /** How much lower than the ankle a foot reaches, as a negative number. Notes the part of it that does. */
+  private lowestOf(foot: T.Quaternion, axle: T.Quaternion): number {
+    const { anchor, ankleHeight, shod } = this, slant = Math.abs(v1.set(1, 0, 0).applyQuaternion(shod ? foot : axle).y)
+    let lowest = Infinity
+    if (shod) {
+      for (const { z, half, rise } of SOLE) {
+        const y = v1.set(0, rise - ankleHeight, z).applyQuaternion(foot).y - slant * half
+        if (y >= lowest) continue
+        lowest = y
+        anchor.set(0, rise - ankleHeight, z)
+      }
+      return lowest
+    }
+    for (const z of [AXLE_FRONT, AXLE_BACK]) {
+      const y = v1.set(0, -ankleHeight, z).applyQuaternion(foot).y - slant * AXLE_HALF_WIDTH - WHEEL_RADIUS * Math.sqrt(1 - slant ** 2)
+      if (y >= lowest) continue
+      lowest = y
+      anchor.set(0, -ankleHeight, z)
+    }
+    return lowest
+  }
+
   private leg(p: Pose, side: Side, pelvis: T.Quaternion): void {
-    const { rig, ankleHeight } = this
-    const sign = sideSign(side)
+    const { rig, ankleHeight, anchor, shod } = this
+    const sign = sideSign(side), give = shod ? BARE_GIVE : ANKLE_GIVE, stays = shod ? STAYS.shoe : STAYS.skate
     const pitch = p[`footPitch${side}`], yaw = -sign * p[`footYaw${side}`]
     const heading = new T.Quaternion().setFromAxisAngle(Y, yaw * DEGREES), level = turn(new T.Quaternion(), pitch, yaw, 0)
     const { foot, axle, knee } = this.legs[side]
@@ -124,20 +186,11 @@ export class Body {
     for (let round = 0; round < SETTLE_ROUNDS; round++) {
       foot.copy(level).multiply(q1.setFromAxisAngle(Z, roll * DEGREES))
       axle.copy(level).multiply(q1.setFromAxisAngle(Z, stiff(roll, TRUCK_GIVE) * DEGREES))
-      // Keep the lowest wheel at the requested clearance whatever the boot is doing.
-      const slant = Math.abs(v1.set(1, 0, 0).applyQuaternion(axle).y)
-      let lowest = Infinity
-      let anchor = 0
-      for (const z of [AXLE_FRONT, AXLE_BACK]) {
-        const y = v1.set(0, -ankleHeight, z).applyQuaternion(foot).y - slant * AXLE_HALF_WIDTH - WHEEL_RADIUS * Math.sqrt(1 - slant ** 2)
-        if (y < lowest) {
-          lowest = y
-          anchor = z
-        }
-      }
-      // Pitch about the wheel that carries the weight, not about the ankle. Only what the pitch moves counts, or a boot that points sideways would jump.
-      const drift = v1.set(0, 0, anchor).applyQuaternion(heading).z - v1.set(0, -ankleHeight, anchor).applyQuaternion(level).z
-      target.set(sign * p[`footX${side}`], p[`footY${side}`] - lowest, p[`footZ${side}`] + 0.044 + drift * 0.75)
+      // Keep the lowest wheel, or the sole, at the requested clearance whatever the boot is doing.
+      const lowest = this.lowestOf(foot, axle)
+      // Pitch about what carries the weight, not about the ankle. Only what the pitch moves counts, or a boot that points sideways would jump.
+      const drift = v1.set(0, 0, anchor.z).applyQuaternion(heading).z - v1.copy(anchor).applyQuaternion(level).z
+      target.set(sign * p[`footX${side}`], p[`footY${side}`] - lowest, p[`footZ${side}`] + 0.044 + drift * stays)
       // The wheels stay on their line, and the ankle leans in over them.
       target.sub(v1.set(ankleHeight * Math.sin(roll * DEGREES), 0, 0).applyQuaternion(heading))
       if (sweep) {
@@ -156,7 +209,7 @@ export class Body {
         break
       }
       const { second } = rig.bow(`thigh${side}`, `shin${side}`, `foot${side}`, target, knee)
-      roll = stiff(Math.asin(v1.copy(second).applyQuaternion(q1.copy(level).invert()).x) / DEGREES, ANKLE_GIVE) - sign * p[`footRoll${side}`]
+      roll = stiff(Math.asin(v1.copy(second).applyQuaternion(q1.copy(level).invert()).x) / DEGREES, give) - sign * p[`footRoll${side}`]
     }
   }
 
@@ -214,6 +267,33 @@ export class Body {
     rig.orient(`foreTwist${side}`, half.multiply(q1.setFromAxisAngle(v1.subVectors(rig.rest(`fore${side}`), rig.rest(`hand${side}`)).normalize(), sign * p[`palm${side}`] * 0.5 * DEGREES)))
     rig.orient(`hand${side}`, parts.hand.multiply(parts.alignHand))
     this.fingers(side, p[`fist${side}`])
+  }
+
+  /**
+   * Puts a hand flat onto something after the rest of her is posed. All in her own space: `at` is the place below her palm, `normal` points away from the surface, and
+   * `along` is where her fingers point. `share` is how much of that she does already.
+   */
+  press(p: Pose, side: Side, at: T.Vector3, normal: T.Vector3, along: T.Vector3, share: number): void {
+    if (share <= 0) return
+    const { rig } = this, sign = sideSign(side), [arm, fore, hand] = [`arm${side}`, `fore${side}`, `hand${side}`]
+    const target = v2.copy(rig.position(hand)).lerp(v1.copy(at).addScaledVector(normal, WRIST).addScaledVector(along, -PALM), share)
+    // The elbow stays in the plane that the pose has it in, and points out and back where that plane is not clear.
+    const pole = v3.subVectors(rig.position(fore), rig.position(arm)).add(v1.set(sign * 0.05, 0, 0.05))
+    const held = rig.turn(hand).clone()
+    rig.release(arm)
+    const { axis, first, second } = rig.bow(arm, fore, hand, target, pole)
+    // An elbow bends the other way than a knee.
+    const hinge = v3.copy(axis).negate(), reach = v1.copy(second)
+    rig.aim(arm, fore, v2.copy(first), hinge)
+    rig.aim(fore, hand, reach, hinge)
+    const down = new T.Vector3().copy(along).addScaledVector(normal, -normal.dot(along)).normalize().negate(), palm = new T.Vector3().copy(normal).multiplyScalar(sign)
+    const flat = new T.Quaternion().setFromRotationMatrix(matrix.makeBasis(palm, down, new T.Vector3().crossVectors(palm, down))).multiply(this.arms[side].alignHand)
+    rig.orient(hand, held.slerp(flat, share))
+    // Half of what the hand turns about the length of the forearm shows in the middle of it.
+    const turned = q1.copy(rig.turn(fore)).invert().multiply(held), length = v1.subVectors(rig.rest(fore), rig.rest(hand)).normalize()
+    const twist = 2 * Math.atan2(turned.x * length.x + turned.y * length.y + turned.z * length.z, turned.w)
+    rig.orient(`foreTwist${side}`, new T.Quaternion().copy(rig.turn(fore)).multiply(q2.setFromAxisAngle(length, Math.atan2(Math.sin(twist), Math.cos(twist)) / 2)))
+    this.fingers(side, p[`fist${side}`] * (1 - share))
   }
 
   private point(upper: string, lower: string, frame: T.Quaternion): void {

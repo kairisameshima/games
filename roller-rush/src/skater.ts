@@ -11,7 +11,8 @@ import type { Dye, Outfit } from './outfits.ts'
 import { Rig, SIDES } from './rig.ts'
 import { SeatFit, seatCuts } from './seat-fit.ts'
 import type * as SkateShop from './skate-shop.ts'
-import type { Ride, RideModel } from './skateboard.ts'
+import type { Ride } from './ride.ts'
+import type { RideModel } from './skateboard.ts'
 
 const WEAVE_TILE = 0.06
 const SEQUIN = 0.008
@@ -135,6 +136,7 @@ function softenBoots({ geometry, skeleton }: T.SkinnedMesh): void {
 
 export class Skater {
   readonly outfit: Outfit
+  readonly ride: Ride
   readonly root: T.Object3D
   readonly rig: Rig
   readonly fit: HipFit | undefined
@@ -146,7 +148,7 @@ export class Skater {
   private readonly shoes?: T.SkinnedMesh
   readonly board: RideModel | null
 
-  private constructor(outfit: Outfit, scene: T.Object3D, materials: Record<string, T.Material>, textures: T.Texture[], shop: typeof SkateShop | null,
+  private constructor(outfit: Outfit, ride: Ride, scene: T.Object3D, materials: Record<string, T.Material>, textures: T.Texture[], shop: typeof SkateShop | null,
                       fit: HipFit | undefined, seat: SeatFit | undefined) {
     this.fit = fit
     this.seat = seat
@@ -155,6 +157,7 @@ export class Skater {
       fit.shade(materials.limbs, 'limbs')
     }
     this.outfit = outfit
+    this.ride = ride
     this.root = scene
     this.textures = textures
     const bones = new Map<string, T.Bone>()
@@ -194,7 +197,7 @@ export class Skater {
         key: 'skater-shoes', uniforms: heroFill, fragmentPars: fillPars, finish: fill,
       })
       this.shoes = shop.laceUp(this.rig, this.face, suede, handheld)
-      this.board = shop.createSkateboard(map, outfit.wheels, handheld)
+      this.board = ride === 'board' ? shop.createSkateboard(map, outfit.wheels, handheld) : null
     } else this.board = null
   }
 
@@ -238,7 +241,7 @@ export class Skater {
     const [model, wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks, weave, shop, keys] = await Promise.all([
       loadModel(name), loadTexture(`${paint}_wear_c`, 'color'), loadTexture(`${name}_wear_n`, 'data'), loadTexture(`${name}_wear_m`, 'data'),
       loadTexture(`${paint}_gear_c`, 'color'), loadTexture(`${name}_gear_n`, 'data'), loadTexture(`${name}_gear_m`, 'data'), sharedWeave(),
-      ride === 'board' ? import('./skate-shop.ts') : null, cut && loadHolds(),
+      ride === 'skates' ? null : import('./skate-shop.ts'), cut && loadHolds(),
     ])
     const { scene } = model
     const seat = cut && keys ? new SeatFit(scene, cut, keys) : undefined
@@ -254,7 +257,7 @@ export class Skater {
     const ball = new T.Box3().setFromBufferAttribute((scene.getObjectByName('eyes') as T.SkinnedMesh).geometry.getAttribute('position') as T.BufferAttribute)
     scene.updateMatrixWorld(true)
     const centre = eye.getWorldPosition(new T.Vector3())
-    return new Skater(outfit, scene, {
+    return new Skater(outfit, ride, scene, {
       cloth: clothMaterial(wear, outfit, print), head: skinMaterial(wear, true), limbs: skinMaterial(wear, false, fit), gear: gearMaterial(gear), shell: shellMaterial(gear),
       get lens() { return shellMaterial(gear, true) },
       hair: hairMaterial(outfit.dye, outfit.split ?? outfit.dye), eyes: eyeMaterial(centre, (ball.max.y - ball.min.y) / 2, outfit.eyes),

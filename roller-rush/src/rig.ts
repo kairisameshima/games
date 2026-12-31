@@ -27,6 +27,8 @@ type Joint = {
   posed: boolean
   /** Does not keep its distance to its parent. */
   loose: boolean
+  /** The slot of the last joint below it. All of those between hang on it as well. */
+  last: number
 }
 
 /** The hinge of two bones, and the direction of each. */
@@ -66,10 +68,11 @@ export class Rig {
       const slot = this.joints.length
       this.index.set(bone.name, slot)
       this.joints.push({
-        bone, parent, rest, restTurn, turn: new T.Quaternion(), position: rest.clone(), posed: false, loose: false,
+        bone, parent, rest, restTurn, turn: new T.Quaternion(), position: rest.clone(), posed: false, loose: false, last: slot,
         parentRestInverse: (parent < 0 ? bone.parent!.getWorldQuaternion(new T.Quaternion()) : this.joints[parent].restTurn.clone()).invert(),
       })
       for (const child of bone.children) if (child instanceof T.Bone) visit(child, slot)
+      this.joints[slot].last = this.joints.length - 1
     }
     visit(bones.get('hips')!, -1)
   }
@@ -117,6 +120,12 @@ export class Rig {
     joint.position.copy(joint.rest).sub(parent.rest).applyQuaternion(parent.turn).add(parent.position)
     joint.posed = true
     return joint
+  }
+
+  /** Forgets how a joint and all below it were posed, so that they can be posed anew. */
+  release(name: string): void {
+    const slot = this.index.get(name)!
+    for (let i = slot; i <= this.joints[slot].last; i++) this.joints[i].posed = false
   }
 
   /** Rotates a joint relative to its parent. */

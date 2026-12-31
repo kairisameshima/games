@@ -21,11 +21,11 @@ import { center } from './path.ts'
 import { Performer, type Still } from './performer.ts'
 import { Pipeline, type Extras, type Look } from './pipeline.ts'
 import { clamp, groundAt, HEIGHT, LANE_WIDTH, METER } from './course.ts'
-import type { Venue } from './route.ts'
+import { legAt, type Venue } from './route.ts'
 import type { Cue, Run } from './run.ts'
 import { heroFill, Skater } from './skater.ts'
 import type { Clothing } from './underlayer.ts'
-import type { Ride } from './skateboard.ts'
+import type { Ride } from './ride.ts'
 import type { Mood } from './reactions.ts'
 import { Reel } from './replay.ts'
 import { Sky } from './sky.ts'
@@ -136,6 +136,7 @@ export class ChaseView {
     this.track = track
     this.gadgets = gadgets
     this.performer = new Performer(skater)
+    this.performer.runner.gripOf = hazard => gadgets.gripOf(hazard, this.placeAt(legAt(hazard.x / METER)))
     const { shadow } = this.sun
     this.sun.castShadow = true
     shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE)

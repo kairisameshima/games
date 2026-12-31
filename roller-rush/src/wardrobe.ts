@@ -2,7 +2,8 @@ import type { Career } from './career.ts'
 import { calm } from './device.ts'
 import { alternateOf, ORIGINALS, originalOf, type Outfit } from './outfits.ts'
 import { element } from './page.ts'
-import type { Ride } from './skateboard.ts'
+import { RIDE_NAMES, type Ride } from './ride.ts'
+import { Selector } from './selector.ts'
 
 /** Milliseconds. */
 const ANNOUNCEMENT = 3200
@@ -58,7 +59,7 @@ export class Wardrobe {
   private offered: Outfit | null = null
   private readonly visit: (outfit: Outfit) => void
   private readonly unlocked = element('#unlocked')
-  private readonly ride = element<HTMLButtonElement>('#ride')
+  private readonly ride: Selector<Ride>
 
   /** `change` is called with every outfit the player picks, `changeRide` with the switch below, and `visit` with one that is offered under the results. */
   constructor(career: Career, change: (outfit: Outfit) => void, changeRide: (ride: Ride) => void, visit: (outfit: Outfit) => void, discovered: () => void) {
@@ -88,10 +89,10 @@ export class Wardrobe {
       button.innerHTML = '<img alt="" draggable="false" loading="lazy"><svg><use href="#lock"/></svg><i class="bar"></i>'
       button.addEventListener('click', () => this.pick(i === 0 ? originalOf(this.shown) : alternateOf(this.shown)))
     })
-    this.ride.addEventListener('click', () => {
-      const next = career.ride === 'skates' ? 'board' : 'skates'
-      career.useRide(next)
-      changeRide(next)
+    this.ride = new Selector(element('#ride'), RIDE_NAMES, ride => {
+      if (ride === career.ride) return
+      career.useRide(ride)
+      changeRide(ride)
       this.refreshRide()
     })
     this.refresh()
@@ -174,7 +175,7 @@ export class Wardrobe {
   }
 
   private refreshRide(): void {
-    this.ride.setAttribute('aria-checked', String(this.career.ride === 'board'))
+    this.ride.show(this.career.ride)
   }
 
   pick(outfit: Outfit): void {

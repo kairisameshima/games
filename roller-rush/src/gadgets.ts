@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { BOARD_FOOT, CRAWL_HALF, groundAt, HEIGHT, laneOf, LANE_WIDTH, METER, type Board, type Course, type Hazard } from './course.ts'
 import { Debris } from './debris.ts'
+import { measure, type Grip } from './grip.ts'
 import { GOLDEN, Stamp, type Kit } from './kit.ts'
 import { center, heading } from './path.ts'
 import { legAt, type Venue } from './route.ts'
@@ -51,12 +52,18 @@ function pieceOf(h: Hazard): Piece {
   return h.kind === 'gate' ? 'gate_a' : odd ? 'barrier_a' : 'barrier_b'
 }
 
+function modelOf(venue: Venue, piece: Piece): string {
+  return venue === 'pier' && OLD.has(piece) ? piece : `${venue}_${piece}`
+}
+
 /** Everything that stands on the track or beside it: what is in her way, and what throws or carries her. */
 export class Gadgets {
   readonly root = new T.Group()
   private readonly kit: Kit
   private readonly sets = new Map<Venue, Set>()
   private readonly debris = new Map<Venue, Debris>()
+  /** What her hands find on the models, measured when it is needed first. */
+  private readonly grips = new Map<string, Grip>()
   private layout = ''
   /** The pads that she landed on last, by their place on the course, and when. */
   private swung = { x: 0, lane: 0, at: -SWING_TIME }
@@ -75,12 +82,18 @@ export class Gadgets {
     // A place that failed to load is asked for again, and its gadgets may be here already.
     if (this.sets.has(venue)) return
     const stamps = {} as Record<Piece, Stamp>
-    for (const piece of Object.keys(LIMITS) as Piece[]) {
-      stamps[piece] = new Stamp(this.kit.asset(venue === 'pier' && OLD.has(piece) ? piece : `${venue}_${piece}`), LIMITS[piece], this.root, { tinted: true })
-    }
+    for (const piece of Object.keys(LIMITS) as Piece[]) stamps[piece] = new Stamp(this.kit.asset(modelOf(venue, piece)), LIMITS[piece], this.root, { tinted: true })
     this.sets.set(venue, stamps)
     this.debris.set(venue, new Debris(this.kit, ['a', 'b', 'c'].map(piece => `${venue}_stack_piece_${piece}`), this.root))
     this.layout = ''
+  }
+
+  /** Where her hands find hold on something that stands in her way in a place. */
+  gripOf(hazard: Hazard, venue: Venue): Grip {
+    const model = modelOf(venue, hazard.from === undefined ? pieceOf(hazard) : 'mover')
+    let grip = this.grips.get(model)
+    if (!grip) this.grips.set(model, grip = measure(this.kit.asset(model).parts.map(({ geometry }) => geometry)))
+    return grip
   }
 
   /** A pad swings after it threw her, and a stack falls apart. */

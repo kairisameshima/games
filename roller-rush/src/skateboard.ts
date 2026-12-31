@@ -1,9 +1,6 @@
 import * as T from 'three'
 import { FOOT_SPREAD, type BoardSpin, type Hold } from './moves.ts'
 
-/** What she rides: her skates, or a skateboard. */
-export type Ride = 'skates' | 'board'
-
 /** Grip height above the road with all four wheels down. */
 export const DECK_HEIGHT = 0.103
 /** Seconds in which the board turns below her: as long as the rest of the jump allows, less the time to land on it. */

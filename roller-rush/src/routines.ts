@@ -5,7 +5,7 @@ import {
   STRADDLE, STYLES, TAILGRAB, TUCK, ULTIMATES, type Pose, type Style,
 } from './moves.ts'
 import type { Stage } from './run.ts'
-import type { Ride } from './skateboard.ts'
+import type { Ride } from './ride.ts'
 
 /** A pose of one of the single tricks, as a figure. */
 function from(stage: Stage, name: string, lies?: Partial<Turns>): Figure {
@@ -146,4 +146,5 @@ const BOARD_CURVES: readonly Routine[] = [
 export const ROUTINES: Readonly<Record<Ride, Readonly<Record<'flight' | 'golden' | Shape, readonly Routine[]>>>> = {
   skates: { flight: FLIGHTS, golden: GOLDEN, loop: ON_RAIL, helix: ON_DECK, corkscrew: ON_DECK },
   board: { flight: BOARD_FLIGHTS, golden: BOARD_GOLDEN, loop: BOARD_CURVES, helix: BOARD_CURVES, corkscrew: BOARD_CURVES },
+  parkour: { flight: FLIGHTS, golden: GOLDEN, loop: ON_RAIL, helix: ON_DECK, corkscrew: ON_DECK },
 }
