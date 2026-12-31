@@ -141,7 +141,8 @@ export class Runner {
     const { speed, x, y, vy, targetLane } = run, end = x + left * speed
     const hazard = run.course.hazards.find(h => h.kind === 'barrier' && h.x > x && h.x < end && Math.abs(targetLane - h.lane) < h.span / 2 + 0.06), grip = hazard && this.gripOf(hazard)
     if (!hazard || !grip) return null
-    const seconds = (hazard.x - x) / speed, able = fitting(grip, seconds, left - seconds)
+    // Straight out of a roll one more turn would be a mess.
+    const seconds = (hazard.x - x) / speed, able = fitting(grip, seconds, left - seconds).filter(({ flips }) => !flips || this.rolled === 1)
     if (!able.length) return null
     const vault = this.following(able), { side } = this, holds: Vaulting['holds'] = {}, across = hazard.span === 1 ? hazard.lane : targetLane, s = hazard.x / METER
     // Where her shoulders are in that pose decides where the rest of her passes.
@@ -154,7 +155,7 @@ export class Runner {
       const hold = holdAt(grip, side * aside)
       holds[hand] = new T.Vector3(center(s) + across * LANE_WIDTH + hold.x, -hazard.y / HEIGHT + hold.y, hold.z - s)
       const shoulder = spot.copy(body.rig.position(`arm${side > 0 ? hand : hand === 'L' ? 'R' : 'L'}`))
-      if (vault.turn === 'flip') shoulder.sub(CENTRE).negate().add(CENTRE)
+      if (vault.flips) shoulder.sub(CENTRE).negate().add(CENTRE)
       height += hold.y + REACHES.above - shoulder.y
       deep += hold.z - shoulder.z
       hands++
@@ -175,7 +176,9 @@ export class Runner {
 
   /** Something bigger comes up, and she lets go of the thing. */
   letGo(): void {
-    if (this.vaulted) this.vaulted.dropped = true
+    if (!this.vaulted) return
+    this.vaulted.dropped = true
+    this.vaulted.turns = null
   }
 
   /** How far the turn is that she added, from 0 to 1. */
@@ -219,9 +222,10 @@ export class Runner {
       turn.setFromAxisAngle(ACROSS, -FULL_TURN * (0.3 * rolled + 0.7 * smooth(0, 1, rolled)))
     } else if (vaulted) {
       const { before, behind } = this.progress(run, vaulted), { vault, side } = vaulted
-      if (vault.turn === 'flip') turn.setFromAxisAngle(ACROSS, -Math.PI * (behind > 0 ? 1 + smooth(-0.6, 0.86, behind) * 2 - 2 * smooth(-0.6, 0.86, 0) : before))
+      if (vault.flips) turn.setFromAxisAngle(ACROSS, -Math.PI * (behind > 0 ? 1 + rounded(behind) : before))
       const more = FULL_TURN * smooth(0, 1, this.finishing(vaulted, behind)), way = vault.finish.turn
       if (more > 0) turn.multiply(added.setFromAxisAngle(way === 'twist' ? ALONG : ACROSS, more * (way === 'front' ? -1 : way === 'back' ? 1 : side)))
+      if (vaulted.share < 1) turn.slerp(UPRIGHT, 1 - vaulted.share)
     }
   }
 
@@ -332,9 +336,16 @@ export class Runner {
   }
 }
 
+/** The second half of a turn over her hands. It goes on as fast as the first one, and is over a little before she lands. */
+function rounded(behind: number): number {
+  const t = clamp(behind / 0.9)
+  return t + t * t * (1 - t)
+}
+
 const FULL_TURN = Math.PI * 2
 const ACROSS = new T.Vector3(1, 0, 0)
 const ALONG = new T.Vector3(0, 1, 0)
+const UPRIGHT = new T.Quaternion()
 const added = new T.Quaternion()
 const normal = new T.Vector3()
 const along = new T.Vector3()

@@ -50,7 +50,7 @@ for (const [name, routine] of ALL) test(`${name}: she is in every figure on its 
       const { links, round: goesRound } = routine, next = links.find(({ figure }) => chain.name && figure === links[(links.findIndex(link => link.figure === chain.figure) + 1) % links.length].figure)!
       assert.ok(goesRound || links.length === 3)
       for (const axis of AXES) assert.ok(off(chain.turns[axis], (next.figure.lies?.[axis] ?? 0) * (axis === 'flip' ? 1 : side)) < 0.03, `${chain.figure!.name} to ${next.figure.name}: ${axis} ${chain.turns[axis].toFixed(2)}`)
-      assert.ok(Math.abs(chain.lift) < 0.02, 'and back on the track')
+      assert.ok(Math.abs(chain.lift - (next.figure.air ?? 0)) < 0.02, 'and back on the track, or as high above it as she belongs')
     }
     for (let t = 0; t < 3 * DT; t += DT) chain.update(DT, -t)
     assert.equal(chain.active, false, 'it is over at the end')

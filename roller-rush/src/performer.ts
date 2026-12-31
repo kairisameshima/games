@@ -48,6 +48,8 @@ const DOUBLE_FLIP_TIME = 0.3
 /** Seconds that she holds a pose for a well-timed tap, and how much of it she shows if the tap was only good. */
 const STYLE_TIMES: Readonly<Record<Stage, number>> = { air: 0.4, rail: 0.4, wall: 0.4, slide: 0.42, loop: 0.66 }
 const HALF_STYLE = 0.6
+/** Seconds for one with which she leaves a rail or a wall for a whole turn. */
+const LEAVING_TIME = 0.54
 /** Seconds of the run that an ultimate trick takes. The camera goes around her while hardly any of them pass. */
 const ULTIMATE_TIME = 0.6
 /** Share of that time in which a turn is over. A ride can end 0.3 seconds after a tap, and she has to land on her skates. */
@@ -355,13 +357,13 @@ export class Performer {
     }
     // Two flips at once would be a mess, and one that is not over at the landing would put her on her head.
     // Curved track is long enough for any of them.
-    const roomy = run.loop !== null || run.spin === 0 && (run.grinding || run.riding ? run.holdsFor : this.remaining(run)) > STYLE_TIMES[stage] * TURNED
+    const held = run.grinding || run.riding, roomy = run.loop !== null || (held ? run.holdsFor > LEAVING_TIME * HOPPED : run.spin === 0 && this.remaining(run) > STYLE_TIMES[stage] * TURNED)
     const styles = SHOWN[this.ride][stage]
     const hasty = stage === 'air' && flipTime(this.remaining(run)) < DOUBLE_FLIP_TIME
     this.style = !styles ? this.boardGrind.tap : this.following(styles, style => (roomy || !style.trick) && !(hasty && this.ride === 'board' && slow(style)))
     this.hand = run.riding?.side ?? (run.grinding ? this.grindSide : this.jump % 2 ? 1 : -1)
     this.styled = 0
-    this.lasting = STYLE_TIMES[stage]
+    this.lasting = held && this.style.trick ? LEAVING_TIME : STYLE_TIMES[stage]
     this.flair = perfect ? 1 : HALF_STYLE
     if (this.ride === 'board') {
       // Her left foot is always in front.

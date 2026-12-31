@@ -15,8 +15,8 @@ export type Vault = {
   reach: Pose
   over: Pose
   leave: Pose
-  /** She turns over forward once on the way, upside down while her hands are on it, or around once. */
-  turn?: 'flip' | 'spin'
+  /** She turns over forward once on the way, and is upside down while her hands are on it. */
+  flips?: true
   /** What a perfect tap adds: she turns once more on the way down, in this shape. */
   finish: { name: string; turn: 'front' | 'back' | 'twist'; pose: Pose }
   /** What it takes: seconds before and after the hands touch it, and the width of the thing in metres. */
@@ -83,7 +83,7 @@ export const VAULTS: readonly Vault[] = [
   },
   {
     // Over it on both hands with straight legs.
-    name: 'handspring', hands: { L: -0.18, R: 0.18 }, turn: 'flip', needs: { before: 0.24, behind: 0.26, from: 0.5 },
+    name: 'handspring', hands: { L: -0.18, R: 0.18 }, flips: true, needs: { before: 0.24, behind: 0.26, from: 0.5 },
     finish: { name: 'handspring full twist', turn: 'twist', pose: PENCIL },
     reach: pose({
       hipY: 0.03, hipPitch: 30, hipYaw: 6, spinePitch: 10, headPitch: -30,
@@ -120,7 +120,7 @@ export const VAULTS: readonly Vault[] = [
 ]
 
 /** The highest thing that she gets over on her hands. Above that she leaps over it freely. */
-const HIGHEST = 1.18
+export const HIGHEST = 1.18
 const LOWEST = 0.35
 
 /** Those of the vaults that work on a thing, with so many seconds before and after her hands touch it. */

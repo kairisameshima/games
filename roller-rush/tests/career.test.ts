@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Career } from '../src/career.ts'
 import { alternateOf, OUTFITS, outfitNamed, TALLIES } from '../src/outfits.ts'
+import { RIDES } from '../src/ride.ts'
 import { Run, SHIELD_COST, STEP } from '../src/run.ts'
 
 const NOTHING = Object.fromEntries(TALLIES.map(tally => [tally, 0]))
@@ -238,4 +239,13 @@ test('an old save from before alternates existed loads unchanged', () => {
   assert.equal(career.owns(outfitNamed('disco')), true)
   assert.equal(career.isNew(outfitNamed('sea')), false)
   assert.equal(career.owns(alternateOf(outfitNamed('sea'))), false)
+})
+
+test('whatever she rides is there again the next time', () => {
+  for (const ride of RIDES) {
+    const career = new Career(null, 0)
+    career.useRide(ride)
+    assert.equal(new Career(career.serialize(), 0).ride, ride)
+  }
+  assert.equal(new Career(JSON.stringify({ ride: 'unicycle' }), 0).ride, 'skates')
 })

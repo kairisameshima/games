@@ -526,8 +526,8 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   #goal { justify-content: center; margin-top: .35rem; gap: .45rem; font-size: .95rem }
   #ride { width: 100%; margin-top: .15rem }
   #ride :is(svg, span) { display: none }
-  #ride i { flex: 1; font-size: 1rem }
-  #ride b { padding-inline: .4rem }
+  #ride i { flex: 1; gap: .2rem; min-width: 0; font-size: .9rem }
+  #ride button { flex: 1 1 auto; padding-inline: .22em; letter-spacing: 0 }
   #shelf { position: relative; isolation: isolate; flex: none; gap: 1.1rem }
   #shelf:has(#collections:not([hidden])) { padding-top: 1.25rem; gap: .5rem }
   #collections:not([hidden]) + #rail { grid-template-rows: auto; grid-auto-columns: 4.6rem }

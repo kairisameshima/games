@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import * as T from 'three'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { Chain } from '../src/chain.ts'
+import { holdAt, measure, type Grip } from '../src/grip.ts'
+import { Body } from '../src/motion.ts'
+import { SIDES } from '../src/rig.ts'
+import { ROUTINES } from '../src/routines.ts'
+import { VENUES } from '../src/route.ts'
+import { DECK_HEIGHT } from '../src/skateboard.ts'
+import { cadence, contact, sprint } from '../src/sprint.ts'
+import { fitting, HIGHEST, VAULTS } from '../src/vaults.ts'
+import { skeleton } from './skeleton.ts'
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+
+/** What stands in her way in every place and is low enough to jump over, as the game measures it. */
+async function obstacles(): Promise<Map<string, Grip>> {
+  const found = new Map<string, Grip>()
+  for (const file of ['track', ...VENUES.map(venue => `gadgets_${venue}`)]) {
+    const bytes = readFileSync(new URL(`../src/assets/${file}.glb`, import.meta.url))
+    const { scene } = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '')
+    for (const node of scene.children) {
+      if (!/(^|_)(barrier_(a|b|wide)|mover)$/.test(node.name)) continue
+      // Where a model lies on the sheet of its artist means nothing.
+      node.position.set(0, 0, 0)
+      node.updateMatrixWorld(true)
+      const parts: T.BufferGeometry[] = []
+      node.traverse(part => { if (part instanceof T.Mesh) parts.push(part.geometry.clone().applyMatrix4(part.matrixWorld)) })
+      found.set(node.name, measure(parts))
+    }
+  }
+  return found
+}
+
+test('her hands find a hold on everything that is in her way in every place, unless it is too high for that', async () => {
+  const all = await obstacles(), used = new Set<string>()
+  assert.ok(all.size >= VENUES.length * 4, `only ${[...all.keys()]}`)
+  for (const [name, grip] of all) {
+    const able = fitting(grip, 0.4, 0.4)
+    if (grip.crest > HIGHEST) {
+      assert.deepEqual(able, [], `${name} would hit her`)
+      continue
+    }
+    assert.ok(able.length, `nothing leads over ${name}`)
+    for (const { name: vault, hands } of able) {
+      used.add(vault)
+      for (const side of SIDES) for (const mirrored of [1, -1]) {
+        if (hands[side] === undefined) continue
+        const hold = holdAt(grip, mirrored * hands[side])
+        assert.ok(hold.y > 0.5 && hold.y < 1.1, `${vault} over ${name}: the hold is ${hold.y.toFixed(2)} m high`)
+      }
+    }
+  }
+  assert.deepEqual([...used].sort(), VAULTS.map(({ name }) => name).sort(), 'and every vault has something that it is good for')
+  assert.equal(fitting([...all.values()][0], 0.05, 0.05).length, 0, 'a hop that is over at once is too short for any')
+})
+
+test('a foot that is on the ground stays where it is, at any speed', () => {
+  const body = new Body(skeleton(), true), { rig } = body, high = rig.rest('footL').y - DECK_HEIGHT, ball = new T.Vector3()
+  for (const speed of [6, 10, 17, 25, 36]) {
+    const held = contact(speed), seconds = 2 / cadence(speed), places: number[] = []
+    // From when the whole sole is down to when only the toes are left.
+    for (let share = 0.25; share < 0.95; share += 0.05) {
+      const phase = share * held
+      body.solve(sprint(phase, speed, 1), 0, 0)
+      ball.set(0, -high, -0.133).applyQuaternion(rig.turn('footR')).add(body.ankles.R)
+      assert.ok(Math.abs(ball.y) < 0.03, `${(ball.y * 100).toFixed(1)} cm above the ground at ${speed} m/s`)
+      places.push(ball.z - phase * seconds * speed)
+    }
+    assert.ok(Math.max(...places) - Math.min(...places) < 0.03, `it slides ${((Math.max(...places) - Math.min(...places)) * 100).toFixed(1)} cm at ${speed} m/s`)
+  }
+})
+
+test('between two figures in the air she comes down once, on her feet or on her hands', () => {
+  for (const [place, routines] of Object.entries(ROUTINES.parkour)) for (const { links } of routines) {
+    if (!links[0].figure.air) continue
+    for (const beat of [0.7, 1.1, 1.7]) {
+      const chain = new Chain()
+      let lowest = Infinity, upright = 1, touches = 0, touching = false
+      for (let i = 0; i < links.length * 2; i++) {
+        chain.hit(beat, 9, 1, true, () => ({ links, out: links[0].by, round: true }))
+        lowest = Infinity
+        touches = 0
+        for (let left = beat; left > 1 / 240; left -= 1 / 120) {
+          chain.update(1 / 120, left - 1 / 120)
+          if (chain.touching > 0.5 && !touching) touches++
+          touching = chain.touching > 0.5
+          if (chain.lift >= lowest) continue
+          lowest = chain.lift
+          upright = Math.abs(Math.cos(chain.turns.flip * Math.PI * 2))
+        }
+        const when = `${place}, ${chain.passage!.name}, ${beat} s`
+        assert.ok(lowest < 0.05, `${when}: she stays ${lowest.toFixed(2)} m above the ground`)
+        assert.ok(upright > 0.85, `${when}: she lies in the air when she should come down`)
+        assert.equal(touches, 1, when)
+      }
+    }
+  }
+})
