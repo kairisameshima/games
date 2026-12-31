@@ -192,7 +192,7 @@ body[data-mode=failed] #chill, body:not([data-mode=failed]) #failure { display: 
 /* How to play. */
 #version { position: absolute; right: var(--right); bottom: var(--bottom); display: none; align-items: end; justify-content: end; min-width: var(--touch); min-height: var(--touch); font-size: var(--fine); letter-spacing: .05em; text-shadow: 0 .1em .3em var(--ink), 0 0 .15em var(--ink); cursor: default }
 body[data-mode=ready] #version { display: flex }
-#clothing-note { display: none; position: absolute; right: var(--right); bottom: calc(var(--bottom) + var(--touch)); max-width: min(22rem, 84vw); background: var(--ink); color: var(--gold); padding: .8rem 1.1rem; border-radius: .5rem; pointer-events: none }
+#clothing-note { display: none; position: absolute; right: var(--right); bottom: calc(var(--bottom) + var(--touch)); max-width: min(22rem, 84vw); background: var(--ink); color: var(--gold); padding: .45rem 1.1rem; border-radius: .5rem; pointer-events: none }
 body[data-mode=ready] #clothing-note:not(:empty) { display: block }
 #legend { position: absolute; left: var(--left); bottom: var(--bottom); visibility: hidden; opacity: 0; pointer-events: none; font-size: 1.1rem; letter-spacing: .03em; transition: opacity .2s, visibility 0s .2s }
 body:is([data-mode=ready], [data-mode=wardrobe], [data-mode=paused]) #legend { visibility: visible; opacity: 1; transition: opacity .2s }
@@ -492,6 +492,8 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   body[data-mode=paused] #legend { left: 0; right: 0 }
   /* On the strip, under the last of the moves. */
   #version { bottom: calc(var(--bottom) - 1.35rem); color: var(--lilac); text-shadow: none }
+  /* Between the buttons and the symbols of the legend. */
+  #clothing-note { bottom: calc(var(--bottom) + 3.95rem) }
   #legend ul { justify-content: space-around; gap: .4rem; padding: 1.3rem 1rem calc(var(--bottom) - .2rem) }
   #legend ul::before { inset: 0 -1rem -2rem; border-radius: 0; background: var(--ink); border-top: .3rem solid var(--coral); transform: skewY(-2.2deg) }
   #legend .touch li { flex-direction: column; justify-content: flex-end; gap: .35rem; height: 4rem }

@@ -35,8 +35,12 @@ function collection(selector: string, night: boolean) {
 export class Wardrobe {
   /** What she has on, or is about to. Locked outfits can be tried on too. */
   shown: Outfit
-  /** What she really has on. */
+  /** The last one that she could change into, or that was here before. */
   private worn: Outfit
+  /** What was chosen while its files are still on their way. */
+  awaited: Outfit | null = null
+  /** The one that was picked last, if its files did not come. */
+  private missed: Outfit | null = null
   private readonly career: Career
   private readonly change: (outfit: Outfit) => void
   private readonly buttons = new Map<Outfit, HTMLButtonElement>()
@@ -181,6 +185,7 @@ export class Wardrobe {
 
   pick(outfit: Outfit): void {
     this.cancelHold()
+    this.missed = null
     if (this.career.owns(outfit)) this.career.wear(outfit)
     const changed = outfit !== this.shown
     this.shown = outfit
@@ -199,22 +204,21 @@ export class Wardrobe {
   /** Puts a locked outfit back. */
   leave(): void {
     this.cancelHold()
+    this.missed = null
     if (!this.career.owns(this.shown)) this.pick(this.career.worn)
   }
 
-  /** She has changed into `outfit`. */
-  arrived(outfit: Outfit): void {
+  /** She has changed into `outfit`, or does so as soon as it is here. */
+  settle(outfit: Outfit): void {
     this.worn = outfit
   }
 
-  /** The files of an outfit did not come, so she keeps what she has on. */
+  /** The files of an outfit did not come, so the choice from before stands. */
   failed(outfit: Outfit): void {
+    this.missed = outfit
     this.shown = this.worn
     if (this.career.owns(this.worn)) this.career.wear(this.worn)
     this.refresh()
-    this.task.textContent = `${outfit.name} did not load`
-    this.goal.classList.add('done')
-    this.goal.querySelector('span')!.textContent = 'Check your connection'
   }
 
   get locked(): boolean {
@@ -274,10 +278,20 @@ export class Wardrobe {
     })
     this.name.textContent = shown.name
     this.name.style.setProperty('--letters', String(shown.name.length))
-    this.task.textContent = shown.goal ? shown.goal.task : shown.afterDark ? 'After Dark unlocked' : 'Yours from the start'
-    this.goal.classList.toggle('done', !this.locked)
-    this.goal.querySelector('span')!.textContent = this.locked ? tally(career, shown) : shown.goal ? 'Unlocked' : ''
+    this.goal.classList.toggle('done', !!this.missed || !this.locked)
     fill(this.goal.querySelector<HTMLElement>('.bar')!, career.progress(shown))
+    const [task, goal] = this.news() ?? [
+      shown.goal ? shown.goal.task : shown.afterDark ? 'After Dark unlocked' : 'Yours from the start',
+      this.locked ? tally(career, shown) : shown.goal ? 'Unlocked' : '',
+    ]
+    this.task.textContent = task
+    this.goal.querySelector('span')!.textContent = goal
+  }
+
+  /** What there is to say about files that did not come, or not yet. */
+  private news(): [task: string, goal: string] | null {
+    if (this.missed) return [`${this.missed.name} did not load`, 'Check your connection']
+    return this.shown === this.awaited ? ['Still on its way', 'You can skate already'] : null
   }
 
   /** Shows an outfit that was unlocked in the middle of a run. */

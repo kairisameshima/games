@@ -2,6 +2,8 @@ import * as T from 'three'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { handheld } from './device.ts'
+import type { Outlook } from './stand-in.ts'
+import { Supply } from './supply.ts'
 
 const TEXTURES = byName(import.meta.glob<string>(['./assets/tex/*', '../outfits/*/textures/*'], { eager: true, query: '?url', import: 'default' }))
 const MODELS = byName(import.meta.glob<string>(['./assets/*.glb', '../outfits/*/*.glb'], { eager: true, query: '?url', import: 'default' }))
@@ -30,6 +32,24 @@ function light(name: string): string {
 
 /** Bytes that a file counts for until it says how large it is. */
 const USUAL = 100_000
+/** Milliseconds without a byte after which another server is taken for dead. A browser would wait for minutes. */
+const SILENCE = 20_000
+const HOME = new URL(import.meta.url).origin
+
+/** Whether a file lies on another server than the game, which may be slow or down while the game itself is fine. */
+function afar(url: string): boolean {
+  return url.startsWith('http') && new URL(url).origin !== HOME
+}
+
+/** What comes from the server of the game, and what comes from another one. */
+const near = new Supply(), far = new Supply()
+/** When anything came from the other server. It may send its files one after the other, so each of them can take long to begin. */
+let heard = 0
+
+/** What there is to expect from the other server. */
+export function outlook(): Outlook {
+  return { again: far.size && far.size / near.pace, left: span => far.left(performance.now() / 1000, span) }
+}
 
 /** The files of a start: bytes that are here, and bytes that they have. */
 const arriving = new Map<string, { here: number; all: number }>()
@@ -52,26 +72,81 @@ function receive(url: string, here: number, all: number): void {
   report(shown)
 }
 
-async function download<File>(url: string, loader: { loadAsync(url: string, onProgress: (event: ProgressEvent) => void): Promise<File> }): Promise<File> {
+/** Fetches a file from another server, and gives up when nothing comes from there any more. */
+async function haul(url: string, progress: (loaded: number, total: number) => void): Promise<ArrayBuffer> {
+  const control = new AbortController(), parts: Uint8Array<ArrayBuffer>[] = []
+  let loaded = 0, limit = 0
+  const watch = (): void => {
+    const rest = heard + SILENCE - performance.now()
+    if (rest > 0) limit = window.setTimeout(watch, rest)
+    else control.abort(new Error(`Nothing comes from ${url} any more`))
+  }
+  heard = performance.now()
+  watch()
+  try {
+    const reply = await fetch(url, { signal: control.signal })
+    if (!reply.ok) throw new Error(`${url} answered ${reply.status}`)
+    const total = Number(reply.headers.get('Content-Length')), reader = reply.body!.getReader()
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      heard = performance.now()
+      parts.push(part.value)
+      loaded += part.value.length
+      // Without a size at least something should still be missing.
+      progress(loaded, total || loaded + USUAL)
+    }
+    return await new Blob(parts).arrayBuffer()
+  } finally {
+    clearTimeout(limit)
+  }
+}
+
+async function download(url: string): Promise<ArrayBuffer> {
+  const away = afar(url), supply = away ? far : near
   let size = USUAL
-  receive(url, 0, size)
-  const file = await loader.loadAsync(url, ({ loaded, total }) => {
+  const note = (here: number): void => {
+    receive(url, here, size)
+    supply.receive(url, here, size, performance.now() / 1000)
+  }
+  const progress = (loaded: number, total: number): void => {
     if (!total) return
     // The size is the one on the line, and what is packed there grows when it arrives.
     size = total
-    receive(url, Math.min(loaded, size), size)
-  })
-  receive(url, size, size)
-  return file
+    note(Math.min(loaded, size))
+  }
+  note(0)
+  try {
+    const file = away ? await haul(url, progress) : await binary.loadAsync(url, ({ loaded, total }) => progress(loaded, total)) as ArrayBuffer
+    note(size)
+    return file
+  } catch (error) {
+    arriving.delete(url)
+    supply.drop(url)
+    throw error
+  }
 }
 
 async function picture(name: string): Promise<ImageBitmap> {
-  const bytes = await download(locate(TEXTURES, name), binary) as ArrayBuffer
+  const bytes = await download(locate(TEXTURES, name))
   return createImageBitmap(new Blob([bytes]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
 }
 
-export function loadModel(name: string): Promise<GLTF> {
-  return download(locate(MODELS, name), gltf)
+export async function loadModel(name: string): Promise<GLTF> {
+  return gltf.parseAsync(await download(locate(MODELS, name)), '')
+}
+
+/** Resolves as soon as nobody minds if the picture stops for a moment. */
+let calm: () => Promise<void> = () => Promise.resolve()
+
+/** Outfits that arrive are only unpacked once `moment` has resolved. */
+export function unpackWhen(moment: () => Promise<void>): void {
+  calm = moment
+}
+
+/** Her model. Unlike the others it can still be on its way when a run is on, and unpacking it takes a moment. */
+export async function loadHer(name: string): Promise<GLTF> {
+  const bytes = await download(locate(MODELS, name))
+  await calm()
+  return gltf.parseAsync(bytes, '')
 }
 
 type TextureUse = 'color' | 'data'
@@ -98,12 +173,27 @@ export async function loadTexture(name: string, use: TextureUse, repeat = false)
   return texture
 }
 
-/** Swaps the light versions that were good enough for the start for the full ones. `send` is called with each of them. */
+/** Swaps the light versions that were good enough for the start for the full ones. `send` is called with each of them. What does not come is left for the next call. */
 export async function refine(send: (texture: T.Texture) => void): Promise<void> {
   hasty = false
-  for (const { texture, name } of lights.splice(0)) {
-    const full = await picture(name), shown = texture.image as ImageBitmap
+  let failure: unknown
+  for (const light of lights.splice(0)) {
+    const { texture, name } = light, shown = texture.image as ImageBitmap
     // It is closed if the outfit that it belongs to is gone by now.
+    if (!shown.width) continue
+    if (failure && afar(locate(TEXTURES, name))) {
+      // Asking a dead server for every single one would hold up what comes from the living one.
+      lights.push(light)
+      continue
+    }
+    let full: ImageBitmap
+    try {
+      full = await picture(name)
+    } catch (error) {
+      failure = error
+      lights.push(light)
+      continue
+    }
     if (!shown.width) {
       full.close()
       continue
@@ -115,6 +205,7 @@ export async function refine(send: (texture: T.Texture) => void): Promise<void> 
     texture.needsUpdate = true
     send(texture)
   }
+  if (failure) throw failure
 }
 
 /** Packs same-purpose tiling images into one array so a single draw call can use all of them. */

@@ -9,7 +9,7 @@ import type { Commentary } from './commentary.ts'
 import { calm, handheld } from './device.ts'
 import { type Timing, TIMINGS } from './hoop.ts'
 import { Hud } from './hud.ts'
-import { hasten, watchLoading } from './library.ts'
+import { hasten, unpackWhen, watchLoading } from './library.ts'
 import type { Outfit } from './outfits.ts'
 import { element } from './page.ts'
 import { Report } from './report.ts'
@@ -26,7 +26,7 @@ import { RIDES, WORDS, type Ride } from './ride.ts'
 import { CLOTHING, type Clothing } from './underlayer.ts'
 import { Swipes, type Way } from './swipes.ts'
 import { Venues } from './venues.ts'
-import { ChaseView } from './view.ts'
+import { ChaseView, STAND_IN } from './view.ts'
 import { Ultimate } from './ultimate.ts'
 import { Wardrobe } from './wardrobe.ts'
 
@@ -48,6 +48,13 @@ const WAIT_LIMIT = 12_000
 const WAIT_LONG = 6000
 /** Seconds at the start of a run in which nothing new is unpacked, because that makes a phone stutter. */
 const UNDISTURBED = 8
+/** Milliseconds that a player waits at most for an outfit before the run can start without it. */
+const HELD_UP = 5000
+/** Milliseconds until an outfit that did not come is asked for again. They grow from the first to the last. */
+const FIRST_REST = 2000
+const LONGEST_REST = 60_000
+/** Milliseconds that the other places wait at most for the full pictures of the first one. */
+const POLISHED = 8000
 /**
  * Speed of the world while a move is taught for the first time. It falls further by the second, until everything all but stands still.
  * However long the player thinks, no more than an eighth of a second passes in the run, so nobody fails a lesson by being slow.
@@ -156,6 +163,12 @@ let cheering = false
 let fresh: Outfit[] = []
 /** The outfit she is waiting for. */
 let dressing: Outfit | null = null
+/** The chosen outfit while its files are still on their way. She has on something else until then. */
+let awaited: Outfit | null = null
+/** Every search for such an outfit has a number, and only the last one counts. */
+let search = 0
+/** What waits for the game to come to a certain point. */
+const moments: { come: () => boolean; go: () => void }[] = []
 
 const career = new Career(recall('career'), Number(recall('best')))
 // For a scripted test run: an address that asks for a ride overrides what was saved.
@@ -164,6 +177,7 @@ const asked = RIDES.find(ride => ride === urlRide)
 if (asked) career.useRide(asked)
 /** The place where runs begin. */
 let venue: Venue = VENUES.find(name => name === recall('venue')) ?? VENUES[0]
+unpackWhen(() => until(isUnhurried))
 // Its files take longest, so nothing else keeps them waiting.
 hasten()
 const arriving = ChaseView.load(canvas, career.worn, venue, career.ride)
@@ -293,9 +307,13 @@ function tapVersion(): void {
   if (!clothingRow.hidden || ++versionTaps !== 7) return
   clothingRow.hidden = false
   save('clothing', 'shorts')
-  const note = element('#clothing-note')
-  note.textContent = 'Clothing unlocked! Pause a run to change it.'
-  setTimeout(() => { note.textContent = '' }, 4500)
+  tell('Clothing unlocked! Pause a run to change it.')
+  setTimeout(tell, 4500)
+}
+
+/** The line at the bottom of the title. Without other news it says whether her outfit is missing, but not which one: some names need a second row, and that would cover the buttons. */
+function tell(news?: string): void {
+  element('#clothing-note').textContent = news ?? (awaited ? 'Your outfit is still on its way' : '')
 }
 
 function chooseClothing(choice: Clothing): void {
@@ -361,6 +379,16 @@ function resize(): void {
 /** Whether she stands at the start and faces the player, beside or behind a menu. */
 function onStage(): boolean {
   return mode === 'ready' || mode === 'wardrobe' || mode === 'over' || mode === 'board'
+}
+
+/** Whether nobody minds if the picture stops for a moment. */
+function isUnhurried(): boolean {
+  return mode !== 'playing' && mode !== 'crashed'
+}
+
+/** Resolves as soon as the game has come to a certain point, which `enter` watches. */
+function until(come: () => boolean): Promise<void> {
+  return come() ? Promise.resolve() : new Promise(go => moments.push({ come, go }))
 }
 
 /** Height at which a part of the page belongs, wherever an animation has it right now. */
@@ -476,7 +504,8 @@ async function openPlaces(): Promise<void> {
   } finally {
     settled = true
   }
-  await view.refine().catch((error: unknown) => console.warn('Some pictures stay light', error))
+  // The places do not wait for the pictures of an outfit if those take long.
+  await Promise.race([polish(), breather(POLISHED)])
   for (const place of VENUES) {
     if (place === venue) continue
     while (mode === 'playing' && run.elapsed < UNDISTURBED) await new Promise(resolve => setTimeout(resolve, 500))
@@ -488,6 +517,24 @@ async function openPlaces(): Promise<void> {
       console.warn('This place did not load', error)
     }
   }
+}
+
+/** Swaps light pictures for full ones. What does not come now is asked for again at the next title. */
+function polish(): Promise<void> {
+  return view.refine().catch((error: unknown) => console.warn('Some pictures stay light', error))
+}
+
+/** Waits, but not longer than until the device is online again. */
+function breather(length: number): Promise<void> {
+  return new Promise(resolve => {
+    const goOn = (): void => {
+      clearTimeout(limit)
+      window.removeEventListener('online', goOn)
+      resolve()
+    }
+    const limit = window.setTimeout(goOn, length)
+    window.addEventListener('online', goOn)
+  })
 }
 
 /** The extra trick: a tap on touch, X on a keyboard, or a right or middle click. */
@@ -507,6 +554,10 @@ function enter(next: Mode): void {
   mode = next
   document.body.dataset.mode = mode
   accumulated = 0
+  for (const moment of moments.splice(0)) {
+    if (moment.come()) moment.go()
+    else moments.push(moment)
+  }
 }
 
 /** Sets up a new run, behind the title or right away. */
@@ -659,7 +710,7 @@ function conclude(): void {
   void draw(false)
   enter('over')
   stoppedAt = performance.now()
-  report.show(ended, marks, bests.beat(marks), scores, { venue, outfit: career.worn.id }, lastInitials, onInitials)
+  report.show(ended, marks, bests.beat(marks), scores, { venue, outfit: view.outfit.id }, lastInitials, onInitials)
   save('bests', bests.serialize())
   updateBest()
   wardrobe.report(looks)
@@ -669,6 +720,7 @@ function conclude(): void {
   // Ready before the player gets to try it on.
   const newest = looks.at(-1)
   if (newest) view.prepare(newest).catch(unavailable)
+  void polish()
 }
 
 /** The initials on the board changed, by a run that just made it or by the player steering a wheel. */
@@ -700,25 +752,79 @@ function closeWardrobe(): void {
   frameTitle()
 }
 
-/** She changes as soon as the outfit has arrived. Until then the run cannot start. */
+/** She changes as soon as the outfit has arrived. The run waits for that, but not for long. */
 async function change(outfit: Outfit): Promise<void> {
   dressing = outfit
+  // One that is only tried on does not replace the choice she is waiting for.
+  if (career.owns(outfit)) expect(null)
   updateStart()
+  let here = true
   try {
-    await view.wear(outfit, true)
-    if (dressing === outfit) {
+    const coming = view.prepare(outfit)
+    // A locked one holds nothing up, as no run can start in it.
+    if (career.owns(outfit)) here = await soon(coming)
+    else await coming
+    // The player has picked something else since.
+    if (dressing !== outfit) return
+    if (here) {
+      await view.wear(outfit, true)
+      if (dressing !== outfit) return
       sounds.swish()
-      wardrobe.arrived(outfit)
     }
+    wardrobe.settle(outfit)
   } catch (error) {
     unavailable(error)
-    if (dressing === outfit) wardrobe.failed(outfit)
+    if (dressing !== outfit) return
+    wardrobe.failed(outfit)
   }
-  // The player has picked something else since.
-  if (dressing !== outfit) return
+  changed()
+}
+
+/** Whatever became of a change: if she does not have on what was chosen, that comes later. */
+function changed(): void {
+  const { shown } = wardrobe
   dressing = null
+  if (!view.wears(shown)) void seek(shown)
+  else if (shown === awaited) expect(null)
   remember()
   updateStart()
+}
+
+/** Whether something is here within the time that a player can be kept waiting. */
+function soon(arriving: Promise<unknown>): Promise<boolean> {
+  return Promise.race([arriving.then(() => true), breather(HELD_UP).then(() => false)])
+}
+
+/** From now on this is the outfit that she waits for, or none. */
+function expect(outfit: Outfit | null): void {
+  search++
+  if (outfit === awaited) return
+  awaited = wardrobe.awaited = outfit
+  wardrobe.refresh()
+  tell()
+}
+
+/** Asks for a chosen outfit until it is here, and puts it on her as soon as she is at the start. Until then she keeps what she has on. */
+async function seek(outfit: Outfit): Promise<void> {
+  expect(outfit)
+  const own = search
+  for (let rest = FIRST_REST; own === search; rest = Math.min(2 * rest, LONGEST_REST)) {
+    try {
+      await view.prepare(outfit, career.ride)
+      await until(onStage)
+      // Another one is being tried on. Leaving the wardrobe brings her back to this one, which is here by then.
+      const wanted = wardrobe.shown === outfit
+      if (own === search && wanted) await view.wear(outfit, true, career.ride)
+      if (own !== search) return
+      expect(null)
+      if (wanted) sounds.swish()
+      // Its pictures are light ones if the game was still starting when they were asked for.
+      void polish()
+    } catch (error) {
+      unavailable(error)
+      await breather(rest)
+    }
+  }
 }
 
 /** Everything outside of the picture that is not the same on each ride. */
@@ -732,17 +838,19 @@ async function changeRide(ride: Ride): Promise<void> {
   const outfit = wardrobe.shown
   dressing = outfit
   updateStart()
+  const here = await soon(view.prepare(outfit, ride)).catch(unavailable)
+  if (dressing !== outfit) return
   try {
-    await view.wear(outfit, true, ride)
+    // The ride has to change right away, so in the meantime she takes what is always here.
+    await view.wear(here ? outfit : STAND_IN, true, ride)
     if (dressing === outfit) sounds.swish()
   } catch (error) {
     unavailable(error)
   }
   if (dressing !== outfit) return
-  dressing = null
   tellRide(ride)
-  remember()
-  updateStart()
+  if (!here && !career.owns(outfit)) wardrobe.failed(outfit)
+  changed()
 }
 
 function unavailable(error: unknown): void {
@@ -1045,6 +1153,7 @@ const wardrobe = new Wardrobe(career, change, changeRide, openWardrobe, () => {
   remember()
   sounds.fanfare()
 })
+if (!view.wears(career.worn)) void seek(career.worn)
 tellRide(career.ride)
 view.film(angle, true)
 applyWrap()
