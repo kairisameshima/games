@@ -115,10 +115,11 @@ export class Runner {
     const slides = run.crouch > 0 && run.grounded && !run.grinding
     if (slides && !this.slid) this.slideOn(run)
     this.slid = slides
+    // How she gets along a rail is settled when she lands on it.
     const rail = run.grinding && !run.loop
-    if (rail && !this.railed) this.rails++
+    if (!rail) this.scrapes = false
+    else if (!this.railed) this.scrapes = !row.active && ++this.rails % 2 === 0
     this.railed = rail
-    this.scrapes = rail && !row.active && this.rails % 2 === 0
     if (this.rolled < 1) this.rolled = Math.min(1, this.rolled + dt / (run.grounded && !run.sliding ? ROLL_TIME : ROLL_CUT))
     this.sinks = this.follow(run, dt)
     this.lie(run, row.touching)
