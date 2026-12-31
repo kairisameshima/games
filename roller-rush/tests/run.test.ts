@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { calmPace, GATE_HEIGHT, GRAVITY, groundAt, type Hazard, HEIGHT, laneOf, type Loop, METER, PACE_LIMIT, PACE_STEP, PACE_STRETCH, tunnelDeck } from '../src/course.ts'
+import { calmPace, flightAt, GATE_HEIGHT, gradeAt, GRAVITY, groundAt, type Hazard, HEIGHT, laneOf, type Loop, METER, PACE_LIMIT, PACE_STEP, PACE_STRETCH, tunnelDeck } from '../src/course.ts'
 import { tunnelAfter, VENUES } from '../src/route.ts'
 import { BEAT, COMBO_STAGES, comboStage, type Cue, NOTICE, Run, type Stage, STEP } from '../src/run.ts'
 import { findWay } from './pathfinder.ts'
@@ -541,6 +541,28 @@ test('a huge ramp takes her to the next deck at any pace, with a chance for ever
     assert.equal(run.crash, null)
     assert.deepEqual([tricks, run.streak, run.grounded], [flight.beats.length, flight.beats.length, true])
   }
+})
+
+test('a huge ramp points exactly where she flies, and the flight is high enough for its time', () => {
+  let flights = 0
+  for (let seed = 0; seed < 12; seed++) {
+    const { course } = new Run(seed)
+    for (let x = 0; x < 9000 * METER; x += 60 * METER) {
+      course.extend(x)
+      for (const flight of course.flights) {
+        const deck = course.decks.find(({ end }) => end === flight.start)
+        if (!deck) continue
+        const where = `seed ${seed} at ${Math.round(flight.start / METER)} m`, lip = gradeAt(deck, deck.end), seconds = (flight.end - flight.start) / (course.calmAt(flight.start) * PACE_STEP ** course.paceAt(flight.start))
+        assert.ok(Math.abs(lip + flightAt(flight, flight.start).slope) < 1e-6, where)
+        assert.ok(Math.abs(groundAt(deck, deck.end) - flight.from) < 1e-6 && Math.abs(flightAt(flight, flight.end).y - flight.to) < 1e-6, where)
+        // Metres above the lip, and what pulls her down again, in metres per second squared.
+        const top = (flight.from - flightAt(flight, flight.beats[1]).y) / HEIGHT, pull = 2 * (flight.to - flight.from + flight.climb) / HEIGHT / seconds ** 2
+        assert.ok(top > 5 && top < 14 && pull > 6 && pull < 17, `${where}: ${top.toFixed(1)} m high, ${pull.toFixed(1)} m/s²`)
+        flights++
+      }
+    }
+  }
+  assert.ok(flights > 50)
 })
 
 /** Jumps toward the rail that leads into the first loop of a course, `beside` lanes away from it. */

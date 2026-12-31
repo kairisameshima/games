@@ -35,6 +35,9 @@ const SLIDE_CLOSER = 0.3
 /** From her skates to the top of her helmet, in metres, and how much of that a slide takes away. */
 const TALL = 1.72
 const DUCK = 0.55
+/** Metres that her arms reach above that on a flight off a huge ramp, and by which the lens stays further away in any jump and in such a flight, where her tricks are wide. */
+const ARMS = 0.45
+const AIR_FURTHER = { jump: 0.35, flight: 0.85 }
 /** On a wall she lies in the air beside her skates: metres that she is less tall, and further in. */
 const LAID = 1.1
 const INWARD = 0.8
@@ -163,7 +166,7 @@ export class Filmer {
     const shoulder = this.side * setup('shoulder') * DEG2RAD
     // On its way back before she is upright again.
     const show = this.sway * this.side * Math.max(run.spin > 0.3 ? setup('flip') : 0, this.grind * setup('grind')) * DEG2RAD
-    const distance = setup('distance') + further + 0.35 * this.air - SLIDE_CLOSER * run.crouch
+    const distance = setup('distance') + further + AIR_FURTHER[run.flight ? 'flight' : 'jump'] * this.air - SLIDE_CLOSER * run.crouch
     // She falls faster than the camera, which leaves it above her with the landing in view.
     const lead = (run.vy < 0 ? LEAD.up : LEAD.down) * run.vy / HEIGHT
     const level = Math.max(heightOf(run), DEEPEST) + lifted - lead + this.hills.follow(run, dt) + setup('eye') - setup('duck') * run.crouch - 0.3 * this.grind
@@ -193,7 +196,7 @@ export class Filmer {
     this.pan = this.fresh ? pan : damp(this.pan, pan, 11, dt)
     const yaw = between(this.pan, her - width(asideLimit), her + width(asideLimit))
     const depth = Math.hypot(across, along) * Math.cos(her - yaw)
-    const head = Math.atan2(height + TALL - DUCK * run.crouch - LAID * run.tilt - eye.y, depth), skates = Math.atan2(height - eye.y, depth)
+    const head = Math.atan2(height + TALL + (run.flight ? ARMS * this.air : 0) - DUCK * run.crouch - LAID * run.tilt - eye.y, depth), skates = Math.atan2(height - eye.y, depth)
     // Right in front of the lens she would not fit, so it widens for as long as that takes.
     half = Math.max(half, Math.tan((head - skates) / 2) / FRAMED_LIMIT)
     shot.fov = 2 * Math.atan(half) / DEG2RAD

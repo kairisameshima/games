@@ -14,8 +14,9 @@ export const PACE_STRETCH = 500
 export const PACE_STEP = 1.12
 /** Beyond this many steps nobody can react any more. */
 export const PACE_LIMIT = 8
-/** Ramps rise like a parabola, over this length and to this height. */
-const RAMPS: Partial<Record<Exit, { length: number; height: number }>> = { ramp: { length: 165, height: 64 }, mega: { length: 380, height: 150 } }
+/** The end of a deck that rises like a parabola, over this length and to this height. */
+type Ramp = { length: number; height: number }
+const RAMP: Ramp = { length: 165, height: 64 }
 export const GATE_HEIGHT = 238
 const BARRIER_HEIGHT = 86
 const STACK_HEIGHT = 108
@@ -39,15 +40,15 @@ export type Slope = { start: number; length: number; rise: number }
 /** Every trick on something golden is an ultimate one. */
 type Gilded = { golden: boolean }
 /** `y` is the height at which it starts. `boost` is how much faster than the calm pace she is expected to reach its end. It is golden if the way across the gap behind it is. */
-export type Deck = Gilded & { start: number; end: number; y: number; slopes: readonly Slope[]; id: number; exit: Exit; boost: number }
+export type Deck = Gilded & { start: number; end: number; y: number; slopes: readonly Slope[]; ramp?: Ramp; id: number; exit: Exit; boost: number }
 /** `joins` names the end at which a rail goes on into a loop, or comes out of one. */
 export type Rail = Gilded & { start: number; end: number; y: number; lane: number; joins?: 'start' | 'end' }
 /** A stack breaks when she slides into it or lands on it. A mover walks in from the lane `from` and stands still in its own before she arrives. */
 export type Hazard = Gilded & { kind: 'barrier' | 'gate' | 'wall' | 'stack'; x: number; y: number; half: number; lane: number; span: number; from?: number }
 /** A wall beside the track. `from` and `to` are the heights of the decks that it joins. */
 export type Board = Gilded & { start: number; end: number; side: -1 | 1; from: number; to: number }
-/** The flight off a huge ramp. It leads from height to height along a fixed curve, so that it is the same at any pace. `beats` are the places along the course where a trick is due. */
-export type Flight = Gilded & { start: number; end: number; from: number; to: number; beats: readonly number[] }
+/** The flight off a huge ramp. It leads from height to height along a fixed curve, so that it is the same at any pace. `climb` is how far up she would get until its end if she went on as steeply as the ramp. `beats` are the places along the course where a trick is due. */
+export type Flight = Gilded & { start: number; end: number; from: number; to: number; climb: number; beats: readonly number[] }
 /** Curved track between two decks. `radius` is in metres. A loop is a rail that comes down one lane beside where it went up, toward `side`, and a corkscrew turns that way. A helix comes back on another level. `lane` is where it begins. */
 export type Loop = Gilded & { start: number; end: number; from: number; to: number; radius: number; side: -1 | 1; shape: Shape; turns: number; lane: number }
 export type Pad = Gilded & { x: number; y: number; lane: number }
@@ -73,11 +74,14 @@ const RAIL_OVER = 48
 const RAIL_TOP = 52
 /** Most rails in a row. */
 const RAIL_SERIES = 3
-/** Seconds that she flies off a huge ramp, and how high she gets above the straight line. */
+/** Seconds that a huge ramp takes, and the flight off it. */
+const MEGA_RAMP = 0.5
 const MEGA_TIME = 2.9
-const MEGA_PEAK = 560
-/** Shares of the way at which the first trick is due at the soonest, so that there is time to announce it, from one to the next, and at which the last one is due at the latest. */
-const MEGA_BEATS = { first: 0.173, step: 0.28, last: 0.88 }
+/** How steep its lip is, as height by length, unless she is so fast that it would send her further up than this. She gets about a quarter as high as she would without anything that pulls her down. */
+const MEGA_SLOPE = 0.9 * HEIGHT / METER
+const MEGA_CLIMB = 56 * HEIGHT
+/** Shares of the way at which the first trick is due at the soonest, so that there is time to announce it, and from one to the next. */
+const MEGA_BEATS = { first: 0.173, step: 0.28 }
 /** Seconds that a loop should take, its least and largest radius in metres, and how far its two ends lie apart, in radii. */
 const LOOP_TIME = 2.9
 const LOOP_RADIUS = { min: 6.2, max: 9 }
@@ -153,8 +157,8 @@ export function clamp(value: number, min = 0, max = 1): number {
 }
 
 /** Length of the ramp at the end of a deck, or 0 if there is none. */
-export function rampLength({ exit }: Deck): number {
-  return RAMPS[exit]?.length ?? 0
+export function rampLength({ ramp }: Deck): number {
+  return ramp?.length ?? 0
 }
 
 function smooth(t: number): number {
@@ -162,15 +166,13 @@ function smooth(t: number): number {
   return x * x * (3 - 2 * x)
 }
 
-function rampRise(deck: Deck, x: number): number {
-  const ramp = RAMPS[deck.exit]
-  return ramp ? ramp.height * clamp((x - deck.end + ramp.length) / ramp.length) ** 2 : 0
+function rampRise({ ramp, end }: Deck, x: number): number {
+  return ramp ? ramp.height * clamp((x - end + ramp.length) / ramp.length) ** 2 : 0
 }
 
 /** How steep a ramp is at a point, as height by length. */
-function rampSlope(deck: Deck, x: number): number {
-  const ramp = RAMPS[deck.exit]
-  return ramp ? 2 * ramp.height / ramp.length * clamp((x - deck.end + ramp.length) / ramp.length) : 0
+function rampSlope({ ramp, end }: Deck, x: number): number {
+  return ramp ? 2 * ramp.height / ramp.length * clamp((x - end + ramp.length) / ramp.length) : 0
 }
 
 /** Height of a deck with its hills, but without a ramp at its end. Heights count downward. */
@@ -192,20 +194,20 @@ export function gradeAt(deck: Deck, x: number): number {
 }
 
 /** Height of a flight, and how fast it changes along the course. Heights count downward. */
-export function flightAt({ start, end, from, to }: Flight, x: number): { y: number; slope: number } {
-  const t = clamp((x - start) / (end - start))
-  return { y: from + (to - from) * t - 4 * MEGA_PEAK * t * (1 - t), slope: (to - from - 4 * MEGA_PEAK * (1 - 2 * t)) / (end - start) }
+export function flightAt({ start, end, from, to, climb }: Flight, x: number): { y: number; slope: number } {
+  const t = clamp((x - start) / (end - start)), fall = to - from + climb
+  return { y: from - climb * t + fall * t * t, slope: (2 * fall * t - climb) / (end - start) }
 }
 
 /** How much a flight bends, for whoever wants to know where it leads. */
-export function flightBend({ start, end }: Flight): number {
-  return 8 * MEGA_PEAK / (end - start) ** 2
+export function flightBend({ start, end, from, to, climb }: Flight): number {
+  return 2 * (to - from + climb) / (end - start) ** 2
 }
 
-/** Shares of a flight at which its three tricks are due. One is at the top, and the others are before and behind that, or both behind it where she flies far down. */
-function flightBeats(from: number, to: number): number[] {
-  const { first, step, last } = MEGA_BEATS, top = 0.5 - (to - from) / (8 * MEGA_PEAK)
-  return top - step >= first ? [top - step, top, top + step] : [top, (top + last) / 2, last]
+/** Shares of a flight at which its three tricks are due: at the top, and before and behind that. */
+function flightBeats({ from, to, climb }: Pick<Flight, 'from' | 'to' | 'climb'>): number[] {
+  const { first, step } = MEGA_BEATS, top = climb / (2 * (to - from + climb))
+  return [Math.max(first, top - step), top, top + step]
 }
 
 /** Radians from the beginning of a loop, helix or corkscrew to its end. */
@@ -388,7 +390,7 @@ export class Course {
     if (limit - end < tempo.calm * DECK_ROOM) end = limit
     this.shown.add(exit)
     if (TOWERING.has(exit)) this.raised = legAt(end / METER)
-    this.decks.push({ start, end, y, slopes: this.slopes, id, exit, boost: PACE_STEP ** this.paceAt(end), golden: exit !== 'jump' && exit !== 'wide' && this.gilds() })
+    this.decks.push({ start, end, y, slopes: this.slopes, ramp: this.rampTo(exit, end), id, exit, boost: PACE_STEP ** this.paceAt(end), golden: exit !== 'jump' && exit !== 'wide' && this.gilds() })
   }
 
   /** Height at which the next deck starts. On high ground a gap may end far below. */
@@ -473,11 +475,19 @@ export class Course {
   /** Deck between the last obstacle and the edge. */
   private runUp(exit: Exit, { stride, speed }: Tempo): number {
     const room = stride * (0.28 + this.random() * 0.48)
-    if (exit === 'ramp' || exit === 'mega') return room + RAMPS[exit]!.length
+    if (exit === 'ramp') return room + RAMP.length
+    if (exit === 'mega') return room + speed * MEGA_RAMP
     if (exit === 'helix' || exit === 'corkscrew') return speed * 0.6
     if (exit === 'pads') return room + speed * 0.35
     // Time to change lanes twice before the wall.
     return exit === 'board' ? speed * 1.75 : room
+  }
+
+  /** The ramp at the end of a deck. A huge one is steeper for slower runs, because she always flies for the same time. */
+  private rampTo(exit: Exit, end: number): Ramp | undefined {
+    if (exit !== 'mega') return exit === 'ramp' ? RAMP : undefined
+    const { speed } = this.tempoAt(end), length = speed * MEGA_RAMP
+    return { length, height: Math.min(MEGA_SLOPE, MEGA_CLIMB / (speed * MEGA_TIME)) * length / 2 }
   }
 
   /** The most that a gap can take. */
@@ -570,8 +580,10 @@ export class Course {
 
   /** A flight over a gap that nothing else could cross. */
   private layFlight(last: Deck, y: number, { speed }: Tempo): { start: number; clear: number } {
-    const start = last.end, end = start + speed * MEGA_TIME, from = this.y - RAMPS.mega!.height
-    const flight: Flight = { start, end, from, to: y, beats: flightBeats(from, y).map(t => start + (end - start) * t), golden: last.golden }
+    const ramp = last.ramp!, start = last.end, end = start + speed * MEGA_TIME
+    // She leaves the lip exactly as steeply as it points.
+    const line = { from: this.y - ramp.height, to: y, climb: 2 * ramp.height / ramp.length * (end - start) }
+    const flight: Flight = { ...line, start, end, beats: flightBeats(line).map(t => start + (end - start) * t), golden: last.golden }
     this.flights.push(flight)
     for (let i = 1; i <= 14; i++) {
       const x = start + (end - start) * i / 15

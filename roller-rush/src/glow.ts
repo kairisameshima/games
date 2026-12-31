@@ -35,6 +35,8 @@ const LOOKS: readonly Look[] = [
 /** Seconds that a wave takes to spread and fade, and metres per second at which its light runs down the road. */
 const WAVE_TIME = 0.52
 const WAVE_SPEED = 46
+/** Share of their width and light that her ribbons lose on a flight, so that they do not cover her tricks. */
+const SLIMMER = 0.55
 /** Brightness of a spark, and what the last stage throws. */
 const SPARK = 5
 const RAINBOW = [0, 0.09, 0.15, 0.4, 0.52, 0.66, 0.85].map(hue => new T.Color().setHSL(hue, 1, 0.55).multiplyScalar(SPARK))
@@ -110,6 +112,8 @@ export class Glow {
   private stage = 0
   /** Fades in with a combo and out when it is lost. */
   private power = 0
+  /** 1 on a flight off a huge ramp, where the camera looks at her through her ribbons. */
+  private aloft = 0
   /** Brightens for a moment after a landing or a new stage. */
   private flare = 0
   private waveAge = 1
@@ -125,7 +129,7 @@ export class Glow {
   reset(): void {
     this.feet.reset()
     this.hands.reset()
-    this.stage = this.power = this.flare = this.owed = 0
+    this.stage = this.power = this.flare = this.owed = this.aloft = 0
     this.waveAge = 1
   }
 
@@ -173,8 +177,9 @@ export class Glow {
     this.power = T.MathUtils.damp(this.power, reached ? 1 : 0, reached ? 3 : 7, dt)
     if (this.power < 0.02) this.stage = 0
     this.flare = T.MathUtils.damp(this.flare, 0, 5, dt)
-    const { look, power, flare } = this
-    const lit = look && { ...look, brightness: look.brightness * power * (1 + 0.6 * flare) }
+    this.aloft = T.MathUtils.damp(this.aloft, run.flight ? 1 : 0, 5, dt)
+    const { look, power, flare } = this, slim = 1 - SLIMMER * this.aloft
+    const lit = look && { ...look, width: look.width * slim, spread: look.spread * slim, brightness: look.brightness * power * (1 + 0.6 * flare) * slim }
     // Changing a stationary pose or outfit must not draw a streak between the old and new boots.
     this.feet.update(dt, feet, !run.grounded, lit ?? (own && run.speed > 0 ? { near: own[0], far: own[1], width: 0.026, spread: 0, length: 1, brightness: 1, rainbow: 0 } : null))
     this.hands.update(dt, hands, true, lit && look.hands ? { ...lit, width: 0.035, spread: 0, length: 0.32, brightness: lit.brightness * 0.6 } : null)

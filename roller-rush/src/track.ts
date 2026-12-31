@@ -353,8 +353,9 @@ function coilSurfaces(loop: Loop & { shape: Exclude<Shape, 'loop'> }, scheme: nu
   return { floor, shell }
 }
 
-/** The skirt below both sides and both ends of a deck, facing outward. */
+/** The skirt below both sides of a deck, facing outward. Below a ramp it goes down to where that begins. */
 function skirt(deck: Deck, rise: (x: number) => number): T.BufferGeometry {
+  const foot = deck.end - rampLength(deck)
   const positions: number[] = [], normals: number[] = [], at: number[] = [], faces: number[] = []
   const steps = Math.max(2, Math.ceil((deck.end - deck.start) / METER * 1.25))
   for (const side of [-1, 1]) {
@@ -362,7 +363,7 @@ function skirt(deck: Deck, rise: (x: number) => number): T.BufferGeometry {
     for (let i = 0; i <= steps; i++) {
       const x = deck.start + (deck.end - deck.start) * i / steps
       const s = x / METER
-      for (const down of [0, FASCIA]) {
+      for (const down of [0, FASCIA + (x > foot ? rise(x) - rise(foot) : 0)]) {
         positions.push(center(s) + side * HALF_TRACK, rise(x) - down, (deck.start - x) / METER)
         const yaw = heading(s)
         normals.push(side * Math.cos(yaw), 0, -side * Math.sin(yaw))
@@ -382,10 +383,9 @@ function skirt(deck: Deck, rise: (x: number) => number): T.BufferGeometry {
   return geometry
 }
 
-/** Painted board across the leading edge, the face she skates and jumps toward. */
-function brow(): T.BufferGeometry {
-  const half = HALF_TRACK
-  const geometry = new T.PlaneGeometry(half * 2, FASCIA, 1, 1).translate(0, -FASCIA / 2, 0)
+/** Painted board across the leading edge, the face she skates and jumps toward, or across the back of a ramp. */
+function brow(tall = FASCIA): T.BufferGeometry {
+  const geometry = new T.PlaneGeometry(HALF_TRACK * 2, tall, 1, 1).translate(0, -tall / 2, 0)
   const position = geometry.getAttribute('position')
   const at = new Float32Array(position.count * 2)
   for (let i = 0; i < position.count; i++) at.set([-position.getY(i), position.getX(i)], i * 2)
@@ -552,6 +552,13 @@ export class Track {
     front.rotation.y = heading(deck.start / METER)
     for (const mesh of [top, sides, front]) mesh.castShadow = mesh.receiveShadow = true
     group.add(top, sides, front)
+    if (deck.ramp) {
+      const back = new T.Mesh(brow(FASCIA + deck.ramp.height / HEIGHT), this.edge)
+      back.position.set(center(deck.end / METER), rise(deck.end) - 0.012, (deck.start - deck.end) / METER)
+      back.rotation.y = heading(deck.end / METER) + Math.PI
+      back.castShadow = back.receiveShadow = true
+      group.add(back)
+    }
     let marked = -1
     for (const wall of course.hazards) {
       if (wall.kind !== 'wall' || wall.x === marked || wall.x < deck.start || wall.x > deck.end) continue

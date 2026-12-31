@@ -48,6 +48,8 @@ const TURN_TIME: Readonly<Record<Shape, { min: number; max: number }>> = { loop:
 const CATCH = 0.2
 /** Radians of a loop in which that happens. */
 const LOOP_CATCH = 1.25
+/** What is left of the slope of a huge ramp in her body after a step in the air. */
+const RIGHTS = 0.965
 
 /** Seconds by which a tap may miss its moment, and seconds between the beats of a grind or a ride. */
 const PERFECT = 0.07
@@ -474,7 +476,8 @@ export class Run {
     this.grounded = this.loop !== null
     this.grinding = this.loop?.shape === 'loop'
     this.riding = null
-    this.slideTime = this.jumpBuffer = this.reachTime = this.spin = this.angle = 0
+    this.slideTime = this.jumpBuffer = this.reachTime = this.spin = 0
+    if (loop) this.angle = 0
     this.vy = 0
     this.heldFrom = this.elapsed
     this.tapped = -1
@@ -504,6 +507,8 @@ export class Run {
     this.y = y + this.caught.lift * (1 - smooth((this.x - this.caught.x) / (length * CATCH)))
     this.vy = slope * this.speed
     this.pull = flightBend(flight) * this.speed ** 2
+    // Off the lip she still leans back as far as on the ramp.
+    this.angle *= RIGHTS ** (seconds / STEP)
     if (this.x < flight.end) return
     this.flight = null
     this.pull = GRAVITY

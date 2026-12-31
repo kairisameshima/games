@@ -34,7 +34,12 @@ const SLOPE_BEHIND = 0.55
 const LOOP_VIEW = { aside: 2, further: 3.5, behind: 0.8, height: 1 }
 /** Share of her height that the camera goes along with in a jump, and in a flight off a huge ramp. */
 const JUMP_ALONG = 0.55
-const FLIGHT_ALONG = 0.92
+const FLIGHT_ALONG = 0.96
+/** Share of its distance by which it comes closer in such a flight, because nothing but her tricks matters there. */
+const CLOSER = 0.27
+/** How far it turns toward her while it is close, and degrees by which its angle of view gets smaller. */
+const FACES = 0.45
+const LONGER = 9
 /** On its way around her in an ultimate trick: metres from her on a wide screen and on an upright one, height above her as a share of that, the share of the way in which it comes up to her and falls back again, metres around her in which nothing is cut away, and how much of the way down to the ground may be cut away. */
 const AROUND = { distance: [2.5, 2.8], height: 0.08, near: 0.16, room: 1.25, floor: 0.92 } as const
 /**
@@ -88,7 +93,9 @@ export class ChaseCamera {
   private track: { loop: Loop; angle: number } | null = null
   /** How far it has come on its way around her in an ultimate trick, from 0 to 1. */
   orbit = 0
-  /** How far it has swung over her on a flight off a huge ramp. */
+  /** How far it has come up to her on a flight off a huge ramp. */
+  private closer = 0
+  /** How far it has swung over her on it. */
   private soaring = 0
   private readonly rideEye = new T.Vector3()
   private readonly spot = newSpot()
@@ -138,7 +145,7 @@ export class ChaseCamera {
   reset(title: boolean): void {
     this.lane = this.lift = this.grade = this.floor = this.air = this.dip = this.dipRate = this.roll = this.trauma = this.surge = this.kicked = this.wreck = 0
     this.track = null
-    this.soaring = 0
+    this.soaring = this.closer = 0
     this.blend = title ? 0 : 1
     this.reveal = title ? 1 : 0
     this.band = null
@@ -176,7 +183,7 @@ export class ChaseCamera {
     if (run.riding) this.wall = run.riding.side
     // A jump shows as a jump, but a flight off a huge ramp would take her out of the picture.
     const along = run.flight ? FLIGHT_ALONG : JUMP_ALONG
-    this.lift = damp(this.lift, Math.max(-0.75, this.floor * (1 - along) + height * along), run.flight ? 12 : 8, dt)
+    this.lift = damp(this.lift, Math.max(-0.75, this.floor * (1 - along) + height * along), run.flight ? 20 : 8, dt)
     this.grade = damp(this.grade, run.grounded && !run.loop ? -Math.tan(run.angle) * METER / HEIGHT : 0, 1.6, dt)
     this.lane = damp(this.lane, run.lane * LANE_WIDTH, 8.5, dt)
     this.dipRate += (-120 * this.dip - 15 * this.dipRate) * dt
@@ -191,12 +198,15 @@ export class ChaseCamera {
     this.roll = damp(this.roll, -0.036 * run.lean + clamp(bend * 2.2, -0.05, 0.05), 6, dt)
 
     // Chase position.
-    const behind = 4.35 + 0.75 * portrait + 0.35 * speed + this.surge * 0.5
+    this.closer = damp(this.closer, run.flight ? 1 : 0, 3.2, dt)
+    const behind = (4.35 + 0.75 * portrait + 0.35 * speed + this.surge * 0.5) * (1 - CLOSER * this.closer)
     const riderX = run.lane * LANE_WIDTH
     const lateral = lerp(this.lane, riderX, 0.4 * portrait) * (0.8 + portrait * 0.14)
     const chase = new T.Vector3(center(s - behind) + lateral, 2.34 + 0.5 * portrait + this.lift + this.dip - this.grade * behind * SLOPE_BEHIND, -(s - behind))
     const focus = new T.Vector3(center(s + 6.2) * 0.42 + center(s) * 0.58 + riderX * 0.3 + this.lane * 0.5, 0.98 + this.lift + this.grade * SLOPE_AHEAD + this.air * 0.16 + this.dip * 0.5 - portrait * 0.1, -(s + 2.6))
-    let chaseFov = 56 + portrait * 13 + speed * 7 + this.surge * 9
+    // Nothing rushes past her up there that would need a wide view.
+    focus.y = lerp(focus.y, performer.middle.y, FACES * this.closer)
+    let chaseFov = 56 + portrait * 13 + (speed * 7 + this.surge * 9) * (1 - 0.6 * this.closer) - LONGER * this.closer
     let roll = this.roll
     this.closing = clamp(this.closing + (this.angle === 'wide' ? -dt : dt) / SWITCH_TIME)
     if (this.closing === 0) this.lowering = 0
