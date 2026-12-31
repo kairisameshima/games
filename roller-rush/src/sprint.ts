@@ -70,8 +70,9 @@ export function sprint(phase: number, speed: number, effort: number): Pose {
   // Her hips turn with the legs, and her knees point ahead all the same.
   const lean = 11 + 13 * effort, hipYaw = -(9 + 3 * effort) * twist, knee = (side: 1 | -1): number => side * KNEES_STAY * hipYaw
   return pose({
-    hipX: 0.014 * over, hipY: -0.045 + 0.02 * effort - 0.025 * sink, hipZ: 0.01, hipPitch: lean, hipYaw, hipRoll: 4.5 * over,
-    spinePitch: 7 + 7 * effort, spineYaw: (22 + 6 * effort) * twist, spineRoll: -5 * over, headPitch: -(lean + 7 + 7 * effort) * 0.8, headYaw: -9 * twist,
+    hipX: 0.014 * over, hipY: -0.045 + 0.02 * effort - 0.025 * sink, hipZ: 0.01, hipPitch: lean, hipYaw, hipRoll: 4.2 * over,
+    // Shoulders that turn about a spine leaning forward tip over to the side, the more the further it leans. Most of that is taken back, or head and torso would rock with every step.
+    spinePitch: 7 + 7 * effort, spineYaw: 22.5 * twist, spineRoll: 0.25 * lean * twist - 3 * over, headPitch: -(lean + 7 + 7 * effort) * 0.8, headYaw: -12 * twist, headRoll: -1.4 * twist - 1.6 * over,
     R: { ...right, footYaw: 5, knee: knee(1), ...arm(1) }, L: { ...left, footYaw: 5, knee: knee(-1), ...arm(-1) },
   })
 }

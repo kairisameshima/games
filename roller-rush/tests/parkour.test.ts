@@ -94,8 +94,8 @@ test('a foot that is on the ground stays where it is, at any speed', () => {
   }
 })
 
-test('running, her knees stay inside her shoulders and her legs move like those of a sprinter', () => {
-  const body = new Body(skeleton(), true), { rig } = body, high = 180 / Math.PI
+test('running, her knees stay inside her shoulders, her legs move like those of a sprinter, and head and torso do not rock', () => {
+  const body = new Body(skeleton(), true), { rig } = body, high = 180 / Math.PI, across = new T.Vector3()
   for (const speed of [5, 11, 17, 26, 45]) {
     let lifted = -180, pushed = 180, folded = 0
     for (let phase = 0; phase < 1; phase += 1 / 120) {
@@ -103,6 +103,10 @@ test('running, her knees stay inside her shoulders and her legs move like those 
       const middle = rig.position('hips').x, shoulders = Math.abs(rig.position('armR').x - rig.position('armL').x) / 2
       const [hip, knee, ankle] = ['thighR', 'shinR', 'footR'].map(joint => rig.position(joint).clone()), at = `at ${speed} m/s, ${phase.toFixed(2)} of the stride`
       assert.ok(Math.abs(knee.x - middle) < shoulders + 0.01, `her knee is ${((Math.abs(knee.x - middle) - shoulders) * 100).toFixed(0)} cm outside of her shoulders ${at}`)
+      for (const [joint, most] of [['chest', 6], ['head', 3]] as const) {
+        const tilt = Math.abs(Math.asin(across.set(1, 0, 0).applyQuaternion(rig.turn(joint)).y)) * high
+        assert.ok(tilt < most, `her ${joint} tilts ${tilt.toFixed(0)} degrees to the side ${at}`)
+      }
       const thigh = Math.atan2(hip.z - knee.z, hip.y - knee.y) * high, shin = Math.atan2(knee.z - ankle.z, knee.y - ankle.y) * high
       lifted = Math.max(lifted, thigh)
       pushed = Math.min(pushed, thigh)
