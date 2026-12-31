@@ -400,7 +400,10 @@ test('a trick in the air is due at the top, whatever took her up', () => {
     const run = new Run(seed), player = new Player()
     let push = '', due = false, atTop = 0, tricks = 0
     while (!run.crash && run.distance < 3000) {
+      const { vy } = run
       player.act(run)
+      // She dives for a sign ahead, wherever she is in her jump.
+      if (run.vy !== vy) push = ''
       // The player only flips over wide gaps.
       if (push === 'pop' && seed % 2 && run.airborne > 0.3) run.jump()
       const flight = run.flight
@@ -565,12 +568,19 @@ test('a huge ramp points exactly where she flies, and the flight is high enough 
   assert.ok(flights > 50)
 })
 
-/** Jumps toward the rail that leads into the first loop of a course, `beside` lanes away from it. */
-function toLoop(beside: number): { run: Run; loop: Loop } {
-  const run = new Run(5)
-  let loop: Loop | undefined
-  while (!(loop = run.course.loops.find(({ shape }) => shape === 'loop'))) run.course.extend(run.course.decks.at(-1)!.end)
-  const { start } = loop, edge = run.course.decks.findLast(({ end }) => end < start)!.end
+/** The first course that begins with a loop of so many turns. */
+function withLoop(turns: number): { run: Run; loop: Loop } {
+  for (let seed = 5; ; seed++) {
+    const run = new Run(seed)
+    let loop: Loop | undefined
+    while (!(loop = run.course.loops.find(({ shape }) => shape === 'loop'))) run.course.extend(run.course.decks.at(-1)!.end)
+    if (loop.turns === turns) return { run, loop }
+  }
+}
+
+/** Jumps toward the rail that leads into a loop, `beside` lanes away from it. */
+function toLoop(beside: number, turns = 1): { run: Run; loop: Loop } {
+  const { run, loop } = withLoop(turns), { start } = loop, edge = run.course.decks.findLast(({ end }) => end < start)!.end
   run.course.hazards = []
   // At full speed already.
   run.elapsed = 2
@@ -583,9 +593,9 @@ function toLoop(beside: number): { run: Run; loop: Loop } {
   return { run, loop }
 }
 
-test('a loop is a rail: she grinds a flat part, goes around once and comes out one lane beside it', () => {
-  const { run, loop } = toLoop(0)
-  let flat = 0, highest = 0, before = run.y, jolt = 0, seconds = 0
+for (const turns of [1, 2]) test(`a loop is a rail: she grinds a flat part, goes around it ${turns === 1 ? 'once' : 'twice'} and comes out one lane beside it`, () => {
+  const { run, loop } = toLoop(0, turns)
+  let flat = 0, tops = 0, over = false, before = run.y, jolt = 0, seconds = 0
   while (!run.loop) {
     run.step()
     assert.equal(run.crash, null)
@@ -600,11 +610,14 @@ test('a loop is a rail: she grinds a flat part, goes around once and comes out o
     run.steer(1)
     run.step()
     seconds += STEP
-    highest = Math.max(highest, loop.from - run.y)
+    const high = loop.from - run.y > 1.95 * loop.radius * HEIGHT
+    if (high && !over) tops++
+    over = high
     jolt = Math.max(jolt, Math.abs(run.y - before))
     before = run.y
   }
-  assert.ok(highest > 1.95 * loop.radius * HEIGHT && seconds > 2 && seconds < 3.5)
+  assert.equal(tops, turns)
+  assert.ok(seconds > 2 * turns && seconds < 3.5 * turns, `${seconds} s`)
   assert.ok(jolt < 25, `she jumps by ${jolt}`)
   assert.equal(run.lane, loop.lane + loop.side)
   assert.equal(run.events.filter(cue => cue === 'grind').length, 1)

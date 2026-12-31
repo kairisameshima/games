@@ -82,21 +82,25 @@ const MEGA_SLOPE = 0.9 * HEIGHT / METER
 const MEGA_CLIMB = 56 * HEIGHT
 /** Shares of the way at which the first trick is due at the soonest, so that there is time to announce it, and from one to the next. */
 const MEGA_BEATS = { first: 0.173, step: 0.28 }
-/** Seconds that a loop should take, its least and largest radius in metres, and how far its two ends lie apart, in radii. */
+/** Share of the loops, helixes and corkscrews that go round twice, where there is room for it. */
+const TWICE = 0.75
+/** Seconds that a turn of a loop should take, its least and largest radius in metres, and how far a turn leads ahead, in radii. */
 const LOOP_TIME = 2.9
 const LOOP_RADIUS = { min: 6.2, max: 9 }
 const LOOP_SPAN = 1.7
 /** Seconds of the rail before a loop, measured from the edge that she jumps off, and of the one behind it. She lands on the flat and has a moment there before it goes up. */
 const LOOP_LEAD = 1.35
 const LOOP_TAIL = 0.3
-/** A helix: its radius in metres, height of a turn, metres between its ends, and the speed in metres per second from which on it has two turns. */
+/** A helix: its radius in metres, height of a turn, metres between its ends, and the speed in metres per second from which on a single turn would be over too soon. */
 const HELIX = { radius: 8, height: 350, span: 2.2, twice: 24 }
-/** A corkscrew: its radius in metres, the seconds that a turn should take, the most metres that it may take, and the speeds in metres per second between which it has two. Beyond that two would not fit between the tunnels. */
-const CORKSCREW = { radius: 3.4, time: 2.3, longest: 66, twice: { from: 17, to: 28 } }
+/** A corkscrew: its radius in metres, the seconds that a turn should take, and the most metres that it may take. */
+const CORKSCREW = { radius: 3.4, time: 2.3, longest: 66 }
 /** How high above the ground the track may climb in each place. In the aquarium a glass roof has to rise along with it. */
 const CEILING: Readonly<Record<Venue, number>> = { pier: 950, school: 450, aquarium: 330, brooklyn: 450 }
 /** What needs height above the track, and room for it in the plan of a stretch. */
 const TOWERING: ReadonlySet<Exit> = new Set(['mega', 'loop', 'helix', 'corkscrew'])
+/** Stretches from one with a huge ramp in its plan to the next. The second one is the first of them. */
+const MEGA_EVERY = 3
 /** Seconds that a climb takes and how steep it is on average, and the least seconds of a dive and what it takes for every unit of height. */
 const CLIMB = { time: 1.6, grade: 0.52 }
 const DIVE = { time: 1.1, stretch: 1.6 }
@@ -105,8 +109,8 @@ const LANDFALL = 4
 /** Share of the places between obstacles that have a hill, and of the gaps on high ground that end far below. */
 const HILLY = 0.75
 const DROPS = 0.8
-/** Metres by which a deck may grow until there is room for a helix beside it. */
-const HELIX_WAIT = 44
+/** Metres by which a deck may grow until there is room for a helix beside it, which is as much as a jetty and the helix itself take. */
+const HELIX_WAIT = 56
 /** Speeds upward of a jump, and gravity. */
 export const PUSH = 835
 export const GRAVITY = 1960
@@ -119,7 +123,7 @@ const GOLDEN_SPREAD = 0.4
 /** Seconds of the calm pace that another deck takes at the least, with the gap before it. */
 const DECK_ROOM = 3.4
 /** The first deck on which each thing turns up, one at a time so that it can be learned. */
-const FIRST = { wall: 3, ramp: 3, loop: 4, hill: 5, helix: 5, corkscrew: 6, stack: 6, wide: 7, board: 8, hop: 9, mega: 10, pads: 11, mover: 10, crawl: 11 }
+const FIRST = { wall: 3, ramp: 3, loop: 4, hill: 5, helix: 5, corkscrew: 6, stack: 6, wide: 7, board: 8, hop: 9, mover: 10, pads: 11, crawl: 11 }
 /** From here on anything can come. */
 const FREE = 12
 
@@ -131,7 +135,7 @@ const FLAT_EXITS: readonly Exit[] = ['rails', 'board', 'wide', 'pads']
 
 /** The deck that ends in each kind of gap for the first time. */
 const INTRODUCED: Readonly<Partial<Record<number, Exit>>> = {
-  1: 'rails', [FIRST.ramp]: 'ramp', [FIRST.loop]: 'loop', [FIRST.helix]: 'helix', [FIRST.corkscrew]: 'corkscrew', [FIRST.mega]: 'mega', [FIRST.wide]: 'wide', [FIRST.board]: 'board', [FIRST.hop]: 'rails', [FIRST.pads]: 'pads',
+  1: 'rails', [FIRST.ramp]: 'ramp', [FIRST.loop]: 'loop', [FIRST.helix]: 'helix', [FIRST.corkscrew]: 'corkscrew', [FIRST.wide]: 'wide', [FIRST.board]: 'board', [FIRST.hop]: 'rails', [FIRST.pads]: 'pads',
 }
 
 export function openingAt(hazards: readonly Hazard[], x: number): number {
@@ -220,6 +224,10 @@ export function loopPace(loop: Loop): number {
   return loop.shape === 'corkscrew' ? (loop.end - loop.start) / METER / loopLength(loop) : loop.radius
 }
 
+function corkscrewLength(speed: number, turns: number): number {
+  return Math.min(speed * CORKSCREW.time, CORKSCREW.longest * METER) * turns
+}
+
 /** How far a corkscrew has rolled over, in radians. It begins and ends gently. */
 export function corkscrewRoll(loop: Loop, angle: number): number {
   const full = loopLength(loop)
@@ -235,9 +243,11 @@ export function loopAt(loop: Loop, angle: number): { x: number; ahead: number; a
     const roll = corkscrewRoll(loop, angle)
     return { x, ahead: 0, aside: side * radius * Math.sin(roll), y: from + (to - from) * t - radius * (1 - Math.cos(roll)) * HEIGHT, lane: 0 }
   }
+  // Every turn leads as far over as the others, so that the rail keeps clear of itself where it comes down.
+  const turn = t * loop.turns, whole = Math.floor(turn)
   return {
     x, ahead: radius * Math.sin(angle), aside: 0, y: from + (to - from) * t - radius * (1 - Math.cos(angle)) * HEIGHT,
-    lane: loop.lane + side * smooth(t),
+    lane: loop.lane + side * (whole + smooth(turn - whole)) / loop.turns,
   }
 }
 
@@ -283,9 +293,9 @@ export class Course {
   /** What had to turn up on an earlier deck, but found no room before a tunnel. */
   private readonly late: Exit[] = []
   private readonly shown = new Set<Exit>()
-  /** The leg whose big piece is chosen, the one that has it already, and how many there were. */
+  /** The leg whose big pieces are chosen, the last ones with a huge ramp and with curved track, and how often that was planned. */
   private planned = 0
-  private raised = -1
+  private readonly raised = { ramp: -1, curve: -1 }
   private bigs = 0
   /** She has been shown how to hop from rail to rail. */
   private hopped = false
@@ -296,8 +306,8 @@ export class Course {
   placeAt: (leg: number) => Venue
   /** The pace never goes up, and there are no stars. */
   private readonly chill: boolean
-  /** The helix behind the last deck, if there is one. */
-  private winding: { turns: number; rise: number } | null = null
+  /** The turns of the loop, helix or corkscrew behind the last deck, and by how much a helix there leads up or down. */
+  private winding = { turns: 1, rise: 0 }
 
   /** `first` is the place where the course begins. */
   constructor(seed: number, first: Venue, chill = false) {
@@ -368,35 +378,43 @@ export class Course {
       this.decks.push({ ...tunnel, y, slopes: [], id, exit: 'jump', boost: PACE_STEP ** this.paceAt(tunnel.end), golden: false })
       return
     }
-    if (id >= FREE) this.plan(legAt(last.end / METER))
+    this.plan(legAt(last.end / METER))
     // The last deck of a leg ends exactly one jump before the tunnel.
     const limit = tunnel.start - this.calmAt(tunnel.start) * TUNNEL_GAP
-    this.winding = null
     const cursor = this.obstruct(id, Math.max(clear, start + tempo.stride * (1.12 - tempo.difficulty * 0.32)), limit, tempo)
+    const often = this.random() < TWICE ? [2, 1] : [1]
+    // What leads across the gap has to fit in, and the way down to the tunnel behind it.
+    const fits = (exit: Exit, end: number, { turns, rise }: { turns: number; rise: number }): boolean => {
+      const level = exit === 'helix' ? rise - this.y : 0, down = level > HELIX.height * 2 ? tempo.speed * 1.1 + level * DIVE.stretch : tempo.speed * 1.6
+      return end + this.crossing(exit, tempo, turns) + down <= limit && limit - end >= tempo.calm * DECK_ROOM
+    }
     let exit = this.choose(id, last.exit)
     let end = cursor + this.runUp(exit, tempo)
-    if (exit === 'helix') for (let wait = 0; wait < HELIX_WAIT * METER && !(this.winding = this.helix(end, tempo)); wait += 4 * METER) end += 4 * METER
-    if (end + this.crossing(exit, tempo) + tempo.speed * 1.6 > limit || limit - end < tempo.calm * DECK_ROOM || (exit === 'helix' && !this.winding)) {
+    let winding = exit === 'helix' ? undefined : often.map(turns => ({ turns, rise: 0 })).find(it => fits(exit, end, it))
+    if (exit === 'helix') {
+      for (let wait = 0; wait < HELIX_WAIT * METER && !(winding = this.helixes(end, tempo, often).find(it => fits(exit, end, it))); wait += 4 * METER) end += 4 * METER
+    }
+    if (!winding) {
       const wanted = exit
       if ((!this.shown.has(exit) || TOWERING.has(exit) || (exit === 'rails' && !this.hopped)) && exit !== 'jump' && !this.late.includes(exit)) this.late.push(exit)
-      // A loop, or a corkscrew with a single turn, takes the least room of all, so a stretch does not have to do without anything big.
-      const single = this.corkscrewSize(tempo).turns === 1 && last.exit !== 'corkscrew', spare: Exit = single && this.bigs % 2 ? 'corkscrew' : 'loop'
-      const short = cursor + this.runUp(spare, tempo), fitting = short + this.crossing(spare, tempo) + tempo.speed * 1.6 <= limit && limit - short >= tempo.calm * DECK_ROOM
-      const fits = wanted !== spare && TOWERING.has(wanted) && this.suits(spare) && fitting
-      exit = fits ? spare : 'jump'
-      if (fits) end = short
+      // A loop or a corkscrew takes the least room of all, so a stretch does not have to do without anything big.
+      const spare: Exit = last.exit !== 'corkscrew' && this.bigs % 2 ? 'corkscrew' : 'loop', short = cursor + this.runUp(spare, tempo)
+      if (wanted !== spare && TOWERING.has(wanted) && this.suits(spare)) winding = often.map(turns => ({ turns, rise: 0 })).find(it => fits(spare, short, it))
+      exit = winding ? spare : 'jump'
+      if (winding) end = short
     }
+    this.winding = winding ?? { turns: 1, rise: 0 }
     if (exit === 'jump') end = cursor + this.runUp(exit, tempo)
     if (limit - end < tempo.calm * DECK_ROOM) end = limit
     this.shown.add(exit)
-    if (TOWERING.has(exit)) this.raised = legAt(end / METER)
+    if (TOWERING.has(exit)) this.raised[exit === 'mega' ? 'ramp' : 'curve'] = legAt(end / METER)
     this.decks.push({ start, end, y, slopes: this.slopes, ramp: this.rampTo(exit, end), id, exit, boost: PACE_STEP ** this.paceAt(end), golden: exit !== 'jump' && exit !== 'wide' && this.gilds() })
   }
 
   /** Height at which the next deck starts. On high ground a gap may end far below. */
   private level({ end, exit }: Deck, id: number, { calm }: Tempo): number {
     if (id < 3 || this.begins(end)) return 0
-    if (exit === 'helix') return this.y - this.winding!.rise
+    if (exit === 'helix') return this.y - this.winding.rise
     // Tunnels lie on the ground, and so does what follows them.
     if (tunnelDeck(legAt(end / METER)).start - end < calm * DECK_ROOM) return 0
     const step = (Math.floor(this.random() * 3) - 1) * 55, drop = this.random() < DROPS ? 200 + this.random() * 350 : 0
@@ -412,30 +430,34 @@ export class Course {
     return CEILING[this.venueAt(x)]
   }
 
-  /** The helix that fits at a point: its turns, and by how much it leads up or down. Null where there is no room beside the track, or no height to go to. */
-  private helix(x: number, { speed }: Tempo): { turns: number; rise: number } | null {
+  /** The helixes that there is height for at a point, the best one first: their turns, and by how much they lead up or down. None where there is no room beside the track. */
+  private helixes(x: number, { speed }: Tempo, often: readonly number[]): { turns: number; rise: number }[] {
     const chunk = (metres: number): number => Math.floor((x / METER + metres) / BOARDWALK_CHUNK)
-    if (this.venueAt(x) !== 'pier' || jettyAt(chunk(-HELIX.radius - 3)) || jettyAt(chunk(HELIX.radius + 5))) return null
-    for (const turns of speed / METER > HELIX.twice ? [2, 1] : [1]) {
+    if (this.venueAt(x) !== 'pier' || jettyAt(chunk(-HELIX.radius - 3)) || jettyAt(chunk(HELIX.radius + 5))) return []
+    return (speed / METER > HELIX.twice ? [2, 1] : often).flatMap(turns => {
       const rise = HELIX.height * turns
-      if (-this.y >= rise) return { turns, rise: -rise }
-      if (this.ceiling(x) + this.y >= rise) return { turns, rise }
-    }
-    return null
+      return -this.y >= rise ? [{ turns, rise: -rise }] : this.ceiling(x) + this.y >= rise ? [{ turns, rise }] : []
+    })
+  }
+
+  /** Whether a leg may have something that needs height from its plan: one huge ramp, and one piece of curved track. */
+  private lacks(exit: Exit, x: number): boolean {
+    return TOWERING.has(exit) && this.raised[exit === 'mega' ? 'ramp' : 'curve'] !== legAt(x / METER)
   }
 
   /** The most obstacles on a deck while something waits for room, or null if nothing does. */
   private waiting(x: number): number | null {
-    const late = this.late.filter(exit => !TOWERING.has(exit) || this.raised !== legAt(x / METER))
+    const late = this.late.filter(exit => !TOWERING.has(exit) || this.lacks(exit, x))
     if (late.some(exit => this.suits(exit))) return 0
     return late.some(exit => TOWERING.has(exit)) ? 1 : null
   }
 
-  /** Every stretch gets something big, or fast runs would have none: all of it needs more track the faster she is. */
+  /** Every stretch gets a loop, helix or corkscrew, and some a huge ramp before it, or fast runs would have none: all of it needs more track the faster she is. The first one shows all kinds of curved track anyway. */
   private plan(leg: number): void {
     if (leg === this.planned) return
     this.planned = leg
-    const kinds: Exit[] = this.placeAt(leg) === 'pier' ? ['mega', 'helix', 'loop', 'corkscrew'] : ['corkscrew', 'mega', 'loop']
+    const kinds: Exit[] = this.placeAt(leg) === 'pier' ? ['helix', 'loop', 'corkscrew'] : ['corkscrew', 'loop']
+    if (leg % MEGA_EVERY === 1 && !this.late.includes('mega')) this.late.push('mega')
     if (!this.late.some(exit => kinds.includes(exit))) this.late.push(kinds[this.bigs++ % kinds.length])
   }
 
@@ -455,7 +477,7 @@ export class Course {
   private choose(id: number, before: Exit): Exit {
     const due = INTRODUCED[id]
     // What needs height has the fewest places, so it goes first where it fits.
-    const tall = this.raised === legAt(this.decks.at(-1)!.end / METER) ? -1 : this.late.findIndex(exit => TOWERING.has(exit) && exit !== before && this.suits(exit))
+    const tall = this.late.findIndex(exit => this.lacks(exit, this.decks.at(-1)!.end) && exit !== before && this.suits(exit))
     if (tall >= 0) {
       if (due) this.late.push(due)
       return this.late.splice(tall, 1)[0]
@@ -491,13 +513,12 @@ export class Course {
   }
 
   /** The most that a gap can take. */
-  private crossing(exit: Exit, tempo: Tempo): number {
-    const { calm, speed } = tempo
+  private crossing(exit: Exit, { calm, speed }: Tempo, turns: number): number {
     if (exit === 'rails') return speed * (RAIL_GAP + RAIL_MORE * (RAIL_SERIES - 1))
     if (exit === 'mega') return speed * MEGA_TIME
     if (exit === 'helix') return HELIX.span * METER
-    if (exit === 'corkscrew') return this.corkscrewSize(tempo).length
-    if (exit === 'loop') return LOOP_RADIUS.max * LOOP_SPAN * METER + speed * (LOOP_LEAD + LOOP_TAIL)
+    if (exit === 'corkscrew') return corkscrewLength(speed, turns)
+    if (exit === 'loop') return LOOP_RADIUS.max * LOOP_SPAN * turns * METER + speed * (LOOP_LEAD + LOOP_TAIL)
     return calm * (exit === 'board' ? BOARD_GAP : WIDE_GAP)
   }
 
@@ -592,13 +613,13 @@ export class Course {
     return { start: end - speed * 0.4, clear: end + speed * 0.75 }
   }
 
-  /** A rail that she jumps onto, flat at first and then once around. */
+  /** A rail that she jumps onto, flat at first and then around. */
   private layLoop(last: Deck, y: number, { speed }: Tempo): { start: number; clear: number } {
-    const from = last.end + speed * RAIL_START, start = last.end + speed * LOOP_LEAD, top = Math.min(this.y, y) - RAIL_TOP, lane = this.line, { golden } = last
-    const radius = clamp(speed / METER * LOOP_TIME / (2 * Math.PI), LOOP_RADIUS.min, LOOP_RADIUS.max), end = start + radius * LOOP_SPAN * METER
+    const from = last.end + speed * RAIL_START, start = last.end + speed * LOOP_LEAD, top = Math.min(this.y, y) - RAIL_TOP, lane = this.line, { golden } = last, { turns } = this.winding
+    const radius = clamp(speed / METER * LOOP_TIME / (2 * Math.PI), LOOP_RADIUS.min, LOOP_RADIUS.max), end = start + radius * LOOP_SPAN * turns * METER
     this.shiftLine()
     const side = this.line > lane ? 1 : -1, next = end + speed * LOOP_TAIL
-    this.loops.push({ start, end, from: top, to: top, radius, side, shape: 'loop', turns: 1, lane, golden })
+    this.loops.push({ start, end, from: top, to: top, radius, side, shape: 'loop', turns, lane, golden })
     this.rails.push({ start: from, end: start, y: top, lane, joins: 'end', golden }, { start: end, end: next + RAIL_OVER, y: top, lane: this.line, joins: 'start', golden })
     this.trail(last.end - speed * 0.1, from + speed * 0.29, this.y - 140, top - 103, 86, 5, lane)
     this.trail(from + speed * 0.55, start - speed * 0.1, top - 63, top - 63, 0, 4, lane)
@@ -608,17 +629,12 @@ export class Course {
   /** Winds out over the water, up or down. */
   private layHelix(last: Deck, y: number, { speed }: Tempo): { start: number; clear: number } {
     const start = last.end, end = start + HELIX.span * METER
-    this.loops.push({ start, end, from: this.y, to: y, radius: HELIX.radius, side: -1, shape: 'helix', turns: this.winding!.turns, lane: 0, golden: last.golden })
+    this.loops.push({ start, end, from: this.y, to: y, radius: HELIX.radius, side: -1, shape: 'helix', turns: this.winding.turns, lane: 0, golden: last.golden })
     return this.comeOut(end, y, speed)
   }
 
-  private corkscrewSize({ speed }: Tempo): { turns: number; length: number } {
-    const { from, to } = CORKSCREW.twice, turns = speed / METER > from && speed / METER < to ? 2 : 1
-    return { turns, length: Math.min(speed * CORKSCREW.time, CORKSCREW.longest * METER) * turns }
-  }
-
   private layCorkscrew(last: Deck, y: number, tempo: Tempo): { start: number; clear: number } {
-    const start = last.end, { turns, length } = this.corkscrewSize(tempo), end = start + length
+    const start = last.end, { turns } = this.winding, end = start + corkscrewLength(tempo.speed, turns)
     this.loops.push({ start, end, from: this.y, to: y, radius: CORKSCREW.radius, side: this.random() < 0.5 ? -1 : 1, shape: 'corkscrew', turns, lane: 0, golden: last.golden })
     return this.comeOut(end, y, tempo.speed)
   }
@@ -649,7 +665,9 @@ export class Course {
     // Down in good time, or she would come over the top of the tunnel.
     if (level > 55 && room < dive + speed * LANDFALL) return this.slope(cursor, dive, -level) + rest
     if (this.begins(cursor)) return cursor
-    const above = this.ceiling(cursor) - level, first = id === FIRST.hill
+    // A hill before a helix leaves it the height for two turns.
+    const climbs = (INTRODUCED[id] === 'helix' || this.late.includes('helix')) && this.venueAt(cursor) === 'pier'
+    const above = this.ceiling(cursor) - (climbs ? HELIX.height * 2 : 0) - level, first = id === FIRST.hill
     // One hill for every deck, because up and down in quick succession only throws the camera about.
     if (id < FIRST.hill || this.slopes.length > 0 || (!first && this.random() > HILLY)) return cursor
     const climb = speed * CLIMB.time, kind = this.random()

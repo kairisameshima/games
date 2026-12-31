@@ -1029,7 +1029,7 @@ export const BERT = pose({
   R: { swing: 40, out: 104, elbow: 12 },
 }, BOARD_STANCE)
 /** Laid out behind the sliding board with long legs, the back hand on the road. */
-const LAYBACK = pose({
+export const LAYBACK = pose({
   hipX: 0, hipY: -0.68, hipZ: 0.52, hipPitch: -50, hipYaw: 6, spinePitch: -24, spineYaw: -16, spineRoll: -9, headPitch: 34, headYaw: -4,
   L: { swing: 62, out: 46, elbow: 10, wrist: -14, fist: 8, footX: 0.215, footZ: 0, footYaw: 14, knee: 10 },
   R: { swing: -90, out: 38, elbow: 0, wrist: -50, fist: 0, footX: 0.215, footZ: 0, footYaw: 8, knee: 10 },

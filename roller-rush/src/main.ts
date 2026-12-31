@@ -79,6 +79,8 @@ const hints: Record<Crash, string> = {
 const tricks: Partial<Record<Cue, string>> = {
   grind: 'Rail grind!', launch: 'Big air!', shield: 'Shield up!', save: 'Saved!', hop: 'Rail hop!', ride: 'Wall ride!', bounce: 'Bounce!', slam: 'Power slam!', smash: 'Smash!', mega: 'Mega jump!', loop: 'Loop the loop!', helix: 'Helix!', corkscrew: 'Corkscrew!', edge: 'Last second!',
 }
+/** The same for those that go round twice. */
+const doubles: Partial<Record<Cue, string>> = { loop: 'Double loop!', helix: 'Double helix!', corkscrew: 'Double corkscrew!' }
 
 const canvas = element<HTMLCanvasElement>('canvas')
 const play = element<HTMLButtonElement>('#play')
@@ -802,7 +804,7 @@ function step(): void {
     else if (cue === 'perfect') hud.perfect(`${view.linked ? '' : 'Perfect '}${view.style.name}${inRow}`)
     else if (cue === 'good') hud.trick(`Good${inRow}`)
     else if (cue === 'flip') hud.trick(worth(view.trickName, cue))
-    else if (tricks[cue]) hud.trick(worth(tricks[cue]!, cue))
+    else if (tricks[cue]) hud.trick(worth((run.loop?.turns === 2 && doubles[cue]) || tricks[cue]!, cue))
   }
   run.events.length = 0
   if (run.chill) return

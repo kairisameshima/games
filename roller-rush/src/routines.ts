@@ -1,7 +1,7 @@
 import type { Figure, Passage, Routine, Turns } from './chain.ts'
 import type { Shape } from './course.ts'
 import {
-  BERT, BOARD_FLIP_POSE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, BUTTERFLY, DUCK, FLYING, FROG, GRAB, HIGH, INDY, INVERT, JAPAN, MANUAL, MELON, METHOD, mix, NOSE_MANUAL, NOSEBONE, PENCIL, PIKE, pose, ROCKET, SPIRE, SPLIT, SPREAD, STALEFISH,
+  BERT, BOARD_FLIP_POSE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, BUTTERFLY, DUCK, FLYING, FROG, GRAB, HIGH, INDY, INVERT, JAPAN, LAYBACK, MANUAL, MELON, METHOD, mix, NOSE_MANUAL, NOSEBONE, PENCIL, PIKE, pose, ROCKET, SPIRE, SPLIT, SPREAD, STALEFISH,
   STRADDLE, STYLES, TAILGRAB, TUCK, ULTIMATES, type Pose, type Style,
 } from './moves.ts'
 import type { Stage } from './run.ts'
@@ -66,25 +66,28 @@ const ON_DECK: readonly Routine[] = [
   {
     links: [
       { figure: from('wall', 'spiral'), by: AXEL }, { figure: from('rail', 'biellmann'), by: PIROUETTE }, { figure: figure('shoot the duck', DUCK), by: SIT_SPIN }, { figure: SPREAD_EAGLE, by: HOP_CORK },
-      { figure: from('rail', 'superstar'), by: HOP_BACK }, { figure: from('slide', 'hydroblade'), by: SIT_SPIN },
+      { figure: from('rail', 'superstar'), by: HOP_BACK }, { figure: from('slide', 'hydroblade'), by: SIT_SPIN }, { figure: from('wall', 'layback'), by: HOP_WHEEL }, { figure: from('rail', 'fishbrain'), by: PIROUETTE },
     ], out: AXEL, round: true,
   },
   {
     links: [
       { figure: SPREAD_EAGLE, by: PIROUETTE }, { figure: from('wall', 'spiral'), by: HOP_FRONT }, { figure: HANDSTAND, by: WALKOVER }, { figure: from('rail', 'superstar'), by: WALKOVER },
-      { figure: from('rail', 'biellmann'), by: PIROUETTE }, { figure: from('wall', 'layback'), by: HOP_WHEEL },
+      { figure: from('rail', 'biellmann'), by: PIROUETTE }, { figure: from('wall', 'layback'), by: HOP_WHEEL }, { figure: figure('shoot the duck', DUCK), by: HOP_BACK }, { figure: from('slide', 'hydroblade'), by: SIT_SPIN },
     ], out: PIROUETTE, round: true,
   },
 ]
+// On the rail of a loop she stands on one skate. There is enough for one that goes round twice.
 const ON_RAIL: readonly Routine[] = [
   {
     links: [
-      { figure: from('rail', 'arabesque'), by: AXEL }, { figure: from('rail', 'shoot the duck'), by: HOP_BACK }, { figure: from('rail', 'biellmann'), by: PIROUETTE },
+      { figure: from('rail', 'arabesque'), by: AXEL }, { figure: from('rail', 'shoot the duck'), by: HOP_BACK }, { figure: from('rail', 'biellmann'), by: PIROUETTE }, { figure: from('rail', 'fishbrain'), by: SIT_SPIN },
+      { figure: from('rail', 'superstar'), by: HOP_WHEEL }, { figure: from('rail', 'one foot'), by: HOP_CORK },
     ], out: AXEL, round: true,
   },
   {
     links: [
-      { figure: from('rail', 'one foot'), by: PIROUETTE }, { figure: HANDSTAND, by: WALKOVER }, { figure: from('rail', 'superstar'), by: WALKOVER },
+      { figure: from('rail', 'one foot'), by: PIROUETTE }, { figure: HANDSTAND, by: WALKOVER }, { figure: from('rail', 'superstar'), by: WALKOVER }, { figure: from('rail', 'shoot the duck'), by: SIT_SPIN },
+      { figure: from('rail', 'biellmann'), by: HOP_BACK }, { figure: from('rail', 'fishbrain'), by: HOP_CORK },
     ], out: HOP_WHEEL, round: true,
   },
 ]
@@ -128,13 +131,13 @@ const BOARD_CURVES: readonly Routine[] = [
   {
     links: [
       { figure: figure('manual', MANUAL), by: PIVOT }, { figure: low('indy', INDY), by: POP_TRE_FLIP }, { figure: figure('nose manual', NOSE_MANUAL), by: POP_BACK }, { figure: figure('bert', BERT), by: PIVOT },
-      { figure: low('stalefish', STALEFISH), by: POP_CORK },
+      { figure: low('stalefish', STALEFISH), by: POP_CORK }, { figure: low('melon', MELON), by: POP_KICKFLIP }, { figure: figure('layback', LAYBACK), by: PIVOT },
     ], out: POP_KICKFLIP, round: true,
   },
   {
     links: [
       { figure: low('indy', INDY), by: POP_KICKFLIP }, { figure: { ...figure('invert', INVERT, INVERTED), plant: true }, by: HANDPLANT }, { figure: figure('manual', MANUAL), by: HANDPLANT },
-      { figure: low('stalefish', STALEFISH), by: POP_TRE_FLIP }, { figure: figure('bert', BERT), by: PIVOT },
+      { figure: low('stalefish', STALEFISH), by: POP_TRE_FLIP }, { figure: figure('bert', BERT), by: PIVOT }, { figure: low('melon', MELON), by: POP_CORK }, { figure: figure('nose manual', NOSE_MANUAL), by: POP_BACK },
     ], out: PIVOT, round: true,
   },
 ]

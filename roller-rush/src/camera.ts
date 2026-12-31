@@ -24,6 +24,8 @@ const RIDE_LEAN = 0.23
 const LOOP_RIDE = { behind: { wide: 4.2, close: 2.9, low: 2.3 }, above: { wide: 2.2, close: 1.45, low: 0.85 }, fov: 68 } as const
 /** Metres in which it goes over to that, and back. */
 const LOOP_BLEND = 4
+/** A loop is so tight at its top that the same length of track would bring it twice as close to her there. The share by which it keeps further back, and radians behind the top at which that is most. */
+const LOOP_TOP = { further: 1, late: 0.7 }
 /** Metres ahead at which it looks on a slope, and the share of the slope behind her by which it stands higher or lower. */
 const SLOPE_AHEAD = 3
 /** How fast it makes up for hills, and the most metres that it lags behind there. */
@@ -355,7 +357,8 @@ export class ChaseCamera {
   private rideAlong({ loop, angle }: { loop: Loop; angle: number }, performer: Performer, portrait: number): boolean {
     const full = loopLength(loop), pace = loopPace(loop), { spot } = this
     const ride = ({ wide, close, low }: Record<Angle, number>): number => lerp(wide, lerp(close, low, eased(this.lowering)), eased(this.closing))
-    const last = angle - (ride(LOOP_RIDE.behind) + 0.8 * portrait) / pace, blend = LOOP_BLEND / pace
+    const top = loop.shape === 'loop' ? ((1 - Math.cos(Math.min(angle, full) - LOOP_TOP.late)) / 2) ** 2 : 0
+    const last = angle - (ride(LOOP_RIDE.behind) + 0.8 * portrait) * (1 + LOOP_TOP.further * top) / pace, blend = LOOP_BLEND / pace
     // On the flat in front of the loop and behind it, it is where it would be anyway.
     this.rideShare = Math.min(smoothstep(angle, 0, blend), 1 - smoothstep(last, full, full + blend))
     if (last > full + blend) return false
