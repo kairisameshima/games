@@ -13,9 +13,13 @@ type State = 'ready' | 'loading' | 'failed'
 export class Venues {
   readonly root = element('#venues')
   private readonly buttons = new Map<Venue, HTMLButtonElement>()
+  private readonly badge = document.createElement('i')
+  private song?: { venue: Venue; title: string; position: string }
 
   /** `pick` is called with the place the player chose, loaded or not: picking a place that failed tries it again. */
   constructor(shown: Venue, pick: (venue: Venue) => void) {
+    this.badge.setAttribute('aria-hidden', 'true')
+    this.badge.innerHTML = '<svg><use href="#note"/></svg><b></b><svg><use href="#go"/></svg>'
     for (const venue of VENUES) {
       const button = document.createElement('button')
       button.className = 'venue'
@@ -33,6 +37,32 @@ export class Venues {
   /** Marks the place that is chosen for the next run. */
   select(venue: Venue): void {
     for (const [v, button] of this.buttons) button.setAttribute('aria-pressed', String(v === venue))
+    this.buttons.get(venue)!.append(this.badge)
+    this.label()
+  }
+
+  music(enabled: boolean): void {
+    this.badge.hidden = !enabled
+    this.label()
+  }
+
+  playing(venue: Venue, title: string, position: string): void {
+    this.song = { venue, title, position }
+    this.label()
+  }
+
+  private label(): void {
+    for (const [place, button] of this.buttons) {
+      if (!this.badge.hidden && button === this.badge.parentElement) {
+        const song = this.song?.venue === place ? this.song : null
+        this.badge.querySelector('b')!.textContent = song?.position ?? ''
+        button.title = song ? `${song.title} · Play next song` : 'Play music'
+        button.setAttribute('aria-description', button.title)
+      } else {
+        button.removeAttribute('title')
+        button.removeAttribute('aria-description')
+      }
+    }
   }
 
   /** The state a place arrived in, or failed to. */

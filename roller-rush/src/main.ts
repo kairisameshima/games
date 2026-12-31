@@ -168,7 +168,7 @@ let venue: Venue = VENUES.find(name => name === recall('venue')) ?? VENUES[0]
 hasten()
 const arriving = ChaseView.load(canvas, career.worn, venue, career.ride)
 const sounds = new Sounds()
-const music = new Music(sounds.context)
+const music = new Music(sounds.context, (place, title, position) => venues.playing(place, title, position))
 const coach = new Coach(recall('coach'))
 const hud = new Hud(coach)
 const scores = new Scores(recall('scores'))
@@ -240,6 +240,7 @@ function updateBest(): void {
 function updateSound(): void {
   audio.querySelector('use')!.setAttribute('href', sounds.muted ? '#mute' : '#sound')
   audio.setAttribute('aria-label', sounds.muted ? 'Enable sound' : 'Mute sound')
+  venues.music(!!sounds.context && musical && !sounds.muted)
 }
 
 async function switchFullScreen(): Promise<void> {
@@ -264,6 +265,7 @@ function switchMusic(): void {
   musical = !musical
   save('music', musical ? 'on' : 'off')
   tunes.setAttribute('aria-checked', String(musical))
+  updateSound()
 }
 
 function switchUltimates(): void {
@@ -427,7 +429,13 @@ async function draw(covered: boolean): Promise<void> {
 
 /** Chooses the place where runs begin. Until its files are here, the start button waits for them, and the player may still choose another. */
 async function pickVenue(next: Venue): Promise<void> {
-  if (mode !== 'ready' || next === (heading ?? venue)) return
+  if (mode !== 'ready' || next === heading) return
+  if (!heading && next === venue) {
+    if (!musical || sounds.muted) return
+    sounds.unlock()
+    music.skip()
+    return
+  }
   sounds.unlock()
   sounds.swish()
   heading = next === venue ? null : next
@@ -526,6 +534,8 @@ function letGo(): void {
 }
 
 function launch(): void {
+  // A retry gets a different song. Starting from the title keeps the player's selection.
+  if (mode === 'over' || mode === 'paused') music.skip()
   // Behind the title the same world has usually been on screen for a while.
   if (!settled || !view.arrival.here) hold()
   previousBestScore = scores.best
@@ -978,7 +988,7 @@ function tick(now: number): void {
   if (mode !== 'playing') view.arrival.check(now, passed * 1000)
   const { venue: around, tunnel } = view.whereabouts(run)
   sounds.surround(around, tunnel)
-  const loudness = sounds.muted || !musical ? 0 : ultimate.active ? MUSIC_HELD : tunnel || mode === 'over' || mode === 'crashed' ? MUSIC_BEHIND : 1
+  const loudness = !sounds.audible || !musical ? 0 : ultimate.active ? MUSIC_HELD : tunnel || mode === 'over' || mode === 'crashed' ? MUSIC_BEHIND : 1
   music.follow(around, loudness, tunnel ? VENUES[(VENUES.indexOf(around) + 1) % VENUES.length] : undefined)
 }
 
