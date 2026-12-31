@@ -8,8 +8,9 @@ import { Chain } from '../src/chain.ts'
 import { holdAt, measure, type Grip } from '../src/grip.ts'
 import { Body } from '../src/motion.ts'
 import { SIDES } from '../src/rig.ts'
-import { ROUTINES } from '../src/routines.ts'
 import { VENUES } from '../src/route.ts'
+import { ROUTINES } from '../src/routines.ts'
+import { ABOVE_HOLD, halfway } from '../src/runner.ts'
 import { DECK_HEIGHT } from '../src/skateboard.ts'
 import { cadence, contact, sprint } from '../src/sprint.ts'
 import { fitting, HIGHEST, VAULTS } from '../src/vaults.ts'
@@ -24,7 +25,7 @@ async function obstacles(): Promise<Map<string, Grip>> {
     const bytes = readFileSync(new URL(`../src/assets/${file}.glb`, import.meta.url))
     const { scene } = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '')
     for (const node of scene.children) {
-      if (!/(^|_)(barrier_(a|b|wide)|mover)$/.test(node.name)) continue
+      if (!/(^|_)(barrier_([a-z]|wide)|mover)$/.test(node.name)) continue
       // Where a model lies on the sheet of its artist means nothing.
       node.position.set(0, 0, 0)
       node.updateMatrixWorld(true)
@@ -57,6 +58,21 @@ test('her hands find a hold on everything that is in her way in every place, unl
   }
   assert.deepEqual([...used].sort(), VAULTS.map(({ name }) => name).sort(), 'and every vault has something that it is good for')
   assert.equal(fitting([...all.values()][0], 0.05, 0.05).length, 0, 'a hop that is over at once is too short for any')
+})
+
+test('with her hands on it, nothing of her is inside of what she vaults', () => {
+  const body = new Body(skeleton(), true), at = new T.Vector3()
+  for (const vault of VAULTS) {
+    body.solve(vault.over, 0, 0)
+    const hand = vault.hands.L === undefined ? 'R' : 'L', { y, z } = halfway(new T.Vector3().copy(body.rig.position(`arm${hand}`)), vault)
+    for (const [joint, radius] of [['hips', 0.1], ['spine', 0.09], ['shinL', 0.05], ['shinR', 0.05], ['footL', 0.05], ['footR', 0.05]] as const) {
+      halfway(at.copy(body.rig.position(joint)), vault)
+      // Legs to both sides of something narrow may hang down, and so may whatever has passed it or is yet to come.
+      if (Math.abs(at.z - z) > 0.3 || Math.abs(at.x) > (vault.needs.to ?? Infinity) / 2) continue
+      const free = at.y - radius - (y - ABOVE_HOLD)
+      assert.ok(free > -0.02, `${vault.name}: ${joint} is ${(-free * 100).toFixed(0)} cm inside of it`)
+    }
+  }
 })
 
 test('a foot that is on the ground stays where it is, at any speed', () => {

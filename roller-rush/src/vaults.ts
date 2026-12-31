@@ -67,13 +67,13 @@ export const VAULTS: readonly Vault[] = [
     finish: { name: 'dash gainer', turn: 'back', pose: TUCK },
     reach: pose({
       hipY: 0.03, hipPitch: -8, hipYaw: 8, spinePitch: 6, headPitch: -4,
-      L: { footX: 0.08, footY: 0.5, footZ: -0.36, footPitch: -4, knee: 4, swing: 20, out: 40, elbow: 36, fist: 6, wrist: 10 },
-      R: { footX: 0.09, footY: 0.66, footZ: -0.62, footPitch: -14, knee: 2, swing: 34, out: 46, elbow: 30, fist: 6, wrist: 10 },
+      L: { footX: 0.08, footY: 0.8, footZ: -0.42, footPitch: -4, knee: 4, swing: 20, out: 40, elbow: 36, fist: 6, wrist: 10 },
+      R: { footX: 0.09, footY: 0.92, footZ: -0.62, footPitch: -14, knee: 2, swing: 34, out: 46, elbow: 30, fist: 6, wrist: 10 },
     }),
     over: pose({
-      hipY: 0.0, hipPitch: -44, spinePitch: 6, headPitch: 30,
-      L: { footX: 0.09, footY: 0.98, footZ: -0.68, footPitch: -24, knee: 0, swing: -26, out: 16, elbow: 4, wrist: 60, fist: 0, shrug: 12 },
-      R: { footX: 0.09, footY: 1.05, footZ: -0.7, footPitch: -24, knee: 0, swing: -26, out: 16, elbow: 4, wrist: 60, fist: 0, shrug: 12 },
+      hipY: 0.0, hipPitch: -54, spinePitch: 6, headPitch: 38,
+      L: { footX: 0.09, footY: 0.93, footZ: -0.62, footPitch: -24, knee: 0, swing: -34, out: 16, elbow: 4, wrist: 60, fist: 0, shrug: 12 },
+      R: { footX: 0.09, footY: 0.98, footZ: -0.66, footPitch: -24, knee: 0, swing: -34, out: 16, elbow: 4, wrist: 60, fist: 0, shrug: 12 },
     }),
     leave: pose({
       hipY: 0.03, hipPitch: 4, spinePitch: 8, headPitch: -8,
@@ -110,7 +110,7 @@ export const VAULTS: readonly Vault[] = [
       R: { footX: 0.24, footY: 0.62, footZ: -0.5, footPitch: 4, knee: 6, swing: 30, out: 76, elbow: 26, fist: 8, wrist: -12 },
     }),
     over: pose({
-      hipX: 0.12, hipY: 0.02, hipPitch: -30, hipYaw: 34, hipRoll: 22, spinePitch: 10, spineRoll: 12, headPitch: 18, headYaw: -20, headRoll: -10,
+      hipX: 0.12, hipY: 0.02, hipPitch: -36, hipYaw: 34, hipRoll: 24, spinePitch: 10, spineRoll: 12, headPitch: 22, headYaw: -20, headRoll: -10,
       L: { footX: -0.24, footY: 0.92, footZ: -0.62, footPitch: 0, knee: 0, swing: -18, out: 14, elbow: 6, wrist: 56, fist: 0, shrug: 12 },
       R: { footX: 0.44, footY: 1.08, footZ: -0.58, footPitch: -6, footYaw: 20, knee: 8, swing: 46, out: 96, elbow: 16, fist: 6, wrist: -14, shrug: 8 },
     }),
@@ -130,8 +130,8 @@ export const VAULTS: readonly Vault[] = [
       R: { footX: 0.1, footY: 0.56, footZ: -0.1, footPitch: 24, knee: 14, swing: 30, out: 44, elbow: 34, wrist: 30, fist: 0 },
     }),
     over: pose({
-      hipY: 0.04, hipPitch: 34, spinePitch: 24, headPitch: -34,
-      both: { footX: 0.12, footY: 0.86, footZ: 0.02, footPitch: 34, knee: 16, swing: 46, out: 16, elbow: 10, wrist: 60, fist: 0, shrug: 12 },
+      hipY: 0.04, hipPitch: 58, spinePitch: 34, headPitch: -62,
+      both: { footX: 0.12, footY: 0.92, footZ: 0.12, footPitch: 44, knee: 24, swing: 84, out: 8, elbow: 10, wrist: 60, fist: 0, shrug: 12 },
     }),
     leave: pose({
       hipY: 0.03, hipPitch: 8, spinePitch: 8, spineYaw: 16, headPitch: -10, headYaw: 20,

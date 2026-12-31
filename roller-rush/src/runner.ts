@@ -20,12 +20,16 @@ const BALL_CENTRE = new T.Vector3(0, 0.74, -0.1)
 const CENTRE = new T.Vector3(0, 0.92, 0)
 /** Speeds in metres per second between which an easy run becomes a sprint. */
 const SPRINTS = { from: 4, until: 13 }
+/** How she gets past each kind of thing. */
+const WAYS: Readonly<Record<Hazard['kind'], 'over' | 'under' | 'through' | 'beside'>> = { barrier: 'over', gate: 'under', stack: 'through', wall: 'beside' }
 /** Seconds ahead in which she looks for boxes when she begins to slide. */
 const SLIDE_SIGHT = 0.8
 /** Seconds in which she leaves the path of a vault that comes to nothing. */
 const LETS_GO = 0.12
-/** Metres from a shoulder at which a hand begins to reach for its hold, and at which it is there, and from the hold up to her shoulder when she is right above it. */
-const REACHES = { from: 0.72, there: 0.46, above: 0.35 }
+/** Metres from a shoulder at which a hand begins to reach for its hold, and at which it is there. */
+const REACHES = { from: 0.72, there: 0.46 }
+/** Metres from a hold up to her shoulder when she is right above it. */
+export const ABOVE_HOLD = 0.35
 /** Least seconds for one more turn on the way down, and the share of that way after which it is over. */
 const FINISH_TIME = 0.24
 const FINISHED = 0.92
@@ -48,6 +52,13 @@ type Vaulting = {
   dropped: boolean
   /** How far she was on the way down when she began to turn once more, if she does. */
   turns: number | null
+}
+
+/** Where a point of her body is while her hands are on the thing, seen from below her and ahead, after whatever turn the vault takes there. */
+export function halfway(point: T.Vector3, { turn }: Vault): T.Vector3 {
+  if (turn) point.z = 2 * CENTRE.z - point.z
+  if (turn === 'over') point.y = 2 * CENTRE.y - point.y
+  return point
 }
 
 /** What she does on foot, wherever that takes more than a pose: steps that grip, vaults and rolls that leave the path of the run, and hands that hold on to things. */
@@ -115,7 +126,7 @@ export class Runner {
 
   /** The next way to slide. Into boxes she goes feet first. */
   private slideOn({ course, x, speed, targetLane }: Run): void {
-    const boxes = course.hazards.some(h => h.kind === 'stack' && h.x > x && h.x < x + speed * SLIDE_SIGHT && Math.abs(h.lane - targetLane) < (h.span + 1) / 2)
+    const boxes = course.hazards.some(h => WAYS[h.kind] === 'through' && h.x > x && h.x < x + speed * SLIDE_SIGHT && Math.abs(h.lane - targetLane) < (h.span + 1) / 2)
     do this.slides++
     while (boxes && !SLIDES[this.slides % SLIDES.length].kicks)
   }
@@ -156,7 +167,7 @@ export class Runner {
   /** The vault for this leap, if there is something in the way that one of them fits. */
   private over(run: Run, left: number, body: Body): Vaulting | null {
     const { speed, x, y, vy, targetLane } = run, end = x + left * speed
-    const hazard = run.course.hazards.find(h => h.kind === 'barrier' && h.x > x && h.x < end && Math.abs(targetLane - h.lane) < h.span / 2 + 0.06), grip = hazard && this.gripOf(hazard)
+    const hazard = run.course.hazards.find(h => WAYS[h.kind] === 'over' && h.x > x && h.x < end && Math.abs(targetLane - h.lane) < h.span / 2 + 0.06), grip = hazard && this.gripOf(hazard)
     if (!hazard || !grip) return null
     // Straight out of a roll one more turn would be a mess.
     const seconds = (hazard.x - x) / speed, able = fitting(grip, seconds, left - seconds).filter(({ turn }) => !turn || this.rolled === 1)
@@ -171,10 +182,8 @@ export class Runner {
       if (aside === undefined) continue
       const hold = holdAt(grip, side * aside)
       holds[hand] = new T.Vector3(center(s) + across * LANE_WIDTH + hold.x, -hazard.y / HEIGHT + hold.y, hold.z - s)
-      const shoulder = spot.copy(body.rig.position(`arm${side > 0 ? hand : hand === 'L' ? 'R' : 'L'}`))
-      if (vault.turn) shoulder.z = 2 * CENTRE.z - shoulder.z
-      if (vault.turn === 'over') shoulder.y = 2 * CENTRE.y - shoulder.y
-      height += hold.y + REACHES.above - shoulder.y
+      const shoulder = halfway(spot.copy(body.rig.position(`arm${side > 0 ? hand : hand === 'L' ? 'R' : 'L'}`)), vault)
+      height += hold.y + ABOVE_HOLD - shoulder.y
       deep += hold.z - shoulder.z
       hands++
     }

@@ -17,18 +17,22 @@ const REACH = { half: 0.48, step: 0.08, deep: 0.5, high: 1.05 }
 /** Share of the highest hold down to which the others count as the same surface. */
 const LEVEL = 0.8
 
+const UP = new T.Vector3(0, 1, 0)
 const corners = [new T.Vector3(), new T.Vector3(), new T.Vector3()]
 const cut = new T.Vector3()
 
-/** Measures a model from the geometries that it is made of. */
-export function measure(geometries: readonly T.BufferGeometry[]): Grip {
+/** Measures a model from the geometries that it is made of, as it stands there when it is turned by `yaw` radians. */
+export function measure(geometries: readonly T.BufferGeometry[], yaw = 0): Grip {
   const count = Math.round(2 * REACH.half / REACH.step) + 1
   const holds = Array.from({ length: count }, (_, i) => new T.Vector3(-REACH.half + i * REACH.step, 0, 0))
   let crest = 0
   for (const geometry of geometries) {
     const at = geometry.getAttribute('position'), { index } = geometry, total = index ? index.count : at.count
     for (let i = 0; i < total; i += 3) {
-      for (const [k, corner] of corners.entries()) corner.fromBufferAttribute(at, index ? index.getX(i + k) : i + k)
+      for (const [k, corner] of corners.entries()) {
+        corner.fromBufferAttribute(at, index ? index.getX(i + k) : i + k)
+        if (yaw) corner.applyAxisAngle(UP, yaw)
+      }
       const least = Math.min(corners[0].x, corners[1].x, corners[2].x), most = Math.max(corners[0].x, corners[1].x, corners[2].x)
       for (const hold of holds) {
         if (hold.x < least || hold.x > most) continue

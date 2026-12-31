@@ -330,6 +330,7 @@ export const GOLDEN = new T.Color(1, 1, 0)
 
 /** One asset drawn many times. Copies beyond the shadow range go to a second batch that skips the shadow passes. */
 export class Stamp {
+  readonly asset: Asset
   /** Place of the model in the one that it is a part of. */
   readonly origin: T.Vector3
   private readonly near: T.InstancedMesh[]
@@ -339,6 +340,7 @@ export class Stamp {
 
   /** A tinted stamp takes a colour with every copy. */
   constructor(asset: Asset, capacity: number, group: T.Object3D, { shadows = true, tinted = false } = {}) {
+    this.asset = asset
     this.origin = asset.origin
     const batch = (casts: boolean): T.InstancedMesh[] => asset.parts.map(({ geometry, detail, distant, skin }) => {
       const mesh = new T.InstancedMesh(casts || !shadows ? geometry : distant, tinted ? skin.tinted : skin.instanced, capacity)
@@ -475,6 +477,11 @@ export class Kit {
     // Top-level placement is only the artist's contact-sheet layout.
     if (parts.length) this.assets.set(node.name, { name: node.name, parts, origin: top ? new T.Vector3() : node.position.clone(), data: node.userData })
     for (const child of node.children) if (child.userData.name) this.take(child, solid, false)
+  }
+
+  /** Names of all models that match, in the order of the alphabet. */
+  named(pattern: RegExp): string[] {
+    return [...this.assets.keys()].filter(name => pattern.test(name)).sort()
   }
 
   asset(name: string): Asset {

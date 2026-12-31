@@ -9,16 +9,23 @@ import type { Cue, Run } from './run.ts'
 
 /** Most copies that can be in sight, by role. Every place has its own model for each. */
 const LIMITS = {
-  barrier_a: 16, barrier_b: 16, barrier_wide: 16, gate_a: 16, gate_wide: 16, wall_a: 24, wall_b: 24, stack: 24,
+  barrier_wide: 16, gate_wide: 16, stack: 24,
   arch: 1, crawl: 32, crawl_front: 8, pad_rim: 12, pad_skin: 12, board: 40, board_end: 8, mover: 8, mover_left: 8, mover_right: 8,
 } as const
+/**
+ * Things of which a place has as many different ones as it likes, and the most copies of each. Their models are named after the kind and a letter, like `school_barrier_a`.
+ * To add one, add such a model to the file of the place. It is found by its name, stands on the track from then on, and on foot she knows how to get over it.
+ */
+const KINDS = { barrier: 16, gate: 16, wall: 24 } as const
 type Piece = keyof typeof LIMITS
-type Set = Readonly<Record<Piece, Stamp>>
+type Kind = keyof typeof KINDS
+/** What a place puts on the track. */
+type Set = Readonly<Record<Piece, Stamp> & Record<Kind, readonly Stamp[]>>
 /** Those that move are placed in every frame, all others only when the course changes. */
 const MOVING: readonly Piece[] = ['pad_skin', 'mover', 'mover_left', 'mover_right']
 /** Files of every place. The first obstacles of the boardwalk are older and have no prefix. */
 const SIGNS: Readonly<Record<Venue, readonly string[]>> = { pier: ['gadgets_pier_signs'], school: ['gadgets_school_signs'], aquarium: ['gadgets_aquarium_signs'], brooklyn: ['gadgets_brooklyn_signs'] }
-const OLD: ReadonlySet<Piece> = new Set(['arch', 'barrier_a', 'barrier_b', 'barrier_wide', 'gate_a', 'gate_wide', 'wall_a', 'wall_b'])
+const OLD: ReadonlySet<Piece> = new Set(['arch', 'barrier_wide', 'gate_wide'])
 
 /** Metres from the start to the gate over it. */
 const ARCH = 23
@@ -43,17 +50,19 @@ const REFRESH = 20
 const UP = new T.Vector3(0, 1, 0)
 const SIDE = new T.Vector3(1, 0, 0)
 
-function pieceOf(h: Hazard): Piece {
-  const odd = Math.floor(h.x) % 2 === 1
-  if (h.kind === 'stack') return 'stack'
+/** What a hazard looks like in a place. Which one of its kind it is follows from where it stands. */
+function stampOf({ kind, span, x, lane, from }: Hazard, set: Set): Stamp {
+  if (from !== undefined) return set.mover
+  if (kind === 'stack') return set.stack
+  if (span === 3) return kind === 'gate' ? set.gate_wide : set.barrier_wide
   // Two walls that stand side by side never look the same.
-  if (h.kind === 'wall') return (Math.floor(h.x) + h.lane) % 2 ? 'wall_a' : 'wall_b'
-  if (h.span === 3) return h.kind === 'gate' ? 'gate_wide' : 'barrier_wide'
-  return h.kind === 'gate' ? 'gate_a' : odd ? 'barrier_a' : 'barrier_b'
+  const all = set[kind], at = Math.floor(x) + 1 + (kind === 'wall' ? lane : 0)
+  return all[(at % all.length + all.length) % all.length]
 }
 
-function modelOf(venue: Venue, piece: Piece): string {
-  return venue === 'pier' && OLD.has(piece) ? piece : `${venue}_${piece}`
+/** Radians by which a mover is turned toward its lane. */
+function facing({ lane, from }: Hazard): number {
+  return from === undefined ? 0 : Math.sign(lane - from) * Math.PI / 2
 }
 
 /** Everything that stands on the track or beside it: what is in her way, and what throws or carries her. */
@@ -61,6 +70,9 @@ export class Gadgets {
   readonly root = new T.Group()
   private readonly kit: Kit
   private readonly sets = new Map<Venue, Set>()
+  /** All stamps of all places: those that stay where they are until the course changes, and those that are placed in every frame. */
+  private readonly standing: Stamp[] = []
+  private readonly moving: Stamp[] = []
   private readonly debris = new Map<Venue, Debris>()
   /** What her hands find on the models, measured when it is needed first. */
   private readonly grips = new Map<string, Grip>()
@@ -81,18 +93,25 @@ export class Gadgets {
     await this.kit.add([`gadgets_${venue}`], SIGNS[venue])
     // A place that failed to load is asked for again, and its gadgets may be here already.
     if (this.sets.has(venue)) return
-    const stamps = {} as Record<Piece, Stamp>
-    for (const piece of Object.keys(LIMITS) as Piece[]) stamps[piece] = new Stamp(this.kit.asset(modelOf(venue, piece)), LIMITS[piece], this.root, { tinted: true })
-    this.sets.set(venue, stamps)
+    const set = {} as Record<Piece, Stamp> & Record<Kind, readonly Stamp[]>, stamp = (model: string, limit: number): Stamp => new Stamp(this.kit.asset(model), limit, this.root, { tinted: true })
+    for (const piece of Object.keys(LIMITS) as Piece[]) {
+      set[piece] = stamp(venue === 'pier' && OLD.has(piece) ? piece : `${venue}_${piece}`, LIMITS[piece])
+      ;(MOVING.includes(piece) ? this.moving : this.standing).push(set[piece])
+    }
+    for (const kind of Object.keys(KINDS) as Kind[]) {
+      set[kind] = this.kit.named(new RegExp(`^${venue === 'pier' ? '(pier_)?' : `${venue}_`}${kind}_[a-z]$`)).map(model => stamp(model, KINDS[kind]))
+      this.standing.push(...set[kind])
+    }
+    this.sets.set(venue, set)
     this.debris.set(venue, new Debris(this.kit, ['a', 'b', 'c'].map(piece => `${venue}_stack_piece_${piece}`), this.root))
     this.layout = ''
   }
 
   /** Where her hands find hold on something that stands in her way in a place. */
   gripOf(hazard: Hazard, venue: Venue): Grip {
-    const model = modelOf(venue, hazard.from === undefined ? pieceOf(hazard) : 'mover')
-    let grip = this.grips.get(model)
-    if (!grip) this.grips.set(model, grip = measure(this.kit.asset(model).parts.map(({ geometry }) => geometry)))
+    const { name, parts } = stampOf(hazard, this.sets.get(venue)!).asset, yaw = facing(hazard), key = `${name} ${yaw}`
+    let grip = this.grips.get(key)
+    if (!grip) this.grips.set(key, grip = measure(parts.map(({ geometry }) => geometry), yaw))
     return grip
   }
 
@@ -117,14 +136,14 @@ export class Gadgets {
     const layout = [Math.floor(run.x / METER / REFRESH), course.decks[0].id, course.decks.length, course.hazards[0]?.x, course.hazards.length, course.boards.length, smashed.length, smashed.at(-1)?.x].join()
     if (layout !== this.layout) {
       this.layout = layout
-      for (const stamps of this.sets.values()) for (const [piece, stamp] of Object.entries(stamps)) if (!MOVING.includes(piece as Piece)) stamp.clear()
+      for (const stamp of this.standing) stamp.clear()
       this.arrange(run, setAt)
-      for (const stamps of this.sets.values()) for (const [piece, stamp] of Object.entries(stamps)) if (!MOVING.includes(piece as Piece)) stamp.commit()
+      for (const stamp of this.standing) stamp.commit()
     }
-    for (const stamps of this.sets.values()) for (const piece of MOVING) stamps[piece].clear()
+    for (const stamp of this.moving) stamp.clear()
     this.swing(course, time, setAt)
     this.walk(run, time, setAt)
-    for (const stamps of this.sets.values()) for (const piece of MOVING) stamps[piece].commit()
+    for (const stamp of this.moving) stamp.commit()
     const floor = -groundAt(course.decks.find(({ end }) => end > run.x)!, run.x) / HEIGHT
     for (const debris of this.debris.values()) debris.update(dt, floor)
   }
@@ -144,7 +163,7 @@ export class Gadgets {
       if (h.from !== undefined || smashed.includes(h)) continue
       const stamps = setAt(h.x), height = -h.y / HEIGHT
       if (h.kind === 'gate' && h.half > CRAWL_HALF) this.crawl(h, stamps, height, h.x > far)
-      else this.put(stamps[pieceOf(h)], h.x, h.lane * LANE_WIDTH, height, h.x > far, h.golden)
+      else this.put(stampOf(h, stamps), h.x, h.lane * LANE_WIDTH, height, h.x > far, h.golden)
     }
     for (const pad of course.pads) this.put(setAt(pad.x).pad_rim, pad.x, pad.lane * LANE_WIDTH, -pad.y / HEIGHT, pad.x > far, pad.golden)
     for (const board of course.boards) this.wall(board, setAt(board.start), board.start > far)
@@ -186,10 +205,10 @@ export class Gadgets {
     for (const h of run.course.hazards) {
       if (h.from === undefined) continue
       const { mover, mover_left, mover_right } = setAt(h.x)
-      const seconds = (h.x - run.x) / Math.max(run.speed, 1), lane = laneOf(h, seconds), s = h.x / METER, way = Math.sign(h.lane - h.from)
+      const seconds = (h.x - run.x) / Math.max(run.speed, 1), lane = laneOf(h, seconds), s = h.x / METER
       const walked = Math.abs(lane - h.from) * LANE_WIDTH, walking = lane !== h.lane && lane !== h.from ? 1 : 0
       const stride = Math.sin(walked * STEP_RATE * Math.PI), idle = 0.02 * Math.sin(time * 3 + h.x)
-      this.turn.setFromAxisAngle(UP, heading(s) + way * Math.PI / 2)
+      this.turn.setFromAxisAngle(UP, heading(s) + facing(h))
       this.turn.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), walking * stride * 0.08 + idle))
       body.compose(this.at.set(center(s) + lane * LANE_WIDTH, -h.y / HEIGHT + walking * Math.abs(stride) * 0.05, -s), this.turn, one)
       const tint = h.golden ? GOLDEN : undefined
