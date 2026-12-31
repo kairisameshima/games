@@ -1,5 +1,5 @@
 import type { BaseId } from './outfits.ts'
-import { BASE, INK, TAPE, THREAD, type Design, type Mark, type Pen } from './thread.ts'
+import { BASE, INK, TAPE, THREAD, bow, crescent, heart, star, type Design, type Mark, type Pen } from './thread.ts'
 
 // --- O11 walkoff: a lipstick-kiss print left on an oversized shirttail. ---
 const kiss: Mark = p => {
@@ -141,6 +141,205 @@ function palmFrond(p: Pen, x: number, y: number, scale: number, rot: number): vo
       q.stroke(THREAD, 1.3, `M0 ${-i * 4}Q${-6 - i} ${-i * 4 - 3} ${-10 - i * 2} ${-i * 4 - 8}`)
     }
   }, rot)
+}
+
+// --- O21 badhabit: a radiant cathedral cross flanked by pointed stained-glass arches. ---
+const cathedralCross: Mark = p => {
+  p.fill(INK, 'M-2.2 -24L2.2 -24L2.2 -7L9 -7L9 -2.2L2.2 -2.2L2.2 18L-2.2 18L-2.2 -2.2L-9 -2.2L-9 -7L-2.2 -7Z')
+  p.fill(TAPE, 'M-19 4Q-21 -9 -13 -15Q-5 -9 -7 4Q-13 7 -19 4Z')
+  p.fill(TAPE, 'M19 4Q21 -9 13 -15Q5 -9 7 4Q13 7 19 4Z')
+  p.dot(THREAD, -13, -14, 1.5)
+  p.dot(THREAD, 13, -14, 1.5)
+  p.dot(THREAD, 0, -25, 1.7)
+}
+
+// --- O22 splithare: a horned hare split black and violet, ears tipped with hearts. ---
+const hornedHare: Mark = p => {
+  p.fill(INK, 'M-3 20Q-17 11 -15 -12Q-14 -25 -3 -27Z')
+  p.fill(TAPE, 'M3 20Q17 11 15 -12Q14 -25 3 -27Z')
+  p.at(-9, -26, 0.55, heart, -0.25)
+  p.at(9, -26, 0.55, heart, 0.25)
+  p.fill(INK, 'M-5 -7L0 -12L0 1Q-3 3 -5 1Z')
+  p.fill(TAPE, 'M5 -7L0 -12L0 1Q3 3 5 1Z')
+  p.fill(INK, 'M-10 1Q-11 16 0 18L0 -1Z')
+  p.fill(TAPE, 'M10 1Q11 16 0 18L0 -1Z')
+  for (let i = -1; i <= 1; i++) p.dot(THREAD, 0, 4 + i * 5, 0.6)
+  p.at(0, 21, 0.55, heart)
+}
+
+// --- O23 hotpursuit: mirrored aviators guarding a five-point patrol star. ---
+const aviatorBadge: Mark = p => {
+  p.fill(INK, 'M-14 -2Q-18 -8 -10 -9Q-2 -9 -2 -2Q-2 6 -10 6Q-16 6 -14 -2Z')
+  p.fill(INK, 'M14 -2Q18 -8 10 -9Q2 -9 2 -2Q2 6 10 6Q16 6 14 -2Z')
+  p.stroke(TAPE, 1.6, 'M-2 -5L2 -5')
+  p.stroke(TAPE, 1.3, 'M-18 -7Q-22 -4 -20 3M18 -7Q22 -4 20 3')
+  p.fill(THREAD, 'M-13 -6L-7 -4L-11 0Z')
+  p.fill(THREAD, 'M7 -4L13 -6L9 0Z')
+  p.at(0, 18, 0.75, star)
+}
+
+// --- O24 foolaround: a harlequin diamond stacked with a heart and club pip. ---
+function clubPip(p: Pen): void {
+  p.dot(INK, 0, -8, 5)
+  p.dot(INK, -5, -1, 5)
+  p.dot(INK, 5, -1, 5)
+  p.fill(INK, 'M-2 2L2 2L4 13L-4 13Z')
+}
+
+function argyleDiamond(p: Pen): void {
+  p.stroke(TAPE, 1, 'M0 -9L9 0L0 9L-9 0Z')
+}
+
+const harlequinPip: Mark = p => {
+  p.fill(TAPE, 'M0 -18L12 0L0 18L-12 0Z')
+  p.fill(BASE, 'M0 -11L7 0L0 11L-7 0Z')
+  p.at(-9, -8, 0.5, heart, -0.2)
+  p.at(9, -8, 0.5, clubPip, 0.15)
+  p.dot(THREAD, -10, 14, 2.2)
+  p.dot(THREAD, 10, 14, 2.2)
+  p.dot(THREAD, 0, 20, 2.4)
+}
+
+// --- O25 fullmoon: a cratered moon disc behind a howling wolf silhouette. ---
+function furTuft(p: Pen): void {
+  p.stroke(TAPE, 1.1, 'M0 4L-1.6 -4M0 4L0 -5M0 4L1.6 -4')
+}
+
+const wolfMoon: Mark = p => {
+  p.dot(TAPE, 0, -2, 15)
+  p.dot(INK, -6, -8, 1.8)
+  p.dot(INK, 5, 2, 1.4)
+  p.dot(INK, -1, 7, 1.2)
+  p.fill(INK, 'M-6 11Q-9 3 -6 -3Q-8 -9 -3 -8Q-2 -13 2 -10Q6 -13 7 -8Q11 -8 9 -2Q12 4 7 8Q9 11 3 12Q0 15 -3 12Q-5 14 -6 11Z')
+  p.dot(BASE, -3, 0, 1)
+  p.stroke(THREAD, 1, 'M-7 10L-10 14M7 11L10 15M0 14L0 18')
+  p.stroke(THREAD, 1.1, 'M-15 -10Q-19 -2 -16 6M15 -10Q19 -2 16 6')
+}
+
+// --- O26 fallingleaves: a maple spray fanned from a single stem. ---
+const mapleSpray: Mark = p => {
+  for (let i = -3; i <= 3; i++) p.at(0, 2, 1, q => {
+    q.fill(INK, 'M0 0Q-3 -11 0 -21Q3 -11 0 0Z')
+  }, i * 0.32)
+  p.dot(TAPE, 0, 2, 3)
+  p.stroke(THREAD, 0.9, 'M0 1L0 -19M0 1L-6 -13M0 1L6 -13')
+}
+
+// --- O28 portofcall: a lifebuoy ring paired with a signal-flag pennant. ---
+function braidBorder(p: Pen, y: number, width: number): void {
+  p.stroke(TAPE, 2.2, `M${-width} ${y}Q${-width / 2} ${y - 6} 0 ${y}T${width} ${y}`)
+  p.stroke(INK, 2.2, `M${-width} ${y + 5}Q${-width / 2} ${y - 1} 0 ${y + 5}T${width} ${y + 5}`)
+}
+
+const lifePreserver: Mark = p => {
+  p.dot(TAPE, 0, 0, 13)
+  p.dot(BASE, 0, 0, 7)
+  p.stroke(INK, 3.2, ringPath(0, 13))
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2
+    p.at(13 * Math.cos(a), 13 * Math.sin(a), 1, q => {
+      q.stroke(INK, 5, 'M-4 -4L4 4M-4 4L4 -4')
+    })
+  }
+  p.fill(THREAD, 'M16 -18L16 -2L30 -10Z')
+  p.stroke(INK, 1.6, 'M16 -22L16 0')
+  p.dot(INK, 16, -22, 1.2)
+}
+
+// --- O29 rabbithole: bent patent ears over a tiny satin bow tie and mesh heart panel. ---
+function diamondMesh(p: Pen, y0: number, y1: number, step: number): void {
+  for (let x = -190; x <= 190; x += step) p.stroke(TAPE, 1, `M${x} ${y0}L${x + (y1 - y0)} ${y1}`)
+  for (let x = -190; x <= 190; x += step) p.stroke(TAPE, 1, `M${x} ${y1}L${x + (y1 - y0)} ${y0}`)
+}
+
+const bentEarBow: Mark = p => {
+  p.fill(INK, 'M-4 10Q-16 6 -15 -10Q-14 -22 -4 -20Q-10 -10 -4 10Z')
+  p.fill(INK, 'M4 10Q16 6 15 -10Q14 -22 4 -20Q10 -10 4 10Z')
+  p.fill(TAPE, 'M-7 -8Q-10 -14 -5 -16Q-6 -11 -2 -10Z')
+  p.fill(TAPE, 'M7 -8Q10 -14 5 -16Q6 -11 2 -10Z')
+  p.dot(THREAD, -10, -18, 1)
+  p.dot(THREAD, 10, -18, 1)
+  p.at(0, 4, 0.5, bow)
+  p.at(0, 17, 0.55, heart)
+}
+
+// --- O30 jadebloom: a camellia spray with a stemmed leaf pair. ---
+const camelliaBranch: Mark = p => {
+  for (let i = 0; i < 6; i++) p.at(0, -8, 1, q => {
+    q.fill(TAPE, 'M0 0Q-6 -3 -6 -9Q-6 -14 0 -14Q6 -14 6 -9Q6 -3 0 0Z')
+  }, i * Math.PI / 3)
+  p.dot(INK, 0, -8, 3.4)
+  for (let i = 0; i < 6; i++) p.dot(THREAD, 5 * Math.cos(i * Math.PI / 3), -8 + 5 * Math.sin(i * Math.PI / 3), 0.7)
+  p.stroke(INK, 1.4, 'M0 6L0 22')
+  p.fill(INK, 'M0 10Q-9 8 -10 16Q-4 18 0 10Z')
+  p.fill(INK, 'M0 16Q9 14 10 22Q4 24 0 16Z')
+}
+
+// --- O31 plumwine: a jeweled gold frog clasp knotted between lace cords. ---
+const frogClasp: Mark = p => {
+  p.stroke(TAPE, 2.6, 'M-10 -8Q-16 0 -10 8Q-4 12 0 8Q4 12 10 8Q16 0 10 -8Q4 -12 0 -8Q-4 -12 -10 -8Z')
+  p.dot(INK, 0, 0, 4)
+  p.dot(THREAD, 0, 0, 1.8)
+  p.stroke(INK, 1.6, 'M-10 -8Q-10 -16 -4 -16M10 -8Q10 -16 4 -16')
+  p.dot(INK, -4, -16, 1.4)
+  p.dot(INK, 4, -16, 1.4)
+}
+
+// --- O32 vespers: a tracery rose window held above a single candle. ---
+const roseWindow: Mark = p => {
+  p.stroke(TAPE, 1.8, ringPath(0, 15))
+  for (let i = 0; i < 8; i++) p.at(0, 0, 1, q => {
+    q.stroke(TAPE, 1.2, 'M0 0L0 -15')
+    q.fill(INK, 'M0 -4Q-4 -8 0 -13Q4 -8 0 -4Z')
+  }, i * Math.PI / 4)
+  p.dot(INK, 0, 0, 3)
+  p.dot(THREAD, 0, 0, 1.3)
+  p.fill(INK, 'M-2 20L2 20L2 30L-2 30Z')
+  p.fill(THREAD, 'M0 20Q-3 24 0 28Q3 24 0 20Z')
+}
+
+// --- O33 laneeight: a numeral eight racing patch over crossed bandage straps. ---
+const laneNumber: Mark = p => {
+  p.stroke(INK, 3.4, 'M-14 -10L14 10M14 -10L-14 10')
+  p.dot(INK, -10, -10, 3)
+  p.dot(INK, 10, -10, 3)
+  p.dot(INK, -10, 10, 3)
+  p.dot(INK, 10, 10, 3)
+  p.stroke(THREAD, 3, 'M-6 -9A6 6 0 1 1 6 -9A6 6 0 1 1 -6 -9')
+  p.stroke(THREAD, 3, 'M-7 9A7 7 0 1 1 7 9A7 7 0 1 1 -7 9')
+}
+
+// --- O34 doubletake: a knotted necktie set above a belt buckle. ---
+function tartanWeave(p: Pen): void {
+  p.stroke(INK, 0.9, 'M-9 -9L9 9')
+  p.stroke(INK, 0.9, 'M-9 9L9 -9')
+}
+
+const necktieBuckle: Mark = p => {
+  p.fill(TAPE, 'M-5 -14L5 -14L7 -6L0 -2L-7 -6Z')
+  p.fill(TAPE, 'M-3 -2L3 -2L5 16L0 20L-5 16Z')
+  p.stroke(INK, 1, 'M0 -2L0 16')
+  p.fill(INK, 'M-11 23H11V31H-11Z')
+  p.stroke(THREAD, 2, 'M-6 27H6')
+  p.dot(THREAD, 0, 27, 1.3)
+}
+
+// --- O35 clockworkrose: an art deco clock face beneath an angular rose and cog. ---
+const clockRose: Mark = p => {
+  p.stroke(TAPE, 2, ringPath(0, 16))
+  p.dot(INK, 0, 0, 1.6)
+  p.stroke(INK, 1.6, 'M0 -16L0 -12M16 0L12 0M0 16L0 12M-16 0L-12 0')
+  p.stroke(THREAD, 1.8, 'M0 0L0 -10M0 0L7 2')
+  p.dot(THREAD, 0, 0, 1.2)
+  for (let i = 0; i < 5; i++) p.at(0, -24, 1, q => {
+    q.fill(TAPE, 'M0 0L-5 -8L0 -14L5 -8Z')
+  }, i * 2 * Math.PI / 5)
+  p.dot(INK, 0, -24, 2.6)
+  for (let i = 0; i < 8; i++) p.at(20, 10, 1, q => {
+    q.fill(THREAD, 'M0 -5L2 -7L2 -9L-2 -9L-2 -7Z')
+  }, i * Math.PI / 4)
+  p.dot(THREAD, 20, 10, 4)
+  p.dot(BASE, 20, 10, 2)
 }
 
 export const velvetPrints = {
@@ -400,6 +599,371 @@ export const velvetPrints = {
         p.band(TAPE, 0, 6)
         crochetRow(p, 10, 7)
         p.at(0, 38, 1.2, shell)
+      },
+    },
+  },
+  badhabit: {
+    emblem: cathedralCross,
+    cheeky: { original: [0xa1b2cf, 0x1b2445, 0xf7fbff, 0x51d6ff], alternate: [0xdd9286, 0x4d1f40, 0xfff1df, 0xec4868] },
+    brazilian: { original: [0xa1b2cf, 0xf7fbff, 0xddeaff, 0x51d6ff], alternate: [0xdd9286, 0xfff1df, 0xffd9b8, 0xec4868] },
+    tBack: { original: [0xa1b2cf, 0x51d6ff, 0xf7fbff, 0xddeaff], alternate: [0xdd9286, 0xec4868, 0xfff1df, 0xffd9b8] },
+    briefs: {
+      finish: 'metallic', original: [0xf7fbff, 0x1b2445, 0xa1b2cf, 0x51d6ff], alternate: [0xfff1df, 0x4d1f40, 0xdd9286, 0xec4868],
+      paint(p) {
+        p.band(TAPE, 0, 9)
+        chainLine(p, -150, 14, 150, 14, 24)
+        p.stroke(INK, 1.6, 'M-170 20Q-90 30 0 22T170 20')
+        p.at(0, 62, 1.5, cathedralCross)
+        p.at(-110, 40, 0.6, cathedralCross, -0.1)
+        p.at(110, 40, 0.6, cathedralCross, 0.1)
+      },
+    },
+    vCut: {
+      finish: 'metallic', edge: 'double', original: [0xa1b2cf, 0xddeaff, 0xf7fbff, 0xa1b2cf], alternate: [0xdd9286, 0xffd9b8, 0xfff1df, 0xdd9286],
+      paint(p) {
+        p.band(INK, 2, 4)
+        chainLine(p, -70, 10, 0, 24, 6)
+        chainLine(p, 70, 10, 0, 24, 6)
+        p.at(0, 40, 1.2, cathedralCross)
+      },
+    },
+  },
+  splithare: {
+    emblem: hornedHare,
+    cheeky: { original: [0x211832, 0x963bba, 0xf0a8ff, 0xc6d1ee], alternate: [0x411d53, 0x18a8b9, 0xfff4df, 0xf35394] },
+    brazilian: { original: [0xc6d1ee, 0xf0a8ff, 0x963bba, 0x211832], alternate: [0xf35394, 0xfff4df, 0x18a8b9, 0x411d53] },
+    tBack: { original: [0x211832, 0xc6d1ee, 0xf0a8ff, 0x963bba], alternate: [0x411d53, 0xf35394, 0xfff4df, 0x18a8b9] },
+    briefs: {
+      finish: 'cotton', original: [0xf0a8ff, 0x963bba, 0x211832, 0xc6d1ee], alternate: [0xfff4df, 0x18a8b9, 0x411d53, 0xf35394],
+      paint(p) {
+        p.band(INK, 0, 10)
+        p.rect(TAPE, 0, 10, 180, 90)
+        p.stroke(THREAD, 2, 'M0 10L0 100')
+        p.at(0, 55, 1.6, hornedHare)
+        p.at(-90, 30, 0.55, hornedHare, -0.1)
+        p.at(90, 30, 0.55, hornedHare, 0.1)
+      },
+    },
+    vCut: {
+      finish: 'satin', edge: 'dotted', original: [0x963bba, 0xf0a8ff, 0xc6d1ee, 0x211832], alternate: [0x18a8b9, 0xfff4df, 0xf35394, 0x411d53],
+      paint(p) {
+        p.band(TAPE, 0, 5)
+        p.stroke(INK, 2.2, 'M-9 5L9 48M9 5L-9 48')
+        p.at(0, 34, 1.15, hornedHare)
+      },
+    },
+  },
+  hotpursuit: {
+    emblem: aviatorBadge,
+    cheeky: { original: [0x111222, 0x383650, 0xd5e6fc, 0x3387ff], alternate: [0x3d2126, 0xb36338, 0xffcc61, 0xfff3cf] },
+    brazilian: { original: [0x111222, 0xd5e6fc, 0x3387ff, 0xed374f], alternate: [0x3d2126, 0xffcc61, 0xfff3cf, 0x00e1c3] },
+    tBack: { original: [0x111222, 0x383650, 0x3387ff, 0xed374f], alternate: [0x3d2126, 0xb36338, 0xfff3cf, 0x00e1c3] },
+    briefs: {
+      finish: 'metallic', original: [0x383650, 0xd5e6fc, 0x3387ff, 0xed374f], alternate: [0xb36338, 0xffcc61, 0xfff3cf, 0x00e1c3],
+      paint(p) {
+        p.band(INK, 0, 8)
+        for (let x = -180; x <= 180; x += 24) p.stroke(TAPE, 6, `M${x} 8L${x + 14} 30`)
+        p.stroke(INK, 2, 'M-180 30L180 30')
+        for (let x = -150; x <= 150; x += 30) p.dot(THREAD, x, 40, 1.6)
+        p.at(0, 70, 1.6, aviatorBadge)
+      },
+    },
+    vCut: {
+      finish: 'satin', edge: 'dashed', original: [0x111222, 0x383650, 0xd5e6fc, 0xed374f], alternate: [0x3d2126, 0xb36338, 0xffcc61, 0x00e1c3],
+      paint(p) {
+        p.band(TAPE, 2, 4)
+        p.stroke(INK, 3, 'M-70 8Q0 20 70 8')
+        p.dot(TAPE, 0, 6, 3)
+        p.at(0, 38, 1.2, aviatorBadge)
+      },
+    },
+  },
+  foolaround: {
+    emblem: harlequinPip,
+    cheeky: { original: [0x1c1329, 0xf12e4a, 0xf7c44e, 0xfff7e5], alternate: [0x381d67, 0xac68f6, 0x18c39c, 0xfff0fb] },
+    brazilian: { original: [0xfff7e5, 0xf7c44e, 0xf12e4a, 0x1c1329], alternate: [0xfff0fb, 0x18c39c, 0xac68f6, 0x381d67] },
+    tBack: { original: [0x1c1329, 0xfff7e5, 0xf7c44e, 0xf12e4a], alternate: [0x381d67, 0xfff0fb, 0x18c39c, 0xac68f6] },
+    briefs: {
+      finish: 'embroidery', original: [0xfff7e5, 0xf12e4a, 0x1c1329, 0xf7c44e], alternate: [0xfff0fb, 0xac68f6, 0x381d67, 0x18c39c],
+      paint(p) {
+        p.repeat(26, 20, argyleDiamond, true)
+        p.band(INK, 0, 9)
+        p.at(0, 60, 1.6, harlequinPip)
+      },
+    },
+    vCut: {
+      finish: 'satin', edge: 'double', original: [0xf12e4a, 0xfff7e5, 0xf7c44e, 0x1c1329], alternate: [0xac68f6, 0xfff0fb, 0x18c39c, 0x381d67],
+      paint(p) {
+        p.band(INK, 2, 3)
+        p.stroke(TAPE, 2, 'M-70 7Q0 20 70 7')
+        p.at(0, 38, 1.2, harlequinPip)
+      },
+    },
+  },
+  fullmoon: {
+    emblem: wolfMoon,
+    cheeky: { original: [0x232638, 0x585f79, 0xb1bbce, 0xfffafa], alternate: [0x361b24, 0xb65333, 0xffe4c0, 0xffae3c] },
+    brazilian: { original: [0x777f95, 0x697085, 0x8c94a5, 0xb1bbce], alternate: [0xca6b42, 0xb65333, 0xd67740, 0xf29c66] },
+    tBack: { original: [0x232638, 0x585f79, 0xfffafa, 0x75e9ec], alternate: [0x361b24, 0xffae3c, 0xffe4c0, 0xb65333] },
+    briefs: {
+      finish: 'cotton', original: [0x585f79, 0xb1bbce, 0xfffafa, 0x75e9ec], alternate: [0xffe4c0, 0xb65333, 0x361b24, 0xffae3c],
+      paint(p) {
+        p.repeat(18, 14, furTuft, true)
+        p.band(INK, 0, 8)
+        p.at(0, 55, 1.6, wolfMoon)
+        p.fill(INK, 'M150 90Q168 85 165 100Q160 112 145 105Q148 96 150 90Z')
+        p.fill(TAPE, 'M165 100Q172 97 170 108Q165 113 160 108Q162 103 165 100Z')
+      },
+    },
+    vCut: {
+      finish: 'cotton', edge: 'double', original: [0x777f95, 0x585f79, 0xb1bbce, 0x75e9ec], alternate: [0xca6b42, 0xffe4c0, 0xffae3c, 0x361b24],
+      paint(p) {
+        p.band(TAPE, 2, 4)
+        p.stroke(INK, 1.3, 'M-60 8Q0 22 60 8')
+        p.at(0, 38, 1.2, wolfMoon)
+      },
+    },
+  },
+  fallingleaves: {
+    emblem: mapleSpray,
+    cheeky: { original: [0x171322, 0xcb1739, 0xff5332, 0xe9af56], alternate: [0x122651, 0x234889, 0x58efe0, 0xeefcff] },
+    brazilian: { original: [0xe9af56, 0xff5332, 0xcb1739, 0x171322], alternate: [0x122651, 0x58efe0, 0xeefcff, 0x99aeff] },
+    tBack: { original: [0x171322, 0xe9af56, 0xff5332, 0xcb1739], alternate: [0x122651, 0x234889, 0xeefcff, 0x99aeff] },
+    briefs: {
+      finish: 'embroidery', original: [0xe9af56, 0xcb1739, 0x171322, 0xff5332], alternate: [0x234889, 0x58efe0, 0xeefcff, 0x99aeff],
+      paint(p) {
+        p.band(INK, 0, 8)
+        p.at(-90, 40, 1.1, mapleSpray, -0.2)
+        p.at(90, 40, 1.1, mapleSpray, 0.2)
+        p.at(0, 70, 1.6, mapleSpray)
+        p.stroke(TAPE, 1.4, 'M-150 20Q-80 50 0 30T150 20')
+      },
+    },
+    vCut: {
+      finish: 'lace', edge: 'split', original: [0xcb1739, 0xe9af56, 0xff5332, 0x171322], alternate: [0x122651, 0x234889, 0x58efe0, 0x99aeff],
+      paint(p) {
+        p.band(INK, 0, 5)
+        crossLace(p, 3)
+        p.at(0, 60, 1.1, mapleSpray)
+      },
+    },
+  },
+  afterhours: {
+    emblem: bow,
+    cheeky: { original: [0x332e46, 0xc7cce3, 0xfffbf3, 0xdd3157], alternate: [0x506bd3, 0xffd483, 0xe3f6ff, 0x40dfdd] },
+    brazilian: { original: [0xfffbf3, 0xc7cce3, 0xdd3157, 0x141320], alternate: [0xe3f6ff, 0xffd483, 0x40dfdd, 0x232561] },
+    tBack: { original: [0x141320, 0xc7cce3, 0xfffbf3, 0xdd3157], alternate: [0x232561, 0xffd483, 0xe3f6ff, 0x40dfdd] },
+    briefs: {
+      finish: 'embroidery', original: [0x141320, 0xfffbf3, 0xc7cce3, 0xdd3157], alternate: [0x232561, 0xe3f6ff, 0xffd483, 0x40dfdd],
+      paint(p) {
+        p.band(INK, 0, 10)
+        crochetRow(p, 10, 7)
+        p.at(0, 22, 1.6, bow)
+        for (const side of [-1, 1]) {
+          p.stroke(INK, 1.7, `M${side * 22} 17q${side * 57} 62 ${side * 134} 5`)
+          p.at(side * 90, 62, 1.15, crescent, -0.3)
+        }
+      },
+    },
+    vCut: {
+      finish: 'satin', edge: 'scalloped', original: [0x332e46, 0xfffbf3, 0x141320, 0xc7cce3], alternate: [0x506bd3, 0xe3f6ff, 0x232561, 0xffd483],
+      paint(p) {
+        p.band(TAPE, 0, 9)
+        for (let x = -176; x <= 176; x += 11) p.dot(INK, x, 5, 1.8)
+        p.at(0, 27, 1.2, bow)
+        p.at(0, 61, 0.9, crescent)
+      },
+    },
+  },
+  portofcall: {
+    emblem: lifePreserver,
+    cheeky: { original: [0x152953, 0xd52044, 0xfff9ed, 0xe6b569], alternate: [0x12565d, 0xff735c, 0xd8fff6, 0xffc364] },
+    brazilian: { original: [0x152953, 0xfff9ed, 0x3962b0, 0xd52044], alternate: [0x12565d, 0xd8fff6, 0x54e3ca, 0xff735c] },
+    tBack: { original: [0x152953, 0xd52044, 0x3962b0, 0xe6b569], alternate: [0x12565d, 0xff735c, 0x54e3ca, 0xffc364] },
+    briefs: {
+      finish: 'cotton', original: [0xfff9ed, 0xd52044, 0x152953, 0xe6b569], alternate: [0xd8fff6, 0xff735c, 0x12565d, 0xffc364],
+      paint(p) {
+        p.band(INK, 0, 10)
+        p.band(TAPE, 11, 3)
+        p.band(TAPE, 16, 3)
+        braidBorder(p, 24, 170)
+        p.at(0, 60, 1.6, lifePreserver)
+        p.at(-100, 40, 0.6, lifePreserver, -0.15)
+        p.at(100, 40, 0.6, lifePreserver, 0.15)
+      },
+    },
+    vCut: {
+      finish: 'embroidery', edge: 'double', original: [0x3962b0, 0xfff9ed, 0xe6b569, 0x152953], alternate: [0x54e3ca, 0xd8fff6, 0xffc364, 0x12565d],
+      paint(p) {
+        p.band(TAPE, 0, 4)
+        braidBorder(p, 10, 70)
+        p.at(0, 40, 1.2, lifePreserver)
+      },
+    },
+  },
+  rabbithole: {
+    emblem: bentEarBow,
+    cheeky: { original: [0x100f1b, 0x372b44, 0xfff7ef, 0xff669f], alternate: [0x4a1029, 0x9d1540, 0xffded8, 0xff3d53] },
+    brazilian: { original: [0x100f1b, 0xfff7ef, 0xff669f, 0xc2cbdf], alternate: [0x4a1029, 0xffded8, 0xff3d53, 0xf8bc71] },
+    tBack: { original: [0x100f1b, 0x372b44, 0xff669f, 0xc2cbdf], alternate: [0x4a1029, 0x9d1540, 0xff3d53, 0xf8bc71] },
+    briefs: {
+      finish: 'lace', original: [0x372b44, 0xfff7ef, 0xff669f, 0xc2cbdf], alternate: [0x9d1540, 0xffded8, 0xff3d53, 0xf8bc71],
+      paint(p) {
+        p.band(INK, 0, 8)
+        diamondMesh(p, 9, 45, 16)
+        p.rect(TAPE, -14, 45, 28, 50)
+        p.at(0, 70, 1.3, heart)
+        p.at(0, 30, 1.6, bentEarBow)
+      },
+    },
+    vCut: {
+      finish: 'satin', edge: 'scalloped', original: [0x100f1b, 0x372b44, 0xfff7ef, 0xc2cbdf], alternate: [0x4a1029, 0x9d1540, 0xffded8, 0xf8bc71],
+      paint(p) {
+        p.band(TAPE, 0, 4)
+        diamondMesh(p, 6, 30, 12)
+        p.at(0, 40, 1.15, bentEarBow)
+      },
+    },
+  },
+  jadebloom: {
+    emblem: camelliaBranch,
+    cheeky: { original: [0x073638, 0x0d7772, 0xffcea2, 0xe7bd67], alternate: [0x6d2042, 0xe26a7e, 0xffefe1, 0xffe283] },
+    brazilian: { original: [0x073638, 0xffcea2, 0xf08d62, 0x0d7772], alternate: [0x6d2042, 0xffefe1, 0x79d5ac, 0xe26a7e] },
+    tBack: { original: [0x073638, 0x0d7772, 0xf08d62, 0xe7bd67], alternate: [0x6d2042, 0xe26a7e, 0x79d5ac, 0xffe283] },
+    briefs: {
+      finish: 'satin', original: [0x0d7772, 0xffcea2, 0xf08d62, 0xe7bd67], alternate: [0xe26a7e, 0xffefe1, 0x79d5ac, 0xffe283],
+      paint(p) {
+        p.band(INK, 0, 9)
+        p.stroke(TAPE, 1.3, 'M-160 14Q-80 28 0 16T160 14')
+        p.at(-90, 45, 1, camelliaBranch, -0.15)
+        p.at(90, 60, 0.85, camelliaBranch, 0.2)
+        p.at(0, 75, 1.5, camelliaBranch)
+      },
+    },
+    vCut: {
+      finish: 'embroidery', edge: 'dotted', original: [0x073638, 0xf08d62, 0xe7bd67, 0xffcea2], alternate: [0x6d2042, 0xffefe1, 0xffe283, 0x79d5ac],
+      paint(p) {
+        p.band(TAPE, 2, 4)
+        p.stroke(INK, 1.2, 'M-60 8Q0 20 60 8')
+        p.at(0, 40, 1.1, camelliaBranch)
+      },
+    },
+  },
+  plumwine: {
+    emblem: frogClasp,
+    cheeky: { original: [0x260f26, 0x771831, 0xb73251, 0xe3bc72], alternate: [0x170e35, 0x4c287d, 0x9362ce, 0xf3dffc] },
+    brazilian: { original: [0x260f26, 0xb73251, 0x60cdbf, 0x771831], alternate: [0x170e35, 0x9362ce, 0x6effdc, 0x4c287d] },
+    tBack: { original: [0x260f26, 0x771831, 0x60cdbf, 0xe3bc72], alternate: [0x170e35, 0x4c287d, 0x6effdc, 0xf3dffc] },
+    briefs: {
+      finish: 'velvet', original: [0x771831, 0xb73251, 0x60cdbf, 0xe3bc72], alternate: [0x4c287d, 0x9362ce, 0x6effdc, 0xf3dffc],
+      paint(p) {
+        p.band(TAPE, 0, 8)
+        p.rect(INK, -40, 8, 80, 90)
+        crossLace(p, 5)
+        crochetRow(p, 95, 8)
+        p.at(0, 85, 1.5, frogClasp)
+      },
+    },
+    vCut: {
+      finish: 'lace', edge: 'scalloped', original: [0x260f26, 0xb73251, 0xe3bc72, 0x60cdbf], alternate: [0x170e35, 0x9362ce, 0xf3dffc, 0x6effdc],
+      paint(p) {
+        p.band(INK, 0, 4)
+        crossLace(p, 3)
+        p.at(0, 50, 1.2, frogClasp)
+      },
+    },
+  },
+  vespers: {
+    emblem: roseWindow,
+    cheeky: { original: [0x161421, 0x40384d, 0xfff9ee, 0xffad56], alternate: [0x411e43, 0xd1b69c, 0xede4dc, 0xd58c67] },
+    brazilian: { original: [0x161421, 0xfff9ee, 0xaea8be, 0x40384d], alternate: [0x411e43, 0xede4dc, 0x6adecc, 0xd1b69c] },
+    tBack: { original: [0x161421, 0x40384d, 0xaea8be, 0xffad56], alternate: [0x411e43, 0xd1b69c, 0x6adecc, 0xd58c67] },
+    briefs: {
+      finish: 'velvet', original: [0x40384d, 0xfff9ee, 0xaea8be, 0xffad56], alternate: [0xd1b69c, 0xede4dc, 0x6adecc, 0xd58c67],
+      paint(p) {
+        p.band(INK, 0, 10)
+        p.fill(TAPE, 'M-70 10L0 70L70 10L60 10L0 55L-60 10Z')
+        p.at(0, 85, 1.6, roseWindow)
+        p.at(-110, 40, 0.55, roseWindow, -0.15)
+        p.at(110, 40, 0.55, roseWindow, 0.15)
+      },
+    },
+    vCut: {
+      finish: 'lace', edge: 'scalloped', original: [0xaea8be, 0xfff9ee, 0xffad56, 0x161421], alternate: [0x6adecc, 0xede4dc, 0xd58c67, 0x411e43],
+      paint(p) {
+        p.band(TAPE, 2, 4)
+        p.stroke(INK, 1.2, 'M-70 8Q0 22 70 8')
+        p.at(0, 40, 1.15, roseWindow)
+      },
+    },
+  },
+  laneeight: {
+    emblem: laneNumber,
+    cheeky: { original: [0x151c4d, 0x424889, 0xfcfdff, 0x57d9ff], alternate: [0x005360, 0x009986, 0xfffae0, 0xb8ff95] },
+    brazilian: { original: [0x151c4d, 0x242957, 0x151c4d, 0x424889], alternate: [0x005360, 0x00646c, 0x005360, 0x009986] },
+    tBack: { original: [0x151c4d, 0x424889, 0xff81ac, 0x57d9ff], alternate: [0x005360, 0x009986, 0xffaf3d, 0xb8ff95] },
+    briefs: {
+      finish: 'sport', original: [0x424889, 0xfcfdff, 0xff81ac, 0x57d9ff], alternate: [0x009986, 0xfffae0, 0xffaf3d, 0xb8ff95],
+      paint(p) {
+        p.band(INK, 0, 9)
+        p.stroke(TAPE, 2.2, 'M-170 12L170 12M-170 18L170 18')
+        for (let x = -150; x <= 150; x += 50) p.dot(THREAD, x, 30, 2)
+        p.at(0, 65, 1.7, laneNumber)
+      },
+    },
+    vCut: {
+      finish: 'sport', edge: 'double', original: [0x151c4d, 0x242957, 0xfcfdff, 0x57d9ff], alternate: [0x005360, 0x00646c, 0xfffae0, 0xffaf3d],
+      paint(p) {
+        p.band(TAPE, 2, 3)
+        p.stroke(INK, 2, 'M-60 7Q0 18 60 7')
+        p.at(0, 36, 1.2, laneNumber)
+      },
+    },
+  },
+  doubletake: {
+    emblem: necktieBuckle,
+    cheeky: { original: [0x153964, 0x912643, 0x9ac6db, 0xffda85], alternate: [0x431945, 0x147c80, 0xe6b381, 0x9ff1c2] },
+    brazilian: { original: [0x153964, 0x9ac6db, 0xfffbf8, 0x912643], alternate: [0x431945, 0xe6b381, 0xfff7ea, 0x147c80] },
+    tBack: { original: [0x153964, 0x912643, 0xfffbf8, 0xffda85], alternate: [0x431945, 0x147c80, 0xe6b381, 0xfff7ea] },
+    briefs: {
+      finish: 'cotton', original: [0x9ac6db, 0x912643, 0xfffbf8, 0xffda85], alternate: [0x147c80, 0xe6b381, 0xfff7ea, 0x9ff1c2],
+      paint(p) {
+        p.repeat(18, 18, tartanWeave, true)
+        p.band(TAPE, 0, 10)
+        p.stroke(INK, 2, 'M-170 10L170 10M-170 16L170 16')
+        p.at(0, 60, 1.6, necktieBuckle)
+      },
+    },
+    vCut: {
+      finish: 'embroidery', edge: 'dashed', original: [0xfffbf8, 0x9ac6db, 0xffda85, 0x153964], alternate: [0xfff7ea, 0xe6b381, 0x9ff1c2, 0x431945],
+      paint(p) {
+        p.band(INK, 2, 4)
+        p.stroke(TAPE, 1.4, 'M-60 8Q0 20 60 8')
+        p.at(0, 40, 1.15, necktieBuckle)
+      },
+    },
+  },
+  clockworkrose: {
+    emblem: clockRose,
+    cheeky: { original: [0x151424, 0x45304b, 0xeaba65, 0xc93650], alternate: [0x0a2530, 0x136368, 0xcbedff, 0x40d9b3] },
+    brazilian: { original: [0xfff0ca, 0xeaba65, 0xc93650, 0x151424], alternate: [0xf4ffff, 0xcbedff, 0x40d9b3, 0x0a2530] },
+    tBack: { original: [0x151424, 0x45304b, 0xc93650, 0xfff0ca], alternate: [0x0a2530, 0x136368, 0x40d9b3, 0xf4ffff] },
+    briefs: {
+      finish: 'metallic', original: [0x45304b, 0xeaba65, 0xc93650, 0xfff0ca], alternate: [0x136368, 0xcbedff, 0x40d9b3, 0xf4ffff],
+      paint(p) {
+        p.band(INK, 0, 8)
+        p.stroke(TAPE, 1.6, 'M-170 12Q-90 22 0 14T170 12')
+        p.at(-100, 45, 0.55, clockRose, -0.1)
+        p.at(100, 45, 0.55, clockRose, 0.1)
+        p.at(0, 70, 1.5, clockRose)
+      },
+    },
+    vCut: {
+      finish: 'satin', edge: 'double', original: [0xeaba65, 0x45304b, 0xfff0ca, 0x151424], alternate: [0xcbedff, 0x136368, 0xf4ffff, 0x0a2530],
+      paint(p) {
+        p.band(TAPE, 2, 4)
+        p.stroke(INK, 1.3, 'M-60 8Q0 20 60 8')
+        p.at(0, 40, 1.1, clockRose)
       },
     },
   },

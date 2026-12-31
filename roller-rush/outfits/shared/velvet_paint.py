@@ -40,6 +40,13 @@ def insignia(gear: Atlas, shell: np.ndarray, stripe: np.ndarray, paint: np.ndarr
     paint_helmet_lining(gear, stripe)
 
 
+def zip_teeth(wear: Atlas, tape: np.ndarray, metal: np.ndarray) -> None:
+    at, p, _, _ = wear.select('zip')
+    x, _, z = p.T
+    tooth = step(0.0049, 0.0037, np.abs(x)) * step(0.0026, 0.0011, np.abs((z + np.sign(x) * 0.0015) % 0.006 - 0.003))
+    wear.fill(at, blend(flat(tape, p), metal, tooth), 0.0009 * tooth, 0.35, 0.86 * tooth)
+
+
 def lace(wear: Atlas, ground: np.ndarray, vine: np.ndarray, thread: np.ndarray) -> None:
     at, p, _, _ = wear.select('suit')
     x, y, z = p.T

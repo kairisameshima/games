@@ -48,18 +48,42 @@ async function load(): Promise<Patterns> {
   return { shorts: pattern('spats'), inset: pattern('inset') }
 }
 
+// On one-pieces the shorts continue the fabric above the waist.
+type Suit = { color: number; roughness: number; metalness?: number; split?: number }
+const SUITS: Partial<Record<Outfit['id'], Suit>> = {
+  badhabit: { color: 0xa1b2cf, roughness: 0.28, metalness: 0.55 },
+  'badhabit-alt': { color: 0xdd9286, roughness: 0.28, metalness: 0.55 },
+  splithare: { color: 0x211832, split: 0x963bba, roughness: 0.56 },
+  'splithare-alt': { color: 0x18a8b9, split: 0xf35394, roughness: 0.56 },
+  fullmoon: { color: 0x777f95, roughness: 0.76 },
+  'fullmoon-alt': { color: 0xca6b42, roughness: 0.76 },
+  rabbithole: { color: 0x100f1b, roughness: 0.19 },
+  'rabbithole-alt': { color: 0x4a1029, roughness: 0.19 },
+  plumwine: { color: 0x771831, roughness: 0.62 },
+  'plumwine-alt': { color: 0x4c287d, roughness: 0.62 },
+  laneeight: { color: 0x151c4d, roughness: 0.34 },
+  'laneeight-alt': { color: 0x005360, roughness: 0.34 },
+}
+
 function knit(outfit: Outfit, bounds: T.Box3): T.MeshStandardMaterial {
   const trim = new T.Color(outfit.wheels)
-  const ink = new T.Color(0x181827).lerp(trim, 0.018)
+  const suit = SUITS[outfit.id]
+  const ink = suit?.color ?? new T.Color(0x181827).lerp(trim, 0.018)
   const lowRise = (outfit.base ?? outfit.id) === 'whaletail'
-  return weather(new T.MeshStandardMaterial({ color: ink, side: T.DoubleSide, roughness: 0.87 }), {
-    key: `skater-spats-${lowRise}`,
-    uniforms: { uTrim: { value: trim }, uHem: { value: bounds.min.y }, uRise: { value: bounds.max.y - bounds.min.y } },
+  const split = suit?.split !== undefined
+  const material = new T.MeshStandardMaterial({ color: ink, side: T.DoubleSide, roughness: suit?.roughness ?? 0.87, metalness: suit?.metalness ?? 0 })
+  return weather(material, {
+    key: `skater-spats-${lowRise}-${split}`,
+    uniforms: {
+      uTrim: { value: trim }, uHem: { value: bounds.min.y }, uRise: { value: bounds.max.y - bounds.min.y },
+      ...(split && { uSplit: { value: new T.Color(suit.split) } }),
+    },
     vertexPars: 'uniform float uHem; varying vec3 vCut;',
-    displace: 'vCut = vec3(abs(position.x), position.y - uHem, position.z);',
-    fragmentPars: 'uniform vec3 uTrim; uniform float uRise; varying vec3 vCut;',
+    displace: 'vCut = vec3(position.x, position.y - uHem, position.z);',
+    fragmentPars: `uniform vec3 uTrim; uniform float uRise; varying vec3 vCut; ${split ? 'uniform vec3 uSplit;' : ''}`,
     surface: /* glsl */`
-      float sidePanel = smoothstep(0.11, 0.14, vCut.x) * (1.0 - smoothstep(0.024, 0.027, abs(vCut.z)));
+      ${split ? 'diffuseColor.rgb = mix(diffuseColor.rgb, uSplit, smoothstep(-0.0007, 0.0007, vCut.x));' : ''}
+      float sidePanel = smoothstep(0.11, 0.14, abs(vCut.x)) * (1.0 - smoothstep(0.024, 0.027, abs(vCut.z)));
       float aa = max(0.0005, 0.5 * fwidth(vCut.y));
       float tape = 1.0 - smoothstep(0.002 - aa, 0.002 + aa, abs(vCut.y - 0.009));
       diffuseColor.rgb *= 1.0 + 0.52 * sidePanel;

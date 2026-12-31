@@ -27,6 +27,9 @@ export type BaseId =
   | 'walkoff' | 'whaletail' | 'viponly' | 'sincity' | 'wetwild' | 'baddecisions' | 'privatedance' | 'roomservice' | 'nostrings' | 'beachclub'
   | 'overtimenight' | 'heatwavenight' | 'greasenight' | 'apresnight' | 'pilatesnight' | 'lowbatterynight' | 'redeyenight' | 'inkrushnight' | 'medusanight'
   | 'ninetailsnight' | 'primevalnight' | 'potionnight' | 'jackpotnight' | 'solarflarenight' | 'blackoutnight' | 'sugarcircuitnight' | 'miragenight' | 'acidrainnight'
+  | 'badhabit' | 'splithare' | 'hotpursuit' | 'foolaround' | 'fullmoon' | 'fallingleaves' | 'afterhours'
+  | 'portofcall' | 'rabbithole' | 'jadebloom' | 'plumwine'
+  | 'vespers' | 'laneeight' | 'doubletake' | 'clockworkrose'
 
 /** An alternate shares its original's id with `-alt` after it. */
 export type OutfitId = BaseId | `${BaseId}-alt`
@@ -206,6 +209,21 @@ const NIGHT: readonly Original[] = [
   { id: 'sugarcircuitnight', name: 'Sugar Circuit After Dark', goal: { tally: 'bounces', target: 320, task: 'Bounce 320 times' }, dye: [0x1458ae, 0x35e1ff, 0xd8fdff], split: [0x7526aa, 0xd776ff, 0xffd0f6], eyes: 0x7afaff, wheels: 0xff7ee2, hearts: true, sheer: true, glitters: true, trail: [0xff8aeb, 0x82ffff] },
   { id: 'miragenight', name: 'Desert Mirage After Dark', goal: { tally: 'metres', target: 120_000, task: 'Skate 120 km in all' }, dye: [0x2c111e, 0x7d3222, 0xdc7751], eyes: 0x7cf8dc, wheels: 0x7ef9df, sheer: true, glitters: true, trail: [0xffab57, 0x47ded3] },
   { id: 'acidrainnight', name: 'Acid Rain Rave After Dark', goal: { tally: 'grinds', target: 280, task: 'Land 280 rail grinds' }, dye: [0x171954, 0x0d609f, 0x2bfaff], eyes: 0x6aeaf1, wheels: 0xd8ff42, sheer: true, trail: [0x42f6ff, 0xc2ff3e] },
+  { id: 'badhabit', name: 'Bad Habit', goal: { tally: 'perfects', target: 77, task: 'Hit 77 perfect tricks' }, dye: [0x424968, 0xbecde2, 0xf5fdff], eyes: 0x58bbed, wheels: 0x51d6ff, glitters: true, trail: [0xeafaff, 0x51d6ff] },
+  { id: 'splithare', name: 'Split Hare', goal: { tally: 'hops', target: 42, task: 'Hop to 42 rails' }, dye: [0x100d20, 0x2b2037, 0x493856], split: [0x47184e, 0x983cba, 0xf3a2fc], eyes: 0xe09cf1, wheels: 0xf0a8ff, hearts: true, trail: [0xe89aff, 0x9325e4] },
+  { id: 'hotpursuit', name: 'Hot Pursuit', goal: { tally: 'best', target: 1_250, task: 'Skate 1,250 m in one run' }, dye: [0x0a0911, 0x231a2c, 0x603953], wheels: 0x3387ff, trail: [0x3387ff, 0xed374f] },
+  { id: 'foolaround', name: 'Fool Around', goal: { tally: 'flips', target: 64, task: 'Land 64 flips' }, dye: [0x190d29, 0x362446, 0x704971], split: [0x600c31, 0xc61644, 0xff5367], eyes: 0xf7c44e, wheels: 0xf12e4a, hearts: true, sheer: true, trail: [0xf12e4a, 0xffc947] },
+  { id: 'fullmoon', name: 'Full Moon', goal: { tally: 'rides', target: 96, task: 'Ride 96 walls' }, dye: [0x161225, 0x3e415a, 0xbfcbe2], eyes: 0x75e9ec, wheels: 0x75e9ec, trail: [0xe9f5ff, 0x61b7f3] },
+  { id: 'fallingleaves', name: 'Falling Leaves', goal: { tally: 'stars', target: 888, task: 'Collect 888 stars' }, dye: [0x130d18, 0x371326, 0xa31935], eyes: 0xe9af56, wheels: 0xff5332, sheer: true, detachable: true, trail: [0xfdb848, 0xcb1739] },
+  { id: 'afterhours', name: 'After Hours', goal: { tally: 'smashes', target: 115, task: 'Smash 115 stacks' }, dye: [0x130f1d, 0x392332, 0x99465f], eyes: 0xa0bcce, wheels: 0xdd3157, trail: [0xfffbf3, 0xdd3157] },
+  { id: 'portofcall', name: 'Port of Call', goal: { tally: 'falls', target: 14, task: 'Fall in the water 14 times' }, dye: [0x200f18, 0x562e34, 0x9f6f57], eyes: 0x79a5ee, wheels: 0xd52044, trail: [0xfff9ed, 0x3962b0] },
+  { id: 'rabbithole', name: 'Rabbit Hole', goal: { tally: 'bounces', target: 175, task: 'Bounce 175 times' }, dye: [0x100e19, 0x271f37, 0x664776], eyes: 0xb67dec, wheels: 0xff669f, hearts: true, sheer: true, trail: [0xffeffc, 0xff669f] },
+  { id: 'jadebloom', name: 'Jade Bloom', goal: { tally: 'grinds', target: 125, task: 'Land 125 rail grinds' }, dye: [0x110f18, 0x2c211f, 0x805034], eyes: 0x79dbbb, wheels: 0xffaf72, trail: [0x68e2ce, 0xf08d62] },
+  { id: 'plumwine', name: 'Plum Wine', goal: { tally: 'shields', target: 39, task: 'Use up 39 shields' }, dye: [0x210f1d, 0x5b1b35, 0xa04358], eyes: 0xd78482, wheels: 0x60cdbf, trail: [0xe3bc72, 0xb73251] },
+  { id: 'vespers', name: 'Vespers', goal: { tally: 'grinds', target: 166, task: 'Land 166 rail grinds' }, dye: [0x100e16, 0x292031, 0x674473], eyes: 0xb8a2f3, wheels: 0xffad56, sheer: true, trail: [0xfff9ee, 0xffad56] },
+  { id: 'laneeight', name: 'Lane Eight', goal: { tally: 'best', target: 800, task: 'Skate 800 m in one run' }, dye: [0x1b1226, 0x3a253a, 0x744257], eyes: 0x83dbff, wheels: 0x57d9ff, trail: [0x57d9ff, 0xff81ac] },
+  { id: 'doubletake', name: 'Double Take', goal: { tally: 'rides', target: 72, task: 'Ride 72 walls' }, dye: [0x251516, 0x86472f, 0xe18b55], eyes: 0x6494af, wheels: 0x9ac6db, trail: [0xfffbf8, 0x912643] },
+  { id: 'clockworkrose', name: 'Clockwork Rose', goal: { tally: 'flips', target: 144, task: 'Land 144 flips' }, dye: [0x301323, 0x9e283f, 0xf67657], eyes: 0xf7b746, wheels: 0xeaba65, glitters: true, trail: [0xeaba65, 0xc93650] },
 ]
 
 for (const outfit of NIGHT) outfit.afterDark = true
