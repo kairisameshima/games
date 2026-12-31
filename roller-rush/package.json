@@ -10,7 +10,7 @@
     "build:beta": "tsc --noEmit && vite build --config vite.beta.config.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p outfit-viewer",
     "viewer": "vite --config outfit-viewer/vite.config.mjs",
-    "preview": "vite preview --host 127.0.0.1",
+    "preview": "vite build --mode preview && vite preview --mode preview --host 127.0.0.1",
     "test": "node --experimental-strip-types --test tests/*.test.ts"
   },
   "dependencies": {

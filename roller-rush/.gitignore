@@ -1,5 +1,6 @@
 node_modules/
 standalone/
+.preview/
 art/.work/
 __pycache__/
 outfit-viewer/.cache/
