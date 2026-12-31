@@ -267,4 +267,27 @@ export const nightPrints = {
       },
     },
   },
+  silkmoth: {
+    briefs: {
+      finish: 'satin', original: [0x251952, 0x6e52ad, 0x9676d8, 0xb7ffec], alternate: [0x912957, 0xe47178, 0xffae87, 0xfff3c2],
+      paint(p) {
+        p.repeat(42, 38, q => {
+          q.fill(INK, 'M0 1Q-20 -16 -18 -6Q-16 3 -9 3L-13 11Q-3 10 0 1Q3 10 13 11L9 3Q16 3 18 -6Q20 -16 0 1')
+          for (const x of [-10, 10]) q.dot(TAPE, x, -3, 2.6)
+          q.dot(THREAD, 0, 1, 1.2, 4)
+        }, true)
+        p.band(TAPE, 0, 11)
+        p.at(0, 10, 1.25, bow)
+      },
+    },
+    vCut: {
+      finish: 'lace', edge: 'scalloped', original: [0x311963, 0x7451c2, 0x9e85e2, 0x9bf8ec], alternate: [0xaa3654, 0xec7881, 0xffb381, 0xfff4c7],
+      paint(p) {
+        p.band(INK, 0, 22)
+        for (let x = -168; x <= 168; x += 28) p.at(x, 12, 0.7, stud)
+        p.band(TAPE, 20, 2)
+        p.at(0, 41, 1.1, crescent, -0.35)
+      },
+    },
+  },
 } satisfies Partial<Record<BaseId, Design>>

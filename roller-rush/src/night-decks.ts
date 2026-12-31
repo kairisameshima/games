@@ -646,4 +646,130 @@ export const NIGHT = {
       p.at(0, 0, 1, mark)
     },
   },
+
+  velvetthorn: {
+    original: ['#210e24', '#ffe5cf', '#991338', '#ff4562', '#ffc578'],
+    alternate: ['#281534', '#fff1ff', '#843987', '#ed97eb', '#d7eaff'],
+    panel: 'petal',
+    mark(p, [ink, light, main, trim, pop]) {
+      p.fill(pop, 'M0 25Q-18 39 -43 24L-33 22L-45 12Q-17 8 0 25Q20 8 45 12L33 22L43 24Q18 39 0 25')
+      p.stroke(ink, 2, 'M-37 17L0 29L37 17')
+      const petals = 'M-31 -17Q-33 -32 -15 -31Q-1 -47 14 -32Q35 -34 31 -15C47 4 20 30 0 32C-26 27 -46 -2 -31 -17Z'
+      p.fill(main, petals)
+      p.stroke(pop, 2.4, petals)
+      p.fill(trim, 'M-30 -16Q-11 -10 -6 4L5 21Q-23 17 -30 -16M-20 -26Q14 -38 20 -16Q-1 -25 -12 -10ZM-1 0Q8 -15 32 -15Q22 -9 10 15Z')
+      p.stroke(ink, 3, 'M-31 -17Q-9 -13 -3 8Q1 -9 31 -15M-19 -9Q-14 -30 12 -19Q19 -16 10 -10Q-5 -7 -5 -14L2 -14')
+      p.stroke(light, 2, 'M-27 -26Q-24 -30 -16 -29M-1 -35Q7 -35 13 -29M12 0L23 -8')
+    },
+    print(p, [ink, light, main, trim, pop], mark) {
+      p.rect(ink, -52, -202, 104, 404)
+      for (const angle of [0, Math.PI]) p.at(0, 0, 1, q => {
+        q.fill(main, 'M-52 -202H52V-59L0 -97L-52 -59Z')
+        q.stroke(pop, 2, 'M-52 -62L0 -100L52 -62M-52 -51L0 -89L52 -51')
+        q.stroke(ink, 6, 'M-26 -198V-84M26 -198V-84')
+        for (let y = -188; y < -98; y += 24) {
+          q.stroke(trim, 4, `M-24 ${y}l48 24m0 -24l-48 24`)
+          for (const x of [-26, 26]) ring(q, pop, x, y, 3.4, 2)
+        }
+        q.stroke(pop, 2, 'M30 -8C42 -39 -34 -39 -12 -63Q0 -73 5 -57')
+        q.fill(trim, 'M14 -34Q29 -57 41 -37Q24 -40 14 -34M-15 -50L-33 -55L-14 -43Z')
+        spark(q, light, -29, -28, 1.6)
+      }, angle)
+      p.at(0, 0, 0.97, mark)
+    },
+  },
+
+  pearldiver: {
+    original: ['#0a4054', '#ffffef', '#15949c', '#74e4cc', '#ffd884'],
+    alternate: ['#531337', '#fff4dd', '#c54370', '#ffafbd', '#ffdb9a'],
+    panel: 'swell',
+    mark(p, [ink, light, main, trim, pop]) {
+      const shell = 'M0 34Q-46 19 -42 -5Q-43 -16 -33 -17Q-30 -29 -19 -28Q-12 -38 0 -34Q12 -38 19 -28Q30 -29 33 -17Q43 -16 42 -5Q46 19 0 34Z'
+      p.fill(trim, shell)
+      p.stroke(light, 3, shell)
+      for (const x of [-36, -21, 0, 21, 36]) p.stroke(main, 4, `M0 26L${x} ${-31 + 0.46 * Math.abs(x)}`)
+      p.fill(ink, 'M-31 11Q0 -7 31 11L13 32H-13Z')
+      p.dot(pop, 0, 9, 15)
+      p.dot(light, -1, 7, 12)
+      p.dot(trim, -4, 3, 4)
+      p.stroke(pop, 3, 'M-33 13Q0 36 33 13')
+    },
+    print(p, [ink, light, main, trim, pop], mark) {
+      p.rect(main, -52, -202, 104, 404)
+      for (let i = -8; i <= 8; i++) {
+        for (let j = -1; j <= 1; j++) p.at(j * 52 + (i % 2) * 26, i * 28, 1, q => {
+          q.fill(main, 'M-26 0A26 26 0 0 1 26 0Z')
+          for (const r of [24, 18, 12, 6]) q.stroke(trim, 2, `M${-r} 0A${r} ${r} 0 0 1 ${r} 0`)
+        })
+      }
+      p.fill(ink, 'M0 -117Q-8 -86 -52 -61V61Q-8 86 0 117Q8 86 52 61V-61Q8 -86 0 -117')
+      for (const s of [-1, 1]) {
+        for (let i = -6; i <= 6; i++) p.dot(light, i * 8, s * (86 - 0.8 * i * i), 3.3 - Math.abs(i) * 0.18)
+        spark(p, pop, 0, s * 56, 2.9)
+        ring(p, pop, 0, s * 155, 15, 2)
+        p.dot(light, 0, s * 155, 9)
+      }
+      p.at(0, 0, 1, mark)
+    },
+  },
+
+  deconoir: {
+    original: ['#0e0e1b', '#fff0c3', '#202139', '#bc7933', '#ffcb59'],
+    alternate: ['#051e26', '#e4fff9', '#086150', '#b4dcd8', '#50ffc8'],
+    panel: 'bolt',
+    mark(p, [ink, light, main, trim, pop]) {
+      for (let i = -3; i <= 3; i++) p.at(0, 15, 1, q => {
+        q.fill(i % 2 ? trim : pop, 'M0 0L-7 -37L0 -52L7 -37Z')
+        q.fill(main, 'M0 -9L-3 -36L0 -43L3 -36Z')
+      }, i * 0.31)
+      p.fill(ink, 'M-30 -4L0 35L30 -4L0 8Z')
+      p.stroke(light, 3, 'M-33 -5L0 37L33 -5M-15 -2L0 18L15 -2')
+      p.fill(pop, 'M0 -16L7 -6L0 5L-7 -6Z')
+    },
+    print(p, [ink, light, main, trim, pop], mark) {
+      p.rect(ink, -52, -202, 104, 404)
+      for (const angle of [0, Math.PI]) p.at(0, 0, 1, q => {
+        q.fill(main, 'M0 -198L52 -104V-38L0 -77L-52 -38V-104Z')
+        for (let i = -2; i <= 2; i++) {
+          const x = i * 14, y = -173 + Math.abs(i) * 27
+          q.stroke(trim, 2, `M${x} -202V${y}L0 -72`)
+          q.fill(pop, `M${x} ${y - 12}l4 12l-4 12l-4 -12Z`)
+        }
+        q.stroke(pop, 3, 'M-52 -58L0 -95L52 -58M-52 -29L0 -66L52 -29')
+        q.stroke(light, 1.5, 'M-52 -34L0 -71L52 -34')
+        spark(q, pop, 0, -59, 1.5)
+      }, angle)
+      p.at(0, 0, 1, mark)
+    },
+  },
+
+  silkmoth: {
+    original: ['#1c1546', '#f4f0ff', '#6144b3', '#ab92ff', '#87ffe4'],
+    alternate: ['#64223d', '#fff4de', '#e95167', '#ffaf83', '#fff3aa'],
+    panel: 'wing',
+    mark(p, [ink, light, main, trim, pop]) {
+      for (const side of [-1, 1]) p.at(0, 0, 1, q => {
+        q.ctx.scale(side, 1)
+        q.fill(trim, 'M1 -6Q21 -29 45 -25Q44 1 22 4Q31 13 34 39Q20 26 11 25Q3 23 1 -6')
+        q.fill(main, 'M4 -5Q24 -22 39 -21Q32 -3 18 1L5 -1ZM5 4Q21 3 26 26Q10 19 5 4')
+        q.stroke(pop, 2, 'M2 -6Q18 -30 45 -25M5 -3Q33 7 35 37M2 -8Q0 -26 14 -33')
+        q.dot(ink, 21, -10, 8)
+        q.dot(pop, 21, -10, 5)
+        q.dot(light, 18, -12, 2)
+        q.dot(pop, 14, 12, 3.2)
+      })
+      p.dot(light, 0, 0, 3.6, 15)
+    },
+    print(p, [ink, light, main, trim, pop], mark) {
+      p.rect(ink, -52, -202, 104, 404)
+      for (const angle of [0, Math.PI]) p.at(0, 0, 1, q => {
+        q.fill(main, 'M-52 -201H52V-34Q24 -63 41 -142Q10 -94 -6 -123Q-34 -158 -52 -59Z')
+        q.stroke(trim, 2.5, 'M-53 -24Q-31 -112 -15 -101T31 -106L52 -161')
+        q.fill(pop, 'M-17 -146A32 32 0 1 1 22 -166A26 26 0 1 0 -17 -146')
+        for (const [x, y, size] of [[-19, -135, 1.3], [13, -94, 2], [-24, -69, 1], [31, -47, 1.8]]) spark(q, light, x, y, size)
+        for (let i = 0; i < 7; i++) q.dot(trim, -17 + i * 5, -53 - 8 * Math.sin(i / 2), 1.8)
+      }, angle)
+      p.at(0, -2, 1, mark)
+    },
+  },
 } satisfies Partial<Record<BaseId, SkateArt>>

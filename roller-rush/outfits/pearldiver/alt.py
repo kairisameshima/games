@@ -1,0 +1,4 @@
+SWAPS: dict[int, int] = {
+    # Blush rose satin, deep raspberry piping, champagne hardware. Pearls stay pearl.
+    0xF2E9DC: 0xF3D7DC, 0xDCCDB4: 0xD9B9C0, 0x1E9E92: 0x8E1540, 0x0E6B63: 0x5C0C2A, 0xE3C48B: 0xE9CDA0, 0xEFE3D2: 0xF1DCE1,
+}

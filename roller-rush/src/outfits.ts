@@ -21,7 +21,7 @@ export type BaseId =
   | 'poodle' | 'harajuku' | 'army' | 'fire' | 'aerobics' | 'sailor' | 'alice' | 'wonder' | 'dirndl' | 'campus' | 'serafuku' | 'bloom' | 'mainstage'
   | 'disconight' | 'bloomnight' | 'midnight' | 'cowgirlnight' | 'cybernight' | 'bridenight' | 'kitsunenight' | 'idolnight' | 'gothnight'
   | 'racenight' | 'flamenconight' | 'angelnight' | 'balletnight' | 'dragonnight' | 'piratenight' | 'witchnight' | 'spynight' | 'galnight'
-  | 'campusnight' | 'serafukunight'
+  | 'campusnight' | 'serafukunight' | 'velvetthorn' | 'pearldiver' | 'deconoir' | 'silkmoth'
 
 /** An alternate shares its original's id with `-alt` after it. */
 export type OutfitId = BaseId | `${BaseId}-alt`
@@ -149,6 +149,10 @@ const NIGHT: readonly Original[] = [
   { id: 'galnight', name: 'Sugar Rush After Dark', goal: { tally: 'stars', target: 1_250, task: 'Collect 1,250 stars' }, dye: [0x673415, 0xe99356, 0xffe194], wheels: 0xff5299, hearts: true, glitters: true, trail: [0xff58af, 0xffcd45] },
   { id: 'campusnight', name: 'Honor Roll After Dark', goal: { tally: 'perfects', target: 180, task: 'Hit 180 perfect tricks' }, dye: [0x211325, 0x63223b, 0xd86457], wheels: 0xffb747, trail: [0xffdc82, 0xf64162] },
   { id: 'serafukunight', name: 'Serafuku After Dark', goal: { tally: 'hops', target: 90, task: 'Hop to 90 rails' }, dye: [0x110e36, 0x4238a2, 0x5de2fb], eyes: 0x71d1ff, wheels: 0x59eeff, glitters: true, trail: [0x83faff, 0x8768ff] },
+  { id: 'velvetthorn', name: 'Velvet Thorn', goal: { tally: 'grinds', target: 84, task: 'Land 84 rail grinds' }, dye: [0x200e20, 0x65142e, 0xe22b51], eyes: 0x94b884, wheels: 0xff365c, hearts: true, trail: [0xffb76e, 0xc90646] },
+  { id: 'pearldiver', name: 'Pearl Diver', goal: { tally: 'shields', target: 28, task: 'Use up 28 shields' }, dye: [0x734934, 0xe3ad6f, 0xfff2c3], eyes: 0x49c5bc, wheels: 0x70ffe0, glitters: true, trail: [0xeaffdb, 0x25c9be] },
+  { id: 'deconoir', name: 'Deco Noir', goal: { tally: 'flips', target: 150, task: 'Land 150 flips' }, dye: [0x100e1e, 0x202139, 0x635076], eyes: 0xe3a647, wheels: 0xffc04d, glitters: true, trail: [0xffeb99, 0xe57a23] },
+  { id: 'silkmoth', name: 'Silk Moth', goal: { tally: 'bounces', target: 200, task: 'Bounce 200 times' }, dye: [0x241454, 0x8149ce, 0xb2fff1], eyes: 0x73edcd, wheels: 0x94ffed, sheer: true, trail: [0xa5ffed, 0x9964ff] },
 ]
 
 for (const outfit of NIGHT) outfit.afterDark = true

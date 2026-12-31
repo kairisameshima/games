@@ -17,8 +17,8 @@ const low = { waist: 1.087, leg: 0.817, spread: 0.114, arc: 0.66, sculpt: 0.76 }
 export const seatCuts: Partial<Record<OutfitId, Cut>> = {
   classic: denim, punk: denim, pinup: denim,
   matsuri: loose, shark: loose, mainstage: loose, parade: loose,
-  army: cargo, fire: cargo, diver: canvas,
-  sea: suit, disco: suit, stunt: suit, neon: suit, jelly: suit, spy: suit, spynight: suit, cybernight: suit,
+  army: cargo, fire: cargo, diver: canvas, pearldiver: canvas, deconoir: canvas,
+  sea: suit, disco: suit, stunt: suit, neon: suit, jelly: suit, spy: suit, spynight: suit, cybernight: suit, velvetthorn: suit,
   gym: fitted, cowgirl: fitted, cowgirlnight: fitted, pirate: fitted, disconight: fitted, midnight: fitted, idolnight: fitted,
   dragon: low, dragonnight: low, cat: low, gal: low, cow: low, galnight: low,
 }

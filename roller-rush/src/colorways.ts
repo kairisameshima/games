@@ -100,4 +100,8 @@ export const COLORWAYS: Record<BaseId, Colorway> = {
   galnight: { name: 'Snow Leopard', goal: { tally: 'stars', target: 4_500, task: 'Collect 4,500 stars' }, dye: [0x34447e, 0x83bfef, 0xeaffff], wheels: 0x81f4ff, trail: [0xbaefff, 0x649aff] },
   campusnight: { name: 'Ivy Nocturne', goal: { tally: 'perfects', target: 900, task: 'Hit 900 perfect tricks' }, dye: [0x211627, 0x824830, 0xf8ca74], wheels: 0x51ffbc, trail: [0x94ffe5, 0x04a482] },
   serafukunight: { name: 'Lantern Tide', goal: { tally: 'hops', target: 360, task: 'Hop to 360 rails' }, dye: [0x210f29, 0x92223c, 0xff875c], eyes: 0xffbe54, wheels: 0xff9145, trail: [0xffe797, 0xff455c] },
+  velvetthorn: { name: 'Lilac Thorn', goal: { tally: 'grinds', target: 320, task: 'Land 320 rail grinds' }, dye: [0x36193c, 0xa458ad, 0xffd1f3], eyes: 0x97bbef, wheels: 0xf2a7ff, trail: [0xffddff, 0x9a4eee] },
+  pearldiver: { name: 'Pink Opal', goal: { tally: 'shields', target: 112, task: 'Use up 112 shields' }, dye: [0x481833, 0xaf4168, 0xffb89e], eyes: 0x68c2cb, wheels: 0xff86af, trail: [0xffefd0, 0xf4418b] },
+  deconoir: { name: 'Jade Palace', goal: { tally: 'flips', target: 600, task: 'Land 600 flips' }, dye: [0x091d27, 0x0a6759, 0x39c8a1], eyes: 0x6cffca, wheels: 0x45ffb6, trail: [0xc5fff2, 0x08bc94] },
+  silkmoth: { name: 'Peach Sorbet', goal: { tally: 'bounces', target: 880, task: 'Bounce 880 times' }, dye: [0x842837, 0xfe795e, 0xffe49c], eyes: 0xa075b4, wheels: 0xffaa74, trail: [0xffeeba, 0xfd5889] },
 }
