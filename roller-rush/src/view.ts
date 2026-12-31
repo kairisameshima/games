@@ -479,6 +479,12 @@ export class ChaseView {
     return this.performer.style
   }
 
+  /** Whether she rolls or slides along, instead of stepping on whatever is below her. */
+  glides(run: Run): boolean {
+    const { ride, runner } = this.performer
+    return ride !== 'parkour' || run.sliding || runner.scrapes
+  }
+
   /** Whether that flowed from the trick before it. */
   get linked(): boolean {
     return this.performer.chain.length > 1
@@ -560,7 +566,7 @@ export class ChaseView {
     const offered = this.offersTricks && !this.replaying
     this.beat.update(run, offered && this.timing === 'original', performer.middle, camera.lens, camera.closeness, passed)
     this.hoop.update(run, offered && this.timing === 'hoop', performer.middle, performer.upright, camera.lens.position, camera.closeness, dt, passed)
-    if (rolls && ((run.grinding && !run.loop) || run.riding)) effects.sparks(new T.Vector3(center(s) + run.lane * LANE_WIDTH, -run.y / HEIGHT + 0.02, -s), performer.travel(run.speed / METER), Math.round(dt * (run.riding ? 90 : 260)))
+    if ((run.grinding && !run.loop && this.glides(run)) || (rolls && run.riding)) effects.sparks(new T.Vector3(center(s) + run.lane * LANE_WIDTH, -run.y / HEIGHT + 0.02, -s), performer.travel(run.speed / METER), Math.round(dt * (run.riding ? 90 : 260)))
     if (run.pace && !run.crash) {
       this.gusts += Math.min(run.pace, 5) * 8 * dt
       effects.wind(performer.middle, performer.travel(run.speed / METER), Math.floor(this.gusts))

@@ -37,9 +37,14 @@ const SHIELD_TIME = 0.58
 /** A step on foot: the pitch and level of the thump, and how loud and bright the sole is on it. */
 const STEPS = {
   road: { thump: 128, level: 0.16, grain: 0.1, bright: 900 },
-  wall: { thump: 176, level: 0.17, grain: 0.09, bright: 1300 },
+  // Hollow below.
+  boards: { thump: 164, level: 0.2, grain: 0.07, bright: 620 },
+  tiles: { thump: 150, level: 0.11, grain: 0.11, bright: 2000 },
+  wall: { thump: 190, level: 0.17, grain: 0.09, bright: 1300 },
   rail: { thump: 240, level: 0.08, grain: 0.06, bright: 2600 },
 } as const
+/** What the track is made of. */
+const FLOORS: Readonly<Record<Venue, keyof typeof STEPS>> = { pier: 'road', school: 'boards', aquarium: 'tiles', brooklyn: 'road' }
 /** Steps of the scale that well-timed tricks climb, in semitones. It never sounds wrong, wherever a row of them stops. */
 const SCALE = [0, 2, 4, 7, 9]
 
@@ -133,18 +138,17 @@ export class Sounds {
   roll(speed: number, grind: boolean, slide: boolean): void {
     if (!this.context || !this.wheels || !this.rumble) return
     const now = this.context.currentTime, board = this.ride === 'board'
-    // On foot nothing rolls, and only a slide goes on.
-    const level = !speed || this.muted || (this.ride === 'parkour' && !slide) ? 0 : grind ? 0.19 : slide ? 0.094 : board ? 0.068 : 0.044
+    const level = !speed || this.muted ? 0 : grind ? 0.19 : slide ? 0.094 : board ? 0.068 : 0.044
     this.wheels.gain.setTargetAtTime(level, now, 0.027)
     this.rumble.frequency.setTargetAtTime(grind ? 2550 : slide ? 1250 : speed * (board ? 0.4 : 0.73), now, 0.05)
     this.rumble.Q.setTargetAtTime(board ? 0.55 : 1, now, 0.15)
   }
 
-  /** One step in sneakers. No two sound quite the same. */
-  step(on: keyof typeof STEPS): void {
+  /** One step in sneakers, on a rail, on a wall, or on the track of a place. No two sound quite the same. */
+  step(on: 'rail' | 'wall' | Venue): void {
     const audio = this.context
     if (!audio || this.muted) return
-    const { thump, level, grain, bright } = STEPS[on], now = audio.currentTime, vary = 0.92 + Math.random() * 0.16
+    const { thump, level, grain, bright } = STEPS[on === 'rail' || on === 'wall' ? on : FLOORS[on]], now = audio.currentTime, vary = 0.92 + Math.random() * 0.16
     this.drum(thump * vary, thump * 0.45, 0.07, 0, level)
     const noise = audio.createBufferSource(), filter = audio.createBiquadFilter(), gain = audio.createGain()
     noise.buffer = this.buffer!

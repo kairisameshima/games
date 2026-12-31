@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { clamp, HEIGHT, LANE_WIDTH, METER, type Hazard } from './course.ts'
-import { BALL, LEAPS, MEETING, SIDE_LEAP, SLIDES, SPRING, STANDING } from './feet.ts'
+import { BALL, LEAPS, MEETING, RAIL_SLIDES, SIDE_LEAP, SLIDES, SPRING, STANDING } from './feet.ts'
 import { holdAt, type Grip } from './grip.ts'
 import type { Chain } from './chain.ts'
 import type { Body } from './motion.ts'
@@ -20,6 +20,8 @@ const BALL_CENTRE = new T.Vector3(0, 0.74, -0.1)
 const CENTRE = new T.Vector3(0, 0.92, 0)
 /** Speeds in metres per second between which an easy run becomes a sprint. */
 const SPRINTS = { from: 4, until: 13 }
+/** Seconds ahead in which she looks for boxes when she begins to slide. */
+const SLIDE_SIGHT = 0.8
 /** Seconds in which she leaves the path of a vault that comes to nothing. */
 const LETS_GO = 0.12
 /** Metres from a shoulder at which a hand begins to reach for its hold, and at which it is there, and from the hold up to her shoulder when she is right above it. */
@@ -67,6 +69,10 @@ export class Runner {
   private side: 1 | -1 = 1
   private leaps = 0
   private slides = 0
+  /** Rails so far, and whether she slides along this one on her soles. */
+  private rails = 0
+  private railed = false
+  scrapes = false
   private slid = false
   private touched = false
   private ran = true
@@ -96,11 +102,22 @@ export class Runner {
     else if (runs && !this.ran) this.land(run)
     this.ran = runs
     const slides = run.crouch > 0 && run.grounded && !run.grinding
-    if (slides && !this.slid) this.slides++
+    if (slides && !this.slid) this.slideOn(run)
     this.slid = slides
+    const rail = run.grinding && !run.loop
+    if (rail && !this.railed) this.rails++
+    this.railed = rail
+    this.scrapes = rail && !row.active && this.rails % 2 === 0
     if (this.rolled < 1) this.rolled = Math.min(1, this.rolled + dt / (run.grounded && !run.sliding ? ROLL_TIME : ROLL_CUT))
     this.sinks = this.follow(run, dt)
     this.lie(run, row.touching)
+  }
+
+  /** The next way to slide. Into boxes she goes feet first. */
+  private slideOn({ course, x, speed, targetLane }: Run): void {
+    const boxes = course.hazards.some(h => h.kind === 'stack' && h.x > x && h.x < x + speed * SLIDE_SIGHT && Math.abs(h.lane - targetLane) < (h.span + 1) / 2)
+    do this.slides++
+    while (boxes && !SLIDES[this.slides % SLIDES.length].kicks)
   }
 
   /** Between two tricks in the air she comes down on her hands or on a foot, which counts as a step. */
@@ -114,7 +131,7 @@ export class Runner {
     const before = Math.floor(this.phase * 2)
     this.phase += dt * cadence(pace) / 2
     const now = Math.floor(this.phase * 2)
-    if (now === before || run.sliding || this.rolled < 1) return
+    if (now === before || run.sliding || this.scrapes || this.rolled < 1) return
     this.steps++
     this.foot = now % 2 ? 0 : 1
   }
@@ -142,7 +159,7 @@ export class Runner {
     const hazard = run.course.hazards.find(h => h.kind === 'barrier' && h.x > x && h.x < end && Math.abs(targetLane - h.lane) < h.span / 2 + 0.06), grip = hazard && this.gripOf(hazard)
     if (!hazard || !grip) return null
     // Straight out of a roll one more turn would be a mess.
-    const seconds = (hazard.x - x) / speed, able = fitting(grip, seconds, left - seconds).filter(({ flips }) => !flips || this.rolled === 1)
+    const seconds = (hazard.x - x) / speed, able = fitting(grip, seconds, left - seconds).filter(({ turn }) => !turn || this.rolled === 1)
     if (!able.length) return null
     const vault = this.following(able), { side } = this, holds: Vaulting['holds'] = {}, across = hazard.span === 1 ? hazard.lane : targetLane, s = hazard.x / METER
     // Where her shoulders are in that pose decides where the rest of her passes.
@@ -155,7 +172,8 @@ export class Runner {
       const hold = holdAt(grip, side * aside)
       holds[hand] = new T.Vector3(center(s) + across * LANE_WIDTH + hold.x, -hazard.y / HEIGHT + hold.y, hold.z - s)
       const shoulder = spot.copy(body.rig.position(`arm${side > 0 ? hand : hand === 'L' ? 'R' : 'L'}`))
-      if (vault.flips) shoulder.sub(CENTRE).negate().add(CENTRE)
+      if (vault.turn) shoulder.z = 2 * CENTRE.z - shoulder.z
+      if (vault.turn === 'over') shoulder.y = 2 * CENTRE.y - shoulder.y
       height += hold.y + REACHES.above - shoulder.y
       deep += hold.z - shoulder.z
       hands++
@@ -222,7 +240,7 @@ export class Runner {
       turn.setFromAxisAngle(ACROSS, -FULL_TURN * (0.3 * rolled + 0.7 * smooth(0, 1, rolled)))
     } else if (vaulted) {
       const { before, behind } = this.progress(run, vaulted), { vault, side } = vaulted
-      if (vault.flips) turn.setFromAxisAngle(ACROSS, -Math.PI * (behind > 0 ? 1 + rounded(behind) : before))
+      if (vault.turn) turn.setFromAxisAngle(vault.turn === 'over' ? ACROSS : ALONG, (vault.turn === 'over' ? -1 : side) * Math.PI * (behind > 0 ? 1 + rounded(behind) : before))
       const more = FULL_TURN * smooth(0, 1, this.finishing(vaulted, behind)), way = vault.finish.turn
       if (more > 0) turn.multiply(added.setFromAxisAngle(way === 'twist' ? ALONG : ACROSS, more * (way === 'front' ? -1 : way === 'back' ? 1 : side)))
       if (vaulted.share < 1) turn.slerp(UPRIGHT, 1 - vaulted.share)
@@ -283,7 +301,7 @@ export class Runner {
       out = vaultShape(vault, before, behind, side)
       if (t > 0) out = mix(out, side > 0 ? pose : mirror(pose), smooth(0, 0.28, t) * (1 - smooth(0.7, 1, t)))
     } else {
-      const leap = LEAPS[this.leaps % LEAPS.length], opened = smooth(0.06, 0.24, run.airborne), meets = smooth(0.28, 0.07, left)
+      const leap = LEAPS[this.leaps % LEAPS.length](run.airborne), opened = smooth(0.06, 0.24, run.airborne), meets = smooth(0.28, 0.07, left)
       out = mix(mix(SPRING, leap, opened), MEETING, meets)
       if (side < 0) out = mirror(out)
       waver(out, time, 0.6 * opened * (1 - meets))
@@ -292,8 +310,12 @@ export class Runner {
     return run.crouch > 0 ? mix(out, this.low, 0.7 * smooth(0, 1, run.crouch)) : out
   }
 
-  /** Along a rail: one foot in front of the other, and her arms out like wings. */
+  /** Along a rail: one foot in front of the other and her arms out like wings, or on both soles without a step. */
   balance(pace: number, time: number): Pose {
+    if (this.scrapes) {
+      const way = RAIL_SLIDES[this.rails / 2 % RAIL_SLIDES.length]
+      return waver(this.side > 0 ? { ...way } : mirror(way), time, 0.8)
+    }
     const out = sprint(this.phase, pace, 0.3)
     for (const side of SIDES) {
       out[`footX${side}`] = 0.012
@@ -320,7 +342,7 @@ export class Runner {
   hold(run: Run, pose: Pose, body: Body, ground: T.Vector3, into: T.Matrix4): void {
     const { vaulted } = this
     if (vaulted) {
-      const up = normal.set(0, 1, 0).transformDirection(into), ahead = along.set(0, 0, -1).transformDirection(into)
+      const up = normal.set(0, 1, 0).transformDirection(into), ahead = along.set(0, 0, vaulted.vault.turn === 'around' ? 1 : -1).transformDirection(into)
       for (const side of SIDES) {
         const hold = vaulted.holds[side]
         if (!hold) continue

@@ -906,8 +906,8 @@ function tick(now: number): void {
       step()
     }
     if (!run.crash) {
-      sounds.roll(run.grounded ? run.speed * rate : 0, run.grinding, run.sliding)
-      if (view.footfall) sounds.step(run.grinding && !run.loop ? 'rail' : run.riding ? 'wall' : 'road')
+      sounds.roll(run.grounded && view.glides(run) ? run.speed * rate : 0, run.grinding, run.sliding)
+      if (view.footfall) sounds.step(run.grinding && !run.loop ? 'rail' : run.riding ? 'wall' : view.whereabouts(run).venue)
       hud.update(run)
       document.body.classList.toggle('lesson', coach.firstTime)
     }

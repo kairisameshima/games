@@ -1,6 +1,8 @@
 import { pose, type Pose } from './moves.ts'
+import { sprint } from './sprint.ts'
 
 // Poses in sneakers. The right foot is the one that pushed off and lands first, and the mirrored ones do the same with the left.
+// To add a way to leap, to slide or to get along a rail, add it to its list. She goes through each of them in turn.
 
 /** Weight on the right leg, right hand on the hip, the other foot a little ahead. */
 export const STANDING = pose({
@@ -16,27 +18,38 @@ export const SPRING = pose({
   R: { footX: 0.08, footY: 0.44, footZ: -0.3, footPitch: 14, knee: 4, swing: 24, out: 30, elbow: 84, fist: 24, shrug: 4 },
 })
 
-/** Ways to be in the air, one per leap. */
-export const LEAPS = [
+/** One that stays as it is. */
+function held(values: Parameters<typeof pose>[0]): (time: number) => Pose {
+  const still = pose(values)
+  return () => still
+}
+
+/** Ways to be in the air, one per leap, by the seconds since it began. */
+export const LEAPS: readonly ((time: number) => Pose)[] = [
   // A long stride through the air, one leg far ahead and the other far behind.
-  pose({
+  held({
     hipY: 0.03, hipPitch: 10, hipYaw: 10, spinePitch: 2, spineYaw: -20, headPitch: -12, headYaw: 6,
     L: { footX: 0.1, footY: 0.42, footZ: 0.62, footPitch: 74, knee: 6, swing: 84, out: 30, elbow: 38, fist: 10, wrist: -12, shrug: 6 },
     R: { footX: 0.09, footY: 0.44, footZ: -0.56, footPitch: 4, knee: 4, swing: -52, out: 44, elbow: 28, fist: 10, wrist: -10 },
   }),
+  // She just runs on through the air.
+  time => {
+    const out = sprint(0.32 + 1.7 * time, 11, 1)
+    return { ...out, hipPitch: out.hipPitch - 14, spinePitch: out.spinePitch - 4, headPitch: out.headPitch + 10, footYL: out.footYL + 0.08, footYR: out.footYR + 0.08, outL: out.outL + 16, outR: out.outR + 16 }
+  },
   // Knees up to her chest like a cat, arms ahead for the landing.
-  pose({
+  held({
     hipY: 0.05, hipPitch: 26, spinePitch: 20, headPitch: -28,
     L: { footX: 0.12, footY: 0.56, footZ: 0.0, footPitch: 18, knee: 14, swing: 62, out: 34, elbow: 34, fist: 8, wrist: -16 },
     R: { footX: 0.12, footY: 0.5, footZ: -0.14, footPitch: 10, knee: 14, swing: 50, out: 44, elbow: 30, fist: 8, wrist: -16 },
   }),
   // Over a hurdle: one leg straight ahead, the other folded out to the side.
-  pose({
+  held({
     hipY: 0.03, hipPitch: 26, hipYaw: 6, spinePitch: 18, spineYaw: -16, headPitch: -28,
     L: { footX: 0.4, footY: 0.52, footZ: 0.3, footPitch: 60, footYaw: 66, knee: 66, swing: 92, out: 12, elbow: 20, fist: 8 },
     R: { footX: 0.09, footY: 0.6, footZ: -0.68, footPitch: -12, knee: 0, swing: -46, out: 38, elbow: 46, fist: 12 },
   }),
-] as const
+]
 
 /** Ready to meet the ground with the right foot. */
 export const MEETING = pose({
@@ -52,10 +65,10 @@ export const SIDE_LEAP = pose({
   R: { footX: 0.32, footY: 0.2, footZ: -0.24, footPitch: 8, footYaw: 6, knee: 18, swing: -34, out: 50, elbow: 50, fist: 16, wrist: -10 },
 })
 
-/** Ways to get under something. In those with `handed` the hand on the side of the bent leg is on the ground. */
-export const SLIDES: readonly { pose: Pose; handed?: boolean }[] = [
+/** Ways to get under something. In those with `handed` the hand on the side of the bent leg is on the ground, and those with `kicks` go into boxes feet first. */
+export const SLIDES: readonly { pose: Pose; handed?: true; kicks?: true }[] = [
   // On one hip, a leg long ahead and the other bent, a hand on the ground behind her.
-  { handed: true, pose: pose({
+  { handed: true, kicks: true, pose: pose({
     hipX: 0.02, hipY: -0.72, hipZ: 0.16, hipPitch: -30, hipYaw: 10, hipRoll: -8, spinePitch: 2, spineYaw: 6, spineRoll: 8, headPitch: 22, headYaw: -10,
     L: { footX: 0.13, footY: 0, footZ: -0.24, footPitch: 0, footYaw: 14, knee: 26, swing: -42, out: 42, elbow: 14, wrist: 40, fist: 0, shrug: 6 },
     R: { footX: 0.06, footY: 0.03, footZ: -0.68, footPitch: -24, footYaw: 4, knee: 6, swing: 58, out: 46, elbow: 34, fist: 10, wrist: -16 },
@@ -65,6 +78,28 @@ export const SLIDES: readonly { pose: Pose; handed?: boolean }[] = [
     hipY: -0.52, hipZ: 0.02, hipPitch: -36, spinePitch: -26, headPitch: 28,
     both: { footX: 0.13, footY: 0.0, footZ: 0.44, footPitch: 92, footYaw: 6, knee: 12, swing: -22, out: 92, elbow: 10, fist: 4, wrist: -14, shrug: 4 },
   }) },
+  // Side on in a long lunge, one hand on the ground and the other thrown up behind her.
+  { handed: true, kicks: true, pose: pose({
+    hipX: 0, hipY: -0.52, hipZ: 0.1, hipPitch: 22, hipYaw: 52, spinePitch: 26, spineYaw: 6, headPitch: -20, headYaw: -50,
+    L: { footX: 0.08, footY: 0, footZ: 0.16, footPitch: 30, footYaw: 46, knee: 10, swing: 26, out: 14, elbow: 6, wrist: 40, fist: 0 },
+    R: { footX: 0.02, footY: 0, footZ: -0.66, footPitch: -6, footYaw: -30, knee: -10, swing: -40, out: 96, elbow: 10, fist: 6, wrist: -14, shrug: 8 },
+  }) },
+]
+
+/** Ways along a rail on both soles. She takes them in turn with running along it. */
+export const RAIL_SLIDES: readonly Pose[] = [
+  // Side on like a surfer.
+  pose({
+    hipX: 0.02, hipY: -0.24, hipPitch: 10, hipYaw: 62, spinePitch: 8, spineYaw: -14, headPitch: -6, headYaw: -44,
+    L: { footX: 0, footZ: 0.24, footYaw: 76, knee: -20, swing: -26, out: 78, elbow: 26, fist: 6, wrist: -14, shrug: 6 },
+    R: { footX: 0, footZ: -0.27, footYaw: -38, knee: 30, swing: 24, out: 80, elbow: 18, fist: 6, wrist: -14 },
+  }),
+  // Low with one foot far ahead, arms swept back.
+  pose({
+    hipX: 0, hipY: -0.42, hipZ: 0.08, hipPitch: 30, spinePitch: 16, headPitch: -34,
+    L: { footX: -0.01, footZ: 0.3, footPitch: 34, footYaw: 6, knee: 14, swing: -48, out: 30, elbow: 6, fist: 0, wrist: 6 },
+    R: { footX: -0.01, footZ: -0.4, footPitch: 0, footYaw: 4, knee: 22, swing: -44, out: 34, elbow: 6, fist: 0, wrist: 6 },
+  }),
 ]
 
 /** Rolled up small, chin on her chest and both arms around her knees. */

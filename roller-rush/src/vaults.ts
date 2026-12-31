@@ -15,8 +15,8 @@ export type Vault = {
   reach: Pose
   over: Pose
   leave: Pose
-  /** She turns over forward once on the way, and is upside down while her hands are on it. */
-  flips?: true
+  /** She turns once on the way, and is halfway around while her hands are on it: over forward, or around herself. The hands of the second one change sides, because she looks back. */
+  turn?: 'over' | 'around'
   /** What a perfect tap adds: she turns once more on the way down, in this shape. */
   finish: { name: string; turn: 'front' | 'back' | 'twist'; pose: Pose }
   /** What it takes: seconds before and after the hands touch it, and the width of the thing in metres. */
@@ -83,7 +83,7 @@ export const VAULTS: readonly Vault[] = [
   },
   {
     // Over it on both hands with straight legs.
-    name: 'handspring', hands: { L: -0.18, R: 0.18 }, flips: true, needs: { before: 0.24, behind: 0.26, from: 0.5 },
+    name: 'handspring', hands: { L: -0.18, R: 0.18 }, turn: 'over', needs: { before: 0.24, behind: 0.26, from: 0.5 },
     finish: { name: 'handspring full twist', turn: 'twist', pose: PENCIL },
     reach: pose({
       hipY: 0.03, hipPitch: 30, hipYaw: 6, spinePitch: 10, headPitch: -30,
@@ -98,6 +98,45 @@ export const VAULTS: readonly Vault[] = [
     leave: pose({
       hipY: 0.02, hipPitch: -12, spinePitch: -18, headPitch: -14,
       both: { footX: 0.1, footY: 0.14, footZ: 0.12, footPitch: 40, knee: 8, swing: 150, out: 20, elbow: 12, wrist: 0, fist: 6, shrug: 10 },
+    }),
+  },
+  {
+    // Side on over one hand, both legs swinging across in front of her.
+    name: 'lazy vault', hands: { L: -0.26 }, needs: { before: 0.14, behind: 0.16, from: 0.5 },
+    finish: { name: 'lazy vault 360', turn: 'twist', pose: SPIRE },
+    reach: pose({
+      hipY: 0.02, hipPitch: -4, hipYaw: 26, hipRoll: 8, spinePitch: 8, spineRoll: 8, headPitch: -8, headYaw: -14,
+      L: { footX: 0.04, footY: 0.3, footZ: -0.1, footPitch: 20, knee: 10, swing: 12, out: 30, elbow: 20, wrist: 34, fist: 0 },
+      R: { footX: 0.24, footY: 0.62, footZ: -0.5, footPitch: 4, knee: 6, swing: 30, out: 76, elbow: 26, fist: 8, wrist: -12 },
+    }),
+    over: pose({
+      hipX: 0.12, hipY: 0.02, hipPitch: -30, hipYaw: 34, hipRoll: 22, spinePitch: 10, spineRoll: 12, headPitch: 18, headYaw: -20, headRoll: -10,
+      L: { footX: -0.24, footY: 0.92, footZ: -0.62, footPitch: 0, knee: 0, swing: -18, out: 14, elbow: 6, wrist: 56, fist: 0, shrug: 12 },
+      R: { footX: 0.44, footY: 1.08, footZ: -0.58, footPitch: -6, footYaw: 20, knee: 8, swing: 46, out: 96, elbow: 16, fist: 6, wrist: -14, shrug: 8 },
+    }),
+    leave: pose({
+      hipX: 0.03, hipY: 0.02, hipPitch: 0, hipYaw: 12, hipRoll: 8, spinePitch: 8, headPitch: -8,
+      L: { footX: 0.05, footY: 0.34, footZ: -0.2, footPitch: 8, knee: 6, swing: -42, out: 40, elbow: 18, wrist: 14, fist: 6 },
+      R: { footX: 0.2, footY: 0.36, footZ: -0.46, footPitch: 0, knee: 10, swing: 16, out: 84, elbow: 26, fist: 8, wrist: -12 },
+    }),
+  },
+  {
+    // Around herself on both hands, so that she looks back in the middle of it.
+    name: 'reverse vault', hands: { L: 0.2, R: -0.2 }, turn: 'around', needs: { before: 0.2, behind: 0.22, from: 0.5 },
+    finish: { name: 'reverse vault 720', turn: 'twist', pose: SPIRE },
+    reach: pose({
+      hipY: 0.03, hipPitch: 12, spinePitch: 14, spineYaw: 20, headPitch: -18, headYaw: 30,
+      L: { footX: 0.1, footY: 0.44, footZ: 0.1, footPitch: 34, knee: 14, swing: 40, out: 40, elbow: 34, wrist: 30, fist: 0 },
+      R: { footX: 0.1, footY: 0.56, footZ: -0.1, footPitch: 24, knee: 14, swing: 30, out: 44, elbow: 34, wrist: 30, fist: 0 },
+    }),
+    over: pose({
+      hipY: 0.04, hipPitch: 34, spinePitch: 24, headPitch: -34,
+      both: { footX: 0.12, footY: 0.86, footZ: 0.02, footPitch: 34, knee: 16, swing: 46, out: 16, elbow: 10, wrist: 60, fist: 0, shrug: 12 },
+    }),
+    leave: pose({
+      hipY: 0.03, hipPitch: 8, spinePitch: 8, spineYaw: 16, headPitch: -10, headYaw: 20,
+      L: { footX: 0.1, footY: 0.42, footZ: 0.16, footPitch: 40, knee: 14, swing: -10, out: 70, elbow: 24, fist: 6, wrist: -12 },
+      R: { footX: 0.1, footY: 0.4, footZ: -0.22, footPitch: 10, knee: 12, swing: 10, out: 70, elbow: 24, fist: 6, wrist: -12 },
     }),
   },
   {
