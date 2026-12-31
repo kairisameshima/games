@@ -8,6 +8,7 @@ export type Palette = readonly [base: number, ink: number, tape: number, thread:
 type Cut = { finish: Finish; original: Palette; alternate: Palette; paint: Mark }
 export type Design = {
   briefs: Cut
+  tBack: Pick<Cut, 'original' | 'alternate'>
   vCut: Cut & { edge?: 'double' | 'dashed' | 'dotted' | 'split' | 'scalloped' }
 }
 

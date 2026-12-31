@@ -53,6 +53,7 @@ const smile: Mark = p => {
 
 export const streetPrints = {
   campus: {
+    tBack: { original: [0x951637, 0xf7ce93, 0x101c3f, 0xfff7d9], alternate: [0x13634f, 0xf5ffef, 0x102d33, 0xf2be58] },
     briefs: {
       finish: 'cotton', original: [0x152144, 0xa72242, 0x273967, 0xffedc0], alternate: [0xffffff, 0xe2f0eb, 0xfafffa, 0x22755c],
       paint(p) {
@@ -82,6 +83,7 @@ export const streetPrints = {
     },
   },
   serafuku: {
+    tBack: { original: [0x1a3061, 0xfff9ec, 0xc72147, 0xffaac4], alternate: [0x783884, 0xffe0fb, 0x230f3e, 0xff7faf] },
     briefs: {
       finish: 'cotton', original: [0xffffff, 0xe4eaf6, 0xf8faff, 0xffbdcf], alternate: [0x230f38, 0x623b79, 0xd8b3f5, 0xff9bcb],
       paint(p) {
@@ -105,6 +107,7 @@ export const streetPrints = {
     },
   },
   tennis: {
+    tBack: { original: [0x096040, 0xf4ffd0, 0xeaf9ec, 0xd7ff39], alternate: [0x4059b2, 0xd8ff51, 0x121e45, 0xf7ffab] },
     briefs: {
       finish: 'sport', original: [0xf8f8f4, 0x1e8a56, 0x0e5434, 0xc6e632], alternate: [0x1c2850, 0xc8f03a, 0x759425, 0xecff7a],
       paint(p) {
@@ -124,6 +127,7 @@ export const streetPrints = {
     },
   },
   boba: {
+    tBack: { original: [0x703631, 0xffd4a0, 0xffeccf, 0x331523], alternate: [0x294529, 0xb9eb83, 0xfff4c4, 0x85ba56] },
     briefs: {
       finish: 'cotton', original: [0xf6e8d2, 0xc98a4a, 0xffe6b4, 0x492323], alternate: [0xe4f0d4, 0x72a549, 0xf6ffd4, 0x273425],
       paint(p) {
@@ -152,6 +156,7 @@ export const streetPrints = {
     },
   },
   rocka: {
+    tBack: { original: [0xa60f27, 0xffce50, 0x1b1221, 0xff773b], alternate: [0x1657ab, 0xd5f5ff, 0x0d173e, 0x56defe] },
     briefs: {
       finish: 'satin', original: [0xd8192c, 0xfff9ea, 0x17151a, 0xffca66], alternate: [0x1c4fa6, 0xfff9ea, 0x17161c, 0x85deff],
       paint(p) {
@@ -170,6 +175,7 @@ export const streetPrints = {
     },
   },
   poodle: {
+    tBack: { original: [0x4f2047, 0xfff4ed, 0xff83bf, 0xffc6e2], alternate: [0xe15892, 0xfff4e9, 0x201628, 0xffa6c5] },
     briefs: {
       finish: 'cotton', original: [0xff80b3, 0xfff9f6, 0xce356e, 0x241927], alternate: [0x211d26, 0x564355, 0xfef3ff, 0xff81b0],
       paint(p) {
@@ -188,6 +194,7 @@ export const streetPrints = {
     },
   },
   harajuku: {
+    tBack: { original: [0x18ad9c, 0xfff67c, 0xfd2887, 0xfffcf3], alternate: [0x8325ac, 0x8fff3f, 0x12deff, 0xff66c1] },
     briefs: {
       finish: 'embroidery', original: [0xff9ccb, 0x9cf0cf, 0x413058, 0xffe98a], alternate: [0x20172d, 0xa24aff, 0x17131c, 0x9bff3c],
       paint(p) {

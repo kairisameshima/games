@@ -492,7 +492,7 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   /* As large as the room beside the label allows. */
   .selector i { gap: .2rem }
   #slowness i { font-size: min(.92rem, (100vw - 12rem) / 19) }
-  #clothing i { font-size: min(.95rem, (100vw - 12.4rem) / 14.4) }
+  #clothing i { font-size: min(.95rem, (100vw - 12.4rem) / 19) }
   #points { font-size: 3.3rem }
   /* Right above the button, within reach of the thumb, and in two rows so that every name fits. */
   #venues { display: grid; grid-template-columns: 1fr 1fr; width: min(82vw, 25rem); gap: .7rem .6rem; margin-top: auto }

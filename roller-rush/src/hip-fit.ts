@@ -146,11 +146,11 @@ export class HipFit {
   private readonly garment: Uint16Array
   private bent = false
 
-  static async create(scene: T.Object3D, outfit: Outfit, inset: (skin: T.Data3DTexture) => T.Material): Promise<HipFit> {
+  static async create(scene: T.Object3D, outfit: Outfit, inset: (skin: T.Data3DTexture, tBack: T.IUniform<boolean>) => T.Material): Promise<HipFit> {
     shared ??= load().catch(error => { shared = undefined; throw error })
     const holds = new HoldFit()
     const [data, underlayer] = await Promise.all([shared, Underlayer.create(scene, outfit, skin => {
-      const material = inset(skin)
+      const material = inset(skin, holds.tBack)
       holds.shade(material, 'inset')
       return material
     })])
@@ -234,7 +234,7 @@ export class HipFit {
       this.relative.copy(thigh).invert().multiply(rig.turn(`shin${side}`))
       straight = Math.max(straight, this.axis.set(0, 1, 0).applyQuaternion(this.relative).y)
     }
-    this.holds.update(rig, briefs, data.keys)
+    this.holds.update(rig, cut, data.keys)
     // The straighter knee limits the underlying bend at the leg overlap.
     const bend = 1 - T.MathUtils.smoothstep(straight, -0.10, 0.82)
     // Only the original briefs use the elastic panel and its bindings.
