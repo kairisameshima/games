@@ -1,10 +1,16 @@
 import * as T from 'three'
 import { CLIMATES, type Mood } from './moods.ts'
 import { courseShader } from './path.ts'
+import { VENUES, type Venue } from './route.ts'
 
 // One sky model drives the dome, the fog, the water reflections and the image-based light,
 // so distant geometry dissolves into exactly the colour behind it.
 const first = CLIMATES.pier.day
+
+/** GLSL that does something else in every place: the statements of the one whose index into VENUES a uniform holds. */
+export function perPlace(statements: Readonly<Record<Venue, string>>, uniform = 'uVenue'): string {
+  return VENUES.map((venue, i) => `${i < VENUES.length - 1 ? `if (${uniform} < ${i}.5) ` : ''}{ ${statements[venue]} }`).join(' else ')
+}
 
 export const atmosphere = {
   uSunDirection: { value: first.sun.clone() },

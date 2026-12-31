@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { atmosphere, TUNNEL_RINGS, weather } from './atmosphere.ts'
+import { atmosphere, perPlace, TUNNEL_RINGS, weather } from './atmosphere.ts'
 import type { Kit } from './kit.ts'
 import { CLIMATES } from './moods.ts'
 import { center, heading } from './path.ts'
@@ -64,6 +64,20 @@ function tube(from: number, to: number): T.BufferGeometry {
   return geometry
 }
 
+/** What the lamps show on the way to each place: sparks that run ahead over the sea, falling confetti, rising bubbles, and the lights of trains in the colours of their lines. */
+const SHAPES: Readonly<Record<Venue, string>> = {
+  pier: 'ahead = 5.0; grid.y = 2.4; squeeze = vec2(2.6, 0.55);',
+  school: 'fall = 1.0;',
+  aquarium: 'fall = -1.0; hollow = true;',
+  brooklyn: 'ahead = 11.0; grid = vec2(0.7, 5.0); squeeze = vec2(1.7, 0.16);',
+}
+const COLOURS: Readonly<Record<Venue, string>> = {
+  pier: 'color = mix(vec3(1.0, 0.36, 0.16), vec3(1.0, 0.72, 0.3), r.y); tide = vec3(0.1, 0.7, 0.8);',
+  school: 'color = r.y < 0.25 ? vec3(1.0, 0.16, 0.12) : r.y < 0.5 ? vec3(1.0, 0.68, 0.08) : r.y < 0.75 ? vec3(0.12, 0.5, 1.0) : vec3(1.0, 0.9, 0.82); tide = vec3(0.9, 0.3, 0.1);',
+  aquarium: 'color = mix(vec3(0.05, 0.4, 0.9), vec3(0.3, 1.0, 0.9), r.y); tide = vec3(0.1, 0.5, 1.0);',
+  brooklyn: 'color = r.y < 0.25 ? vec3(1.0, 0.62, 0.05) : r.y < 0.5 ? vec3(0.08, 0.3, 1.0) : r.y < 0.75 ? vec3(1.0, 0.1, 0.07) : vec3(0.08, 0.8, 0.26);',
+}
+
 /** Dark panels between rings of light, covered with small lamps that show what lies ahead. */
 function wallMaterial(uniforms: Record<string, T.IUniform>): T.Material {
   return weather(new T.MeshStandardMaterial({ side: T.DoubleSide }), {
@@ -74,25 +88,26 @@ function wallMaterial(uniforms: Record<string, T.IUniform>): T.Material {
       varying vec2 vWall;
       uniform float uNext;
       vec3 random3(vec2 p) { return fract(sin(vec3(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)), dot(p, vec2(419.2, 371.9)))) * 43758.5453); }
-      // Shapes that drift around the vault, one in every cell of a grid: confetti falls, bubbles rise, sparks run ahead over the sea, and the lights of trains in the colours of their lines.
+      // Shapes that drift around the vault, one in every cell of a grid.
       vec3 show(vec2 p) {
-        bool trains = uNext > 2.5, streaks = uNext < 0.5 || trains;
-        float fall = streaks ? 0.0 : uNext < 1.5 ? 1.0 : -1.0;
+        // How fast they fall and run ahead, how large their cells are, and how much a shape is squeezed in both directions.
+        float fall = 0.0, ahead = 0.0;
+        vec2 grid = vec2(0.95), squeeze = vec2(1.0);
+        bool hollow = false;
+        ${perPlace(SHAPES, 'uNext')}
         float height = min(p.x, ${(profile().at(-1)!.along).toFixed(3)} - p.x);
-        vec2 q = vec2(height + fall * uTime * 1.3, p.y - (streaks ? uTime * (trains ? 11.0 : 5.0) : 0.0)) / vec2(trains ? 0.7 : 0.95, trains ? 5.0 : streaks ? 2.4 : 0.95);
+        vec2 q = vec2(height + fall * uTime * 1.3, p.y - uTime * ahead) / grid;
         vec2 cell = floor(q);
         vec3 r = random3(cell + step(p.x, ${(profile().at(-1)!.along / 2).toFixed(3)}) * 57.0);
-        vec2 d = (fract(q) - 0.5 - (r.xy - 0.5) * 0.5) * vec2(trains ? 0.7 : 0.95, trains ? 5.0 : streaks ? 2.4 : 0.95);
+        vec2 d = (fract(q) - 0.5 - (r.xy - 0.5) * 0.5) * grid;
         float size = 0.14 + 0.2 * r.z;
-        float disc = length(trains ? d * vec2(1.7, 0.16) : streaks ? d * vec2(2.6, 0.55) : d);
-        float shape = uNext > 1.5 && !trains ? (1.0 - smoothstep(0.03, 0.075, abs(disc - size))) : (1.0 - smoothstep(size - 0.07, size, disc));
-        vec3 party = r.y < 0.25 ? vec3(1.0, 0.16, 0.12) : r.y < 0.5 ? vec3(1.0, 0.68, 0.08) : r.y < 0.75 ? vec3(0.12, 0.5, 1.0) : vec3(1.0, 0.9, 0.82);
-        vec3 sea = mix(vec3(0.05, 0.4, 0.9), vec3(0.3, 1.0, 0.9), r.y);
-        vec3 dusk = mix(vec3(1.0, 0.36, 0.16), vec3(1.0, 0.72, 0.3), r.y);
-        vec3 lines = r.y < 0.25 ? vec3(1.0, 0.62, 0.05) : r.y < 0.5 ? vec3(0.08, 0.3, 1.0) : r.y < 0.75 ? vec3(1.0, 0.1, 0.07) : vec3(0.08, 0.8, 0.26);
-        float wave = trains ? 0.0 : (1.0 - smoothstep(0.0, 0.2, abs(height - 1.6 - 0.5 * sin(p.y * 0.55 - uTime * 2.4) - 0.25 * sin(p.y * 1.3 - uTime * 3.1))));
-        vec3 color = shape * (uNext < 0.5 ? dusk : uNext < 1.5 ? party : trains ? lines : sea);
-        return color + wave * 0.7 * (uNext < 0.5 ? vec3(0.1, 0.7, 0.8) : uNext < 1.5 ? vec3(0.9, 0.3, 0.1) : vec3(0.1, 0.5, 1.0));
+        float disc = length(d * squeeze);
+        float shape = hollow ? (1.0 - smoothstep(0.03, 0.075, abs(disc - size))) : (1.0 - smoothstep(size - 0.07, size, disc));
+        // The colour of a shape, and of the wave along both walls. Without one there is no wave.
+        vec3 color, tide = vec3(0.0);
+        ${perPlace(COLOURS, 'uNext')}
+        float wave = (1.0 - smoothstep(0.0, 0.2, abs(height - 1.6 - 0.5 * sin(p.y * 0.55 - uTime * 2.4) - 0.25 * sin(p.y * 1.3 - uTime * 3.1))));
+        return shape * color + wave * 0.7 * tide;
       }`,
     surface: /* glsl */`
       float around = vWall.x, along = vWall.y - uTunnel.x;

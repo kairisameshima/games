@@ -1,9 +1,9 @@
 import * as T from 'three'
-import { contactShadow, gilding, groundLighting, weather } from './atmosphere.ts'
+import { contactShadow, gilding, groundLighting, perPlace, weather } from './atmosphere.ts'
 import { Stamp, type Kit } from './kit.ts'
 import { newSpot, spotAt } from './coils.ts'
 import { center, heading } from './path.ts'
-import { legAt } from './route.ts'
+import { legAt, type Venue } from './route.ts'
 import { sweep } from './sweep.ts'
 import { SEA_LEVEL } from './water.ts'
 import { clamp, GOLDEN_EDGE, HALF_TRACK, HEIGHT, LANE_WIDTH, METER, groundAt, loopAt, loopLength, loopPace, openingAt, rampLength, tunnelDeck, type Deck, type Exit, type Loop, type Rail, type Shape } from './course.ts'
@@ -130,6 +130,12 @@ Floor aquariumFloor(float o, float along, float scheme) {
 }
 `
 
+/** Which of these floors lies in each place. */
+const GROUNDS: Readonly<Record<Venue, string>> = {
+  pier: 'ground = boardwalkFloor(o, along, scheme);', school: 'ground = gymFloor(o, along, scheme, grime);',
+  aquarium: 'ground = aquariumFloor(o, along, scheme);', brooklyn: 'ground = playgroundFloor(o, along, scheme);',
+}
+
 /** Lane markings, warnings and years of wheel wear, on the floor of each place. */
 function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
   return weather(new T.MeshStandardMaterial(), {
@@ -168,10 +174,7 @@ function deckMaterial(uniforms: Record<string, T.IUniform>): T.Material {
       bool dark = scheme > 2.5;
       Floor ground;
       if (dark) ground = Floor(vec3(0.02, 0.02, 0.034), vec3(0.03, 0.03, 0.05), vec3(0.6), 1.0, 0.4, 0.0);
-      else if (uVenue < 0.5) ground = boardwalkFloor(o, along, scheme);
-      else if (uVenue < 1.5) ground = gymFloor(o, along, scheme, grime);
-      else if (uVenue < 2.5) ground = aquariumFloor(o, along, scheme);
-      else ground = playgroundFloor(o, along, scheme);
+      else ${perPlace(GROUNDS)}
       vec3 color = ground.color;
       // Painted shoulders.
       float shoulder = abs(o) - 3.12;
@@ -265,6 +268,14 @@ function railMaterial(golden: boolean): T.Material {
   })
 }
 
+/** The sides of the track: steel at the sea, wood at school, enamel under water, and the green of old railways in the city. A band runs along them, down to `low`. */
+const EDGES: Readonly<Record<Venue, string>> = {
+  pier: 'side = vec3(0.115, 0.095, 0.2); band = vec3(0.88, 0.2, 0.13);',
+  school: 'side = vec3(0.34, 0.17, 0.07); band = mix(vec3(0.86, 0.84, 0.78), vec3(0.78, 0.05, 0.06), stripes); low = 0.322;',
+  aquarium: 'side = vec3(0.02, 0.10, 0.17); band = vec3(0.95, 0.42, 0.1);',
+  brooklyn: 'side = vec3(0.02, 0.13, 0.08); band = vec3(0.93, 0.36, 0.05);',
+}
+
 function edgeMaterial(golden: boolean): T.Material {
   return weather(new T.MeshStandardMaterial({ roughness: 0.42, metalness: 0 }), {
     key: 'edge', uniforms: { uGolden: { value: Number(golden) } },
@@ -274,13 +285,13 @@ function edgeMaterial(golden: boolean): T.Material {
     surface: /* glsl */`
       float down = vEdge.x;
       float bolt = length(vec2(fract(vEdge.y / 0.75) - 0.5, (down - 0.34) / 0.75) * 0.75);
-      // Steel at the sea, wood at school, enamel under water, and the green of old railways in the city.
-      vec3 steel = uVenue < 0.5 ? vec3(0.115, 0.095, 0.2) : uVenue < 1.5 ? vec3(0.34, 0.17, 0.07) : uVenue < 2.5 ? vec3(0.02, 0.10, 0.17) : vec3(0.02, 0.13, 0.08);
       float stripes = (1.0 - smoothstep(0.0, 0.02, abs(fract(vEdge.y / 0.9) - 0.5) - 0.25));
-      vec3 stripe = uVenue < 0.5 ? vec3(0.88, 0.2, 0.13) : uVenue < 1.5 ? mix(vec3(0.86, 0.84, 0.78), vec3(0.78, 0.05, 0.06), stripes) : uVenue < 2.5 ? vec3(0.95, 0.42, 0.1) : vec3(0.93, 0.36, 0.05);
-      diffuseColor.rgb = mix(vec3(0.72, 0.74, 0.78), steel, smoothstep(0.055, 0.062, down));
+      vec3 side, band;
+      float low = 0.207;
+      ${perPlace(EDGES)}
+      diffuseColor.rgb = mix(vec3(0.72, 0.74, 0.78), side, smoothstep(0.055, 0.062, down));
       surfaceMetal = 1.0 - smoothstep(0.055, 0.062, down);
-      diffuseColor.rgb = mix(diffuseColor.rgb, stripe, smoothstep(0.11, 0.118, down) * (1.0 - smoothstep(uVenue > 0.5 && uVenue < 1.5 ? 0.322 : 0.207, uVenue > 0.5 && uVenue < 1.5 ? 0.33 : 0.215, down)));
+      diffuseColor.rgb = mix(diffuseColor.rgb, band, smoothstep(0.11, 0.118, down) * (1.0 - smoothstep(low, low + 0.008, down)));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55), (1.0 - smoothstep(0.026, 0.034, bolt)));
       occlusion = mix(1.0, 0.55, smoothstep(0.3, 0.62, down));
       glow = vec3(0.1, 0.95, 0.95) * (1.0 - smoothstep(0.012, 0.03, abs(down - 0.555))) * mix(0.5, 4.2, uDusk);
