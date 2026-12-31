@@ -1,8 +1,8 @@
 import type { Figure, Passage, Routine, Turns } from './chain.ts'
 import type { Shape } from './course.ts'
 import {
-  BERT, BOARD_FLIP_POSE, BOARD_STYLES, BOARD_TUCK, BUTTERFLY, DUCK, FLYING, FROG, GRAB, HIGH, INDY, INVERT, JAPAN, MANUAL, MELON, METHOD, mix, NOSE_MANUAL, NOSEBONE, PENCIL, PIKE, pose, ROCKET, SPIRE, SPLIT, SPREAD, STALEFISH,
-  STRADDLE, STYLES, TAILGRAB, TUCK, type Pose,
+  BERT, BOARD_FLIP_POSE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, BUTTERFLY, DUCK, FLYING, FROG, GRAB, HIGH, INDY, INVERT, JAPAN, MANUAL, MELON, METHOD, mix, NOSE_MANUAL, NOSEBONE, PENCIL, PIKE, pose, ROCKET, SPIRE, SPLIT, SPREAD, STALEFISH,
+  STRADDLE, STYLES, TAILGRAB, TUCK, ULTIMATES, type Pose, type Style,
 } from './moves.ts'
 import type { Stage } from './run.ts'
 import type { Ride } from './skateboard.ts'
@@ -33,6 +33,14 @@ const FLIGHTS: readonly Routine[] = [
   { links: [{ figure: from('air', 'daffy'), by: SPIN }, { figure: from('air', 'superstar'), by: FRONT_PIKE }, { figure: from('air', 'toe touch'), by: CORK }], out: SPIN },
   { links: [{ figure: from('air', 'method'), by: SPIN }, { figure: figure('swan dive', BUTTERFLY, DIVING), by: FRONT }, { figure: figure('star', SPREAD, ON_BACK), by: BACK_TWIST }], out: BACK },
   { links: [{ figure: from('air', 'scorpion'), by: SPIN }, { figure: from('air', 'russian split'), by: WHEEL }, { figure: figure('split leap', SPLIT), by: BACK }], out: SPIN },
+]
+
+/** The big shapes for which time stops, so that the camera can go around her. None is upside down, because she stays in them for seconds. */
+function marvel(name: string, styles: readonly Style[], lies?: Partial<Turns>): Figure {
+  return { name: name.toLowerCase(), pose: styles.find(style => style.name === name)!.pose, lies }
+}
+const GOLDEN: readonly Routine[] = [
+  { links: [{ figure: marvel('Supernova', ULTIMATES), by: SPIN }, { figure: marvel('Comet', ULTIMATES, DIVING), by: BACK }, { figure: marvel('Falling star', ULTIMATES), by: BACK_TWIST }], out: SPIN },
 ]
 
 // Ways along curved track. Those with a hop take her off it, and the others go round on one skate or over her hands.
@@ -105,6 +113,10 @@ const BOARD_FLIGHTS: readonly Routine[] = [
   { links: [{ figure: figure('rocket', ROCKET), by: BOARD_SPIN }, { figure: boarded('benihana'), by: BODY_FLIP }, { figure: figure('method', METHOD, INVERTED), by: BOARD_BACK }], out: BOARD_BACK },
 ]
 
+const BOARD_GOLDEN: readonly Routine[] = [
+  { links: [{ figure: marvel('Method', BOARD_ULTIMATES), by: BOARD_SPIN }, { figure: marvel('Rocket air', BOARD_ULTIMATES, DIVING), by: BOARD_BACK }, { figure: marvel('Japan air', BOARD_ULTIMATES), by: BOARD_BACK }], out: TRE_FLIP },
+]
+
 const PIVOT: Passage = { name: 'pivot', through: MANUAL, least: { spin: 1 }, more: 'spin' }
 const POP_KICKFLIP: Passage = { ...KICKFLIP, hop: 0.6 }
 const POP_TRE_FLIP: Passage = { ...TRE_FLIP, hop: 0.7 }
@@ -127,8 +139,8 @@ const BOARD_CURVES: readonly Routine[] = [
   },
 ]
 
-/** For the flight off a huge ramp and for curved track. They take turns. The first figure of each is upright, because nothing has turned her yet, and on track they go round and round for as long as it lasts. */
-export const ROUTINES: Readonly<Record<Ride, Readonly<Record<'flight' | Shape, readonly Routine[]>>>> = {
-  skates: { flight: FLIGHTS, loop: ON_RAIL, helix: ON_DECK, corkscrew: ON_DECK },
-  board: { flight: BOARD_FLIGHTS, loop: BOARD_CURVES, helix: BOARD_CURVES, corkscrew: BOARD_CURVES },
+/** For the flight off a huge ramp, a golden one, and for curved track. They take turns. The first figure of each is upright, because nothing has turned her yet, and on track they go round and round for as long as it lasts. */
+export const ROUTINES: Readonly<Record<Ride, Readonly<Record<'flight' | 'golden' | Shape, readonly Routine[]>>>> = {
+  skates: { flight: FLIGHTS, golden: GOLDEN, loop: ON_RAIL, helix: ON_DECK, corkscrew: ON_DECK },
+  board: { flight: BOARD_FLIGHTS, golden: BOARD_GOLDEN, loop: BOARD_CURVES, helix: BOARD_CURVES, corkscrew: BOARD_CURVES },
 }

@@ -318,14 +318,14 @@ export class Performer {
   /** Shows a trick that fits where she is. After a perfect tap it is complete, with a turn where it has one. */
   strike(run: Run, perfect: boolean): void {
     const stage = this.stage = run.struck
-    const track = run.flight ?? run.loop
-    if (track && !track.golden) {
+    // On golden track the camera needs room around her, so she hops high above it for a single trick.
+    if (run.flight || (run.loop && !run.loop.golden)) {
       // Her left foot is always in front on the board.
       if (this.ride === 'board') this.hand = 1
       else if (!this.chain.active) this.hand = run.grinding ? this.grindSide : this.jump % 2 ? 1 : -1
       this.styled = 1
       this.struck = true
-      const routines = ROUTINES[this.ride][run.loop?.shape ?? 'flight']
+      const routines = ROUTINES[this.ride][run.loop?.shape ?? (run.flight!.golden ? 'golden' : 'flight')]
       this.chain.hit(run.opening?.left ?? null, this.untilOver(run), this.hand, perfect, () => routines[this.routines++ % routines.length])
       this.style = { name: this.chain.name, pose: this.chain.figure!.pose }
       return
