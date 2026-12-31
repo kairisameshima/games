@@ -8,7 +8,7 @@ type Limb = (typeof LIMBS)[number]
 export type Channel = (typeof BODY)[number] | `${Limb}${'L' | 'R'}`
 export type Pose = Record<Channel, number>
 export const CHANNELS = [...BODY, ...LIMBS.flatMap(limb => [`${limb}L`, `${limb}R`] as const)] as readonly Channel[]
-/** A hoist is the path into a hand-held skate, not a tracked joint. */
+/** A hoist controls a free skate's path, not a tracked joint: +1 behind the head, -1 out in front. */
 export const TRACKS = CHANNELS.filter(channel => channel !== 'hoistL' && channel !== 'hoistR')
 
 type Values = Partial<Record<(typeof BODY)[number], number>> & { L?: Partial<Record<Limb, number>>; R?: Partial<Record<Limb, number>>; both?: Partial<Record<Limb, number>> }
@@ -174,9 +174,9 @@ export const APEX: readonly Pose[] = [
   }),
   // Tuck with one hand reaching for the skates.
   pose({
-    hipY: 0.0, hipPitch: 24, hipYaw: 10, hipRoll: 6, spinePitch: 26, spineRoll: 6, spineYaw: 8, headPitch: -20,
-    L: { footX: 0.12, footY: 0.42, footZ: -0.1, footPitch: 12, knee: 20, swing: 46, out: 14, elbow: 22, fist: 60, wrist: 10 },
-    R: { footX: 0.12, footY: 0.4, footZ: -0.04, footPitch: 16, knee: 24, swing: 28, out: 108, elbow: 18, fist: 8, wrist: -24, shrug: 8 },
+    hipX: 0.079, hipY: -0.015, hipZ: -0.037, hipPitch: 12, hipYaw: 5, hipRoll: 31, spinePitch: 29, spineRoll: 11, spineYaw: 5, headPitch: -20,
+    L: { footX: 0.12, footY: 0.42, footZ: -0.1, footPitch: 12, knee: 2, swing: 28, out: 40, twist: 33, elbow: 21, shrug: 2, fist: 60, palm: 5, wrist: 11 },
+    R: { footX: 0.12, footY: 0.4, footZ: -0.04, footPitch: 16, knee: 21, swing: 28, out: 108, elbow: 18, fist: 8, wrist: -24, shrug: 8 },
   }),
   // Wide star, legs apart, chest proud.
   pose({
@@ -203,8 +203,8 @@ export const WIND_UP = pose({ hipPitch: 44, spinePitch: 26, headPitch: -52, both
 
 /** Tight ball for the somersaults, both shins held from outside. */
 export const TUCK = pose({
-  hipY: 0.03, hipPitch: 41, spinePitch: 39, headPitch: 18,
-  both: { footX: 0.1, footY: 0.56, footZ: -0.03, footPitch: 30, knee: 12, swing: 45, out: 68, elbow: 82, twist: 62, palm: -18, wrist: 36, fist: 50 },
+  hipY: 0.03, hipPitch: 28, spinePitch: 43, headPitch: 18,
+  both: { footX: 0.107, footY: 0.518, footZ: 0.011, footPitch: 27, footYaw: 3, knee: 14, swing: 44, out: 84, elbow: 80, twist: 60, shrug: 1, palm: -16, wrist: 46, fist: 50 },
 })
 
 /** Curled up in the air with the arms thrown back, which winds her up for a flip. */
@@ -222,9 +222,9 @@ export const THROW = pose({
 
 /** Knees together and both skates pulled up under her, right hand on the outside of the right boot, left arm thrown high. */
 export const GRAB = pose({
-  hipY: 0.0, hipPitch: 28, hipRoll: -17, spinePitch: 39, spineRoll: -30, spineYaw: -8, headPitch: -26, headYaw: 14, headRoll: 14,
+  hipY: 0.0, hipZ: -0.015, hipPitch: 20, hipRoll: -16, spinePitch: 39, spineRoll: -31, spineYaw: -8, headPitch: -26, headYaw: 14, headRoll: 14,
   L: { footX: 0.1, footY: 0.51, footZ: 0.09, footPitch: 34, footYaw: 2, knee: 0, swing: 24, out: 128, elbow: 12, fist: 6, wrist: -20, shrug: 14 },
-  R: { footX: 0.18, footY: 0.49, footZ: 0.02, footPitch: 34, footYaw: 4, knee: 2, swing: 50, out: 40, elbow: 22, twist: 28, palm: -8, wrist: 3, fist: 60 },
+  R: { footX: 0.18, footY: 0.474, footZ: 0.039, footPitch: 31, footYaw: 3, knee: -5, swing: 38, out: 52, elbow: 32, twist: 52, shrug: 2, palm: -5, wrist: 12, fist: 60 },
 })
 
 /** Side-on over the rail, looking down the line. Faces the skater's right. She stands about 69 degrees off the rail, so the feet are staggered to meet it. */
@@ -243,9 +243,9 @@ const SOUL = pose({
 })
 /** All her weight on one bent leg, the other skate floating beside the rail. */
 const MAKIO = pose({
-  hipX: 0.01, hipY: -0.4, hipZ: 0.1, hipPitch: 30, hipRoll: 4, spinePitch: 20, spineYaw: 18, headYaw: 40, headPitch: -22,
-  L: { footX: 0.1, footY: 0.24, footZ: -0.52, footPitch: -14, footYaw: 14, knee: 16, swing: 20, out: 96, elbow: 10, fist: 6, wrist: -14 },
-  R: { footX: 0, footZ: 0, footYaw: 8, knee: 14, swing: -24, out: 100, elbow: 12, fist: 6, wrist: -14 },
+  hipX: -0.004, hipY: -0.4, hipZ: 0.128, hipPitch: 14, hipRoll: -10, spinePitch: 29, spineRoll: 4, spineYaw: 18, headYaw: 40, headPitch: -22,
+  L: { footX: 0.095, footY: 0.191, footZ: -0.551, footPitch: -10, footYaw: 15, knee: 29, swing: 20, out: 96, elbow: 10, fist: 6, wrist: -14 },
+  R: { footX: 0, footZ: 0, footYaw: 8, knee: 2, swing: -24, out: 100, elbow: 12, fist: 6, wrist: -14 },
 })
 /** Ankles crossed, both skates across the rail, one hand high. */
 const UNITY = pose({
@@ -287,15 +287,15 @@ export const LOOPING = pose({
 
 /** Shoot the duck: sitting on the left skate, right leg straight ahead and held by the shin. */
 export const DUCK = pose({
-  hipX: -0.035, hipY: -0.565, hipZ: 0.15, hipPitch: 22, hipYaw: 4, spinePitch: 32, spineYaw: 14, headPitch: -36, headYaw: -12,
-  L: { footX: 0.055, footZ: 0.02, footPitch: 0, footYaw: 0, knee: 16, swing: -42, out: 58, elbow: 14, fist: 10, wrist: -20 },
-  R: { footX: 0.09, footY: 0.13, footZ: -0.66, footPitch: -16, footYaw: 4, knee: 0, swing: 48, out: 45, elbow: 68, twist: 2, palm: -15, wrist: 11, fist: 44 },
+  hipX: -0.035, hipY: -0.549, hipZ: 0.166, hipPitch: 14, hipYaw: 7, hipRoll: -2, spinePitch: 37, spineYaw: 14, headPitch: -36, headYaw: -12,
+  L: { footX: 0.055, footZ: 0.02, footPitch: 0, footYaw: 0, knee: 21, swing: -42, out: 58, elbow: 14, fist: 10, wrist: -20 },
+  R: { footX: 0.099, footY: 0.103, footZ: -0.689, footPitch: -21, footYaw: 4, knee: 9, swing: 35, out: 66, elbow: 60, twist: 33, shrug: 2, palm: -1, wrist: 46, fist: 44 },
 })
 
 /** Legs apart and a hand on each shin, for the flip over the shoulder. */
 export const STRADDLE = pose({
-  hipY: 0.02, hipPitch: 16, spinePitch: 21, headPitch: -8,
-  both: { footX: 0.5, footY: 0.67, footZ: -0.18, footPitch: 30, footYaw: 34, knee: 30, swing: 14, out: 69, elbow: 61, twist: 20, palm: -38, wrist: -5, fist: 40 },
+  hipY: 0.02, hipPitch: -1, spinePitch: 31, headPitch: -8,
+  both: { footX: 0.52, footY: 0.632, footZ: -0.166, footPitch: 24, footYaw: 33, knee: 23, swing: 12, out: 79, elbow: 68, twist: 32, palm: -28, wrist: 28, fist: 40 },
 })
 
 /** Straight as a pencil with crossed arms, for the twist. */
@@ -314,8 +314,8 @@ export const FLYING = pose({
 
 /** Folded flat over straight legs, a hand on each shin. */
 export const PIKE = pose({
-  hipY: 0.03, hipZ: 0.1, hipPitch: 40, spinePitch: 52, headPitch: 14,
-  both: { footX: 0.07, footY: 0.62, footZ: -0.72, footPitch: -10, knee: 0, swing: 117, out: 22, elbow: 41, twist: 36, palm: 14, wrist: 11, fist: 30 },
+  hipY: 0.03, hipZ: 0.1, hipPitch: 25, spinePitch: 53, headPitch: 14,
+  both: { footX: 0.109, footY: 0.564, footZ: -0.74, footPitch: -21, footYaw: 1, knee: 9, swing: 105, out: 16, elbow: 28, twist: 45, shrug: 1, palm: 16, wrist: 11, fist: 30 },
 })
 
 /** Stretched from head to toe with the chest open, arms straight out. */
@@ -355,7 +355,7 @@ export const BUTTERFLY = pose({
 /** One leg kicked straight up ahead, the other long behind, arms thrown over her head. */
 export const GAINER = pose({
   hipY: 0.04, hipPitch: -8, spinePitch: -18, headPitch: -22,
-  L: { footX: 0.09, footY: 0.98, footZ: -0.72, footPitch: -34, knee: 2, swing: 150, out: 34, elbow: 8, fist: 6, shrug: 10 },
+  L: { footX: 0.09, footY: 0.93, footZ: -0.81, footPitch: -34, knee: 12, swing: 150, out: 34, elbow: 8, fist: 6, shrug: 10 },
   R: { footX: 0.09, footY: 0.1, footZ: 0.2, footPitch: 60, knee: 4, swing: 150, out: 34, elbow: 8, fist: 6, shrug: 10 },
 })
 
@@ -398,8 +398,8 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
   air: [
     // Sitting back in the air with her chest up. The straight legs come up to the hands, which hold the ankles.
     { name: 'toe touch', pose: pose({
-      hipY: 0.02, hipPitch: 22, spinePitch: 30, headPitch: -40,
-      both: { footX: 0.57, footY: 1.14, footZ: -0.7, footPitch: -66, footYaw: 51, knee: 27, swing: 120, out: 61, elbow: 25, twist: 17, palm: 42, wrist: -6, fist: 30 },
+      hipY: 0.02, hipPitch: 13, spinePitch: 39, headPitch: -40,
+      both: { footX: 0.56, footY: 1.191, footZ: -0.73, footPitch: -76, footYaw: 51, knee: 33, hoist: -1, swing: 115, out: 59, elbow: 22, twist: 18, palm: 42, wrist: -6, fist: 30 },
     }) },
     { name: 'backflip', trick: 'back', pose: TUCK },
     TWIRLING,
@@ -412,8 +412,8 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
     { name: 'side flip', trick: 'side', pose: STRADDLE },
     // Knees to her chest, both arms around them.
     { name: 'cannonball', turn: 'spin', pose: pose({
-      hipY: 0.04, hipPitch: 14, spinePitch: 44, headPitch: 6,
-      both: { footX: 0.09, footY: 0.62, footZ: -0.12, footPitch: 24, knee: 8, swing: 66, out: 10, elbow: 74, twist: 30, fist: 50 },
+      hipY: 0.043, hipZ: -0.024, hipPitch: 0, spinePitch: 43, headPitch: 6,
+      both: { footX: 0.086, footY: 0.585, footZ: -0.094, footPitch: 19, footYaw: 1, knee: 2, swing: 59, out: 55, elbow: 75, twist: 53, shrug: 5, palm: 19, wrist: 36, fist: 50 },
     }) },
     // Heels kicked up behind, back arched, one hand on the skates, the other high.
     { name: 'method', pose: pose({
@@ -438,15 +438,15 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
     { name: 'misty flip', trick: 'misty', pose: mix(TUCK, GRAB, 0.35) },
     // Back arched until one skate meets the hand behind her head.
     { name: 'scorpion', pose: pose({
-      hipY: 0.03, hipPitch: 20, spinePitch: -32, headPitch: -34,
+      hipY: 0.03, hipPitch: 25, spinePitch: -37, headPitch: -34,
       L: { footX: 0.079, footY: 1.505, footZ: 0.362, footPitch: 150, hoist: 1, swing: 150, out: 40, elbow: 8, fist: 6, shrug: 8 },
       R: { footX: 0.05, footY: 0.1, footZ: 0.1, footPitch: 56, swing: 158, out: -29, elbow: 110, twist: 40, fist: 40 },
     }) },
     { name: 'gainer', trick: 'gainer', pose: GAINER },
     // Folded forward between wide straight legs, a hand on each skate.
     { name: 'russian split', pose: pose({
-      hipY: 0.04, hipPitch: 56, spinePitch: 39, headPitch: -50,
-      both: { footX: 0.66, footY: 0.95, footZ: -0.5, footPitch: -20, footYaw: 40, knee: 30, swing: 178, out: 76, elbow: 2, twist: 15, fist: 14 },
+      hipY: 0.04, hipPitch: 34, spinePitch: 62, headPitch: -50,
+      both: { footX: 0.633, footY: 0.826, footZ: -0.67, footPitch: -39, footYaw: 44, knee: 40, hoist: -1, swing: 153, out: 63, elbow: 0, twist: 15, fist: 14 },
     }) },
     { name: 'butterfly twist', trick: 'butterfly', pose: BUTTERFLY },
   ],
@@ -454,13 +454,13 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
     // The leading leg held high along the rail.
     { name: 'one foot', pose: pose({
       hipX: -0.05, hipY: -0.06, hipPitch: 2, hipRoll: -10, spinePitch: 4, spineRoll: 18, spineYaw: 20, headYaw: 40, headRoll: -8, headPitch: -6,
-      L: { footX: 0.8, footY: 0.72, footZ: -0.12, footPitch: 20, footYaw: 40, knee: 30, swing: 10, out: 104, elbow: 10, fist: 8, wrist: -12 },
+      L: { footX: 0.8, footY: 0.72, footZ: -0.12, footPitch: 20, footYaw: 40, knee: 30, hoist: -1, swing: 10, out: 104, elbow: 10, fist: 8, wrist: -12 },
       R: { footX: 0.02, footZ: 0.06, footYaw: 10, knee: 12, swing: 4, out: 118, elbow: 16, fist: 8, wrist: -14, shrug: 8 },
     }) },
     TWIRLING,
     // As low as she can get, one hand on her knee, the other thrown high.
     { name: 'low rider', pose: pose({
-      hipX: 0.06, hipY: -0.52, hipZ: 0.1, hipPitch: 30, hipRoll: 8, spinePitch: 26, spineRoll: -15, spineYaw: 20, headYaw: 40, headPitch: -20,
+      hipX: 0.06, hipY: -0.52, hipZ: 0.1, hipPitch: 10, hipRoll: 8, spinePitch: 35, spineRoll: -15, spineYaw: 20, headYaw: 40, headPitch: -20,
       L: { footX: 0.36, footZ: -0.13, footYaw: 14, knee: 40, swing: 26, out: 150, elbow: 8, fist: 6, shrug: 12 },
       R: { footX: 0.22, footZ: 0.1, footYaw: 14, knee: 44, swing: -28, out: 40, elbow: 82, twist: -61, palm: 5, wrist: 5, fist: 30 },
     }) },
@@ -474,9 +474,9 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
     }) },
     // Deep on one skate, the other out to the side in her hand.
     { name: 'fishbrain', pose: pose({
-      hipX: 0.02, hipY: -0.5, hipZ: 0.08, hipPitch: 34, hipRoll: 10, spinePitch: 46, headPitch: -40, headYaw: 30,
-      L: { footX: 0.479, footY: 0.419, footZ: -0.3, footPitch: -20, footYaw: 50, knee: 30, swing: 91, out: 70, elbow: 40, twist: -40, fist: 40 },
-      R: { footX: 0, footZ: 0, footYaw: 10, knee: 30, swing: -20, out: 130, elbow: 10, fist: 6, shrug: 10 },
+      hipX: 0.004, hipY: -0.506, hipZ: 0.123, hipPitch: 1, hipRoll: 8, spinePitch: 50, headPitch: -40, headYaw: 30,
+      L: { footX: 0.647, footY: 0.392, footZ: -0.29, footPitch: -59, footYaw: 50, knee: -28, hoist: -1, swing: 77, out: 55, elbow: 25, twist: -41, wrist: -8, fist: 40 },
+      R: { footX: 0, footZ: 0, footYaw: 10, knee: 17, swing: -20, out: 130, elbow: 10, fist: 6, shrug: 10 },
     }) },
     { name: 'switch-up', turn: 'switch', hop: 0.35, pose: pose({
       hipY: -0.05, hipPitch: 16, spinePitch: 18, headPitch: -10,
@@ -490,9 +490,9 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
     }) },
     // Sitting on one heel, the other leg and both arms straight ahead.
     { name: 'shoot the duck', pose: pose({
-      hipX: 0, hipY: -0.56, hipZ: 0.17, hipPitch: 20, spinePitch: 26, headPitch: -34, headYaw: 20,
-      L: { footX: 0.07, footY: 0.22, footZ: -0.7, footPitch: -20, footYaw: 4, swing: 78, out: 14, elbow: 6, fist: 6 },
-      R: { footX: 0, footZ: 0, footYaw: 4, knee: 18, swing: 78, out: 14, elbow: 6, fist: 6 },
+      hipX: -0.008, hipY: -0.55, hipZ: 0.173, hipPitch: 9, hipRoll: -2, spinePitch: 29, spineRoll: -1, headPitch: -34, headYaw: 20,
+      L: { footX: 0.07, footY: 0.194, footZ: -0.708, footPitch: -28, footYaw: 5, knee: 9, hoist: -1, swing: 82, out: 29, elbow: 0, shrug: 2, fist: 6 },
+      R: { footX: 0, footZ: 0, footYaw: 4, knee: 18, swing: 79, out: 38, elbow: 0, shrug: 2, fist: 6 },
     }) },
     // Over onto both hands on the rail, legs in a wide split.
     { name: 'rail handstand', turn: 'plant', pose: pose({
@@ -539,15 +539,15 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
   slide: [
     // Lying low over one skate, one hand on the ground beside her, the free leg long behind.
     { name: 'hydroblade', pose: pose({
-      hipX: 0.1, hipY: -0.58, hipZ: 0.1, hipPitch: 34, hipRoll: -34, spinePitch: 34, spineRoll: -34, headPitch: -40, headRoll: 34,
+      hipX: 0.102, hipY: -0.559, hipZ: 0.092, hipRoll: -46, spinePitch: 38, spineRoll: -38, headPitch: -40, headRoll: 34,
       L: { footX: 0.62, footY: 0.05, footZ: 0.5, footPitch: 40, footYaw: 30, knee: 30, swing: -30, out: 86, elbow: 8, fist: 6 },
-      R: { footX: 0.04, footZ: -0.02, footYaw: 4, knee: 20, swing: 133, out: 19, elbow: 4, twist: 90, palm: 79, wrist: 1, fist: 6 },
+      R: { footX: 0.04, footZ: -0.02, footYaw: 4, knee: 3, swing: 130, out: 44, elbow: 0, twist: 90, palm: 79, wrist: 1, fist: 6 },
     }) },
     // Folded over the leg in front, both hands on that skate.
     { name: 'sit spin', turn: 'spin', pose: pose({
-      hipX: -0.03, hipY: -0.55, hipZ: 0.17, hipPitch: 50, spinePitch: 47, spineYaw: -10, headPitch: -30,
-      L: { footX: 0.055, footZ: 0.02, knee: 20, swing: 117, out: 1, elbow: 79, twist: 15, palm: 11, wrist: 5, fist: 40 },
-      R: { footX: 0.05, footY: 0.17, footZ: -0.56, footPitch: -30, footYaw: 4, knee: 0, swing: 131, out: 29, elbow: 73, twist: 43, palm: 3, wrist: 5, fist: 40 },
+      hipX: -0.03, hipY: -0.567, hipZ: 0.115, hipPitch: 13, hipRoll: 11, spinePitch: 59, spineRoll: -4, spineYaw: -10, headPitch: -30,
+      L: { footX: 0.055, footZ: 0.02, knee: 34, swing: 104, out: -1, elbow: 56, twist: 32, shrug: 3, palm: 11, wrist: 0, fist: 40 },
+      R: { footX: 0.023, footY: 0.267, footZ: -0.593, footPitch: -23, footYaw: 5, knee: 42, hoist: -1, swing: 126, out: 0, elbow: 42, twist: 56, palm: 2, wrist: -31, fist: 40 },
     }) },
     // On both knee pads, leaning back, arms wide.
     { name: 'knee slide', pose: pose({
@@ -815,15 +815,15 @@ export function boardFlipShape(top: Pose, { roll, yaw }: BoardSpin, t: number): 
 /** The arms and the trunk of the grabs are solved so that the holding hand reaches its place on the deck. */
 /** Back hand on the edge at her toes, between her feet. */
 export const INDY = pose({
-  hipY: -0.262, hipPitch: 41, hipRoll: -2, spinePitch: 39, spineYaw: 19, spineRoll: 4, headPitch: -26,
-  L: { swing: 24, out: 112, elbow: 10, shrug: 8, footY: 0.37, footZ: -0.2 },
-  R: { swing: 44, out: 10, elbow: 6, wrist: 10, fist: 56, footY: 0.36, footZ: 0.2 },
+  hipX: -0.048, hipY: -0.166, hipZ: -0.035, hipPitch: 36, hipYaw: -78, hipRoll: -3, spinePitch: 52, spineYaw: 53, spineRoll: -20, headPitch: -26,
+  L: { swing: 24, out: 112, elbow: 10, shrug: 8, footY: 0.37, footZ: -0.2, knee: 74 },
+  R: { swing: 54, out: 36, twist: -2, elbow: 0, shrug: 19, wrist: -3, fist: 56, footY: 0.36, footZ: 0.2, knee: 8 },
 }, BOARD_STANCE)
 /** Front hand on the edge at her heels, the back one thrown high. */
 export const MELON = pose({
-  hipX: 0.02, hipY: -0.274, hipPitch: 48, hipRoll: 19, spinePitch: 39, spineYaw: -11, spineRoll: 30, headPitch: -20,
-  L: { swing: 34, out: 23, elbow: 15, fist: 56, footY: 0.37, footZ: -0.2 },
-  R: { swing: -30, out: 126, elbow: 10, shrug: 10, footY: 0.38, footZ: 0.2 },
+  hipX: -0.051, hipY: -0.164, hipZ: 0.002, hipPitch: -4, hipYaw: -75, hipRoll: 55, spinePitch: 43, spineYaw: 12, spineRoll: 38, headPitch: -20,
+  L: { swing: 7, out: 62, twist: 23, elbow: 38, shrug: 13, wrist: 5, fist: 56, footY: 0.37, footZ: -0.2, knee: 32 },
+  R: { swing: -30, out: 126, elbow: 10, shrug: 10, footY: 0.38, footZ: 0.2, knee: -21 },
 }, BOARD_STANCE)
 /** A melon pulled up behind her back, with her chest pushed out. */
 export const METHOD = pose({
@@ -833,64 +833,64 @@ export const METHOD = pose({
 }, BOARD_STANCE)
 /** Front hand on the nose, which she pulls up to her. */
 const NOSEGRAB = pose({
-  hipY: -0.176, hipZ: 0.05, hipPitch: 35, hipRoll: 4, spinePitch: 22, spineYaw: 11, spineRoll: 2, headPitch: -24,
-  L: { swing: 62, out: 14, elbow: 6, fist: 56, footY: 0.46, footZ: -0.19 },
-  R: { swing: -46, out: 96, elbow: 8, shrug: 6, footY: 0.3, footZ: 0.21 },
+  hipX: -0.06, hipY: -0.126, hipZ: 0.068, hipPitch: 13, hipYaw: -92, hipRoll: 20, spinePitch: 28, spineYaw: 21, spineRoll: 16, headPitch: -24,
+  L: { swing: 61, out: 36, elbow: 5, fist: 56, footY: 0.46, footZ: -0.19, knee: 25 },
+  R: { swing: -46, out: 96, elbow: 8, shrug: 6, footY: 0.3, footZ: 0.21, knee: -24 },
 }, BOARD_STANCE)
 
 /** Back hand behind her back leg, on the edge at her heels. */
 export const STALEFISH = pose({
-  hipX: 0.04, hipY: -0.275, hipPitch: -12, hipRoll: -20, spinePitch: -14, spineYaw: -42, spineRoll: -32, headPitch: -26,
-  L: { swing: 40, out: 104, elbow: 14, shrug: 8, footY: 0.37, footZ: -0.2 },
-  R: { swing: -25, out: 35, elbow: 2, wrist: 10, fist: 56, footY: 0.36, footZ: 0.22 },
+  hipX: 0.05, hipY: -0.271, hipZ: -0.016, hipPitch: -17, hipYaw: -64, hipRoll: -27, spinePitch: -14, spineYaw: -47, spineRoll: -31, headPitch: -26,
+  L: { swing: 40, out: 104, elbow: 14, shrug: 8, footY: 0.37, footZ: -0.2, knee: 42 },
+  R: { swing: -47, out: 54, twist: 10, elbow: 30, shrug: 17, wrist: 18, fist: 56, footY: 0.36, footZ: 0.22, knee: -27 },
 }, BOARD_STANCE)
 /** Front hand on the edge at her toes. */
 const MUTE = pose({
-  hipY: -0.267, hipPitch: 48, hipRoll: -2, spinePitch: 46, spineYaw: 11, spineRoll: -14, headPitch: -26,
-  L: { swing: 66, out: -35, elbow: 0, wrist: 10, fist: 56, shrug: 0, footY: 0.37, footZ: -0.2 },
-  R: { swing: -34, out: 118, elbow: 12, shrug: 8, footY: 0.36, footZ: 0.2 },
+  hipX: -0.022, hipY: -0.167, hipZ: -0.015, hipPitch: 40, hipYaw: -74, hipRoll: -5, spinePitch: 52, spineYaw: -46, spineRoll: 20, headPitch: -26,
+  L: { swing: 69, out: 20, twist: 2, elbow: 0, palm: -1, wrist: -8, fist: 56, shrug: 22, footY: 0.37, footZ: -0.2, knee: 78 },
+  R: { swing: -34, out: 118, elbow: 12, shrug: 8, footY: 0.36, footZ: 0.2, knee: -24 },
 }, BOARD_STANCE)
 /** A mute with her knees dropped and the board pulled up behind her. */
 export const JAPAN = pose({
-  hipX: 0.1, hipY: -0.257, hipPitch: -11, hipRoll: 17, spinePitch: 3, spineYaw: 13, spineRoll: 14, headPitch: -12,
-  L: { swing: -14, out: 13, elbow: 3, wrist: 10, fist: 56, shrug: 0, footX: 0.18, footY: 0.44, footZ: -0.2 },
-  R: { swing: -34, out: 136, elbow: 12, shrug: 8, footX: -0.18, footY: 0.46, footZ: 0.2 },
+  hipX: 0.038, hipY: -0.228, hipZ: 0.019, hipPitch: -9, hipYaw: -91, hipRoll: 25, spinePitch: -8, spineYaw: 4, spineRoll: 21, headPitch: -12,
+  L: { swing: -10, out: 28, twist: 18, elbow: 0, palm: 4, wrist: 25, fist: 56, shrug: 14, footX: 0.12, footY: 0.39, footZ: -0.2, knee: 5 },
+  R: { swing: -34, out: 136, elbow: 12, shrug: 8, footX: -0.12, footY: 0.45, footZ: 0.2, knee: -37 },
 }, BOARD_STANCE)
 /** Back hand on the tail, front leg pushed down and away. */
 export const TAILGRAB = pose({
-  hipY: -0.275, hipZ: -0.04, hipPitch: 25, hipRoll: -20, spinePitch: 30, spineYaw: -21, spineRoll: -11, headPitch: -26,
-  L: { swing: 52, out: 100, elbow: 8, shrug: 8, footY: 0.28, footZ: -0.22 },
-  R: { swing: 23, out: 47, elbow: 0, wrist: 10, fist: 56, footY: 0.46, footZ: 0.19 },
+  hipX: -0.085, hipY: -0.234, hipZ: -0.07, hipPitch: 7, hipYaw: -63, hipRoll: -17, spinePitch: 35, spineYaw: -15, spineRoll: -16, headPitch: -26,
+  L: { swing: 52, out: 100, elbow: 8, shrug: 8, footY: 0.28, footZ: -0.22, knee: 33 },
+  R: { swing: 23, out: 57, elbow: 0, wrist: 10, fist: 56, footY: 0.46, footZ: 0.19, knee: -28 },
 }, BOARD_STANCE)
 /** An indy with the front leg stretched, so that the nose points down the road. */
 export const NOSEBONE = pose({
-  hipY: -0.226, hipZ: 0.07, hipPitch: 46, hipRoll: -1, spinePitch: 29, spineYaw: 34, spineRoll: 4, headPitch: -26,
-  L: { swing: 58, out: 80, elbow: 4, shrug: 8, footY: 0.3, footZ: -0.25 },
-  R: { swing: 44, out: 10, elbow: 11, wrist: 10, fist: 56, footY: 0.44, footZ: 0.18 },
+  hipX: -0.089, hipY: -0.122, hipZ: 0.037, hipPitch: 37, hipYaw: -47, hipRoll: -10, spinePitch: 48, spineYaw: 61, spineRoll: -24, headPitch: -26,
+  L: { swing: 58, out: 80, elbow: 4, shrug: 8, footY: 0.3, footZ: -0.25, knee: 80 },
+  R: { swing: 54, out: 51, twist: 3, elbow: 0, shrug: 9, wrist: 3, fist: 56, footY: 0.44, footZ: 0.18, knee: 5 },
 }, BOARD_STANCE)
 /** Both hands on the nose. */
 export const ROCKET = pose({
-  hipY: -0.179, hipZ: 0.05, hipPitch: 42, hipRoll: -4, spinePitch: 44, spineYaw: 25, spineRoll: -2, headPitch: -24,
-  L: { swing: 62, out: 8, elbow: 25, fist: 56, footY: 0.46, footZ: -0.19 },
-  R: { swing: 72, out: -26, elbow: 18, wrist: 8, fist: 56, shrug: 0, footY: 0.3, footZ: 0.21 },
+  hipX: -0.046, hipY: -0.117, hipZ: 0.071, hipPitch: 16, hipYaw: -89, hipRoll: 28, spinePitch: 49, spineYaw: 66, spineRoll: 9, headPitch: -24,
+  L: { swing: 80, out: 2, twist: 5, elbow: 12, shrug: 10, wrist: -10, fist: 56, footY: 0.46, footZ: -0.19, knee: 11 },
+  R: { swing: 89, out: -16, twist: 0, elbow: 0, wrist: 6, fist: 56, shrug: 4, footY: 0.3, footZ: 0.21, knee: -19 },
 }, BOARD_STANCE)
 /** Back hand across to the nose. */
 const CRAIL = pose({
-  hipY: -0.205, hipZ: 0.05, hipPitch: 32, hipRoll: -3, spinePitch: 39, spineYaw: 42, spineRoll: 1, headPitch: -24,
-  L: { swing: -30, out: 112, elbow: 10, footY: 0.46, footZ: -0.19 },
-  R: { swing: 74, out: -13, elbow: 11, fist: 56, shrug: 0, footY: 0.3, footZ: 0.21 },
+  hipX: -0.054, hipY: -0.144, hipZ: 0.078, hipPitch: 11, hipYaw: -89, hipRoll: 21, spinePitch: 49, spineYaw: 78, spineRoll: 10, headPitch: -24,
+  L: { swing: -30, out: 112, elbow: 10, footY: 0.46, footZ: -0.19, knee: 19 },
+  R: { swing: 90, out: -8, elbow: 1, fist: 56, shrug: 2, wrist: -9, footY: 0.3, footZ: 0.21, knee: -20 },
 }, BOARD_STANCE)
 /** One hand on each edge. */
 const TRUCK_DRIVER = pose({
-  hipY: -0.271, hipPitch: 50, hipRoll: 6, spinePitch: 46, spineYaw: -11, spineRoll: 18, headPitch: -26,
-  L: { swing: 49, out: 7, elbow: 7, fist: 56, shrug: 0, footY: 0.37, footZ: -0.2 },
-  R: { swing: 60, out: -9, elbow: 0, wrist: 10, fist: 56, footY: 0.36, footZ: 0.2 },
+  hipX: -0.017, hipY: -0.236, hipZ: 0.085, hipPitch: 43, hipYaw: -23, hipRoll: -24, spinePitch: 50, spineYaw: -24, spineRoll: 9, headPitch: -26,
+  L: { swing: 82, out: 30, twist: 3, elbow: 0, fist: 56, shrug: 20, wrist: -48, footY: 0.37, footZ: -0.2, knee: 83 },
+  R: { swing: 77, out: -14, twist: -8, elbow: 0, shrug: 20, palm: -2, wrist: -43, fist: 56, footY: 0.36, footZ: 0.2, knee: 19 },
 }, BOARD_STANCE)
 /** Back hand reaches between her knees to the edge at her heels, with the knees wide. */
 const ROASTBEEF = pose({
-  hipY: -0.269, hipPitch: 49, hipRoll: -16, spinePitch: 46, spineYaw: 40, spineRoll: -29, headPitch: -26,
-  L: { swing: 10, out: 120, elbow: 10, shrug: 8, footY: 0.37, footZ: -0.2, knee: 52 },
-  R: { swing: 31, out: 21, elbow: 17, wrist: 10, fist: 56, footY: 0.36, footZ: 0.2, knee: -44 },
+  hipX: -0.007, hipY: -0.161, hipZ: 0.152, hipPitch: 38, hipYaw: -18, hipRoll: -33, spinePitch: 51, spineYaw: 76, spineRoll: -38, headPitch: -26,
+  L: { swing: 10, out: 120, elbow: 10, shrug: 8, footY: 0.37, footZ: -0.2, knee: 70 },
+  R: { swing: 50, out: 47, twist: 9, elbow: 0, shrug: 19, palm: 2, wrist: 10, fist: 56, footY: 0.36, footZ: 0.2, knee: 10 },
 }, BOARD_STANCE)
 
 /** A turn of her whole body in a double jump, with the grab that holds the board to her feet. */
@@ -974,17 +974,17 @@ function railRide(name: string, shape: Pose, tap: Values, over?: boolean): RailR
 }
 /** They take turns, one for each rail. Hands that hold something are solved like those of the grabs. */
 export const BOARD_GRINDS: readonly RailRide[] = [
-  // Squatting with the back hand on the edge at her toes.
+  // Sit back over the trucks to counter the reach to the toe edge.
   railRide('50-50', BOARD_GRIND, {
-    hipX: INDY.hipX, hipY: INDY.hipY - INDY.footYR, hipPitch: INDY.hipPitch, hipRoll: INDY.hipRoll, spinePitch: INDY.spinePitch, spineYaw: INDY.spineYaw, spineRoll: INDY.spineRoll, headPitch: -26,
-    L: { footX: INDY.footXL, footZ: INDY.footZL, swing: 24, out: 130, elbow: 8, shrug: 8 }, R: { footX: INDY.footXR, footZ: INDY.footZR, swing: 44, out: 10, elbow: 6, wrist: 10, fist: 56 },
+    hipX: -0.103, hipY: -0.552, hipZ: 0.198, hipPitch: 35, hipYaw: -39, hipRoll: -9, spinePitch: 50, spineYaw: 55, spineRoll: 7, headPitch: -26,
+    L: { footZ: -0.2, knee: 78, swing: -10, out: 112, elbow: 8, shrug: 8 }, R: { footZ: 0.2, knee: 18, swing: 43, out: 33, twist: 1, elbow: 0, wrist: 10, fist: 56 },
   }),
   // Leaning back with both arms thrown high.
   railRide('boardslide', BOARDSLIDE, { hipY: -0.3, hipZ: 0.12, hipPitch: 0, spinePitch: -16, headPitch: -6, both: { swing: 10, out: 146, elbow: 6, shrug: 12 } }),
   // Front hand on the nose that is up in the air.
   railRide('5-0', FIVE_O, {
-    hipX: -0.055, hipY: -0.518, hipZ: 0.068, hipPitch: 34, hipRoll: -18, spinePitch: 34, spineYaw: -3, spineRoll: 6, headPitch: -26,
-    L: { swing: 60, out: 20, elbow: 0, twist: 64, fist: 56 }, R: { swing: -50, out: 118, elbow: 8, shrug: 8 },
+    hipX: -0.039, hipY: -0.498, hipZ: 0.074, hipPitch: 13, hipYaw: -93, hipRoll: -2, spinePitch: 37, spineYaw: 7, spineRoll: 35, headPitch: -26,
+    L: { knee: 45, swing: 46, out: 61, elbow: 29, twist: 74, shrug: 11, wrist: -6, fist: 56 }, R: { knee: -19, swing: -50, out: 118, elbow: 8, shrug: 8 },
   }),
   // Bent low over the nose, both arms swept back like wings.
   railRide('crooked grind', CROOKED, {
@@ -994,14 +994,15 @@ export const BOARD_GRINDS: readonly RailRide[] = [
   railRide('tailslide', TAILSLIDE, { hipY: -0.46, spineYaw: -36, spinePitch: 10, headYaw: 30, L: { swing: 70, out: 50, elbow: 6 }, R: { swing: -50, out: 80, elbow: 6 } }),
   // Back hand on the tail that is up in the air.
   railRide('nosegrind', NOSEGRIND, {
-    hipX: -0.058, hipY: -0.6, hipZ: 0.053, hipPitch: 32, hipRoll: 0, spinePitch: 20, spineYaw: 17, spineRoll: -20, headPitch: -26,
-    L: { swing: 60, out: 110, elbow: 8 }, R: { swing: 0, out: 30, elbow: 0, twist: 13, fist: 56 },
+    hipX: -0.105, hipY: -0.555, hipZ: -0.054, hipPitch: 10, hipYaw: -61, hipRoll: -8, spinePitch: 24, spineYaw: 1, spineRoll: -27, headPitch: -26,
+    L: { knee: 30, swing: 60, out: 110, elbow: 8 }, R: { knee: -30, swing: -10, out: 58, elbow: 17, twist: 14, shrug: 7, palm: 8, wrist: -7, fist: 56 },
   }),
   // Chest out and one arm high, the other trailing.
   railRide('smith grind', SMITH, { hipY: -0.42, hipPitch: 4, spinePitch: -14, headPitch: -4, L: { swing: 20, out: 150, elbow: 6, shrug: 12 }, R: { swing: -50, out: 60, elbow: 6 } }),
   // Front hand on the nose beside her.
   railRide('bluntslide', BLUNTSLIDE, {
-    hipX: -0.222, hipY: -0.42, hipZ: 0.152, hipRoll: -5, spineYaw: -8, L: { swing: 0, out: 20, elbow: 60, twist: 4, fist: 56 }, R: { swing: -10, out: 138, elbow: 8, shrug: 8 },
+    hipX: -0.121, hipY: -0.358, hipZ: 0.128, hipPitch: 1, hipYaw: -15, hipRoll: 14, spinePitch: 26, spineYaw: 5, spineRoll: 18,
+    L: { knee: 6, swing: -13, out: 54, elbow: 52, twist: 1, palm: 14, wrist: -20, fist: 56 }, R: { swing: -10, out: 138, elbow: 8, shrug: 8 },
   }),
   // Tall and calm, arms crossed.
   railRide('darkslide', DARKSLIDE, { hipY: -0.17, hipPitch: 2, spinePitch: 0, headPitch: -8, both: { swing: 44, out: -6, elbow: 112, twist: 46, fist: 40 } }, true),
@@ -1018,15 +1019,15 @@ export const BOARD_APEX: readonly Pose[] = [BOARD_TUCK, BONED, SHIFTY]
 
 /** Upside down on one hand, with the other on the board. */
 export const INVERT = pose({
-  hipX: 0.02, hipY: 0.154, hipPitch: 10, hipRoll: 19, spinePitch: 0, spineYaw: -11, spineRoll: 30, headPitch: 14,
-  L: { swing: -14, out: 25, elbow: 9, fist: 56, footY: 0.794, footZ: -0.2 },
-  R: { swing: 172, out: 8, elbow: 4, wrist: -60, fist: 0, shrug: 12, footY: 0.804, footZ: 0.2 },
+  hipX: 0.061, hipY: 0.216, hipZ: 0.078, hipPitch: 5, hipYaw: -59, hipRoll: 31, spinePitch: 1, spineYaw: -10, spineRoll: 26, headPitch: 14,
+  L: { swing: -35, out: 46, twist: 8, elbow: 23, shrug: 6, wrist: 10, fist: 56, footY: 0.794, footZ: -0.2, knee: 33 },
+  R: { swing: 172, out: 8, elbow: 4, wrist: -60, fist: 0, shrug: 12, footY: 0.804, footZ: 0.2, knee: -16 },
 }, BOARD_STANCE)
 /** One hand down on the track, her body stretched out low beside the board. */
 export const BERT = pose({
-  hipX: -0.16, hipY: -0.66, hipPitch: -1, hipRoll: 30, spinePitch: -3, spineYaw: 3, spineRoll: 32, headPitch: -26,
-  L: { swing: -9, out: 62, elbow: 3, wrist: -40, fist: 0 },
-  R: { swing: 40, out: 104, elbow: 12 },
+  hipX: -0.175, hipY: -0.623, hipZ: 0.011, hipPitch: -23, hipYaw: -61, hipRoll: 33, spinePitch: 4, spineYaw: 3, spineRoll: 33, headPitch: -26,
+  L: { swing: -28, out: 57, twist: 3, elbow: 0, wrist: -40, fist: 0 },
+  R: { knee: -20, swing: 40, out: 104, elbow: 12 },
 }, BOARD_STANCE)
 /** Laid out behind the sliding board with long legs, the back hand on the road. */
 export const LAYBACK = pose({
@@ -1048,9 +1049,9 @@ export const FROG = pose({ hipPitch: 34, spinePitch: 30, L: { footX: 0.12, knee:
 /** Leaning back over her heels, front leg kicked out. */
 const KICKED = pose({ hipX: -0.10, hipPitch: 4, spinePitch: 8, headPitch: 14, L: { footX: -0.10, footY: 0.52, footZ: -0.30, footPitch: -10, swing: 58, out: 80 }, R: { swing: 14, out: 116, elbow: 24 } }, BOARD_FLIP_POSE)
 /** Front knee at her chest, back leg trailing, so that the board passes between her legs. */
-const SCISSORED = pose({ hipZ: 0.06, hipPitch: 20, L: { footY: 0.62, footZ: -0.30, swing: -18, out: 88 }, R: { footY: 0.44, footZ: 0.32, footPitch: 24, swing: 42, out: 96 } }, BOARD_FLIP_POSE)
+const SCISSORED = pose({ hipZ: 0.06, hipPitch: 7, hipRoll: -9, L: { footY: 0.62, footZ: -0.30, swing: -18, out: 88 }, R: { footY: 0.44, footZ: 0.32, footPitch: 24, swing: 42, out: 96 } }, BOARD_FLIP_POSE)
 /** Both knees up to her chest and both arms thrown high, for the big ones. */
-export const HIGH = pose({ hipY: 0.02, hipPitch: 32, spinePitch: 18, headPitch: 14, L: { footY: 0.58, swing: 20, out: 132, elbow: 20, shrug: 8 }, R: { footY: 0.57, swing: -6, out: 138, elbow: 18, shrug: 8 } }, BOARD_FLIP_POSE)
+export const HIGH = pose({ hipY: 0.02, hipPitch: 18, hipRoll: -10, spinePitch: 21, headPitch: 14, L: { footY: 0.58, knee: 48, swing: 20, out: 132, elbow: 20, shrug: 8 }, R: { footY: 0.57, swing: -6, out: 138, elbow: 18, shrug: 8 } }, BOARD_FLIP_POSE)
 /** Shoulders turned against the board. */
 const WOUND = pose({ hipYaw: -40, spineYaw: 34, headYaw: 14, L: { swing: -30, out: 74, elbow: 24 }, R: { swing: 56, out: 66, elbow: 28 } }, BOARD_FLIP_POSE)
 
@@ -1068,9 +1069,9 @@ const AIRWALK = pose({
 }, BOARD_STANCE)
 /** The back hand pulls the tail up while the back leg kicks away behind it. Only the front foot stays on the board. */
 const BENIHANA = pose({
-  hipY: 0.03, hipPitch: -1, hipRoll: -11, spinePitch: 30, spineYaw: 35, headPitch: -10,
-  L: { footX: 0.04, footY: 0.448, footZ: -0.46, footYaw: -30, footPitch: 20, knee: 30, swing: 60, out: 110, elbow: 8 },
-  R: { footX: 0.3, footY: 0.62, footZ: 0.5, footPitch: 60, footYaw: 40, knee: 0, swing: 20, out: -10, elbow: 0, twist: 35, fist: 56 },
+  hipX: -0.088, hipY: 0.033, hipZ: -0.146, hipPitch: -4, hipYaw: -69, hipRoll: -20, spinePitch: 29, spineYaw: 23, spineRoll: -1, headPitch: -10,
+  L: { footX: 0.001, footY: 0.444, footZ: -0.208, footYaw: -30, footPitch: 20, knee: 27, swing: 60, out: 110, elbow: 8 },
+  R: { footX: 0.3, footY: 0.62, footZ: 0.5, footPitch: 60, footYaw: 40, knee: -3, swing: -23, out: 34, elbow: 12, twist: 36, shrug: 5, wrist: 1, fist: 56 },
 }, BOARD_STANCE)
 /** The front leg out of the way, over the heel side, while the board goes around the back foot. */
 const WRAPPING = pose({
@@ -1113,7 +1114,7 @@ export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Styl
   slide: [
     { name: 'layback', pose: LAYBACK },
     { name: 'coleman slide', pose: COLEMAN },
-    { name: 'slide 360', turn: 'spin', pose: pose({ hipY: -0.54, L: { swing: 30, out: 104, elbow: 6 }, R: { swing: -20, out: 104, elbow: 6 } }, BOARD_SLIDE) },
+    { name: 'slide 360', turn: 'spin', pose: pose({ hipY: -0.54, hipPitch: 15, hipRoll: -6, spinePitch: 29, L: { swing: 30, out: 104, elbow: 6 }, R: { swing: -20, out: 104, elbow: 6 } }, BOARD_SLIDE) },
     { name: 'coffin', pose: COFFIN, hold: { at: [0, -0.103, 0], pitch: 0, yaw: 0, roll: 0 } },
   ],
   loop: [

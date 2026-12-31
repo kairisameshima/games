@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { halfHipTurn, SIDES, sideSign, type Rig } from './rig.ts'
 import { DECK_LENGTH, DECK_WIDTH } from './skateboard.ts'
+import { placeSleeves, sleeves } from './skirt-fit.ts'
 
 /** Seconds of the longest substep. In slow motion they are shorter than that, or hair would hang still and jump. */
 const SUBSTEP = 1 / 120
@@ -41,6 +42,7 @@ const LOOSE = {
 } as const satisfies Record<string, { feel: Feel; hold: number; girth: number }>
 const LOOSE_JOINT = /^(ribbon|flap|tail)(Head|Chest|Hips)_(\w+)_1$/
 const DOWN = new T.Vector3(0, -1, 0)
+const IDENTITY = new T.Quaternion()
 
 type Strand = {
   joints: string[]
@@ -56,8 +58,8 @@ type Strand = {
   /** Room around it, in metres. */
   girth: number
   phase: number
-  /** The side of her that it covers, for cloth that lies on the thighs. */
-  covers: T.Vector3 | null
+  /** A skirt panel lifts about its own hemline, on the outside of the bent torso. */
+  panel: { side: T.Vector3; axis: T.Vector3; lift: number; wall: T.Plane } | null
   /** That side in this frame, in world axes, and how much a raised thigh carries the cloth, 0 to 1. */
   out: T.Vector3
   carried: number
@@ -89,7 +91,7 @@ type Sheet = {
 /** A ball, or a rod with round ends if it goes `to` somewhere. Both ends are relative to the joint. */
 type Obstacle = { joint: string; offset: T.Vector3; to?: T.Vector3; radius: number }
 /** An obstacle where it is in this frame, in world axes. */
-type Solid = Obstacle & { from: T.Vector3; along: T.Vector3 }
+type Solid = Obstacle & { from: T.Vector3; along: T.Vector3; inverseLengthSq: number }
 
 /** What hair and capes slide over. */
 const BODY: readonly Obstacle[] = [
@@ -109,37 +111,54 @@ const DECK_EDGE = 0.05
 /** Where the skateboard is, in her own space. */
 export type Deck = { position: T.Vector3; quaternion: T.Quaternion }
 
-/** What a skirt slides over. */
-const THIGH_RADIUS = 0.09
-const LEGS: readonly Obstacle[] = SIDES.flatMap(side => [
-  { joint: `thigh${side}`, offset: new T.Vector3(0.006 * sideSign(side), -0.01, -0.018), to: new T.Vector3(0.004 * sideSign(side), -0.25, -0.012), radius: THIGH_RADIUS },
-  { joint: 'hips', offset: new T.Vector3(0.07 * sideSign(side), -0.03, 0.002), radius: 0.09 },
-])
+/** Only the tops of the thighs can lift the waistband. */
+const THIGHS: readonly Obstacle[] = SIDES.map(side => ({
+  joint: `thigh${side}`, offset: new T.Vector3(0.006 * sideSign(side), -0.01, -0.018), to: new T.Vector3(0.004 * sideSign(side), -0.25, -0.012), radius: 0.1,
+}))
+/** Overlap at the kneecap. A returning shin can meet the hem from the
+ * opposite direction to its thigh, even with the foot planted. */
+const LEGS: readonly Obstacle[] = SIDES.flatMap(side => {
+  const sign = sideSign(side), calf = new T.Vector3(0.007 * sign, -0.159, 0.028)
+  return [
+    { joint: 'hips', offset: new T.Vector3(0.07 * sign, -0.03, 0.002), radius: 0.09 },
+    { joint: `thigh${side}`, offset: new T.Vector3(0.006 * sign, -0.18, -0.018), to: new T.Vector3(0.003 * sign, -0.381, -0.012), radius: 0.085 },
+    { joint: `shin${side}`, offset: new T.Vector3(0, 0, -0.004), to: calf, radius: 0.077 },
+    { joint: `shin${side}`, offset: calf, to: new T.Vector3(0.008 * sign, -0.422, 0.022), radius: 0.077 },
+  ]
+})
 
 // The first free row blends with the fixed waistband. Leave room for that blend and the folds between chains.
 const FOLD_ROOM = 0.01
+const HEM_ROOM = 0.011
+const SHIRT_ROOM = 0.035
 const CONTACT_EDGE = 0.02
 const LIFT_START = -0.25
 const LIFT_FULL = 0.2
-// A fold rolls back toward the waist once the raised leg has taken up the slack.
-const FOLD_SLACK = 0.023
-const FOLD_GATHER = 0.56
+// The first free row can ride up the waist, but not follow the knee to the shoulder.
+const WAIST_RISE = 0.13
+const CHEST_ROOM = 0.17
+// Maximum turn from straight down, including the flare already cut into each skirt.
+const SKIRT_LIFT = 2
 // Tight hems need their full flare for clearance. Wider cuts can drape down over a raised knee.
 const HEM_CLEARANCE = Math.sin(Math.PI / 12)
 const HEM_DROP = 0.36
 
 /** Sets `way` to the shortest way out of a solid. False if the point is outside already. */
-function wayOut(point: T.Vector3, { from, along, radius: solid }: Solid, way: T.Vector3, girth = 0): boolean {
+function wayOut(point: T.Vector3, { from, along, inverseLengthSq, radius: solid }: Solid, way: T.Vector3, girth = 0): boolean {
   const radius = solid + girth
   way.subVectors(point, from)
-  way.addScaledVector(along, -T.MathUtils.clamp(way.dot(along) / Math.max(along.lengthSq(), 1e-9), 0, 1))
-  const reach = way.length()
-  way.multiplyScalar(radius / Math.max(reach, 1e-4) - 1)
-  return reach < radius
+  if (inverseLengthSq) way.addScaledVector(along, -T.MathUtils.clamp(way.dot(along) * inverseLengthSq, 0, 1))
+  const distanceSq = way.lengthSq()
+  if (distanceSq >= radius * radius) return false
+  way.multiplyScalar(radius / Math.max(Math.sqrt(distanceSq), 1e-4) - 1)
+  return true
 }
 
 function solids(obstacles: readonly Obstacle[]): readonly Solid[] {
-  return obstacles.map(obstacle => ({ ...obstacle, from: new T.Vector3(), along: new T.Vector3() }))
+  return obstacles.map(obstacle => ({
+    ...obstacle, from: new T.Vector3(), along: new T.Vector3(),
+    inverseLengthSq: obstacle.to ? 1 / obstacle.offset.distanceToSquared(obstacle.to) : 0,
+  }))
 }
 
 /** Turns the unit vector `direction` toward `centre` until they are at most `angle` apart. */
@@ -156,9 +175,10 @@ function spotsBetween(left: Strand, right: Strand, link: number, ring: Strand[])
   const middle = ring.reduce((sum, chain) => sum.add(chain.nodes[link]), new T.Vector3()).divideScalar(ring.length)
   const a = left.nodes[link].clone().sub(middle), b = right.nodes[link].clone().sub(middle)
   return [0, 0.33, 0.67].map(across => {
-    const spot = a.clone().lerp(b, across).setLength(T.MathUtils.lerp(a.length(), b.length(), across))
-    // The mesh hands over from chain to chain on the same curve.
-    return { share: T.MathUtils.smoothstep(across, 0, 1), fromLeft: spot.clone().sub(a), fromRight: spot.clone().sub(b) }
+    const spot = a.clone().lerp(b, across).setLength(T.MathUtils.lerp(a.length(), b.length(), across)).add(middle)
+    // There is no joint at the tip. The last bone carries the entire hem.
+    const joint = Math.min(link, left.joints.length - 1)
+    return { share: T.MathUtils.smoothstep(across, 0, 1), fromLeft: spot.clone().sub(left.nodes[joint]), fromRight: spot.sub(right.nodes[joint]) }
   })
 }
 
@@ -172,7 +192,17 @@ export class Strands {
   private readonly loose: readonly Strand[]
   private readonly all: readonly Strand[]
   private readonly body = solids(BODY)
-  private readonly legs = solids(LEGS)
+  private readonly thighs: readonly Solid[]
+  private readonly legs: readonly Solid[]
+  private readonly arms: ReturnType<typeof sleeves>
+  private readonly gather: number
+  private readonly anchor = new T.Vector3()
+  private readonly transport = new T.Quaternion()
+  private readonly chest = new T.Vector3()
+  private readonly up = new T.Vector3()
+  private readonly supports = SIDES.map(side => ({
+    side, sign: sideSign(side), thigh: new T.Vector3(), angle: 0, elbow: new T.Vector3(), pressure: 0,
+  }))
   private readonly force = new T.Vector3()
   private readonly velocity = new T.Vector3()
   private readonly hang = new T.Vector3()
@@ -190,13 +220,15 @@ export class Strands {
 
   constructor(rig: Rig) {
     this.rig = rig
-    const strand = (joints: string[], tip: T.Vector3 | null, stiffness: number, phase: number, base: Strand['base'] = 'head', feel = HAIR, covers: Strand['covers'] = null, girth = 0): Strand => {
+    const strand = (joints: string[], tip: T.Vector3 | null, stiffness: number, phase: number, base: Strand['base'] = 'head', feel = HAIR, side: T.Vector3 | null = null, girth = 0): Strand => {
       const points = joints.map(joint => rig.rest(joint))
       const segments = points.slice(1).map((p, i) => new T.Vector3().subVectors(p, points[i]))
       // Without a tip of its own, the last link goes on like the one before.
       segments.push(tip ?? segments[segments.length - 1].clone())
-      const nodes = [...points, points[points.length - 1]].map(p => p.clone())
-      return { joints, base, segments, nodes, previous: nodes.map(p => p.clone()), stiffness, feel, girth, phase, covers, out: new T.Vector3(), carried: 0, turn: new T.Quaternion(), bent: joints.map(() => new T.Quaternion()) }
+      const nodes = points.map(p => p.clone())
+      nodes.push(points.at(-1)!.clone().add(segments.at(-1)!))
+      const panel = side && { side, axis: new T.Vector3().crossVectors(DOWN, side), lift: SKIRT_LIFT - segments[0].angleTo(DOWN), wall: new T.Plane() }
+      return { joints, base, segments, nodes, previous: nodes.map(p => p.clone()), stiffness, feel, girth, phase, panel, out: new T.Vector3(), carried: 0, turn: new T.Quaternion(), bent: joints.map(() => new T.Quaternion()) }
     }
     const tie = (left: Strand, right: Strand): Tie => (
       { left, right, gaps: right.nodes.map((node, link) => node.distanceTo(left.nodes[link])), spots: right.nodes.map(() => []) }
@@ -250,6 +282,23 @@ export class Strands {
     }
     for (const { left, right, spots } of seams) for (const [link, row] of spots.entries()) row.push(...spotsBetween(left, right, link, skirt))
     this.skirt = { chains: skirt, ties: seams, bunch: 0.6, stretch: 1.5 }
+    this.thighs = skirt.length ? solids(THIGHS) : []
+    this.legs = skirt.length ? [...this.thighs, ...solids(LEGS)] : []
+    // Follow the fitted seat with the rear contacts only. The shared thigh
+    // capsules still support the front of the skirt at the original pivots.
+    if (rig.has('briefL')) {
+      for (const solid of this.legs) if (solid.joint === 'hips') solid.offset = solid.offset.clone().setZ(0.024)
+    }
+    // A wide, flared hem only yields at the point of contact. Pulling the
+    // whole supporting chain inward would collapse the flare onto the leg.
+    const waist = rig.rest('hips')
+    let flare = 0
+    for (const chain of skirt) {
+      const hem = chain.nodes.at(-1)!
+      flare = Math.max(flare, Math.hypot(hem.x - waist.x, hem.z - waist.z))
+    }
+    this.gather = 1 - T.MathUtils.smoothstep(flare, 0.27, 0.32)
+    this.arms = skirt.length && this.gather ? sleeves() : []
     this.all = [...this.hair, ...this.cape.chains, ...this.veil.chains, ...skirt, ...this.loose]
   }
 
@@ -263,11 +312,20 @@ export class Strands {
   update(dt: number, facing: T.Quaternion, wind: T.Vector3, push: T.Vector3, deck: Deck | null = null): void {
     const { hair, cape, veil, skirt, loose, body, legs } = this
     if (this.rig.has('briefL')) this.fitBriefs()
-    if (skirt.chains.length) this.place(legs, facing)
-    for (const strand of this.all) this.follow(strand, facing)
+    if (skirt.chains.length) this.placeSkirt(facing)
+    for (const strand of this.all) {
+      if (strand.panel && !this.fresh) this.carry(strand, facing)
+      else this.follow(strand, facing)
+    }
     if (this.fresh) {
       this.fresh = false
       for (const strand of this.all) this.settle(strand)
+      // A paused first frame has no integration step. Start at rest outside
+      // the body, without converting the correction to velocity on resume.
+      if (!dt) {
+        this.fitSkirt(deck, facing)
+        for (const { nodes, previous } of skirt.chains) for (let i = 1; i < nodes.length; i++) previous[i].copy(nodes[i])
+      }
     }
     this.accumulated = Math.min(this.accumulated + dt, 0.05)
     this.place(body, facing)
@@ -280,12 +338,45 @@ export class Strands {
       this.wave(cape, wind, push, body, substep)
       this.wave(veil, wind, push, body, substep)
       this.wave(skirt, wind, push, legs, substep)
-      this.clear(skirt, legs)
-      if (deck) this.drape(skirt, deck, facing)
+      this.fitSkirt(deck, facing)
       this.last = substep
     }
     const inverse = facing.clone().invert()
     for (const strand of this.all) this.pose(strand, inverse)
+  }
+
+  private fitSkirt(deck: Deck | null, facing: T.Quaternion): void {
+    if (!this.skirt.chains.length) return
+    const passes = this.arms.length && this.pressSleeves() ? 2 : 1
+    for (let pass = 0; pass < passes; pass++) {
+      this.clear(this.skirt, this.legs)
+      this.clearTorso(this.skirt)
+    }
+    if (deck) this.drape(this.skirt, deck, facing)
+  }
+
+  /** Gather the free rows under an arm, feathering pressure across adjacent
+   * pleats. Leave the waistband sewn in place and the knees supporting it. */
+  private pressSleeves(): boolean {
+    const { arms, skirt, way, gather } = this
+    let pressed = false
+    for (const { nodes } of skirt.chains) for (let i = 1; i < nodes.length; i++) {
+      const node = nodes[i]
+      for (const { from, along, inverseLengthSq, inside, room } of arms) {
+        way.subVectors(node, from)
+        way.addScaledVector(along, -T.MathUtils.clamp(way.dot(along) * inverseLengthSq, 0, 1))
+        const depth = way.dot(inside)
+        if (depth >= room) continue
+        const across = way.addScaledVector(inside, -depth).lengthSq(), edge = room + 0.117
+        if (across >= edge * edge) continue
+        const push = gather * (room - depth) * (1 - T.MathUtils.smoothstep(Math.sqrt(across), room * 0.68, edge))
+        node.addScaledVector(inside, push)
+        // The last bone carries the tip, which has no joint of its own.
+        if (i === nodes.length - 1) nodes[i - 1].addScaledVector(inside, push)
+        pressed = true
+      }
+    }
+    return pressed
   }
 
   private fitBriefs(): void {
@@ -305,67 +396,131 @@ export class Strands {
     }
   }
 
+  /** Where the knees lift the skirt and where an elbow reaching for the board holds it down. */
+  private placeSkirt(facing: T.Quaternion): void {
+    const { rig, legs, upright, spot, way } = this
+    this.place(legs, facing)
+    if (this.arms.length) placeSleeves(this.arms, rig, facing)
+    this.up.set(0, 1, 0).applyQuaternion(rig.turn('hips')).applyQuaternion(facing)
+    this.chest.set(0, 0.076, -0.032).applyQuaternion(rig.turn('chest')).add(rig.position('chest')).applyQuaternion(facing)
+    upright.copy(rig.turn('hips')).invert()
+    for (const support of this.supports) {
+      const { side, thigh, elbow } = support
+      thigh.copy(DOWN).applyQuaternion(rig.turn(`thigh${side}`)).applyQuaternion(upright)
+      support.angle = DOWN.angleTo(thigh)
+      // A knee pointing straight up has no preferred side.
+      thigh.setY(0).divideScalar(Math.max(thigh.length(), 0.25))
+      elbow.subVectors(rig.position(`fore${side}`), rig.position('hips')).applyQuaternion(upright)
+      spot.copy(rig.position(`fore${side}`)).applyQuaternion(facing)
+      let gap = Infinity
+      for (const leg of legs) {
+        if (!leg.to) continue
+        way.subVectors(spot, leg.from)
+        way.addScaledVector(leg.along, -T.MathUtils.clamp(way.dot(leg.along) * leg.inverseLengthSq, 0, 1))
+        gap = Math.min(gap, way.lengthSq())
+      }
+      // The elbow can flatten a fold, but not reverse it underneath the knee.
+      // Release it altogether where the arm is pinned to the leg.
+      support.pressure = 0.42 * T.MathUtils.smoothstep((elbow.lengthSq() + gap) / 2, 0.205 ** 2, 0.225 ** 2)
+    }
+  }
+
   private wave(sheet: Sheet, wind: T.Vector3, push: T.Vector3, solids: readonly Solid[], substep: number): void {
     for (const chain of sheet.chains) this.advance(chain, wind, push, solids, substep)
     this.knit(sheet)
   }
 
+  /** A fast spin can pass a leg right through the cloth in one frame. Carry
+   * both Verlet positions with the sewn edge, retaining some angular lag
+   * without turning the displacement of the waistband into a gust. */
+  private carry(strand: Strand, facing: T.Quaternion): void {
+    const { anchor, transport } = this
+    const { nodes, previous, turn } = strand
+    anchor.copy(nodes[0])
+    transport.copy(turn).invert()
+    this.follow(strand, facing)
+    transport.premultiply(turn).slerp(IDENTITY, 0.15)
+    for (let i = 1; i < nodes.length; i++) {
+      nodes[i].sub(anchor).applyQuaternion(transport).add(nodes[0])
+      previous[i].sub(anchor).applyQuaternion(transport).add(nodes[0])
+    }
+  }
+
   /** Hangs a strand from where its joint is in this frame, and turns the shape it has at rest. Thighs take along the cloth that lies on them. */
   private follow(strand: Strand, facing: T.Quaternion): void {
-    const { joints, nodes, previous, base, covers, turn } = strand
-    const { rig, direction: thigh, hang: axis, rotation, upright } = this
-    nodes[0].copy(rig.position(joints[0])).applyQuaternion(facing)
-    previous[0].copy(nodes[0])
+    const { joints, nodes, base, panel, turn } = strand
+    const { rig, rotation, spot, up } = this
     turn.copy(facing).multiply(rig.turn(base))
-    if (!covers) return
-    this.liftWaist(nodes[0], turn, rig.rest(joints[0]))
-    upright.copy(rig.turn(base)).invert()
-    strand.carried = 0
-    for (const side of SIDES) {
-      thigh.copy(DOWN).applyQuaternion(rig.turn(`thigh${side}`)).applyQuaternion(upright)
-      const toward = (thigh.x * covers.x + thigh.z * covers.z) / Math.max(Math.hypot(thigh.x, thigh.z), 1e-3)
-      const near = T.MathUtils.clamp(0.5 + covers.x * sideSign(side) * 1.2, 0, 1)
-      // Full lift where the cloth lies on the thigh, none behind it.
-      const lift = DOWN.angleTo(thigh) * near * T.MathUtils.smoothstep(toward, -0.6, 0.75)
-      turn.multiply(rotation.setFromAxisAngle(axis.crossVectors(DOWN, thigh).normalize(), lift))
-      strand.carried = Math.min(strand.carried + lift, 1)
+    const root = nodes[0]
+    if (!panel) {
+      root.copy(rig.position(joints[0])).applyQuaternion(facing)
+      return
     }
+    // Always start at the sewn edge, not the position put back on the rig last frame.
+    root.subVectors(rig.rest(joints[0]), rig.rest(base)).applyQuaternion(rig.turn(base)).add(rig.position(base)).applyQuaternion(facing)
+    const { side: covers, axis, wall } = panel
+    // A plane from the waistband past the ribs keeps a fold on its own side even
+    // if a single frame of a flip takes it right through the centre of the body.
+    const normal = wall.normal.copy(covers)
+    if (strand.feel !== SKIRT) normal.setX(0).normalize() // Both edges of a split panel face the same way.
+    normal.applyQuaternion(turn)
+    spot.subVectors(this.chest, root)
+    const slope = Math.max(0.3, (spot.dot(normal) + CHEST_ROOM) / Math.max(0.14, spot.dot(up)))
+    normal.addScaledVector(up, -slope).normalize()
+    wall.constant = -normal.dot(root)
+    this.liftWaist(root, normal)
+    // Sample each panel halfway out from the belt, where a rolled-up fold meets the sleeve.
+    spot.copy(covers).multiplyScalar(0.23).setY(0.15)
+    let lift = 0, press = 0
+    for (const { sign, thigh, angle, elbow, pressure } of this.supports) {
+      const near = T.MathUtils.clamp(0.5 + covers.x * sign * 1.2, 0, 1)
+      lift += angle * near * T.MathUtils.smoothstep(thigh.dot(covers), -0.6, 0.75)
+      const contact = 1 - T.MathUtils.smoothstep(spot.distanceToSquared(elbow), 0.07 ** 2, 0.2 ** 2)
+      press = Math.max(press, pressure * contact)
+    }
+    // Two raised knees lift one panel together; composing their rotations twists it inside out.
+    const raised = Math.min(lift, panel.lift)
+    press *= T.MathUtils.smoothstep(raised, 0, 0.7)
+    turn.multiply(rotation.setFromAxisAngle(axis, T.MathUtils.lerp(raised, -0.55, press)))
+    strand.carried = Math.min(lift, 1) * (1 - press)
     strand.out.copy(covers).applyQuaternion(turn)
   }
 
   /** Lift the first free row over the thigh. Nearest-point contact can push it underneath when the knee rises past the belt. */
-  private liftWaist(node: T.Vector3, hips: T.Quaternion, rest: T.Vector3): void {
-    const { direction: axis, hang: up, way, spot } = this
-    const waist = this.rig.rest('hips')
-    let pressure = 0
-    for (const leg of this.legs) {
-      if (!leg.to) continue
+  private liftWaist(node: T.Vector3, normal: T.Vector3): void {
+    const { direction: axis, hang: crest, way, up } = this
+    const slide = this.spot.copy(up).addScaledVector(normal, -up.dot(normal)).normalize()
+    let lift = 0
+    for (const leg of this.thighs) {
       axis.copy(leg.along).normalize()
-      up.set(0, 1, 0).applyQuaternion(hips)
       const slope = axis.dot(up)
       if (slope <= LIFT_START) continue
-      up.addScaledVector(axis, -slope).normalize()
+      crest.copy(up).addScaledVector(axis, -slope).normalize()
       way.subVectors(node, leg.from)
       way.addScaledVector(axis, -T.MathUtils.clamp(way.dot(axis), 0, leg.along.length()))
-      const height = way.dot(up)
-      const across = way.addScaledVector(up, -height).length()
+      const height = way.dot(crest)
+      const across = way.addScaledVector(crest, -height).length()
       const radius = leg.radius + FOLD_ROOM
       if (across >= radius) continue
       const rise = Math.sqrt(radius * radius - across * across) - height
       if (rise <= 0) continue
       const contact = T.MathUtils.smoothstep(slope, LIFT_START, LIFT_FULL) * T.MathUtils.smoothstep(radius - across, 0, CONTACT_EDGE)
-      const lift = rise * contact
-      node.addScaledVector(up, lift)
-      pressure = Math.max(pressure, lift)
+      // Slide up the outside of the torso, not back through the stomach.
+      const travel = rise / Math.max(0.35, slide.dot(crest))
+      lift = Math.max(lift, contact * Math.min(WAIST_RISE, travel))
     }
-    if (!pressure) return
-    // The strip between the sewn edge and the lifted row must pass over the crest too.
-    // Gather at the sides, leaving the centre of the panel free to follow the knee.
-    const side = rest.x - waist.x
-    const edge = T.MathUtils.smoothstep(Math.abs(side), THIGH_RADIUS - CONTACT_EDGE, THIGH_RADIUS + CONTACT_EDGE)
-    const fold = T.MathUtils.smoothstep(pressure, 0, FOLD_SLACK) * edge
-    const back = T.MathUtils.clamp(THIGH_RADIUS - (rest.z - waist.z), 0, THIGH_RADIUS)
-    node.addScaledVector(spot.set(-side * FOLD_GATHER, 0, back).applyQuaternion(hips), fold)
+    node.addScaledVector(slide, lift)
+  }
+
+  /** Neighbour tension and thigh contact can both push a free pleat back through the shirt. */
+  private clearTorso({ chains }: Sheet): void {
+    for (const { nodes, panel } of chains) {
+      const { wall } = panel!
+      for (let i = 1; i < nodes.length; i++) {
+        const depth = SHIRT_ROOM - wall.distanceToPoint(nodes[i])
+        if (depth > 0) nodes[i].addScaledVector(wall.normal, depth)
+      }
+    }
   }
 
   private settle(strand: Strand): void {
@@ -435,17 +590,26 @@ export class Strands {
     for (const chain of chains) this.bend(chain)
     for (const { left, right, spots } of ties) {
       for (const [link, row] of spots.entries()) {
-        const a = left.nodes[link], b = right.nodes[link]
+        const hem = link === left.joints.length
+        const joint = hem ? link - 1 : link
+        const a = left.nodes[joint], b = right.nodes[joint]
         for (const { share, fromLeft, fromRight } of row) {
+          // The mesh blends its points the same way. Moving the two nodes
+          // by these shares moves the blended spot by exactly `way`.
+          spot.copy(fromLeft).applyQuaternion(left.bent[link - 1]).add(a)
+          if (share) spot.lerp(other.copy(fromRight).applyQuaternion(right.bent[link - 1]).add(b), share)
           for (const solid of solids) {
-            // The mesh blends its points the same way.
-            spot.copy(fromLeft).applyQuaternion(left.bent[link - 1]).add(a)
-            spot.lerp(other.copy(fromRight).applyQuaternion(right.bent[link - 1]).add(b), share)
-            if (!wayOut(spot, solid, way)) continue
-            // Moves the spot itself all the way out.
+            if (!wayOut(spot, solid, way, hem ? HEM_ROOM : 0)) continue
             const whole = (1 - share) ** 2 + share ** 2
-            a.addScaledVector(way, (1 - share) / whole)
-            b.addScaledVector(way, share / whole)
+            const l = (1 - share) / whole, r = share / whole
+            a.addScaledVector(way, l)
+            b.addScaledVector(way, r)
+            if (hem) {
+              // Move the guide with the joint to preserve the terminal angle.
+              left.nodes[link].addScaledVector(way, l)
+              right.nodes[link].addScaledVector(way, r)
+            }
+            spot.add(way)
           }
         }
       }
@@ -488,7 +652,7 @@ export class Strands {
     this.bend(strand)
     for (const [i, joint] of strand.joints.entries()) {
       // A thigh raised above the belt pushes the cloth further out than its links are long.
-      if (strand.covers) this.rig.put(joint, this.spot.copy(strand.nodes[i]).applyQuaternion(inverse))
+      if (strand.panel) this.rig.put(joint, this.spot.copy(strand.nodes[i]).applyQuaternion(inverse))
       this.rig.orient(joint, this.rotation.multiplyQuaternions(inverse, strand.bent[i]))
     }
   }

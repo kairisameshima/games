@@ -58,7 +58,7 @@ def support_insert(body: bpy.types.Object, co: np.ndarray) -> None:
 
 
 def fitted_insert(body: bpy.types.Object) -> bpy.types.Object:
-    """Continuous skin beneath the briefs, also used for the inlaid V-Cut.
+    """Continuous skin beneath the briefs, also used for the inlaid V-Cut and T-Back.
     Both sides of the inlay share vertices even when the thighs turn opposite ways."""
     sew.join_thighs(body)
     co = rig.positions(body.data)
@@ -98,23 +98,21 @@ def fitted_insert(body: bpy.types.Object) -> bpy.types.Object:
     rig.place(body.data, co)
     support_insert(body, co)
     d = cut_distance(co)
-    # The leg laps inside the intact thigh, then runs outside it before the
-    # hidden triangles end. The other end turns in under the outfit's belt.
-    lap = -0.004 + 0.007 * rig.smoothstep(0.743, 0.757, z)
-    lap *= rig.smoothstep(0.824, 0.789, z)
-    # Inside the leg the phone mesh spans the curve with a longer chord.
+    # Cross the intact thigh gradually so the overlap doesn't form a ridge.
+    # The phone mesh spans a longer chord on the inside and needs more room.
     inner = rig.smoothstep(0.110, 0.056, np.abs(x))
-    lap += 0.0052 * inner * rig.smoothstep(0.750, 0.765, z) * rig.smoothstep(0.817, 0.788, z)
+    lap = -0.004 + (0.0058 + 0.0022 * inner) * rig.smoothstep(0.743, 0.773, z)
+    lap *= rig.smoothstep(0.824, 0.775, z)
     lap -= 0.011 * rig.smoothstep(0.960, 0.995, z)
     normal = normals_of(body.data)
     rig.place(body.data, co + lap[:, None] * normal)
-    # Shade the overlaps as the original skin. Only V-Cut lifts the binding.
+    # Shade the overlaps as the original skin. V-Cut and T-Back lift the binding.
     body.data.normals_split_custom_set_from_vertices(normal.tolist())
     body.name = 'inset'
     for layer in list(body.data.uv_layers):
         body.data.uv_layers.remove(layer)
-    # Keep one signed distance. Deriving the lift after phone simplification
-    # keeps the ridge on the cut instead of interpolating it across the skin.
+    # Retain the pattern distance in the mesh. Both inlays compute binding
+    # distance from the rest position in the shader, not this interpolated UV.
     layer = body.data.uv_layers.new()
     for loop in body.data.loops:
         layer.data[loop.index].uv = (float(d[loop.vertex_index]), 0)

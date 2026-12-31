@@ -51,25 +51,27 @@ export function fabric(outfit: Outfit) {
   if (!design) throw new Error(`Missing fitted fabric for ${id}`)
   const alt = !!outfit.base
   const uPattern: T.IUniform<T.CanvasTexture | null> = { value: null }
-  function dyes(cut: Design['briefs']) {
-    const [base, ink, tape, thread] = alt ? cut.alternate : cut.original
-    return {
-      uPattern, uFinish: { value: finishes[cut.finish] },
-      uBase: { value: new T.Color(base) }, uInk: { value: new T.Color(ink) },
-      uTape: { value: new T.Color(tape) }, uThread: { value: new T.Color(thread) },
-    }
-  }
+  const variant = alt ? 'alternate' : 'original'
   return {
-    briefs: dyes(design.briefs),
+    briefs: {
+      uPattern, uFinish: { value: finishes[design.briefs.finish] },
+      uYarns: { value: design.briefs[variant].map(color => new T.Color(color)) },
+    },
     // Underlayer binds the inset exactly once, on the first switch away from Shorts.
-    inset(material: T.Material, phone: boolean) {
+    inset(material: T.Material, phone: boolean, tBack: T.IUniform<boolean>) {
       uPattern.value = plates(design, alt, phone)
       material.addEventListener('dispose', () => {
         uPattern.value?.dispose()
         uPattern.value = null
       })
       const { vCut } = design
-      return { ...dyes(vCut), uEdgeStyle: { value: vCut.edge ? edges[vCut.edge] : 0 } }
+      const vCutYarns = vCut[variant].map(color => new T.Color(color))
+      const tBackYarns = design.tBack[variant].map(color => new T.Color(color))
+      return {
+        uPattern, uFinish: { value: finishes[vCut.finish] },
+        uYarns: { get value() { return tBack.value ? tBackYarns : vCutYarns } },
+        uEdgeStyle: { value: vCut.edge ? edges[vCut.edge] : 0 },
+      }
     },
   }
 }
@@ -86,7 +88,7 @@ export const printVertex = /* glsl */`
 
 export const printSurface = /* glsl */`
   uniform sampler2D uPattern;
-  uniform vec3 uBase, uInk, uTape, uThread;
+  uniform vec3 uYarns[4];
   uniform vec4 uFinish;
   struct Textile { vec3 color; vec2 slope; float rough; float metal; };
   const vec2 sheet = vec2(${WIDTH}.0, ${2 * HEIGHT}.0);
@@ -105,7 +107,7 @@ export const printSurface = /* glsl */`
     vec3 weave = textureGrad(uWeave, at / 60.0, footprint.xy / 60.0, footprint.zw / 60.0).rgb;
     vec2 slope = vec2(height - right, down - height) * (1.0 - edge.a) / 0.65;
     w = mix(w, edge.rgb, edge.a);
-    vec3 dye = uBase * max(0.0, 1.0 - w.r - w.g - w.b) + uInk * w.r + uTape * w.g + uThread * w.b;
+    vec3 dye = uYarns[0] * max(0.0, 1.0 - w.r - w.g - w.b) + uYarns[1] * w.r + uYarns[2] * w.g + uYarns[3] * w.b;
     float thread = w.b + 0.32 * w.g;
     return Textile(dye * (1.0 + (weave.b - 0.5) * 0.22 * uFinish.y), slope + slopeOf(weave.rg) * uFinish.y * 0.45,
       mix(uFinish.x, 0.34 - 0.10 * uFinish.z, thread), thread * uFinish.z);

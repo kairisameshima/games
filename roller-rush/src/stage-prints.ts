@@ -60,6 +60,7 @@ function pinstripe(p: Pen): void {
 
 export const stagePrints = {
   bloom: {
+    tBack: { original: [0x55136c, 0xfff58b, 0xff4084, 0xff9826], alternate: [0x362078, 0x96ffdc, 0x10d4d5, 0xeaff83] },
     briefs: {
       finish: 'sport',
       original: [0x21192f, 0xfa287c, 0xff7929, 0xcaff25],
@@ -84,6 +85,7 @@ export const stagePrints = {
     },
   },
   bloomnight: {
+    tBack: { original: [0xf04b20, 0x35122e, 0xfa2688, 0xfff477], alternate: [0xb50733, 0x371127, 0xffb629, 0xfff2b1] },
     briefs: {
       finish: 'metallic',
       original: [0xa00651, 0xff408a, 0xff812b, 0xf7e6ff],
@@ -117,6 +119,7 @@ export const stagePrints = {
     },
   },
   ballet: {
+    tBack: { original: [0xe59bbc, 0xfff5ef, 0x9c2856, 0xffe2c3], alternate: [0x800f29, 0xd59fb3, 0x171424, 0xe6dbe7] },
     briefs: {
       finish: 'embroidery',
       original: [0xff8fb4, 0xd8507c, 0xfff3f8, 0xdcdce2],
@@ -143,6 +146,7 @@ export const stagePrints = {
     },
   },
   belly: {
+    tBack: { original: [0x108f94, 0x063349, 0xf4be57, 0xfff3aa], alternate: [0xb82648, 0x490c21, 0xfac84d, 0xffe2a2] },
     briefs: {
       finish: 'embroidery',
       original: [0x0e8a90, 0x8a6018, 0x5ae0d8, 0xf0c050],
@@ -168,6 +172,7 @@ export const stagePrints = {
     },
   },
   bride: {
+    tBack: { original: [0xd590a3, 0xfffae2, 0x9f425f, 0xfff7f1], alternate: [0x92112e, 0xf6d6da, 0x241326, 0xfed196] },
     briefs: {
       finish: 'lace',
       original: [0xf6f0ea, 0xd8ccc6, 0xffb0be, 0xd6d8e0],
@@ -196,6 +201,7 @@ export const stagePrints = {
     },
   },
   flamenco: {
+    tBack: { original: [0xcf1137, 0xffda80, 0x251122, 0xffa041], alternate: [0x007950, 0xf3c45c, 0x101925, 0xffecbe] },
     briefs: {
       finish: 'satin',
       original: [0x17131a, 0xd0142a, 0xeaa84a, 0x7e0c1c],
@@ -219,6 +225,7 @@ export const stagePrints = {
     },
   },
   ice: {
+    tBack: { original: [0x2875b6, 0xc4f3ff, 0xf6fdff, 0xb2ceff], alternate: [0x4d298c, 0xe2cdff, 0x5ff5bf, 0xedfffa] },
     briefs: {
       finish: 'satin',
       original: [0x3e86d0, 0x9cd8fa, 0xdde6f0, 0xf2fbff],
@@ -249,6 +256,7 @@ export const stagePrints = {
     },
   },
   jazz: {
+    tBack: { original: [0x703f25, 0xffda76, 0x211522, 0xfff3c0], alternate: [0x0d302d, 0x42b48c, 0xf1b552, 0xffe8ac] },
     briefs: {
       finish: 'velvet',
       original: [0x18151a, 0x34303a, 0x8a5c24, 0xe2ae52],
@@ -272,6 +280,7 @@ export const stagePrints = {
     },
   },
   idol: {
+    tBack: { original: [0x392376, 0xb8adff, 0xff60cd, 0xfff1b0], alternate: [0x921d4b, 0xf9abb7, 0xff693e, 0xfff2ce] },
     briefs: {
       finish: 'satin',
       original: [0x2e2270, 0x8adcff, 0xff8adc, 0xe0e4f0],
@@ -300,6 +309,7 @@ export const stagePrints = {
     },
   },
   magic: {
+    tBack: { original: [0xb42672, 0xffd4eb, 0xfff9e4, 0xffc739], alternate: [0x3045bb, 0xd0dfff, 0x141035, 0xffc84d] },
     briefs: {
       finish: 'satin',
       original: [0xfcf6fa, 0xff92cc, 0xe0428e, 0xf4cc60],

@@ -119,7 +119,7 @@ HOLDS = {
 
     # In a grind the tap changes which foot carries the load.
     'board-50-50': (Shape(3, 2, 5, 3, 4, 1, thigh=27), Shape(2, 1, 3, 3, 3, 1, thigh=15)),
-    'board-50-50 tap': (Shape(4, 1, 9, 6, 6, 3), Shape(1, 3, 6, 4, 6, 2)),
+    'board-50-50 tap': (Shape(3, 2, 8, 5, 5, 2),),
     'board-boardslide': (Shape(3, 2, 4, 3, 3, 1), Shape(2, 2, 4, 3, 3, 1)),
     'board-boardslide tap': (Shape(2, 2, 3, 2, 2, 1), Shape(1, 1, 3, 2, 2, 1)),
     'board-5-0': (Shape(3, 3, 6, 4, 5, 2), Shape(3, 1, 3, 3, 2, 1)),
@@ -144,12 +144,13 @@ HOLDS = {
     'board-air-heelflip': (Shape(4, 3, 6, 5, 5, 2), Shape(1, 2, 3, 2, 3, 1)),
     'board-air-varial kickflip': (Shape(4, 3, 6, 5, 5, 2), Shape(2, 1, 4, 3, 3, 1)),
     'board-air-hardflip': (Shape(2, 3, 8, 5, 6, 2), Shape(1, 2, 4, 3, 4, 1)),
-    'board-air-japan air': (Shape(-2, 3, 4, 0, 7, 2), Shape(-2, 1, 1, -2, 5, 1)),
+    'board-air-japan air': (Shape(1, 2, 5, 2, 4, 2), Shape(2, 1, 4, 2, 3, 1)),
     'board-air-360 flip': (Shape(3, 3, 8, 5, 6, 2), Shape(1, 2, 5, 3, 5, 2)),
     'board-air-christ air': (Shape(1, 1, 2, 1, 2, 1), Shape(1, 1, 2, 1, 1, 1)),
     'board-air-impossible': (Shape(-1, 4, 7, 3, 7, 2), Shape(2, 1, 4, 3, 3, 1)),
     'board-air-airwalk': (Shape(3, 3, 6, 3, 4, 1), Shape(0, 2, 3, 1, 4, 1)),
     'board-air-benihana': (Shape(3, 2, 5, 4, 4, 2), Shape(-1, 3, 5, 2, 6, 1)),
+    'board-wall-wall grab': (Shape(4, 1, 9, 6, 6, 3), Shape(1, 3, 6, 4, 6, 2)),
     'board-wall-wall 360': (Shape(4, 1, 9, 6, 6, 3), Shape(1, 3, 6, 4, 6, 2)),
     'board-wall-bert slide': (Shape(3, 2, 8, 6, 6, 3), Shape(2, 2, 4, 4, 4, 2)),
     'board-wall-invert': (Shape(1, 4, 7, 5, 6, 2), Shape(1, 1, 3, 2, 3, 1)),

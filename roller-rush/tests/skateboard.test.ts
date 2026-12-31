@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Quaternion, Vector3 } from 'three'
+import { Line3, Quaternion, Vector3 } from 'three'
 import { Body } from '../src/motion.ts'
-import { APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_GRABS, BOARD_GRIND, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, STYLES, TRICKS, ULTIMATES, balancing, boardPush, pushing, type Pose } from '../src/moves.ts'
+import { APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_GRABS, BOARD_GRIND, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, REACH, STYLES, TRICKS, ULTIMATES, balancing, boardGrabShape, boardPush, mix, pushing, type Pose } from '../src/moves.ts'
+import { SIDES } from '../src/rig.ts'
 import { Run, STEP } from '../src/run.ts'
 import { carry, DECK_HEIGHT, DECK_LENGTH, DECK_WIDTH, flipOver, flipTime } from '../src/skateboard.ts'
 import { Strands } from '../src/strands.ts'
@@ -140,14 +141,34 @@ test('manuals roll on one pair of wheels, and never replace the first push', () 
 })
 
 test('in every grab a hand is on the board', () => {
-  for (const { name, pose: shape } of BOARD_GRABS) {
+  for (const { name, pose: shape, trick } of BOARD_GRABS) {
     const { position, quaternion } = stand(shape, 0)
-    const gaps = (['L', 'R'] as const).map(side => {
-      const hand = body.rig.position(`middle${side}`).clone().sub(position).applyQuaternion(quaternion.clone().invert())
-      return hand.distanceTo(new Vector3(Math.max(-DECK_WIDTH / 2, Math.min(DECK_WIDTH / 2, hand.x)), 0, Math.max(-0.4, Math.min(0.4, hand.z))))
-    })
+    const inverse = quaternion.clone().invert()
+    const hands = SIDES.map(side => body.rig.position(`middle${side}`).clone().sub(position).applyQuaternion(inverse))
+    const gaps = hands.map(hand => hand.distanceTo(new Vector3(Math.max(-DECK_WIDTH / 2, Math.min(DECK_WIDTH / 2, hand.x)), 0, Math.max(-0.4, Math.min(0.4, hand.z)))))
+    if (trick === 'pike') {
+      assert.ok(hands[0].x < 0 && hands[1].x > 0, `${name}: the hands must grip opposite edges`)
+      for (const hand of hands) assert.ok(Math.hypot(Math.abs(hand.x) - DECK_WIDTH / 2, hand.y) < 0.04 && Math.abs(hand.z) < 0.4)
+    }
     assert.ok(Math.min(...gaps) < 0.07, `${name}: the hands are ${gaps.map(gap => Math.round(gap * 1000))} mm from the board`)
   }
+})
+
+test('the 50-50 tap keeps the torso over the rail while the back hand grips the toe edge', () => {
+  const { position, quaternion } = stand(BOARD_GRINDS.find(g => g.name === '50-50')!.tap.pose, 0)
+  const onBoard = (name: string) => body.rig.position(name).clone().sub(position).applyQuaternion(quaternion.clone().invert())
+  const centre = onBoard('hips').lerp(onBoard('neck'), 0.5)
+  assert.ok(Math.abs(centre.x) < DECK_WIDTH / 4 && Math.abs(centre.z) < DECK_LENGTH / 8)
+  assert.ok(Math.abs(onBoard('head').x) < DECK_WIDTH / 2)
+  const hand = onBoard('middleR')
+  assert.ok(Math.hypot(hand.x - DECK_WIDTH / 2, hand.y) < 0.04 && Math.abs(hand.z) < 0.12)
+})
+
+test('the Japan grab drops both knees instead of pulling the hips into a split', () => {
+  stand(BOARD_STYLES.loop.find(s => s.name === 'japan flat spin')!.pose, 0)
+  const thigh = (side: string) => body.rig.position(`shin${side}`).clone().sub(body.rig.position(`thigh${side}`))
+  const left = thigh('L'), right = thigh('R')
+  assert.ok(left.y < 0 && right.y < 0 && left.angleTo(right) < 2 * Math.PI / 3)
 })
 
 test('a hand touches down in the slides that lean on it', () => {
@@ -185,6 +206,57 @@ test('both soles lie flat against the tilted deck, including on the steepest gri
     for (const side of ['L', 'R']) {
       const soleUp = new Vector3(0, 1, 0).applyQuaternion(body.rig.turn(`foot${side}`))
       assert.ok(soleUp.angleTo(up) < 0.01, `${name}: ${side} sole cuts across the deck`)
+    }
+  }
+})
+
+test('sleeves and hands clear the moving skirt all the way into and out of a grab', () => {
+  const rig = skeleton('egirl'), rider = new Body(rig), cloth = new Strands(rig)
+  const deck = { position: new Vector3(), quaternion: new Quaternion() }
+  const wind = new Vector3(0, 0, 8), still = new Vector3(), facing = new Quaternion(), axis = new Vector3(1, 0, 0)
+  const pleats = rig.names.filter(name => /^skirt\d+_[234]$/.test(name))
+  const nearest = new Vector3(), line = new Line3()
+  const segments = [['arm', 'fore', 0.06], ['fore', 'hand', 0.045], ['hand', 'middle', 0.05]] as const
+  function check(name: string, shape: Pose, stance: Pose, grab = false): void {
+    const board = stance === BOARD_STANCE ? deck : undefined
+    cloth.reset()
+    for (let frame = 0; frame <= 30; frame++) {
+      const pose = grab ? boardGrabShape(shape, frame / 30) : mix(stance, shape, Math.min(1, frame / 9, (30 - frame) / 9))
+      rider.solve(pose, 0, 0, board)
+      facing.setFromAxisAngle(axis, Math.PI * frame / 15)
+      cloth.update(frame ? 1 / 60 : 0, facing, wind, still, board)
+      for (const side of SIDES) for (const [start, end, radius] of segments) {
+        line.set(rig.position(start + side), rig.position(end + side))
+        for (const joint of pleats) {
+          const point = rig.position(joint)
+          line.closestPointToPoint(point, true, nearest)
+          assert.ok(nearest.distanceToSquared(point) > radius * radius, `${name} frame ${frame}: ${joint} inside ${start}${side}`)
+        }
+      }
+    }
+  }
+  for (const { name, pose, trick } of BOARD_GRABS) if (['spin', 'pike', 'side', 'webster', 'twist'].includes(trick)) check(name, pose, BOARD_STANCE, true)
+  for (const { name, tap } of BOARD_GRINDS) if (['50-50', '5-0', 'nosegrind'].includes(name)) check(name, tap.pose, BOARD_STANCE)
+  for (const { name, pose } of STYLES.air) if (['backflip', 'cannonball', 'side flip'].includes(name)) check(name, pose, REACH)
+})
+
+test('the moving pleats stay outside the torso entering and leaving deep tucks', () => {
+  const rig = skeleton('egirl'), rider = new Body(rig), cloth = new Strands(rig)
+  const deck = { position: new Vector3(), quaternion: new Quaternion() }
+  const wind = new Vector3(0, 0, 8), still = new Vector3(), facing = new Quaternion()
+  const pleats = rig.names.filter(name => /^skirt\d+_[234]$/.test(name))
+  const nose = BOARD_GRINDS.find(g => g.name === 'nosegrind')!.tap.pose
+  const poses = [BOARD_SLIDE, nose, ...BOARD_STYLES.loop.map(style => style.pose)]
+  for (const pose of poses) for (let frame = 0; frame <= 36; frame++) {
+    rider.solve(mix(BOARD_STANCE, pose, Math.min(1, frame / 12, (36 - frame) / 12)), 0, 0, deck)
+    facing.setFromAxisAngle(new Vector3(1, 0, 0), Math.PI * frame / 18)
+    cloth.update(1 / 60, facing, wind, still, deck)
+    const waist = rig.position('spine'), axis = rig.position('neck').clone().sub(waist)
+    for (const joint of pleats) {
+      const offset = rig.position(joint).clone().sub(waist)
+      const t = offset.dot(axis) / axis.lengthSq()
+      if (t < 0 || t > 1) continue
+      assert.ok(offset.addScaledVector(axis, -t).length() > 0.075, `${joint} inside torso at frame ${frame}`)
     }
   }
 })

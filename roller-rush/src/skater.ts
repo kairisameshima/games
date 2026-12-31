@@ -13,6 +13,7 @@ import { SeatFit, seatCuts } from './seat-fit.ts'
 import type * as SkateShop from './skate-shop.ts'
 import type { Ride } from './ride.ts'
 import type { RideModel } from './skateboard.ts'
+import { fitWaist, SkirtFit } from './skirt-fit.ts'
 
 const WEAVE_TILE = 0.06
 const SEQUIN = 0.008
@@ -145,6 +146,7 @@ export class Skater {
   readonly height: number
   private readonly face: T.SkinnedMesh
   private readonly seat: SeatFit | undefined
+  private skirt?: SkirtFit
   private readonly shoes?: T.SkinnedMesh
   readonly board: RideModel | null
 
@@ -168,6 +170,7 @@ export class Skater {
       if (!(node instanceof T.SkinnedMesh) || node === fit?.underlayer.shorts) return
       const kind = (node.material as T.Material).name
       node.material = materials[kind]
+      if (fit && (kind === 'cloth' || kind === 'gear' || kind === 'shell')) fitWaist(node.geometry)
       // The diving boots also have fabric straps. Knitted leg warmers on other outfits stay on the shin.
       if (shop) {
         if (kind === 'gear' || kind === 'cloth' && (outfit.base ?? outfit.id) === 'diver') shop.removeSkates(node)
@@ -178,6 +181,7 @@ export class Skater {
         const detail = addLightSurface(node.geometry)
         castLightly(node, detail)
         if (kind === 'cloth' || kind === 'limbs') fit?.underlayer.cover(node.geometry, detail, kind === 'cloth')
+        if (kind === 'cloth') this.skirt = SkirtFit.attach(node)
       }
       node.frustumCulled = false
       if (kind === 'head') face = node
@@ -206,11 +210,13 @@ export class Skater {
     this.rig.apply()
     this.fit?.update(this.rig)
     this.seat?.update(this.rig)
+    this.skirt?.update(this.rig)
   }
 
   /** Frees the graphics memory of an outfit that nobody wears. */
   dispose(): void {
     this.fit?.dispose()
+    this.skirt?.dispose()
     this.board?.dispose()
     this.root.traverse(node => {
       if (!(node instanceof T.SkinnedMesh)) return
@@ -250,7 +256,7 @@ export class Skater {
     const sparkles = { uGlitter: { value: outfit.glitters ? 1 : 0 }, uMetres: metres }
     const wear = { uColor: { value: wearColor }, uRelief: { value: wearRelief }, uMasks: { value: wearMasks }, uWeave: { value: weave }, ...sparkles }
     const print = scene.getObjectByName('briefL') ? fabric(outfit) : undefined
-    const fit = print && await HipFit.create(scene, outfit, skin => insetMaterial(skin, weave, print))
+    const fit = print && await HipFit.create(scene, outfit, (skin, tBack) => insetMaterial(skin, weave, print, tBack))
     const gear = { uColor: { value: gearColor }, uRelief: { value: gearRelief }, uMasks: { value: gearMasks }, uWheels: { value: new T.Color(outfit.wheels) }, ...sparkles }
     await detailReady
     const eye = scene.getObjectByName('eyeL')!
@@ -387,14 +393,43 @@ function skinMaterial(uniforms: Textures, head: boolean, fit?: HipFit): T.Materi
   })
 }
 
-/** Skin under the separate briefs panel, or skin and the inlaid V-Cut. */
-function insetMaterial(skin: T.Data3DTexture, weave: T.Texture, print: Fabric): T.Material {
+// Evaluate the narrow straps per fragment too. On the phone mesh a triangle
+// can span both edges, leaving no vertex inside the fabric.
+const insetCut = /* glsl */`
+  float roundedJoin(float a, float b, float radius) {
+    float overlap = max(0.0, 1.0 - abs(a - b) / radius);
+    return max(a, b) + 0.25 * radius * overlap * overlap;
+  }
+  float insetDistance(vec3 p, bool tBack) {
+    float turn = 1.0 - smoothstep(-0.088, 0.005, p.z);
+    float waist = (tBack ? 1.078 : 1.075) - 0.021 * (1.0 - smoothstep(-0.110, -0.030, p.z));
+    float rise = clamp((p.y - 0.943) / (waist - 0.943), 0.0, 1.0);
+    float rise2 = rise * rise;
+    float backWidth = tBack ? 0.004 : 0.0105 + 0.032 * rise2 * rise2 * rise;
+    float frontWidth = 0.026 + (tBack ? 0.064 * rise2 : 0.077 * rise * sqrt(rise));
+    float side = (mix(backWidth, frontWidth, turn) - abs(p.x)) / (1.0 + 0.45 * turn * rise);
+    float bottom = p.y - 0.934 - 0.45 * abs(p.x);
+    // Round the leg opening and compensate for the longer path of the
+    // binding as it wraps under the body, without widening the back.
+    float panel = -roundedJoin(-side, -bottom, mix(0.010, 0.024, turn));
+    panel *= 1.0 + 0.72 * turn * (1.0 - turn);
+    float band = p.y - waist;
+    if (!tBack) return roundedJoin(panel, band, mix(0.014, 0.024, turn));
+    return min(0.005 - band, roundedJoin(panel, band + 0.005, mix(0.003, 0.021, turn)));
+  }
+`
+function insetMaterial(skin: T.Data3DTexture, weave: T.Texture, print: Fabric, tBack: T.IUniform<boolean>): T.Material {
   const material = new T.MeshPhysicalMaterial({ ior: 1.42, side: T.DoubleSide })
   return weather(material, {
-    key: 'skater-inset', uniforms: { ...heroFill, uSkin: { value: skin }, uWeave: { value: weave }, ...print.inset(material, handheld) },
-    vertexPars: `${printVertex} varying vec3 vSkinPoint, vPrint;`,
-    displace: 'vSkinPoint = position; vPrint = vec3(printPoint(position), uv.x * 1000.0);',
-    fragmentPars: `${skinVolume} ${fillPars} uniform bool uBriefs; uniform sampler2D uWeave; varying vec3 vPrint;
+    key: 'skater-inset', uniforms: { ...heroFill, uSkin: { value: skin }, uWeave: { value: weave }, ...print.inset(material, handheld, tBack) },
+    vertexPars: `${printVertex} ${insetCut} varying vec3 vSkinPoint; varying vec2 vPrint;`,
+    displace: `
+      cutDistance = uBriefs ? 0.0 : insetDistance(position, uTBack);
+      vSkinPoint = position;
+      vPrint = printPoint(position);`,
+    fragmentPars: `${skinVolume} ${fillPars} ${insetCut} uniform bool uBriefs, uTBack; uniform sampler2D uWeave;
+      varying vec2 vPrint;
+      varying float vSeatShade;
       ${printSurface} ${piping}`,
     surface: /* glsl */`
       vec4 skin = skinAtRest();
@@ -402,19 +437,39 @@ function insetMaterial(skin: T.Data3DTexture, weave: T.Texture, print: Fabric): 
       occlusion = skin.a;
       surfaceRoughness = 0.50;
       if (!uBriefs) {
-        float aa = clamp(0.5 * fwidth(vPrint.z), 0.35, 5.0);
-        float cloth = smoothstep(-aa, aa, vPrint.z);
-        vec4 tape = edging(vPrint.xy, vPrint.z, aa);
-        vec4 footprint = vec4(dFdx(vPrint.xy), dFdy(vPrint.xy));
-        slopeUv = vPrint.xy;
+        float distanceMM = 1000.0 * insetDistance(vSkinPoint, uTBack);
+        vec2 edge = vec2(dFdx(distanceMM), dFdy(distanceMM));
+        vec4 footprint = vec4(dFdx(vPrint), dFdy(vPrint));
+        // Across the centerline the signed distance can be identical on
+        // both sides of a pixel. Use the print footprint there and count
+        // only the portion of the pixel covered by the narrow strap.
+        float x = abs(vPrint.x);
+        float lateral = 0.5 * (abs(footprint.x) + abs(footprint.z));
+        float aa = 0.5 * (abs(edge.x) + abs(edge.y));
+        aa = clamp(max(aa, min(lateral, 3.0 * lateral - x)), 0.35, 16.0);
+        float cloth = clamp(min(0.5 + 0.5 * distanceMM / aa, (x + distanceMM) / aa), 0.0, 1.0);
+        float nearEdge = max(0.0, distanceMM - aa);
+        float farEdge = distanceMM + min(aa, x);
+        vec4 tape = edging(vPrint, 0.5 * (nearEdge + farEdge), max(0.35, 0.5 * (farEdge - nearEdge)));
+        slopeUv = vPrint;
         if (cloth > 0.0) {
-          Textile panel = textile(vPrint.xy, footprint, 0.5, tape);
+          Textile panel = textile(vPrint, footprint, 0.5, tape);
           diffuseColor.rgb = mix(skin.rgb, panel.color, cloth);
-          occlusion = mix(skin.a, 0.88, cloth);
+          occlusion = mix(skin.a, min(0.89, skin.a), cloth);
           surfaceRoughness = mix(0.50, panel.rough, cloth);
           surfaceMetal = panel.metal * cloth;
           slope = panel.slope * cloth;
         }
+        // Fade the rolled edge and its contact shadow once it fits in a pixel.
+        float resolve = 1.0 - smoothstep(0.6, 3.5, aa);
+        float contact = (1.0 - cloth) * (1.0 - smoothstep(0.0, 3.2, -distanceMM));
+        occlusion *= (1.0 - vSeatShade) * (1.0 - 0.22 * contact * resolve);
+        vec2 gradient = edge.x * footprint.wz - edge.y * footprint.yx;
+        float handedness = sign(footprint.x * footprint.w - footprint.y * footprint.z);
+        float outside = 1.0 - smoothstep(0.0, 2.3, abs(distanceMM - 0.9));
+        float inside = 1.0 - smoothstep(0.0, 2.1, abs(distanceMM - 3.1));
+        float relief = 0.35 * outside - 0.12 * inside;
+        slope -= gradient * (handedness * resolve * relief * inversesqrt(max(1e-8, dot(gradient, gradient))));
       }`,
     lighting: skinLighting,
     finish: fill,

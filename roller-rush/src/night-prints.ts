@@ -80,6 +80,7 @@ function chequered(p: Pen, y: number, size: number): void {
 
 export const nightPrints = {
   bridenight: {
+    tBack: { original: [0x604367, 0xf1dbff, 0x23152f, 0xffeade], alternate: [0xba735d, 0xfff6de, 0x643649, 0xffcb86] },
     briefs: {
       finish: 'lace', original: [0x151121, 0x362e48, 0x8f87a0, 0xf0eafa], alternate: [0xffebda, 0xeecbb8, 0xc7825f, 0xffffef],
       paint(p) {
@@ -100,6 +101,7 @@ export const nightPrints = {
     },
   },
   kitsunenight: {
+    tBack: { original: [0xa30f28, 0xfdb838, 0x220e21, 0xfff2b2], alternate: [0x1a83ae, 0xedffff, 0x102553, 0xa8f6ff] },
     briefs: {
       finish: 'embroidery', original: [0x211526, 0x8e1424, 0xd53620, 0xffdb80], alternate: [0x194974, 0x2a6997, 0x50caff, 0xf4feff],
       paint(p) {
@@ -119,6 +121,7 @@ export const nightPrints = {
     },
   },
   gothnight: {
+    tBack: { original: [0x891031, 0xe76382, 0x120f1d, 0xfce8ed], alternate: [0x672598, 0xe7afff, 0x1b1029, 0xfde5ff] },
     briefs: {
       finish: 'velvet', original: [0x18111e, 0x3d1b2d, 0xca143a, 0xe1dce6], alternate: [0x281238, 0x572364, 0xbd5dff, 0xefe2ff],
       paint(p) {
@@ -137,6 +140,7 @@ export const nightPrints = {
     },
   },
   racenight: {
+    tBack: { original: [0xef2640, 0x191827, 0xffece2, 0xffd952], alternate: [0x142653, 0x5ddaff, 0xff681b, 0xfff4cd] },
     briefs: {
       finish: 'sport', original: [0xbb122e, 0xff2848, 0x17151c, 0xf5f3f6], alternate: [0x1959ca, 0xff7a1a, 0x131837, 0xf8f8ff],
       paint(p) {
@@ -156,6 +160,7 @@ export const nightPrints = {
     },
   },
   flamenconight: {
+    tBack: { original: [0xb5082c, 0xf4b846, 0x240c1a, 0xffe4ba], alternate: [0x1744c2, 0x9adcff, 0x131832, 0xf6fcff] },
     briefs: {
       finish: 'lace', original: [0x210e19, 0xce1026, 0x8b1022, 0xffc459], alternate: [0x0e1430, 0x204de0, 0x23326d, 0xdce9ff],
       paint(p) {
@@ -174,6 +179,7 @@ export const nightPrints = {
     },
   },
   balletnight: {
+    tBack: { original: [0x14616d, 0x81e4db, 0x161632, 0xebfff2], alternate: [0xb96475, 0xffdab6, 0x793247, 0xfff5d9] },
     briefs: {
       finish: 'satin', original: [0x120f25, 0x26656c, 0x404269, 0xc5eeef], alternate: [0xffe3df, 0xe88c9e, 0xb56459, 0xfff9dd],
       paint(p) {
@@ -193,6 +199,7 @@ export const nightPrints = {
     },
   },
   piratenight: {
+    tBack: { original: [0x701330, 0x25121f, 0xd49a43, 0xffe0a3], alternate: [0x087d77, 0x153142, 0xe69a55, 0xfff3c0] },
     briefs: {
       finish: 'embroidery', original: [0x3c0c25, 0x9d2537, 0xb47429, 0xffdc81], alternate: [0x0c3647, 0x168886, 0xba803e, 0xfff2d4],
       paint(p) {
@@ -210,6 +217,7 @@ export const nightPrints = {
     },
   },
   witchnight: {
+    tBack: { original: [0x57176d, 0xe69dff, 0x1d0b32, 0xffbf4a], alternate: [0x116252, 0xb1ffcd, 0x351929, 0xffa86a] },
     briefs: {
       finish: 'velvet', original: [0x210d30, 0x813caa, 0xc68436, 0xffd784], alternate: [0x0b2a32, 0x27846d, 0xba612f, 0xf7b880],
       paint(p) {
@@ -232,6 +240,7 @@ export const nightPrints = {
     },
   },
   campusnight: {
+    tBack: { original: [0xa42448, 0xf2b4a2, 0x24152d, 0xffd98d], alternate: [0x087e75, 0x92efe1, 0x121a38, 0xfecd7a] },
     briefs: {
       finish: 'cotton', original: [0x24172c, 0x842042, 0x3a1930, 0xffce79], alternate: [0x132c35, 0x14735f, 0x173944, 0xffdb91],
       paint(p) {
@@ -250,6 +259,7 @@ export const nightPrints = {
     },
   },
   serafukunight: {
+    tBack: { original: [0x2747ac, 0xb6f6ff, 0x111637, 0xffd56b], alternate: [0xa2143e, 0xffc376, 0x39142d, 0xfff193] },
     briefs: {
       finish: 'sport', original: [0x161540, 0x4645b7, 0x82efff, 0xffe495], alternate: [0x381637, 0xa7204b, 0xff9160, 0xffdd89],
       paint(p) {
@@ -268,6 +278,7 @@ export const nightPrints = {
     },
   },
   silkmoth: {
+    tBack: { original: [0x5726af, 0xa8fff0, 0x26134c, 0xd7bdff], alternate: [0xb92761, 0xffdfb0, 0x531233, 0xff9a88] },
     briefs: {
       finish: 'satin', original: [0x251952, 0x6e52ad, 0x9676d8, 0xb7ffec], alternate: [0x912957, 0xe47178, 0xffae87, 0xfff3c2],
       paint(p) {
