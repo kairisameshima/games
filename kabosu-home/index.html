@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#103e2f">
+  <title>Kabosu Games</title>
+  <meta name="description" content="Pick a game from the shelf and play in your browser. Roller Rush, Atlas Drill, Midnight Coven and Dustwake.">
+  <link rel="icon" href="brand/tab-16.png" sizes="16x16">
+  <link rel="icon" href="brand/tab-32.png" sizes="32x32">
+  <link rel="icon" href="brand/tab.svg" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="brand/touch.png">
+  <link rel="stylesheet" href="shop.css">
+  <script src="shelf.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1><img src="brand/kabosu-games-dark.svg" width="464" height="140" alt="Kabosu Games"></h1>
+    </header>
+    <ul class="shelf" role="list" aria-label="Games">
+      <li class="featured">
+        <a href="https://kabosugames.com/roller-rush/play/" aria-label="Roller Rush" data-description="Race the sunset boardwalk. Jump gaps, grind rails and land a perfect trick.">
+          <span class="box rush" aria-hidden="true">
+            <span class="spine"><span>Roller Rush</span></span>
+            <span class="front"><img src="covers/roller-rush.webp" width="800" height="1120" alt="" fetchpriority="high"></span>
+          </span>
+        </a>
+        <span class="stand" aria-hidden="true"></span>
+      </li>
+      <li>
+        <a href="https://kairisameshima.github.io/games/atlas-drill/" aria-label="Atlas Drill" data-description="Study the map, then race to name the countries, states or prefectures.">
+          <span class="box atlas" aria-hidden="true">
+            <span class="spine"><span>Atlas Drill</span></span>
+            <span class="front"><img src="covers/atlas-drill.webp" width="800" height="1120" alt=""></span>
+          </span>
+        </a>
+      </li>
+      <li>
+        <a href="https://kairisameshima.github.io/games/midnight-coven/play/" aria-label="Midnight Coven" data-description="Choose a witch and power up her spells to outlast a cemetery full of ghosts.">
+          <span class="box coven" aria-hidden="true">
+            <span class="spine"><span>Midnight Coven</span></span>
+            <span class="front"><img src="covers/midnight-coven.webp" width="800" height="1120" alt="" loading="lazy"></span>
+          </span>
+        </a>
+      </li>
+      <li>
+        <a href="https://kairisameshima.github.io/games/dustwake/play/" aria-label="Dustwake" data-description="Drive a workshop across the dunes and salvage parts to relight a lighthouse.">
+          <span class="box dust" aria-hidden="true">
+            <span class="spine"><span>Dustwake</span></span>
+            <span class="front"><img src="covers/dustwake.webp" width="800" height="1120" alt="" loading="lazy"></span>
+          </span>
+        </a>
+      </li>
+    </ul>
+    <footer>
+      <p>Kabosu Games is named for the green citrus grown in my mom’s hometown of <a href="https://oitakabosu.com/en-about/">Usuki, Oita</a>.</p>
+    </footer>
+  </main>
+  <dialog aria-labelledby="game-title" aria-describedby="description">
+    <div class="display">
+      <div class="tray"></div>
+      <div class="ticket">
+        <h2 id="game-title"></h2>
+        <p id="description"></p>
+        <a class="play" autofocus>Play</a>
+      </div>
+      <button type="button" aria-label="Return to shelf">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 5L19 19M5 19L19 5"/></svg>
+      </button>
+    </div>
+  </dialog>
+</body>
+</html>

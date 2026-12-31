@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 16 16" role="img">
+  <title>Kabosu Games</title>
+  <path fill="#72BA45" d="M7.7 3.7C4.5 3.8 3 2.2 3 0C5.4 0 7.5 1.2 7.7 3.7Z" />
+  <path fill="#20884B" d="M7.6 3.8C8.5 1 12.2.2 14 1Q12.2 4 7.6 3.8Z" />
+  <ellipse fill="#12613C" cx="8" cy="9.7" rx="7.6" ry="6.3" />
+  <ellipse fill="#39973F" cx="8" cy="9.3" rx="7.4" ry="6" />
+  <ellipse fill="#FFFDE8" cx="8" cy="9.2" rx="6.2" ry="5" />
+  <path fill="#E3DE47" d="M2.7 9.4A5.3 4.25 0 0 1 13.3 9.4Z" />
+  <path fill="#F2C73D" d="M2.7 9.3A5.3 4.15 0 0 0 13.3 9.3Z" />
+  <path fill="none" stroke="#FFFDE8" stroke-width="1.03" d="M2.4 9.5H13.6M5.1 5.2L10.9 13.3M10.9 5.2L5.1 13.3" />
+</svg>
