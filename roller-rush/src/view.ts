@@ -13,6 +13,7 @@ import { Glow } from './glow.ts'
 import { Guard } from './guard.ts'
 import { Hoop, type Timing } from './hoop.ts'
 import { Kit } from './kit.ts'
+import { Lettering } from './lettering.ts'
 import { loadTexture } from './library.ts'
 import type { Outfit, OutfitId } from './outfits.ts'
 import { gapsOf, liftAt, lookedBack, peaksOf } from './outline.ts'
@@ -32,6 +33,7 @@ import { Sky } from './sky.ts'
 import { spread } from './spread.ts'
 import { Track } from './track.ts'
 import { Water } from './water.ts'
+import { Words } from './words.ts'
 import { World } from './world.ts'
 
 const SHADOW_REACH = handheld ? 46 : 62
@@ -60,6 +62,8 @@ const GOLD = new T.Color(5.2, 3.1, 0.5)
 const GLITTER_RATE = 34
 const TEAL = new T.Color(0.5, 4.2, 4.6)
 const FILL = new T.Color(1, 0.86, 0.78)
+/** She is drawn first, but after words in the world, which would cover her otherwise. */
+const ORDER = { her: -4, words: 1, herAfterWords: 2 }
 /** Opening of the lens while the camera goes around her. A wider one would draw ghosts of the sparks. */
 const AWED = 0.32
 const STILL = new T.Vector3()
@@ -83,6 +87,8 @@ export class ChaseView {
   private readonly beat = new Beat()
   private readonly hoop: Hoop
   private readonly guard: Guard
+  /** What she just did, floating in the world. */
+  readonly words: Words
   /** How far the camera has come on its way around her in an ultimate trick, from 0 to 1. */
   orbit = 0
   /** What shows when to tap for an extra trick. */
@@ -98,7 +104,7 @@ export class ChaseView {
   private readonly water: Water
   private readonly performer: Performer
   private readonly look: Look = {
-    exposure: 1, bloom: 0.05, speed: 0, shutter: 0, aperture: 0, focus: 4, rider: new T.Vector3(), reach: 1, floor: 0, fade: 0, flash: new T.Color(0, 0, 0),
+    exposure: 1, bloom: 0.05, speed: 0, shutter: 0, aperture: 0, focus: 4, rider: new T.Vector3(), reach: 1, words: new T.Vector4(), floor: 0, fade: 0, flash: new T.Color(0, 0, 0),
   }
   /** Whether everything has been drawn once. */
   private warm = false
@@ -119,7 +125,7 @@ export class ChaseView {
   /** Where runs begin. */
   private first: Venue
 
-  private constructor(renderer: T.WebGLRenderer, kit: Kit, scene: T.Scene, sky: Sky, world: World, track: Track, gadgets: Gadgets, water: Water, skater: Skater, outfit: Outfit, ride: Ride, first: Venue) {
+  private constructor(renderer: T.WebGLRenderer, kit: Kit, scene: T.Scene, sky: Sky, world: World, track: Track, gadgets: Gadgets, water: Water, lettering: Lettering, skater: Skater, outfit: Outfit, ride: Ride, first: Venue) {
     this.renderer = renderer
     this.kit = kit
     this.first = first
@@ -136,6 +142,7 @@ export class ChaseView {
     this.glow = new Glow(this.effects)
     this.hoop = new Hoop(this.effects)
     this.guard = new Guard(kit)
+    this.words = new Words(lettering)
     this.track = track
     this.gadgets = gadgets
     this.performer = new Performer(skater)
@@ -148,8 +155,9 @@ export class ChaseView {
     shadow.normalBias = 0.025
     shadow.radius = 2.4
     // Front to back, so that a GPU without hidden surface removal skips what is behind the skater and the track.
-    for (const [order, { root }] of [this.performer, track, gadgets, world].entries()) root.renderOrder = order - 4
-    this.scene.add(this.sun, this.sky.dome, water.mesh, track.root, gadgets.root, world.root, this.performer.root, this.effects.root, this.glow.root, this.beat.mesh, this.hoop.root, this.guard.root)
+    for (const [order, { root }] of [this.performer, track, gadgets, world].entries()) root.renderOrder = ORDER.her + order
+    this.words.root.renderOrder = ORDER.words
+    this.scene.add(this.sun, this.sky.dome, water.mesh, track.root, gadgets.root, world.root, this.performer.root, this.effects.root, this.glow.root, this.beat.mesh, this.hoop.root, this.guard.root, this.words.root)
     this.resize()
   }
 
@@ -158,8 +166,8 @@ export class ChaseView {
     renderer.shadowMap.enabled = true
     renderer.toneMapping = T.NoToneMapping
     renderer.info.autoReset = false
-    const [kit, skater, water, clouds, court, courtSurface, planks, planksSurface] = await Promise.all([
-      Kit.load(), Skater.load(outfit, ride), Water.load(), loadTexture('clouds', 'data'),
+    const [kit, skater, water, lettering, clouds, court, courtSurface, planks, planksSurface] = await Promise.all([
+      Kit.load(), Skater.load(outfit, ride), Water.load(), Lettering.load(), loadTexture('clouds', 'data'),
       loadTexture('court_c', 'color', true), loadTexture('court_n', 'data', true), loadTexture('planks_c', 'color', true), loadTexture('planks_n', 'data', true),
     ])
     // Drawn close to one texel per pixel, and its horizon mapping would confuse mip selection.
@@ -171,7 +179,7 @@ export class ChaseView {
     // The first picture compiles whatever it shows, behind the loading bar.
     await world.open(venue, new T.PerspectiveCamera(), () => Promise.resolve())
     world.reset(venue)
-    return new ChaseView(renderer, kit, scene, sky, world, new Track(kit, ground), gadgets, water, skater, outfit, ride, venue)
+    return new ChaseView(renderer, kit, scene, sky, world, new Track(kit, ground), gadgets, water, lettering, skater, outfit, ride, venue)
   }
 
   /** Fetches an outfit ahead of time, in a ride if given, or in the one last worn. */
@@ -313,6 +321,7 @@ export class ChaseView {
     this.beat.reset()
     this.hoop.reset()
     this.guard.reset()
+    this.words.reset()
     this.gadgets.reset()
     this.reel.clear()
     this.replaying = false
@@ -348,6 +357,7 @@ export class ChaseView {
   private cut(): void {
     this.effects.reset()
     this.glow.reset()
+    this.words.reset()
     this.gadgets.reset()
     this.pipeline.cut()
   }
@@ -576,6 +586,8 @@ export class ChaseView {
     if (run.grounded && !run.loop) effects.floor.value = -run.y / HEIGHT
     this.mark(run)
     this.guard.update(run, time, dt, performer.middle, performer.upright, camera.lens.position)
+    this.words.update(run, performer, camera.lens, this.orbit > 0, this.world.exposure, dt, passed)
+    performer.root.renderOrder = this.words.visible ? ORDER.herAfterWords : ORDER.her
     effects.update(dt)
 
     const speed = clamp((run.speed / METER - 9.5) / 8.5, 0, 1.8)
@@ -589,6 +601,7 @@ export class ChaseView {
     look.aperture = Math.max(camera.titleWeight * 0.6, camera.awe * AWED)
     look.rider.copy(performer.middle)
     look.reach = Math.max(1, this.hoop.reach)
+    look.words.copy(this.words.spot)
     look.focus = camera.focusOn(performer.middle)
     look.floor = -run.y / HEIGHT
     const hidden = this.warm ? [] : this.unveil()

@@ -1,4 +1,5 @@
 import type { Coach, Gesture } from './coach.ts'
+import type { Commentary, Grade, News } from './commentary.ts'
 import { calm } from './device.ts'
 import { element } from './page.ts'
 import { METER, PACE_LIMIT, PACE_STRETCH } from './course.ts'
@@ -13,7 +14,7 @@ const FLYERS = 8
 const FINENESS = 32
 const GESTURES: Record<Gesture, string> = { up: 'Swipe up', down: 'Swipe down', left: 'Swipe left', right: 'Swipe right', tap: 'Tap' }
 
-type Banner = { text: string; kind: 'combo' | 'pace' | 'best' | 'arrive' | 'ultimate'; stage: number }
+type Banner = { text: string; news: News; stage: number }
 
 function write(target: Element, text: string): void {
   if (target.textContent !== text) target.textContent = text
@@ -26,7 +27,7 @@ function tune(target: HTMLElement, name: string, value: number): void {
 }
 
 /** What is on screen during a run. */
-export class Hud {
+export class Hud implements Commentary {
   private readonly coach: Coach
   private readonly points = element('#points')
   private readonly distance = element('#distance')
@@ -96,7 +97,7 @@ export class Hud {
     if (!run.chill) this.tally(run)
     this.advise(run)
     // The coach just stepped out of the way of a banner that was waiting for it.
-    if (!this.showing && this.waiting.length && !this.prompt.dataset.way) this.unroll()
+    if (!this.showing && this.waiting.length && !this.advising) this.unroll()
   }
 
   private tally(run: Run): void {
@@ -142,14 +143,26 @@ export class Hud {
     write(this.gestureText, lesson === 'flip' ? `${GESTURES.up} again` : GESTURES[way])
   }
 
+  /** Whether there is advice on screen. */
+  get advising(): boolean {
+    return !!this.prompt.dataset.way
+  }
+
   /** Names a trick. It stands where banners do, and they matter more: it waits its turn behind one, or behind another trick still on screen. */
-  trick(name: string): void {
-    if (this.showing || this.trickName.getAnimations().length) { this.pendingTrick = name; return }
-    this.showTrick(name)
+  trick(name: string, worth = ''): void {
+    const text = worth ? `${name} ${worth}` : name
+    if (this.showing || this.trickName.getAnimations().length) { this.pendingTrick = text; return }
+    this.showTrick(text)
+  }
+
+  timed(name: string, grade: Grade, row: number, linked: boolean): void {
+    const inRow = row > 1 ? ` x${row}` : '!'
+    if (grade === 'perfect') this.perform(`${linked ? '' : 'Perfect '}${name}${inRow}`)
+    else this.trick(`Good${inRow}`)
   }
 
   /** Names the trick she is doing right now. Late it would stand over the next one, so it takes the place of another name, and gives way to a banner. */
-  perfect(name: string): void {
+  perform(name: string): void {
     if (this.showing) return
     for (const animation of this.trickName.getAnimations()) animation.cancel()
     this.pendingTrick = null
@@ -171,18 +184,18 @@ export class Hud {
   }
 
   /** Sends a band across the screen for something that does not happen often. It waits behind the coach, who matters more. */
-  banner(text: string, kind: Banner['kind'], stage = 0): void {
-    this.waiting.push({ text, kind, stage })
-    if (!this.showing && !this.prompt.dataset.way) this.unroll()
+  banner(text: string, news: News, worth = '', stage = 0): void {
+    this.waiting.push({ text: worth ? `${text} ${worth}` : text, news, stage })
+    if (!this.showing && !this.advising) this.unroll()
   }
 
   private unroll(): void {
-    if (this.prompt.dataset.way) return
+    if (this.advising) return
     const next = this.waiting.shift()
     if (!next) return
     const { band, bandText } = this
     write(bandText, next.text)
-    band.className = next.kind
+    band.className = next.news
     band.dataset.stage = String(next.stage)
     this.clearTrick()
     const offset = [0, 0.12, 0.87, 1]

@@ -5,6 +5,7 @@ import { Board } from './board.ts'
 import { ANGLES, type Angle } from './camera.ts'
 import { Career } from './career.ts'
 import { Coach } from './coach.ts'
+import type { Commentary } from './commentary.ts'
 import { calm, handheld } from './device.ts'
 import { type Timing, TIMINGS } from './hoop.ts'
 import { Hud } from './hud.ts'
@@ -100,6 +101,7 @@ const timing = new Selector(element('#timing'), TIMING_NAMES, chooseTiming)
 const cut = new Selector(clothingRow, CLOTHING, chooseClothing)
 const tunes = element('#tunes')
 const marvels = element('#marvels')
+const afloat = element('#afloat')
 const audio = element('#audio')
 const full = element<HTMLButtonElement>('#full')
 const loading = element('#loading')
@@ -180,6 +182,8 @@ sounds.muted = recall('mute') === 'true'
 let musical = recall('music') !== 'off'
 /** Whether time stops for a trick on something golden. The points are the same without. */
 let awed = recall('ultimates') !== 'off'
+/** Whether names of tricks and news float in the world, instead of lying flat on the screen. */
+let floating = recall('floating') === 'on'
 let angle: Angle = ANGLES.find(name => name === recall('camera')) ?? 'wide'
 /** The place where runs begin. */
 let venue: Venue = VENUES.find(name => name === recall('venue')) ?? VENUES[0]
@@ -257,6 +261,19 @@ function switchUltimates(): void {
   save('ultimates', awed ? 'on' : 'off')
   marvels.setAttribute('aria-checked', String(awed))
   if (!awed) ultimate.reset()
+}
+
+function switchFloating(): void {
+  floating = !floating
+  save('floating', floating ? 'on' : 'off')
+  afloat.setAttribute('aria-checked', String(floating))
+  view.words.reset()
+  render(0)
+}
+
+/** Whatever says what just happened. */
+function commentary(): Commentary {
+  return floating ? view.words : hud
 }
 
 function tapVersion(): void {
@@ -762,9 +779,9 @@ function release(event: PointerEvent): void {
 
 /** In a chill ride only what she does is named, and nothing is counted. */
 function murmur(cue: Cue): void {
-  if (cue === 'perfect' || cue === 'good') hud.perfect(view.style.name)
-  else if (cue === 'flip') hud.trick(view.trickName.replace('!', ''))
-  else if (cue === 'arrive') hud.trick(VENUE_NAMES[view.whereabouts(run).venue])
+  if (cue === 'perfect' || cue === 'good') commentary().perform(view.style.name)
+  else if (cue === 'flip') commentary().trick(view.trickName.replace('!', ''))
+  else if (cue === 'arrive') commentary().trick(VENUE_NAMES[view.whereabouts(run).venue])
 }
 
 /** Slows the world down for a trick on something golden. */
@@ -774,16 +791,16 @@ function marvel(): void {
   sounds.ultimate(ULTIMATE_HELD)
 }
 
-/** A named cue with the points it was worth, multiplied as they were when it happened. Some, like a shield save, carry none of their own. */
-function worth(name: string, cue: Cue): string {
+/** The points that a cue was worth, multiplied as they were when it happened. Some, like a shield save, carry none of their own. */
+function worth(cue: Cue): string {
   const amount = (POINTS[cue] ?? 0) * run.multiplier
-  return amount > 0 ? `${name} +${amount.toLocaleString('en-US')}` : name
+  return amount > 0 ? `+${amount.toLocaleString('en-US')}` : ''
 }
 
 function step(): void {
   // In slow motion a step gets shorter instead of rarer. What moves with the steps, like the camera in a loop, would stand still and jump otherwise.
   run.step(STEP * rate)
-  const stage = comboStage(run.combo), inRow = run.streak > 1 ? ` x${run.streak}` : '!'
+  const stage = comboStage(run.combo), says = commentary()
   for (const cue of run.events) {
     // A mistake in a chill ride passes without a sound or a flash.
     if (run.chill && cue === 'save') continue
@@ -801,24 +818,23 @@ function step(): void {
     // Outfits ask for falls into the sea.
     career.record(cue, { fell: run.fell && !view.whereabouts(run).dry })
     if (cue === 'star' || cue === 'shield') hud.collect(view.spot())
-    if (cue === 'combo') hud.banner(`${run.combo} combo!`, 'combo', stage)
+    if (cue === 'combo') says.banner(`${run.combo} combo!`, 'combo', '', stage)
     else if (cue === 'ultimate') {
-      hud.banner(worth('Ultimate!', cue), 'ultimate')
+      says.banner('Ultimate!', 'ultimate', worth(cue))
       marvel()
-    } else if (cue === 'faster') hud.banner(worth('Speed up!', cue), 'pace')
-    else if (cue === 'arrive') hud.banner(worth(VENUE_NAMES[view.whereabouts(run).venue], cue), 'arrive')
-    else if (cue === 'perfect') hud.perfect(`${view.linked ? '' : 'Perfect '}${view.style.name}${inRow}`)
-    else if (cue === 'good') hud.trick(`Good${inRow}`)
-    else if (cue === 'flip') hud.trick(worth(view.trickName, cue))
-    else if (cue === 'grind' || cue === 'ride') hud.trick(worth(WORDS[view.ride][cue], cue))
-    else if (tricks[cue]) hud.trick(worth((run.loop?.turns === 2 && doubles[cue]) || tricks[cue]!, cue))
+    } else if (cue === 'faster') says.banner('Speed up!', 'pace', worth(cue))
+    else if (cue === 'arrive') says.banner(VENUE_NAMES[view.whereabouts(run).venue], 'arrive', worth(cue))
+    else if (cue === 'perfect' || cue === 'good') says.timed(view.style.name, cue, run.streak, view.linked)
+    else if (cue === 'flip') says.trick(view.trickName, worth(cue))
+    else if (cue === 'grind' || cue === 'ride') says.trick(WORDS[view.ride][cue], worth(cue))
+    else if (tricks[cue]) says.trick((run.loop?.turns === 2 && doubles[cue]) || tricks[cue]!, worth(cue))
   }
   run.events.length = 0
   if (run.chill) return
   career.reach(run)
   if (!surpassedScore && previousBestScore > 0 && run.score > previousBestScore && run.score >= MIN_RECORD_SCORE) {
     surpassedScore = true
-    hud.banner('New best!', 'best')
+    says.banner('New best!', 'best')
     sounds.fanfare()
   }
   const unlocked = career.claim()
@@ -908,6 +924,7 @@ function tick(now: number): void {
       sounds.roll(run.grounded && view.glides(run) ? run.speed * rate : 0, run.grinding, run.sliding)
       if (view.footfall) sounds.step(run.grinding && !run.loop ? 'rail' : run.riding || view.footfall === 'hands' ? 'wall' : view.whereabouts(run).venue)
       hud.update(run)
+      view.words.advised = hud.advising
       document.body.classList.toggle('lesson', coach.firstTime)
     }
   }
@@ -979,6 +996,8 @@ tunes.setAttribute('aria-checked', String(musical))
 tunes.addEventListener('click', switchMusic)
 marvels.setAttribute('aria-checked', String(awed))
 marvels.addEventListener('click', switchUltimates)
+afloat.setAttribute('aria-checked', String(floating))
+afloat.addEventListener('click', switchFloating)
 // Phones by Apple only give it to videos, and an installed game has the whole screen anyway.
 full.hidden = !document.fullscreenEnabled || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches
 full.addEventListener('click', switchFullScreen)
