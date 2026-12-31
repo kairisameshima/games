@@ -52,6 +52,13 @@ export class HoldShape {
 export class HoldFit extends HoldShape {
   private readonly frames = JOINTS.map(() => new T.Matrix4())
   private readonly origin = new T.Vector3()
+  private readonly snug: boolean
+
+  /** `snug` for a skirt that lies close to the front of the hip. */
+  constructor(snug = false) {
+    super()
+    this.snug = snug
+  }
 
   update(rig: Rig, keys: Float32Array): void {
     for (let i = 0; i < JOINTS.length; i++) {
@@ -71,6 +78,7 @@ export class HoldFit extends HoldShape {
       shader.uniforms.uShape = { value: this.handles.subarray(0, SHAPE) }
       shader.uniforms.uThigh = { value: this.handles.subarray(SHAPE) }
       if (surface === 'inset') {
+        shader.uniforms.uSnug = { value: +this.snug }
         shader.vertexShader = shader.vertexShader.replace('#include <skinning_vertex>', `${inlay}\n#include <skinning_vertex>`)
       }
       shader.vertexShader = `#define HOLD_${surface.toUpperCase()}\n` + cage + shader.vertexShader
@@ -87,6 +95,7 @@ const cage = /* glsl */`
   uniform vec2 uThigh;
   #ifdef HOLD_INSET
     uniform bool uBriefs;
+    uniform float uSnug;
     varying float vSeatShade;
     float cutDistance, upright;
 
@@ -155,7 +164,11 @@ const cage = /* glsl */`
     }
 
     // 1 for a thigh that swings no further than in a sprint, 0 in a deep bend and between the legs.
-    float striding(float alignment, float x) { return smoothstep(-0.25, 0.20, alignment) * smoothstep(0.020, 0.060, x); }
+    // A full thigh would show through a snug skirt as the leg comes up. Give way sooner there, and first where the skirt covers it.
+    float striding(float alignment, vec3 p) {
+      float covered = smoothstep(0.905, 0.935, p.y) * (1.0 - smoothstep(0.35, 0.55, alignment));
+      return (1.0 - uSnug * covered) * smoothstep(-0.25, 0.20, alignment - 0.30 * uSnug) * smoothstep(0.020, 0.060, abs(p.x));
+    }
 
     vec3 insetFill(vec3 p, float side, float pivot, vec3 thigh, vec3 hinge, inout vec3 shift) {
       mat3 hip = mat3(uJoints[0]);
@@ -173,7 +186,7 @@ const cage = /* glsl */`
       float highKnee = smoothstep(0.0, 1.0, -alignment) * smoothstep(0.045, 0.110, abs(p.x));
       shift.y -= 0.009 * highKnee * smoothstep(0.950, 1.072, p.y);
       // Only a deep bend needs room as far down as the thigh. In a stride that would dent it.
-      squeeze *= mix(smoothstep(0.0, 0.38, pivot), smoothstep(0.22, 0.65, pivot), striding(alignment, abs(p.x))) * (1.0 + 0.24 * highKnee);
+      squeeze *= mix(smoothstep(0.0, 0.38, pivot), smoothstep(0.22, 0.65, pivot), striding(alignment, p)) * (1.0 + 0.24 * highKnee);
       return vec3(bend.x * squeeze, arc.x, arc.y + bend.y * squeeze);
     }
   #endif
@@ -189,7 +202,7 @@ const cage = /* glsl */`
         float share = smoothstep(mix(0.876, 0.884, upright), mix(0.957, 0.999, upright), height);
         side = 0.5 + 0.5 * tanh(1.58 * p.x / mix(0.018, 0.130, share));
         // In a stride the front starts to turn above the leg, or it would sink in behind it.
-        float stride = striding(dot(uJoints[0][1].xyz, mix(uJoints[1][1].xyz, uJoints[2][1].xyz, side)), x);
+        float stride = striding(dot(uJoints[0][1].xyz, mix(uJoints[1][1].xyz, uJoints[2][1].xyz, side)), p);
         t = 1.0 - smoothstep(mix(0.838 + 0.038 * back, 0.876, stride), 1.186 - 0.070 * back, p.y);
       } else
     #endif

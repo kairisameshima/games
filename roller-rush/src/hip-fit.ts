@@ -148,7 +148,7 @@ export class HipFit {
 
   static async create(scene: T.Object3D, outfit: Outfit, inset: (skin: T.Data3DTexture) => Inset): Promise<HipFit> {
     shared ??= load().catch(error => { shared = undefined; throw error })
-    const holds = new HoldFit()
+    const holds = new HoldFit(outfit.snug)
     const [data, underlayer] = await Promise.all([shared, Underlayer.create(scene, outfit, skin => {
       const fitted = inset(skin)
       holds.shade(fitted.material, 'inset')

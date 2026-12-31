@@ -13,7 +13,7 @@ import { SeatFit, seatCuts } from './seat-fit.ts'
 import type * as SkateShop from './skate-shop.ts'
 import type { Ride } from './ride.ts'
 import type { RideModel } from './skateboard.ts'
-import { fitWaist, SkirtFit } from './skirt-fit.ts'
+import { easeGarters, fitWaist, SkirtFit } from './skirt-fit.ts'
 import type { Inset } from './underlayer.ts'
 
 const WEAVE_TILE = 0.06
@@ -181,6 +181,7 @@ export class Skater {
         gloved = index!.array.some(i => attributes.skinIndex.getX(i) === middle)
       }
       if (fit && (kind === 'cloth' || kind === 'gear' || kind === 'shell')) fitWaist(node.geometry)
+      if (fit && kind === 'cloth' && outfit.garters) easeGarters(node)
       // The diver's straps and the clear rain covers leave with the skates.
       const covers = kind === 'cloth' && base === 'wetwild'
       if (shop) {

@@ -33,6 +33,23 @@ export function fitWaist(geometry: T.BufferGeometry): void {
   }
 }
 
+/** Garter straps hang on the leg alone, so in a bend the full thigh of the low cuts would swallow them.
+ * Move them away from it once, between the hem of the corset and the leg. */
+export function easeGarters({ geometry, skeleton }: T.SkinnedMesh): void {
+  const { position, skinIndex, skinWeight, fitIndex } = geometry.attributes, smooth = T.MathUtils.smoothstep
+  const thighs = new Set(skeleton.bones.flatMap(({ name }, i) => name.startsWith('thigh') ? [i] : []))
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i)
+    if (y < 0.84 || y > 0.985 || z > -0.07 || Math.abs(x) < 0.06 || Math.abs(x) > 0.14 || fitIndex.getX(i)) continue
+    let hung = 0
+    for (let k = 0; k < 4; k++) if (thighs.has(skinIndex.getComponent(i, k))) hung += skinWeight.getComponent(i, k)
+    if (hung < 0.5) continue
+    const outX = x - 0.08 * Math.sign(x), outZ = z + 0.012
+    const room = 0.005 * smooth(y, 0.84, 0.90) * (1 - smooth(y, 0.955, 0.985)) / Math.hypot(outX, outZ)
+    position.setXYZ(i, x + room * outX, y, z + room * outZ)
+  }
+}
+
 /** `room` gathers the moving chains. `radius` also covers trim between them. */
 export function sleeves() {
   return SIDES.flatMap(side => {
