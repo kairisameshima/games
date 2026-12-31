@@ -55,6 +55,8 @@ const FIRST_REST = 2000
 const LONGEST_REST = 60_000
 /** Milliseconds that the other places wait at most for the full pictures of the first one. */
 const POLISHED = 8000
+/** Milliseconds after a change of screens in which the way back to the shelf stays shut. On the title it lies where Home and Back were, and some people tap twice. */
+const SHUT = 500
 /**
  * Speed of the world while a move is taught for the first time. It falls further by the second, until everything all but stands still.
  * However long the player thinks, no more than an eighth of a second passes in the run, so nobody fails a lesson by being slow.
@@ -124,6 +126,7 @@ const headline = element('#headline')
 const panelOfBoard = element('#board .slab')
 
 let mode: Mode = 'loading'
+let enteredAt = 0
 /** What was pressed while the game still loaded. It happens as soon as it can. */
 let eager = null as (() => void) | null
 let run!: Run
@@ -423,8 +426,9 @@ function frameTitle(): void {
     view.frameTitle({ top, bottom: top + Math.max(free, Math.min(free / WAIST_UP, TALLEST)) })
     return
   }
-  const [above, under, gap] = mode === 'ready' ? [logo, venues.root, 0.02] : [caption, shelf, 0.045]
-  view.frameTitle({ top: below(above) + 0.015, bottom: topOf(under) / height - gap })
+  if (mode === 'wardrobe') view.frameTitle({ top: below(caption) + 0.015, bottom: topOf(shelf) / height - 0.045 })
+  // The part of the score that can be pressed is taller than what one sees of it, which is distance enough.
+  else view.frameTitle({ top: bestChip.hidden ? below(logo) + 0.015 : below(bestChip), bottom: topOf(venues.root) / height - 0.02 })
 }
 
 /** Opens the leaderboard, from the title or from the results. */
@@ -552,6 +556,7 @@ function enter(next: Mode): void {
   // The score would go on counting into whatever comes next. The leaderboard only lies on top of it.
   if (mode === 'over' && next !== 'board') report.stop()
   mode = next
+  enteredAt = performance.now()
   document.body.dataset.mode = mode
   accumulated = 0
   for (const moment of moments.splice(0)) {
@@ -882,7 +887,7 @@ function key(event: KeyboardEvent): void {
     return
   }
   // These press the button that has the focus. In a run, Space always jumps.
-  if ((code === 'Enter' || (code === 'Space' && mode !== 'playing')) && event.target instanceof HTMLButtonElement) return
+  if ((code === 'Enter' || (code === 'Space' && mode !== 'playing')) && isPressable(event.target)) return
   const left = code === 'ArrowLeft' || code === 'KeyA'
   const right = code === 'ArrowRight' || code === 'KeyD'
   const down = code === 'ArrowDown' || code === 'KeyS'
@@ -905,6 +910,10 @@ function key(event: KeyboardEvent): void {
   else if (down) move('down')
   else if (code === 'KeyX') trick()
   else if (code !== 'Enter' && code !== 'KeyR') move('up')
+}
+
+function isPressable(target: EventTarget | null): target is HTMLElement {
+  return target instanceof HTMLButtonElement || target instanceof HTMLAnchorElement
 }
 
 function press(event: PointerEvent): void {
@@ -1141,7 +1150,7 @@ if (chill.classList.contains('eager')) startChill()
 window.addEventListener('click', event => {
   if (event.target instanceof Element && event.target.closest('button')) sounds.tap()
   // After a click or a tap, the keys belong to the game again. A button that was pressed with a key keeps the focus.
-  if (event.detail && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur()
+  if (event.detail && isPressable(document.activeElement)) document.activeElement.blur()
 })
 const view = await arriving.catch((error: unknown) => {
   const supported = document.createElement('canvas').getContext('webgl2') !== null
@@ -1171,6 +1180,7 @@ for (const place of VENUES) if (place !== venue) venues.mark(place, 'loading')
 element('#hold').addEventListener('click', pause)
 element('#restart').addEventListener('click', restart)
 element('#home').addEventListener('click', leave)
+element('#games').addEventListener('click', event => { if (performance.now() - enteredAt < SHUT) event.preventDefault() })
 element('#outfits').addEventListener('click', () => openWardrobe(null))
 element('#back').addEventListener('click', back)
 bestChip.addEventListener('click', () => openBoard(mode === 'over' ? 'over' : 'ready'))
@@ -1216,7 +1226,7 @@ render(0)
 document.body.dataset.mode = mode
 // Both also call back once right away. The second one covers the logo and the fonts, which can arrive late.
 new ResizeObserver(resize).observe(canvas)
-for (const part of [navigation, logo, play, caption, shelf, venues.root]) new ResizeObserver(frameTitle).observe(part)
+for (const part of [navigation, bestChip, logo, play, caption, shelf, venues.root]) new ResizeObserver(frameTitle).observe(part)
 requestAnimationFrame(tick)
 void openPlaces()
 if (eager) {
