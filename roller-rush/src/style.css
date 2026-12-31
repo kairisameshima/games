@@ -154,6 +154,11 @@ body[data-mode=over] #best span { display: none }
 .venue span { position: absolute; z-index: 1; left: .3rem; right: .3rem; bottom: .42rem; font-size: max(1.02rem, 11px); font-weight: 900; font-style: italic; line-height: 1; letter-spacing: -.01em; text-wrap: balance }
 .venue[aria-pressed=true] { border-color: var(--gold); translate: 0 -.3rem }
 .venue[aria-pressed=true] span { color: var(--gold) }
+/* The selected place doubles as a next-song button. */
+.venue:not(.loading, .failed) i:not([hidden]) { display: flex; align-items: center; gap: .25em }
+.venue i { display: none; position: absolute; top: 0; left: 0; z-index: 1; padding: .12em .55em .22em .32em; border-bottom-right-radius: .65em; color: var(--ink); background: var(--gold); font-size: max(.82rem, 10px); font-weight: 900 }
+.venue i svg { width: 1.15em; height: 1.15em }
+.venue i b:empty { display: none }
 .venue :is(.spin, .warn) { display: none; position: absolute; z-index: 1; top: .4rem; right: .4rem; width: 1.3rem; height: 1.3rem; color: var(--paper) }
 .venue.loading .spin, .venue.failed .warn { display: block }
 .venue.loading img, .venue.failed img { filter: brightness(.55) }
