@@ -6,7 +6,7 @@ import { handheld } from './device.ts'
 import { fabric, piping, printSurface, printVertex, type Fabric } from './fabric.ts'
 import { HipFit } from './hip-fit.ts'
 import { loadHolds } from './hold-fit.ts'
-import { loadModel, loadTexture } from './library.ts'
+import { loadHer, loadTexture } from './library.ts'
 import type { Dye, Outfit } from './outfits.ts'
 import { Rig, SIDES } from './rig.ts'
 import { SeatFit, seatCuts } from './seat-fit.ts'
@@ -257,12 +257,14 @@ export class Skater {
     const base = outfit.base ?? outfit.id, cut = seatCuts[base]
     const name = `skater_${base}`
     const paint = `skater_${outfit.id}`
-    const [model, wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks, weave, shop, keys] = await Promise.all([
-      loadModel(name), loadTexture(`${paint}_wear_c`, 'color'), loadTexture(`${name}_wear_n`, 'data'), loadTexture(`${name}_wear_m`, 'data'),
-      loadTexture(`${paint}_gear_c`, 'color'), loadTexture(`${name}_gear_n`, 'data'), loadTexture(`${name}_gear_m`, 'data'), sharedWeave(),
-      ride === 'skates' ? null : import('./skate-shop.ts'), cut && loadHolds(),
-    ])
-    const { scene } = model
+    const model = loadHer(name), pictures = [
+      loadTexture(`${paint}_wear_c`, 'color'), loadTexture(`${name}_wear_n`, 'data'), loadTexture(`${name}_wear_m`, 'data'),
+      loadTexture(`${paint}_gear_c`, 'color'), loadTexture(`${name}_gear_n`, 'data'), loadTexture(`${name}_gear_m`, 'data'),
+    ]
+    const files = Promise.all([model, Promise.all(pictures), sharedWeave(), ride === 'skates' ? null : import('./skate-shop.ts'), cut && loadHolds()])
+    // If one file is missing the others are of no use, and pictures take a lot of memory until somebody closes them.
+    files.catch(() => { for (const one of pictures) one.then(({ image }) => (image as ImageBitmap).close(), () => {}) })
+    const [{ scene }, [wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks], weave, shop, keys] = await files
     const seat = cut && keys ? new SeatFit(scene, cut, keys) : undefined
     // Size of the whole clothing atlas, for tiling fabric detail at its true size.
     const metres = { value: scene.getObjectByName('rig')!.userData.metres as number }
@@ -288,7 +290,7 @@ let weave: Promise<T.Texture> | null = null
 
 /** The weave of the fabric is the same for every outfit. */
 function sharedWeave(): Promise<T.Texture> {
-  return weave ??= loadTexture('weave_n', 'data', true)
+  return weave ??= loadTexture('weave_n', 'data', true).catch(error => { weave = null; throw error })
 }
 
 type Textures = Record<string, T.IUniform>

@@ -15,8 +15,8 @@ import { Guard } from './guard.ts'
 import { Hoop, type Timing } from './hoop.ts'
 import { Kit } from './kit.ts'
 import { Lettering } from './lettering.ts'
-import { loadTexture, refine } from './library.ts'
-import type { Outfit, OutfitId } from './outfits.ts'
+import { loadTexture, outlook, refine } from './library.ts'
+import { outfitNamed, type Outfit, type OutfitId } from './outfits.ts'
 import { gapsOf, liftAt, lookedBack, peaksOf } from './outline.ts'
 import { Pace } from './pace.ts'
 import { center } from './path.ts'
@@ -32,6 +32,7 @@ import type { Mood } from './reactions.ts'
 import { Reel } from './replay.ts'
 import { Sky } from './sky.ts'
 import { spread } from './spread.ts'
+import { chosenOrStandIn } from './stand-in.ts'
 import { Track } from './track.ts'
 import { Water } from './water.ts'
 import { Words } from './words.ts'
@@ -68,6 +69,9 @@ const ORDER = { her: -4, words: 1, herAfterWords: 2 }
 /** Opening of the lens while the camera goes around her. A wider one would draw ghosts of the sparks. */
 const AWED = 0.32
 const STILL = new T.Vector3()
+
+/** The outfit that comes with the game itself. Those of all others may lie on another server. */
+export const STAND_IN = outfitNamed('classic')
 
 /** Key for the closet of loaded outfits: the same outfit in a different ride needs its own model. */
 function closetKey(outfit: OutfitId, ride: Ride): string {
@@ -164,8 +168,8 @@ export class ChaseView {
 
   static async load(canvas: HTMLCanvasElement, outfit: Outfit, venue: Venue, ride: Ride = 'skates'): Promise<ChaseView> {
     // Everything that a start takes is asked for at once, before anything that keeps the processor busy.
-    const kit = new Kit(), files = Promise.all([
-      Skater.load(outfit, ride), Water.load(), Lettering.load(), loadTexture('clouds', 'data'),
+    const kit = new Kit(), chosen = Skater.load(outfit, ride), files = Promise.all([
+      Water.load(), Lettering.load(), loadTexture('clouds', 'data'),
       loadTexture('court_c', 'color', true), loadTexture('court_n', 'data', true), loadTexture('planks_c', 'color', true), loadTexture('planks_n', 'data', true),
     ])
     const renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' })
@@ -181,7 +185,10 @@ export class ChaseView {
     // None of this needs a file, so it is done by the time they are here.
     const pipeline = new Pipeline(renderer, LADDER[0])
     pipeline.warmUp()
-    const [[skater, water, lettering, clouds, court, courtSurface, planks, planksSurface]] = await Promise.all([files, opening])
+    const others = Promise.all([files, opening])
+    let spare: Promise<Skater> | undefined
+    const dressing = chosenOrStandIn(chosen, () => spare = Skater.load(STAND_IN, ride), others, outlook)
+    const [{ here: skater, stood }, [[water, lettering, clouds, court, courtSurface, planks, planksSurface]]] = await Promise.all([dressing, others])
     // Drawn close to one texel per pixel, and its horizon mapping would confuse mip selection.
     clouds.generateMipmaps = false
     clouds.minFilter = T.LinearFilter
@@ -193,7 +200,10 @@ export class ChaseView {
     ground.uPlanks.value = planks
     ground.uPlanksSurface.value = planksSurface
     world.reset(venue)
-    return new ChaseView(renderer, pipeline, kit, scene, sky, world, new Track(kit, ground), gadgets, water, lettering, skater, outfit, ride, venue)
+    const view = new ChaseView(renderer, pipeline, kit, scene, sky, world, new Track(kit, ground), gadgets, water, lettering, skater, stood ? STAND_IN : outfit, ride, venue)
+    if (stood) view.keep(closetKey(outfit.id, ride), view.unpack(chosen))
+    else spare?.then(unused => unused.dispose(), () => {})
+    return view
   }
 
   /** Builds the shaders of everything that there is side by side. The first picture would build them one after the other. */
@@ -207,19 +217,33 @@ export class ChaseView {
   prepare(outfit: Outfit, ride: Ride = this.ride): Promise<Skater> {
     const { closet } = this
     const key = closetKey(outfit.id, ride)
-    const skater = closet.get(key) ?? this.unpack(outfit, ride)
+    return this.keep(key, closet.get(key) ?? this.unpack(Skater.load(outfit, ride)))
+  }
+
+  private keep(key: string, skater: Promise<Skater>): Promise<Skater> {
+    const { closet } = this
     // Moves it to the end, away from the next one to go.
     closet.delete(key)
     closet.set(key, skater)
     // A failed download may succeed next time.
-    skater.catch(() => closet.delete(key))
+    skater.catch(() => { if (closet.get(key) === skater) closet.delete(key) })
     return skater
   }
 
-  private async unpack(outfit: Outfit, ride: Ride): Promise<Skater> {
-    const skater = await Skater.load(outfit, ride)
+  private async unpack(arriving: Promise<Skater>): Promise<Skater> {
+    const skater = await arriving
     await this.send(skater.textures)
     return skater
+  }
+
+  /** Whether she has this on, or is just changing into it. */
+  wears(outfit: Outfit): boolean {
+    return this.performer.dressed.id === outfit.id
+  }
+
+  /** What she has on. */
+  get outfit(): Outfit {
+    return this.performer.outfit
   }
 
   setClothing(choice: Clothing, wrap: boolean): void {
@@ -247,7 +271,7 @@ export class ChaseView {
       if (this.closet.size <= CLOSET_SIZE) return
       if (id === this.wanted) continue
       this.closet.delete(id)
-      void skater.then(old => this.performer.release(old))
+      skater.then(old => this.performer.release(old), () => {})
     }
   }
 

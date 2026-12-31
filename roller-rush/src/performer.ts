@@ -251,6 +251,11 @@ export class Performer {
     return this.skater.outfit
   }
 
+  /** What she has on once she has finished turning around. */
+  get dressed(): Outfit {
+    return (this.next ?? this.skater).outfit
+  }
+
   get height(): number {
     return this.skater.height
   }
