@@ -8,7 +8,7 @@ import { finishGeometry, part, Stamp, type Kit } from './kit.ts'
 import { mountains } from './mountains.ts'
 import { center, heading } from './path.ts'
 import type { Stretch } from './route.ts'
-import { FLOOR, type Frame, type Scenery } from './scenery.ts'
+import { clearAt, FLOOR, type Frame, type Peak, type Scenery } from './scenery.ts'
 import { SEA_LEVEL } from './water.ts'
 
 const CHUNK = 26
@@ -29,6 +29,7 @@ const VIADUCT = { across: -52, span: 9, deck: SEA_LEVEL + 5.65, rails: 0.12 }
 /** Metres before and behind her within which the other side of the river is there. It is seen over a longer way than the rest. */
 const FAR = { behind: 60, ahead: 400 }
 const GARLAND_SPAN = 12.4
+const GARLAND_SAG = 1.1
 
 /** Metres from the track to the street on the other side, and along one piece of it. */
 const TOWN_ACROSS = -90
@@ -395,6 +396,7 @@ export class Riverside implements Scenery {
   private readonly fireworks = new Fireworks()
   private readonly banks: Banks
   private lift: Frame['lift'] = () => 0
+  private peaks: readonly Peak[] = []
   private readonly train: Train
   private readonly swans: Swans
   private readonly boats: { group: T.Group; lane: number; pace: number; phase: number }[] = []
@@ -406,7 +408,7 @@ export class Riverside implements Scenery {
 
   private constructor(kit: Kit) {
     for (const [name, limit] of Object.entries(LIMITS)) this.stamps.set(name, new Stamp(kit.asset(name), limit, this.root, { shadows: !DISTANT.has(name), tinted: name.startsWith('town_') }))
-    this.stamps.set('lantern_string', new Stamp({ name: 'lantern_string', parts: [part(lanternGarland(GARLAND_SPAN, 1.1), kit.solid)], origin: new T.Vector3(), data: {} }, 30, this.root, { shadows: false }))
+    this.stamps.set('lantern_string', new Stamp({ name: 'lantern_string', parts: [part(lanternGarland(GARLAND_SPAN, GARLAND_SAG), kit.solid)], origin: new T.Vector3(), data: {} }, 30, this.root, { shadows: false }))
     this.banks = new Banks(kit.solid.single)
     this.root.add(this.banks.root, mountains(), this.fireworks.sparks, this.fireworks.reflection)
     this.train = new Train(kit, this.root, VIADUCT.across, VIADUCT.deck + VIADUCT.rails)
@@ -430,13 +432,16 @@ export class Riverside implements Scenery {
 
   update(frame: Frame): void {
     this.lift = frame.lift
-    const { s, anchor, time, stretch } = frame
+    const { s, anchor, time, stretch, peaks } = frame
     const start = Math.floor((anchor - BEHIND) / STEP) * STEP
     if (stretch !== this.stretch) {
       this.stretch = stretch
       this.start = Number.NaN
     }
-    if (start !== this.start) this.lay(start, anchor + AHEAD)
+    if (start !== this.start) {
+      this.peaks = peaks()
+      this.lay(start, anchor + AHEAD)
+    }
     this.train.update(frame)
     this.swans.update(frame, this.landings)
     this.sailBoats(s, time)
@@ -522,8 +527,8 @@ export class Riverside implements Scenery {
     const random = seeded(Math.imul(k + 61000, 2654435761))
     // A string of festival lanterns over the track roughly every two chunks.
     if (k % 2 === 0) {
-      const at = start + 4 + random() * 4
-      this.put('lantern_string', at, -4.0, 0, 1, FLOOR + 3.9 + this.lift(at))
+      const at = start + 4 + random() * 4, height = FLOOR + 3.9 + this.lift(at)
+      if (clearAt(this.peaks, at, height - GARLAND_SAG)) this.put('lantern_string', at, -4.0, 0, 1, height)
     }
     if (hasBank) {
       for (let i = 0; i < 6; i++) this.put('railing', start + i * 4, BANK_EDGE - 2.25, LEFT)

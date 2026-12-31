@@ -18,10 +18,13 @@ export function liftAt({ decks }: Course, s: number): number {
 }
 
 /** The gaps between the decks. */
-export function gapsOf({ decks, boards }: Course): Gap[] {
+export function gapsOf({ decks, boards, loops }: Course): Gap[] {
   return decks.slice(1).map((next, i): Gap => {
     const { end } = decks[i]
-    return { from: end / METER, to: next.start / METER, height: -next.y / HEIGHT, wall: boards.find(board => board.start < next.start && board.end > end)?.side ?? 0 }
+    return {
+      from: end / METER, to: next.start / METER, height: -next.y / HEIGHT, wall: boards.find(board => board.start < next.start && board.end > end)?.side ?? 0,
+      tight: loops.some(({ shape, start, turns, from, to }) => start === end && shape === 'helix' && turns > 1 && to < from),
+    }
   }).filter(({ from, to }) => to > from)
 }
 

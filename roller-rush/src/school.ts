@@ -10,7 +10,7 @@ import { finishGeometry, part, Stamp, type Kit } from './kit.ts'
 import { center, heading } from './path.ts'
 import { banked, Riverside } from './riverside.ts'
 import type { Stretch } from './route.ts'
-import { FLOOR, type Frame, type Scenery } from './scenery.ts'
+import { clearAt, FLOOR, type Frame, type Peak, type Scenery } from './scenery.ts'
 import { sweep } from './sweep.ts'
 import { SEA_LEVEL } from './water.ts'
 
@@ -35,6 +35,9 @@ const STALL_SCALE = 1.12
 const BUILD_LINE = 17.5
 const MODULE_W = 15
 const TOWARD_TRACK = -Math.PI / 2
+/** Ropes across the track: metres above the deck at their ends, and by which they sag. And the clear height of a balloon arch. */
+const ROPE = { height: 7.5, sag: 1.4 }
+const ARCH_CLEAR = 5.6
 
 /** Paint jobs for repeated buildings and stalls. Multiplied over the model's own colours. */
 const TINTS = [new T.Color(1, 1, 1), new T.Color(1, 1, 1), new T.Color(1.1, 1.04, 0.86), new T.Color(0.92, 1.0, 1.08), new T.Color(1.06, 0.94, 1.02)]
@@ -293,6 +296,7 @@ export class School implements Scenery {
   private readonly balloons: Balloons
   private readonly edges: Edges
   private lift: Frame['lift'] = () => 0
+  private peaks: readonly Peak[] = []
   private stretch: Stretch = { from: 0, to: 0 }
   private start = Number.NaN
 
@@ -316,8 +320,8 @@ export class School implements Scenery {
     this.stamps.set('pennants', new Stamp({ name: 'pennants', parts: [part(overheadString(12.3, 13, 0.9, 'pennant'), kit.solid)], origin: new T.Vector3(), data: {} }, 34, this.root, { shadows: false }))
     this.stamps.set('nations', new Stamp({ name: 'nations', parts: [part(overheadString(12.3, 13, 0.9, 'nations'), kit.solid)], origin: new T.Vector3(), data: {} }, 34, this.root, { shadows: false }))
     this.stamps.set('lanterns', new Stamp({ name: 'lanterns', parts: [part(overheadString(12.3, 13, 0.6, 'lantern'), kit.solid)], origin: new T.Vector3(), data: {} }, 34, this.root, { shadows: false }))
-    this.stamps.set('track_bunting', new Stamp({ name: 'track_bunting', parts: [part(overheadString(24.2, 0, 1.4, 'pennant', 0.7), kit.solid)], origin: new T.Vector3(), data: {} }, 44, this.root, { shadows: false }))
-    this.stamps.set('track_arch', new Stamp({ name: 'track_arch', parts: [part(trackArch(4.2, 5.6), kit.solid)], origin: new T.Vector3(), data: {} }, 4, this.root, { shadows: false }))
+    this.stamps.set('track_bunting', new Stamp({ name: 'track_bunting', parts: [part(overheadString(24.2, 0, ROPE.sag, 'pennant', 0.7), kit.solid)], origin: new T.Vector3(), data: {} }, 44, this.root, { shadows: false }))
+    this.stamps.set('track_arch', new Stamp({ name: 'track_arch', parts: [part(trackArch(4.2, ARCH_CLEAR), kit.solid)], origin: new T.Vector3(), data: {} }, 4, this.root, { shadows: false }))
   }
 
   static async load(kit: Kit): Promise<School> {
@@ -327,11 +331,14 @@ export class School implements Scenery {
 
   update(frame: Frame): void {
     this.lift = frame.lift
-    const { anchor, time, stretch, gaps } = frame
+    const { anchor, time, stretch, gaps, peaks } = frame
     this.river.update(frame)
     const start = Math.floor((anchor - BEHIND) / STEP) * STEP
     if (stretch !== this.stretch) this.move(stretch)
-    if (start !== this.start) this.lay(start, anchor + AHEAD)
+    if (start !== this.start) {
+      this.peaks = peaks()
+      this.lay(start, anchor + AHEAD)
+    }
     this.balloons.update(frame)
     this.edges.update(gaps(), this.start, this.nearEnd, stretch)
     this.crowd.stroll(Math.max(anchor - BEHIND, stretch.from + MARGIN), Math.min(anchor + AHEAD, stretch.to - MARGIN), time, this.peopleEnd)
@@ -420,8 +427,12 @@ export class School implements Scenery {
       const kind = ['pennants', 'nations', 'lanterns'][i % 3]
       this.put(kind, anchorS, LAMP.across, 0, 1, 4.6 + (i % 3) * 0.6)
     }
-    for (let i = 0; i < 3; i++) this.put('track_bunting', start + 7 + i * 4, -4.2, 0, 1, 7.5 + this.lift(start + 7 + i * 4))
-    if (Math.floor(start / 150) !== Math.floor((start - CHUNK) / 150)) this.put('track_arch', Math.ceil(start / 150) * 150, 0, 0, 1, FLOOR + this.lift(Math.ceil(start / 150) * 150))
+    for (const s of [start + 7, start + 11, start + 15]) {
+      const height = ROPE.height + this.lift(s)
+      if (clearAt(this.peaks, s, height - ROPE.sag)) this.put('track_bunting', s, -4.2, 0, 1, height)
+    }
+    const arch = Math.ceil(start / 150) * 150, foot = FLOOR + this.lift(arch)
+    if (Math.floor(start / 150) !== Math.floor((start - CHUNK) / 150) && clearAt(this.peaks, arch, foot + ARCH_CLEAR)) this.put('track_arch', arch, 0, 0, 1, foot)
     this.trees(k, random)
     this.gather(start, random)
   }

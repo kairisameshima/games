@@ -22,7 +22,7 @@ export type Fittings = {
   across: number
   /** At both ends of a railing. */
   post: string
-  /** Hangs below the edge where the track goes on, this many metres below its surface. */
+  /** Hangs below the edge where the track goes on, this many metres below its surface, if there is room. */
   sign: string
   drop: number
   /** The sides on which there is ground to stand on. */
@@ -70,7 +70,7 @@ export class Edges {
         size.x = 1
         for (const s of [gap.from - 0.1, gap.to + 0.1]) put(post, s, side * across, FLOOR, yaw)
       }
-      put(sign, gap.to - 0.1, 0, gap.height - drop, 0)
+      if (!gap.tight) put(sign, gap.to - 0.1, 0, gap.height - drop, 0)
       furnish?.(gap, put)
     }
     for (const stamp of this.stamps.values()) stamp.commit()
