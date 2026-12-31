@@ -15,6 +15,8 @@ import { fitting, VAULTS, vaultShape, type Vault } from './vaults.ts'
 const ROLLS_FROM = 2.4
 const ROLL_TIME = 0.5
 const ROLL_CUT = 0.2
+/** Seconds to open out of a tuck in the air, even when the turn finishes sooner. */
+const OPEN_TUCK = 0.09
 /** The middle of her when she is rolled up, and when she is long, in metres above her feet. */
 const BALL_CENTRE = new T.Vector3(0, 0.74, -0.1)
 const CENTRE = new T.Vector3(0, 0.92, 0)
@@ -98,6 +100,7 @@ export class Runner {
   /** How far she is in a roll, from 0 to 1, and how many seconds all of it takes. */
   private rolled = 1
   private rollTime = ROLL_TIME
+  private jumpRoll: { curl: number; opensAt: number } | null = null
   /** The highest point of this leap, as the run counts it. */
   private peak = 0
 
@@ -105,6 +108,7 @@ export class Runner {
     this.phase = 0.1
     this.ran = true
     this.vaulted = null
+    this.jumpRoll = null
     this.rolled = 1
     this.sinks = this.floored = 0
     this.turn.identity()
@@ -183,6 +187,8 @@ export class Runner {
     const q = this.phase - Math.floor(this.phase)
     this.side = q >= 0.25 && q < 0.75 ? 1 : -1
     this.leaps++
+    // Keep the turn on its own clock. A late jump must neither tuck her again nor pull her arms straight in a single frame.
+    this.jumpRoll = this.rolls && run.vy < 0 ? { curl: this.curled, opensAt: Math.max(0, (1 - this.rolled) * ROLL_CUT - OPEN_TUCK) } : null
     this.vaulted = run.vy < 0 && run.spin === 0 ? this.over(run, left, body) : null
   }
 
@@ -370,7 +376,10 @@ export class Runner {
       if (side < 0) out = mirror(out)
       waver(out, time, 0.6 * opened * (1 - meets))
     }
-    if (this.rolls) out = mix(out, BALL, this.curled)
+    if (this.jumpRoll) {
+      const { curl, opensAt } = this.jumpRoll
+      if (run.airborne < opensAt + OPEN_TUCK) out = mix(out, BALL, curl * (1 - smooth(opensAt, opensAt + OPEN_TUCK, run.airborne)))
+    } else if (this.rolls) out = mix(out, BALL, this.curled)
     return run.crouch > 0 ? mix(out, this.low, 0.7 * smooth(0, 1, run.crouch)) : out
   }
 

@@ -5,14 +5,15 @@ import * as T from 'three'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Chain } from '../src/chain.ts'
-import { LANE_WIDTH } from '../src/course.ts'
+import { HEIGHT, LANE_WIDTH, PUSH } from '../src/course.ts'
 import { BALL } from '../src/feet.ts'
 import { gripAt, holdAt, measure, type Grip } from '../src/grip.ts'
 import { Body } from '../src/motion.ts'
 import { SIDES } from '../src/rig.ts'
 import { VENUES } from '../src/route.ts'
 import { ROUTINES } from '../src/routines.ts'
-import { ABOVE_HOLD, halfway } from '../src/runner.ts'
+import { Run } from '../src/run.ts'
+import { ABOVE_HOLD, halfway, Runner } from '../src/runner.ts'
 import { DECK_HEIGHT } from '../src/skateboard.ts'
 import { cadence, contact, sprint, trail } from '../src/sprint.ts'
 import { fitting, HIGHEST, VAULTS } from '../src/vaults.ts'
@@ -91,6 +92,36 @@ test('her knees clear both sleeves in a tucked roll', () => {
       arm.set(elbow, end).closestPointToPoint(knee, true, nearest)
       assert.ok(knee.distanceTo(nearest) >= sleeveClearance, `${side} knee is inside the sleeve`)
     }
+  }
+})
+
+test('jumping out of a roll opens both arms without a one-frame hitch', () => {
+  const body = new Body(skeleton(), true), dt = 1 / 60
+  const wrists = { L: new T.Vector3(), R: new T.Vector3() }
+  for (const frame of [1, 10, 15, 23, 29]) {
+    const run = new Run(7), runner = new Runner(), chain = new Chain()
+    run.grounded = false
+    run.y = -3.6 * HEIGHT
+    runner.update(run, dt, 10, 1, body, chain)
+    run.grounded = true
+    run.y = 0
+    for (let i = 0; i < frame; i++) runner.update(run, dt, 10, 0, body, chain)
+    assert.ok(runner.rolls)
+    run.jump()
+    for (let i = 0; i < 12; i++) {
+      run.step()
+      run.step()
+      const left = 2 * PUSH / run.gravity - run.airborne
+      runner.update(run, dt, 10, left, body, chain)
+      body.solve(runner.air(run, left, run.elapsed), 0, 0)
+      for (const side of SIDES) {
+        const wrist = body.rig.position(`hand${side}`)
+        // In her own space, so the somersault itself does not count as a swing.
+        if (i > 0) assert.ok(wrists[side].distanceTo(wrist) < 0.36, `${side} wrist jumps on frame ${i} after leaving the roll at ${frame}`)
+        wrists[side].copy(wrist)
+      }
+    }
+    assert.ok(body.rig.position('hips').y > 0.9, `still tucked after leaving the roll at ${frame}`)
   }
 })
 
