@@ -1,0 +1,5 @@
+# Nightshade: the same toxic elixir in teal and lime instead of rose, with silver fittings.
+SWAPS: dict[int, int] = {
+    0xB23569: 0x12455A, 0x5E1638: 0x082C3A, 0xD4AF37: 0xC7CCD6, 0xA6801D: 0x8F97A6,
+    0xD6447A: 0x08AFAC, 0xD6568C: 0x08AFAC, 0x7A2E52: 0x0A6E66,
+}

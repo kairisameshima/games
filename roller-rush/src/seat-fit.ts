@@ -21,6 +21,8 @@ export const seatCuts: Partial<Record<OutfitId, Cut>> = {
   sea: suit, disco: suit, stunt: suit, neon: suit, jelly: suit, spy: suit, spynight: suit, cybernight: suit, velvetthorn: suit,
   gym: fitted, cowgirl: fitted, cowgirlnight: fitted, pirate: fitted, disconight: fitted, midnight: fitted, idolnight: fitted,
   dragon: low, dragonnight: low, cat: low, gal: low, cow: low, galnight: low,
+  grease: cargo, apres: canvas, pilates: suit, lowbattery: loose, lowbatterynight: fitted, inkrushnight: denim,
+  ninetails: loose, primeval: cargo, jackpot: suit, solarflarenight: low, blackoutnight: fitted, sugarcircuit: cargo, mirage: loose, acidrain: fitted,
 }
 
 // Two curves, sampled with the four influences already available to skinning.

@@ -39,8 +39,10 @@ const LOOSE = {
   flap: { feel: { drag: 0.5, jolt: 0.6, glide: 0.95, swing: 0.8, bend: 0.45 }, hold: 0.035, girth: 0 },
   /** Thick and springy, and comes back to where it was. */
   tail: { feel: { drag: 0.3, jolt: 0.75, glide: 0.965, swing: 0.7, bend: 0.4 }, hold: 0.09, girth: 0.055 },
+  /** Gathered ponytails and curls keep more shape than a loose lock of hair. */
+  bunch: { feel: { drag: 0.81, jolt: 0.78, glide: 0.96, swing: 1.1, bend: 0.68 }, hold: 0.07, girth: 0.028 },
 } as const satisfies Record<string, { feel: Feel; hold: number; girth: number }>
-const LOOSE_JOINT = /^(ribbon|flap|tail)(Head|Chest|Hips)_(\w+)_1$/
+const LOOSE_JOINT = /^(ribbon|flap|tail|bunch)(Head|Chest|Hips)_(\w+)_1$/
 const DOWN = new T.Vector3(0, -1, 0)
 const IDENTITY = new T.Quaternion()
 
@@ -237,11 +239,11 @@ export class Strands {
     // The root follows the head, but the plait hangs down the chest even when she looks sideways.
     this.hair = rig.has('braidL1') ? SIDES.map((side, i) =>
       strand([1, 2, 3, 4, 5, 6, 7].map(link => `braid${side}${link}`), null, 0.22, i * 1.1, 'chest', BRAID, null, 0.026)
-    ) : [
+    ) : rig.has('tailM1') ? [
       strand(tail('M'), new T.Vector3(0, -0.075, -0.008), 0.03, 0),
       strand(tail('L'), new T.Vector3(0.004, -0.07, -0.008), 0.034, 1.1),
       strand(tail('R'), new T.Vector3(-0.004, -0.07, -0.008), 0.034, 2.2),
-    ]
+    ] : []
     this.hair.push(
       strand(['lockL', 'lockTipL'], new T.Vector3(-0.004, -0.07, 0.004), 0.1, 1.2),
       strand(['lockR', 'lockTipR'], new T.Vector3(0.004, -0.07, 0.004), 0.1, 3.3),

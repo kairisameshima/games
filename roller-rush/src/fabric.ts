@@ -2,6 +2,7 @@ import * as T from 'three'
 import { classicPrints } from './classic-prints.ts'
 import { fablePrints } from './fable-prints.ts'
 import { nightPrints } from './night-prints.ts'
+import { shiftPrints } from './shift-prints.ts'
 import { stagePrints } from './stage-prints.ts'
 import { streetPrints } from './street-prints.ts'
 import { velvetPrints } from './velvet-prints.ts'
@@ -9,7 +10,7 @@ import { ABOVE, HEIGHT, INK, Pen, TAPE, THREAD, WIDTH, type Design, type Finish,
 import type { Outfit, OutfitId } from './outfits.ts'
 import type { FittedCut } from './underlayer.ts'
 
-const designs: Partial<Record<OutfitId, Design>> = { ...classicPrints, ...stagePrints, ...fablePrints, ...streetPrints, ...nightPrints, ...velvetPrints }
+const designs: Partial<Record<OutfitId, Design>> = { ...classicPrints, ...stagePrints, ...fablePrints, ...streetPrints, ...nightPrints, ...velvetPrints, ...shiftPrints }
 
 // Roughness, fibre strength, metal content of the thread, relief of the print.
 const finishes: Record<Finish, T.Vector4> = {

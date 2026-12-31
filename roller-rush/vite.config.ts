@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite'
+import { borrowAssets } from './vite.assets.ts'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: './',
-  build: { outDir: 'play', emptyOutDir: true },
-})
+  build: { outDir: mode === 'standalone' ? 'standalone' : 'play', emptyOutDir: true },
+  plugins: [mode !== 'standalone' && borrowAssets],
+}))

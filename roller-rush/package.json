@@ -1,11 +1,12 @@
 {
   "name": "roller-rush",
-  "version": "1.39.0",
+  "version": "1.40.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
+    "build:standalone": "npm run build -- --mode standalone",
     "build:beta": "tsc --noEmit && vite build --config vite.beta.config.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p outfit-viewer",
     "viewer": "vite --config outfit-viewer/vite.config.mjs",

@@ -7,6 +7,31 @@ import parts
 from outfits.shared.chains import PathShape
 
 
+def perched_shades(upsweep: float = 0.067) -> list[bpy.types.Object]:
+    """Winged lenses, bridge and hinges following the actual dome, not a flat frame."""
+    out = []
+    u = np.sin(np.linspace(-1.53, 1.53, 35))
+    height = (1 - u**2) ** 0.48
+    tilt = 0.616 - upsweep * u
+    for sign in (-1, 1):
+        az = -np.pi / 2 + sign * (0.475 + 0.408 * u)
+        rows = np.array([gear.helmet_point(az, tilt + 0.152 * v * height, -0.010) for v in np.linspace(-1, 1, 13)])
+        out.append(parts.grid('sunLens', 'lens', rows, flip=sign < 0))
+        rim = np.vstack([rows[0], rows[-1, ::-1], rows[0, :1]])
+        out.append(parts.tube('rim', 'bell', rim, 0.0024, 0.0022, rim - gear.HELMET, 8))
+        turn = np.linspace(0, 1, 30)
+        path = gear.helmet_point(-np.pi / 2 + sign * (0.883 + 0.95 * turn), tilt[-1] * (1 - turn) + 0.85 * turn, -0.007)
+        out.append(parts.tube('temple', 'bell', path, 0.0027, 0.0021, path - gear.HELMET, 8))
+        normal = path[0] - gear.HELMET
+        pin = tailor.aim(tailor.boss('hinge', 0.004, 0.005, 0.004, steps=14), path[0], normal / np.linalg.norm(normal))
+        parts.label(pin, 'stud')
+        out.append(pin)
+    across = np.linspace(-1, 1, 11)
+    bridge = gear.helmet_point(-np.pi / 2 + 0.078 * across, tilt[0] - 0.046 * (1 - across**2), -0.010)
+    out.append(parts.tube('bridge', 'bell', bridge, 0.0024, 0.0021, bridge - gear.HELMET, 8))
+    return [parts.rigid(obj, 'head') for obj in out]
+
+
 def visor() -> bpy.types.Object:
     """One dark lens across the front of the helmet, pushed up from her eyes."""
     across, down = np.linspace(-1.15, 1.15, 41), np.linspace(0, 1, 9)

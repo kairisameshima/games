@@ -138,8 +138,9 @@ def shorts_trims(shorts: bpy.types.Object) -> list[bpy.types.Object]:
 
 def legwear(under: bpy.types.Object) -> list[bpy.types.Object]:
     """Tube sock and knee pad for the left leg, over the skin or over a suit."""
-    # A suit may end above the boots, and from there on the skin is all there is to follow.
-    skin = parts.surface_tree(under, bpy.data.objects['body'])
+    # Outward rays hit the body first, even when the kit goes on top of trousers.
+    body = bpy.data.objects['body']
+    skin = parts.surface_tree(body)
     knee, ankle = np.array(rig.joints()['shinL'][1]), np.array(rig.joints()['footL'][1])
     hip = np.array(rig.joints()['thighL'][1])
     x, y = np.array([1.0, 0, 0]), np.array([0, 1.0, 0])
@@ -165,8 +166,10 @@ def legwear(under: bpy.types.Object) -> list[bpy.types.Object]:
 
     rows = []
     heights = np.linspace(knee[2] - 0.094, knee[2] + 0.092, 22)
+    # Short hems leave the knees bare. A long suit or stocking defines the outer surface instead.
+    knee_surface = parts.surface_tree(under) if under != body and under.bound_box[0][2] < heights[0] else skin
     for i, z in enumerate(heights):
-        ring = around(skin, centre(z), x, y, 40, 0.055)
+        ring = around(knee_surface, centre(z), x, y, 40, 0.055)
         middle = ring.mean(0)
         t = i / (len(heights) - 1)
         lift = 0.0065 + 0.003 * np.sin(np.pi * t) + 0.0022 * (np.exp(-((t - 0.04) / 0.035) ** 2) + np.exp(-((t - 0.96) / 0.035) ** 2))

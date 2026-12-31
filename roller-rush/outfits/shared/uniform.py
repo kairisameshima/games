@@ -8,7 +8,7 @@ import rig
 from dressing import Clothes, handwear, sewn_to
 from outfits.shared.bodice import ankle_sock, close_waist
 from outfits.shared.suits import HIP_Z, leg_line
-from sew import hold_waist, join_thighs, remove_skin
+from sew import hold_waist, join_thighs, remove_skin, split_skin
 
 STOCKING_TOP = 0.635
 SHORTS_MARGIN = 0.030
@@ -136,6 +136,13 @@ def remove_skin_under_shorts(top: float, hem: float) -> None:
     remove_skin(lambda co: np.minimum(co[:, 2] - hem, top - co[:, 2]) - SHORTS_MARGIN)
 
 
+def remove_skin_under_cutoffs(top: float, hem: float) -> None:
+    """Keep an even overlap at the leg opening without leaving whole faces across the inner fold."""
+    edge = hem + 0.012
+    split_skin(edge)
+    remove_skin(lambda co: np.minimum(co[:, 2] - edge, top - SHORTS_MARGIN - co[:, 2]))
+
+
 def tuck_laces(boots: list[bpy.types.Object], height: float = 0.163) -> list[bpy.types.Object]:
     """End the lacing and tongue under the cuff of the leg warmer."""
     kept = []
@@ -207,6 +214,19 @@ def winter_uniform(top: bpy.types.Object, trim: list[bpy.types.Object], *, hem: 
     close_waist(top, [waist], trim)
     return Clothes([top, *trim, waist, skirt, *covered_briefs('trousers')],
                    [*ankle_sock(socks, False), *handwear(guards=False)], bones, swinging=[skirt], sealed=(rig.UPPER_ARM,))
+
+
+def remove_skin_under_sleeves(opening: tailor.Reshape | None = None) -> None:
+    """The two sides of the underarm fold face each other, hiding the sleeve from cover rays."""
+    shoulder = np.array(rig.joints()['armL'][1])
+
+    def fold(co: np.ndarray) -> np.ndarray:
+        x, y, z = co.T
+        depth = shoulder[2] - z
+        inside = np.minimum.reduce((0.038 - np.abs(np.abs(x) - shoulder[0]), 0.066 - np.abs(y), depth, 0.090 - depth))
+        return inside if opening is None else np.minimum(inside, opening(co) - 0.010)
+
+    remove_skin(fold)
 
 
 def slim_under_sleeves(share: float) -> None:

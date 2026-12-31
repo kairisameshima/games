@@ -1,4 +1,5 @@
 node_modules/
+standalone/
 art/.work/
 __pycache__/
 outfit-viewer/.cache/
