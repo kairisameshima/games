@@ -10,6 +10,8 @@ const TRICK_TIME = 950
 const BANNER_TIME = 1650
 /** Stars that can be on their way to the counter at the same time. */
 const FLYERS = 8
+/** CSS pixels between the stars and a trick passing below them. */
+const METER_GAP = 8
 /** Steps in which a gauge moves. More would only cost drawing time. */
 const FINENESS = 32
 const GESTURES: Record<Gesture, string> = { up: 'Swipe up', down: 'Swipe down', left: 'Swipe left', right: 'Swipe right', tap: 'Tap' }
@@ -57,6 +59,8 @@ export class Hud implements Commentary {
   /** The combo on screen, and the multiplier it last showed. */
   private counted = 0
   private multiplied = 1
+  /** First clear row below the counter, as a share of the screen height. */
+  belowMeter = 0
 
   constructor(coach: Coach) {
     this.coach = coach
@@ -72,6 +76,13 @@ export class Hud implements Commentary {
       this.ring.append(star)
       this.flyers.push(star)
     }
+    // The charge hangs below the meter and disappears while the shield is up.
+    const screen = element('#hud')
+    const layout = new ResizeObserver(() => {
+      const bottom = Math.max(this.meter.getBoundingClientRect().bottom, this.charge.getBoundingClientRect().bottom)
+      this.belowMeter = bottom ? (bottom + METER_GAP) / screen.clientHeight : 0
+    })
+    for (const part of [screen, this.meter, this.charge]) layout.observe(part)
   }
 
   /** Clears everything that a run left behind. */

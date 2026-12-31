@@ -1097,6 +1097,7 @@ function tick(now: number): void {
       if (view.footfall) sounds.step(run.grinding && !run.loop ? 'rail' : run.riding || view.footfall === 'hands' ? 'wall' : view.whereabouts(run).venue)
       hud.update(run)
       view.words.advised = hud.advising
+      view.words.belowMeter = hud.belowMeter
       document.body.classList.toggle('lesson', coach.firstTime)
     }
   }

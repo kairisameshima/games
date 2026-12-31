@@ -5,38 +5,25 @@ import { COLUMNS, FALLS, FIELD, ROWS, type Laid, type Lettering } from './letter
 import type { Performer } from './performer.ts'
 import type { Run } from './run.ts'
 
-const { clamp, lerp, smoothstep, DEG2RAD } = T.MathUtils
+const { clamp, damp, smoothstep, DEG2RAD } = T.MathUtils
 
-/** Seconds of the player that words go along with her, and that they do at least before others take their place. */
-const HOLDS = { trick: 0.6, news: 0.95 } as const
-const LEAST = 0.3
-/** The same for players who want less motion, as a factor, because for them nothing follows after that. */
+/** Seconds to read before the camera catches up, then seconds to pass a shoulder. */
+const HOLDS = { trick: 0.72, news: 0.95 } as const
+const PASS = 1.05
+/** Reduced motion trades the approach for a longer read and a short fade in place. */
 const LONGER = 1.4
-/** Seconds in which they lose the speed that they had with her, by themselves and when others need their place. */
-const LETS_GO = 0.4
-const MAKES_WAY = 0.1
-/** Metres per second at which they rise by then, so that they pass above the lens. */
-const RISES = 0.9
-/** Seconds of the player after letting go when they fade wherever they are, in which they do so, and in which they do when others need their place. */
-const LASTS = 1.2
-const FADES = 0.22
-const HURRIES = 0.1
-/** Metres from the lens between which they fade. */
-const NEAR = [1.2, 2.2] as const
-/** Seconds and metres by which they are late when she moves sideways or jumps, and how fast they turn to the lens. */
-const LAG = 0.08
-const LATEST = 0.32
-const TURNS = 14
+const FADES = 0.2
+/** Shares of the starting distance to the lens. Stay opaque until the letters have more than doubled. */
+const NEAR = 0.2
+const FADE_FROM = 0.36
+const TURN_OUT = 0.44
 /** Seconds in which a letter pops up, and between the first and the last one. */
 const POP = 0.17
 const STAGGER = 0.09
-/** Metres from the lens at which they appear. */
-const AWAY = 5.5
-/** Radians that they lean and are turned aside, so that it shows how thick they are. */
-const LEANS = 3 * DEG2RAD
-const ASIDE = -9 * DEG2RAD
-/** Radians between them and the picture at most, where the lens looks down at her or is far from upright. */
-const STANDS = 0.3
+/** The side view already shows the thickness. Turning further away from the lens exaggerates the lean. */
+const LEAN = calm ? 0 : 3 * DEG2RAD
+const TILT = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), LEAN)
+const RISE = Math.sin(LEAN)
 /** Layers that make them thick, and em from the first to the last one and around a letter. */
 const LAYERS = 7
 const THICK = 0.36
@@ -47,36 +34,32 @@ const LINES = 4
 /** Height of a letter, and the gap between two lines, in em. */
 const TALL = 0.7
 const GAP = 0.27
-/** Size of news, of a trick that comes at the same time, and of the small print, in em. */
+/** Size of news and of the small print, in em. */
 const LARGE = 1.25
-const LESS = 0.85
 const SMALL = 0.62
 /** Size of everything in a chill ride, and how much of the dark around the letters is left there. */
 const QUIET = 0.72
 const FAINT = 0.8
 
-/** Shares of the picture, from its top left corner, that they may take above her head, and the height of an em. Below that is the way ahead. */
-const OVER = {
-  upright: { left: 0.04, right: 0.96, top: 0.215, bottom: 0.335, em: 0.05 },
-  wide: { left: 0.2, right: 0.8, top: 0.075, bottom: 0.32, em: 0.08 },
-} as const
-/** The same next to her, where the camera is so close that no room is left above her. */
+/** Room at either shoulder, in shares of the picture. The score is in the top corner and the road opens out below. */
 const BESIDE = {
-  upright: { right: 0.97, top: 0.11, bottom: 0.29, em: 0.045 },
-  wide: { right: 0.95, top: 0.1, bottom: 0.44, em: 0.08 },
+  upright: { wide: 0.255, top: 0.215, bottom: 0.38, em: 0.044 },
+  wide: { wide: 0.22, top: 0.18, bottom: 0.38, em: 0.08 },
 } as const
-/** How far down the picture they may go with her there. */
-const LOWEST = 0.6
-/** Where the advice for the next move begins on a wide screen, which matters more. */
-const ADVICE = 0.165
-/** Least height of the room above her head, as a share of the picture. */
-const ROOM = 0.085
-/** Metres from her middle to the top of her head, and to where her arms end. */
+/** Vertical positions below each shoulder for consecutive tricks, measured from the top of the picture. */
+const ROWS_BELOW = [0.53, 0.735, 0.895] as const
+const MAX_HEIGHT = 0.09
+const EDGE = 0.035
+const ROAD = 0.155
+const SHOULDER = 0.265
+const ASIDE = 0.045
+const SMALLEST = 0.78
+const FOLLOW = 12
+/** The prompt sits below the score on a phone and above the words on a wide screen. */
+const ADVICE = { upright: 0.318, wide: 0.28 }
+/** Metres from her middle to her helmet and to the end of an arm. */
 const HEAD = 0.85
-const ARMS = 0.5
-/** Shares of the picture at its sides and its top that they never go into while they are with her. */
-const SIDES = 0.035
-const TOP = 0.075
+const ARMS = 0.74
 
 /** Light that shows on screen as the colours of the game, after everything that the picture goes through at an exposure of 1. */
 const PAPER = new T.Color(2.4, 1.77, 0.75)
@@ -136,17 +119,23 @@ void main() {
 type Line = { text: string; size: number; tint: T.Color }
 /** What was said about one thing, with small print that may be empty. */
 type Saying = { text: string; tint: T.Color; small: string; smallTint: T.Color; news: News | null }
-type Room = { left: number; right: number; top: number; bottom: number; em: number }
 
 const SQUARE = new T.PlaneGeometry(1, 1)
-const TILT = new T.Quaternion().setFromEuler(new T.Euler(0, calm ? 0 : ASIDE, calm ? 0 : LEANS, 'YXZ'))
 
-/** Everything that was said at the same time: news first, then tricks, and the small print of all in the last line. */
-export function together(sayings: readonly Saying[]): readonly Line[] {
-  const news = sayings.filter(saying => saying.news), tricks = sayings.filter(saying => !saying.news), all = [...news, ...tricks].slice(0, LINES - 1)
-  const small = [...tricks, ...news].map(saying => saying.small).filter(text => text).join(' ')
-  const lines = all.map(({ text, tint, news: rare }) => ({ text, tint, size: rare ? LARGE : news.length ? LESS : 1 }))
-  return small ? [...lines, { text: small, tint: all.length > 1 ? PAPER : all[0].smallTint, size: SMALL }] : lines
+type Layout = { lines: readonly Line[]; wide: number; high: number; widest: number; scale: number }
+
+function measure(lines: readonly Line[], lettering: Lettering, room: { wide: number; high: number }): Layout {
+  let wide = 0, high = 0, widest = 0
+  for (let i = 0; i < lines.length; i++) {
+    const { text, size } = lines[i]
+    const width = lettering.wide(text) * size
+    if (width > wide) {
+      wide = width
+      widest = i
+    }
+    high += size * (TALL + (i ? GAP : 0))
+  }
+  return { lines, wide, high, widest, scale: Math.min(1, room.wide / wide, room.high / high) }
 }
 
 /** Breaks a line in two where the halves come closest to each other in width, if it has a gap. */
@@ -162,25 +151,28 @@ function broken(line: Line, lettering: Lettering): readonly Line[] {
   return best.map(text => ({ ...line, text }))
 }
 
-/** Which way is up for her, to the right in the picture, and out of it. */
-class Bearings {
-  readonly right = new T.Vector3()
-  readonly up = new T.Vector3()
-  readonly back = new T.Vector3()
-  /** How words stand that face out of the picture. */
-  readonly turn = new T.Quaternion()
-  private readonly level = new T.Vector3()
-  private readonly basis = new T.Matrix4()
+/** The plane through her shoulders facing the lens, in metres. Across is measured from the middle, down from the top. */
+class Shoulders {
+  private readonly point = new T.Vector3()
+  away = 0
+  wide = 0
+  high = 0
+  across = 0
+  helmet = 0
+  top = 0
+  bottom = 0
+  belowMeter = 0
 
-  take(upright: T.Vector3, lens: T.PerspectiveCamera): void {
-    const { right, up, back, level } = this
-    // Level in the picture, even where the lens is not as upright as she is.
-    right.setFromMatrixColumn(lens.matrixWorld, 0)
-    level.setFromMatrixColumn(lens.matrixWorld, 1)
-    up.copy(upright).addScaledVector(right, -upright.dot(right)).normalize()
-    up.lerp(level, Math.max(0, 1 - STANDS / up.angleTo(level))).normalize()
-    back.crossVectors(right, up)
-    this.turn.setFromRotationMatrix(this.basis.makeBasis(right, up, back)).multiply(TILT)
+  measure({ middle, upright }: Performer, lens: T.PerspectiveCamera, advised: boolean): void {
+    const at = this.point.copy(middle).applyMatrix4(lens.matrixWorldInverse)
+    this.away = -at.z
+    this.high = 2 * this.away / lens.projectionMatrix.elements[5]
+    this.wide = this.high * lens.aspect
+    this.across = at.x / this.wide
+    this.helmet = (1 - at.copy(middle).addScaledVector(upright, HEAD).project(lens).y) / 2
+    const phone = lens.aspect < 1, room = phone ? BESIDE.upright : BESIDE.wide
+    this.top = advised && !phone ? ADVICE.wide : room.top
+    this.bottom = advised && phone ? ADVICE.upright : room.bottom
   }
 }
 
@@ -192,22 +184,22 @@ class Sign {
   /** Seconds of the player since it appeared, and since it let go. */
   age = 0
   private gone = 0
-  /** From 1 to 0 as it goes. */
-  private show = 0
-  private yields = false
-  /** How far down the picture it may go with her. */
-  lowest = 1
-  /** Its size, in em until it appears and in metres from then on. */
-  wide = 0
-  high = 0
-  /** Where it is, seen from her: to the right, up, and back. */
-  private readonly offset = new T.Vector3()
-  private readonly late = new T.Vector3()
-  private readonly drift = new T.Vector3()
+  private holds = 0
+  readonly side: -1 | 1
+  readonly row: number
+  /** Its size in em until it appears, then in shares of the height of the picture. */
+  private wide = 0
+  private high = 0
+  private above = 0
+  private away = 0
+  private down = 0
+  private inside = 0
   private readonly places: T.InstancedBufferAttribute
   private readonly parts: T.InstancedBufferAttribute
 
-  constructor() {
+  constructor(side: -1 | 1, row: number) {
+    this.side = side
+    this.row = row
     const geometry = new T.InstancedBufferGeometry(), count = MOST * (LAYERS + 1)
     geometry.index = SQUARE.index
     geometry.setAttribute('position', SQUARE.getAttribute('position'))
@@ -226,23 +218,21 @@ class Sign {
     this.mesh.visible = this.mesh.frustumCulled = false
   }
 
-  /** The share of her speed, in metres per second, that it still has. */
-  share(speed: number): number {
-    return this.attached ? 1 : clamp(this.drift.length() / Math.max(speed, 1), 0, 1)
-  }
+  /** How much to protect the letters from the blur of things rushing past. */
+  share = 0
 
   clear(): void {
     this.attached = this.mesh.visible = false
   }
 
   /** Writes the lines, as large as they fit into a room of some em. Returns how large that is, as a share of the size they should have. */
-  write(lines: readonly Line[], lettering: Lettering, room: { wide: number; high: number }): number {
-    const measure = (lines: readonly Line[]) => {
-      const wide = Math.max(...lines.map(({ text, size }) => lettering.wide(text) * size)), high = lines.reduce((sum, { size }, i) => sum + size * (TALL + (i ? GAP : 0)), 0)
-      return { lines, wide, high, scale: Math.min(1, room.wide / wide, room.high / high) }
+  private write(lines: readonly Line[], lettering: Lettering, room: { wide: number; high: number }): number {
+    let best = measure(lines, lettering, room)
+    const { widest } = best
+    if (lines.length < LINES && best.scale < 1 && lines[widest].text.includes(' ')) {
+      const split = measure([...lines.slice(0, widest), ...broken(lines[widest], lettering), ...lines.slice(widest + 1)], lettering, room)
+      if (split.scale > best.scale * 1.12) best = split
     }
-    const whole = measure(lines), split = lines.length < LINES ? measure([...broken(lines[0], lettering), ...lines.slice(1)]) : whole
-    const best = split.scale > whole.scale * 1.12 ? split : whole
     this.wide = best.wide
     this.high = best.high
     this.fill(best.lines, best.lines.map(({ text }) => lettering.lay(text)))
@@ -271,62 +261,75 @@ class Sign {
     this.mesh.geometry.instanceCount = count * (LAYERS + 1)
   }
 
-  /** Appears at a place seen from her. `em` is the size of what was written, in metres. */
-  appear(offset: T.Vector3, em: number, lowest: number, dark: number): void {
+  appear({ text, tint, small, smallTint, news }: Saying, lettering: Lettering, aspect: number, chill: boolean): void {
+    const lines = [{ text, tint, size: news ? LARGE : 1 }]
+    if (small) lines.push({ text: small, tint: smallTint, size: SMALL })
+    const room = aspect < 1 ? BESIDE.upright : BESIDE.wide, em = room.em * (chill ? QUIET : 1)
+    const size = em * this.write(lines, lettering, { wide: room.wide * aspect / em, high: MAX_HEIGHT / em })
+    this.wide *= size
+    this.high *= size
+    // The tilted corner rises above the cap line. Leave another outline for the initial pop.
+    this.above = (this.high + this.wide * RISE) / 2 + 2 * OUTLINE * size * lines[0].size
     const { uniforms } = this.mesh.material
-    this.offset.copy(offset)
-    this.lowest = lowest
-    this.wide *= em
-    this.high *= em
-    uniforms.uEm.value = em
-    uniforms.uDark.value = dark
+    uniforms.uEm.value = size
+    uniforms.uDark.value = chill ? FAINT : 1
     this.age = this.gone = 0
-    this.show = 1
+    this.holds = (news ? HOLDS.news : HOLDS.trick) * (calm ? LONGER : 1)
+    this.share = 1
     this.attached = this.mesh.visible = true
-    this.yields = false
-    this.late.set(0, 0, 0)
   }
 
-  /** She goes on without it. It hurries if others need its place. */
-  letGo(speed: T.Vector3, up: T.Vector3, yields: boolean): void {
-    // Players who want less motion see it fade above her instead.
-    this.yields ||= yields || calm
-    if (!this.attached || calm) return
-    this.attached = false
-    // It does not fall with her, because that would take it into the way ahead.
-    this.drift.copy(speed).addScaledVector(up, -Math.min(0, speed.dot(up)))
+  /** On a bend or in a landing she may move into the space it started in. Give her room without crossing the road. */
+  private follow(frame: Shoulders, lens: T.PerspectiveCamera, passed: number): void {
+    const { wide, high, across, helmet, top, bottom } = frame
+    const inner = Math.max(ROAD, this.side * across + ARMS / wide)
+    const room = 0.5 - EDGE - inner
+    const width = this.wide / lens.aspect
+    const fit = clamp(room / width, SMALLEST, 1)
+    const half = width * fit / 2
+    const x = Math.min(0.5 - EDGE - half, Math.max(SHOULDER, inner + half))
+    const below = room < width * SMALLEST ? Math.min(bottom, helmet) : bottom
+    const down = this.row ? ROWS_BELOW[this.row - 1] : Math.max(top + this.high * fit / 2, Math.min(helmet, below - this.high * fit / 2))
+    this.down = this.age ? damp(this.down, down, FOLLOW, passed) : down
+    this.inside = x - half
+    this.away = frame.away
+    this.mesh.scale.setScalar(high * fit)
+    this.place(lens, x * wide, high, this.away, frame.belowMeter)
   }
 
-  /** Goes along with her, a little late when she moves aside or jumps, and never out of the picture. */
-  follow(from: T.Vector3, { right, up, back, turn }: Bearings, moved: T.Vector3, lens: T.PerspectiveCamera, passed: number): void {
-    const { offset, late, mesh: { position, quaternion } } = this
-    late.addScaledVector(right, -moved.dot(right)).addScaledVector(up, -moved.dot(up)).multiplyScalar(Math.exp(-passed / LAG)).clampLength(0, this.age ? LATEST : 0)
-    position.copy(from).addScaledVector(right, offset.x).addScaledVector(up, offset.y).addScaledVector(back, offset.z).add(late).applyMatrix4(lens.matrixWorldInverse)
-    // Where the camera comes closer it looks no larger, because that is for when she leaves it behind.
-    const size = Math.min(1, -position.z / AWAY), high = -position.z * Math.tan(lens.fov / 2 * DEG2RAD), half = this.high * size / 2
-    const aside = Math.max(0, high * lens.aspect * (1 - 2 * SIDES) - this.wide * size / 2)
-    this.mesh.scale.setScalar(size)
-    position.x = clamp(position.x, -aside, aside)
-    position.y = Math.min(Math.max(position.y, high * (1 - 2 * this.lowest) + half), high * (1 - 2 * TOP) - half)
-    position.applyMatrix4(lens.matrixWorld)
-    if (this.age) quaternion.slerp(turn, 1 - Math.exp(-TURNS * passed))
-    else quaternion.copy(turn)
+  private place(lens: T.PerspectiveCamera, x: number, high: number, away: number, belowMeter: number): void {
+    // As it nears the lens the same letter occupies more of the screen. Protect its top edge, not its centre.
+    const down = belowMeter && this.side < 0 && !this.row ? Math.max(this.down, belowMeter + this.above * this.mesh.scale.y / high) : this.down
+    this.mesh.position.set(this.side * x, (0.5 - down) * high, -away).applyMatrix4(lens.matrixWorld)
   }
 
-  /** `dt` are the seconds that pass in the world, and `passed` those of the player. */
-  update(up: T.Vector3, lens: T.PerspectiveCamera, exposure: number, dt: number, passed: number): void {
-    const { mesh, drift } = this, { uniforms } = mesh.material
+  /** Keep its physical size and bring it nearer. Its inner edge follows a ray beside the rider, even as the lens rolls. */
+  private pass(lens: T.PerspectiveCamera, belowMeter: number): number {
+    const t = this.gone / PASS
+    const distance = 1 - (1 - NEAR) * t * t * (2 - t)
+    const away = this.away * distance
+    const high = 2 * away / lens.projectionMatrix.elements[5]
+    const out = 1 - smoothstep(distance, NEAR, TURN_OUT)
+    const inside = this.inside + (0.5 - this.inside) * out
+    const x = inside * high * lens.aspect + this.wide * this.mesh.scale.x / 2
+    this.place(lens, x, high, away, belowMeter)
+    this.share = distance
+    return smoothstep(distance, NEAR, FADE_FROM)
+  }
+
+  /** A trick's clock belongs to it alone. Reading uses player time and the pass slows with the world. */
+  update(frame: Shoulders, lens: T.PerspectiveCamera, held: boolean, exposure: number, dt: number, passed: number): void {
+    const { mesh } = this, { uniforms } = mesh.material
+    if (!held && this.age >= this.holds) this.attached = false
     if (!this.attached) {
-      mesh.position.addScaledVector(drift, dt).addScaledVector(up, RISES * dt)
-      drift.multiplyScalar(Math.exp(-dt / (this.yields ? MAKES_WAY : LETS_GO)))
-      this.gone += passed
+      this.gone += calm ? passed : dt
+      if (this.gone >= (calm ? FADES : PASS)) return this.clear()
     }
-    if (this.yields || this.gone > LASTS) this.show -= passed / (this.yields && !calm ? HURRIES : FADES)
-    const away = -mesh.position.clone().applyMatrix4(lens.matrixWorldInverse).z
-    uniforms.uShow.value = Math.min(this.show, smoothstep(away, ...NEAR))
+    if (this.attached || calm) this.follow(frame, lens, passed)
+    mesh.quaternion.copy(lens.quaternion).multiply(TILT)
+    uniforms.uShow.value = this.attached ? 1 : calm ? 1 - this.gone / FADES : this.pass(lens, frame.belowMeter)
     uniforms.uAge.value = this.age
     uniforms.uExposure.value = exposure
-    if (this.show <= 0 || away < NEAR[0]) this.clear()
     this.age += passed
   }
 }
@@ -338,19 +341,13 @@ export class Words implements Commentary {
   readonly spot = new T.Vector4()
   /** Whether there is advice on screen, which needs its place. */
   advised = false
+  belowMeter = 0
   private readonly lettering: Lettering
-  /** The first one is the last that appeared. */
-  private readonly signs = [new Sign(), new Sign(), new Sign()]
-  /** Seconds for which that one goes along, and whether it belongs to a trick for which time stands still. */
-  private holds = 0
-  private marvel = false
+  /** A flip, a timed trick, a combo and an ultimate can coincide. Allow two such groups before queuing. */
+  private readonly signs = Array.from({ length: 2 * (1 + ROWS_BELOW.length) }, (_, i) => new Sign(i % 2 ? -1 : 1, Math.floor(i / 2)))
+  private last: Sign | null = null
   private readonly waiting: Saying[] = []
-  private readonly bearings = new Bearings()
-  /** Where she was in the last picture, in the world and along the course, how far she has come since, and how fast she is. */
-  private readonly before = new T.Vector3()
-  private x = 0
-  private readonly moved = new T.Vector3()
-  private readonly speed = new T.Vector3()
+  private readonly frame = new Shoulders()
 
   constructor(lettering: Lettering) {
     this.lettering = lettering
@@ -368,6 +365,8 @@ export class Words implements Commentary {
 
   reset(): void {
     this.waiting.length = 0
+    this.last = null
+    this.spot.w = 0
     for (const sign of this.signs) sign.clear()
   }
 
@@ -392,56 +391,36 @@ export class Words implements Commentary {
   }
 
   /** `held` is whether time stands still for a trick of hers. `dt` are the seconds that pass in the world, and `passed` those of the player. */
-  update(run: Run, { middle, upright }: Performer, lens: T.PerspectiveCamera, held: boolean, exposure: number, dt: number, passed: number): void {
-    const { signs, waiting, moved, speed, bearings } = this
-    bearings.take(upright, lens)
-    moved.subVectors(middle, this.before)
-    this.before.copy(middle)
-    // Measured by the way and not by the time, which may have slowed down since the last picture.
-    if (Math.abs(run.x - this.x) > 1e-3) speed.copy(moved).multiplyScalar(run.speed / (run.x - this.x))
-    this.x = run.x
-    if (run.crash) waiting.length = 0
-    else if (waiting.length && !(signs[0].attached && (signs[0].age < LEAST || held && this.marvel))) this.next(run, middle, lens)
-    const [last] = signs, { position } = last.mesh, crowded = this.crowded(lens) && last.lowest > ADVICE
-    if (last.attached && (run.crash || !held && last.age > (crowded ? LEAST : this.holds))) last.letGo(speed, upright, crowded)
-    for (const sign of signs) {
-      if (!sign.mesh.visible) continue
-      if (sign.attached) sign.follow(middle, bearings, moved, lens, passed)
-      sign.update(upright, lens, exposure, dt, passed)
+  update(run: Run, her: Performer, lens: T.PerspectiveCamera, held: boolean, exposure: number, dt: number, passed: number): void {
+    const { waiting, frame, signs } = this
+    if (!waiting.length && !this.visible) return
+    frame.measure(her, lens, this.advised)
+    frame.belowMeter = lens.aspect < 1 && !run.chill ? this.belowMeter : 0
+    // A burst beyond the available space waits its turn. Never take a name off the screen to make room.
+    while (waiting.length) {
+      const sign = this.free()
+      if (!sign) break
+      sign.appear(waiting.shift()!, this.lettering, lens.aspect, run.chill)
+      this.last = sign
     }
-    this.spot.set(position.x, position.y, position.z, last.mesh.visible ? last.share(speed.length()) : 0)
+    for (const sign of signs) {
+      if (sign.mesh.visible) sign.update(frame, lens, held, exposure, dt, passed)
+    }
+    if (this.last?.mesh.visible) {
+      const { position } = this.last.mesh
+      this.spot.set(position.x, position.y, position.z, this.last.share)
+    } else this.spot.w = 0
   }
 
-  /** Shows what waits, all at once. The one before makes way for it. */
-  private next(run: Run, her: T.Vector3, lens: T.PerspectiveCamera): void {
-    const { signs, waiting, bearings: { right, up, back } } = this
-    for (const sign of signs) if (sign.mesh.visible) sign.letGo(this.speed, up, true)
-    const sign = signs.pop()!
-    signs.unshift(sign)
-    for (const [order, { mesh }] of signs.entries()) mesh.renderOrder = -order
-    const { room, beside, lowest } = this.room(her, lens), high = 2 * AWAY * Math.tan(lens.fov / 2 * DEG2RAD), wide = high * lens.aspect, em = room.em * high * (run.chill ? QUIET : 1)
-    const size = em * sign.write(together(waiting), this.lettering, { wide: (room.right - room.left) * wide / em, high: (room.bottom - room.top) * high / em })
-    this.holds = (waiting.some(({ news }) => news) ? HOLDS.news : HOLDS.trick) * (calm ? LONGER : 1)
-    this.marvel = waiting.some(({ news }) => news === 'ultimate')
-    waiting.length = 0
-    // Right above her, or right next to her, as far as the room allows.
-    const spot = her.clone().project(lens), half = sign.wide * size / wide / 2, x = beside ? room.left + half : lerp((1 + spot.x) / 2, 0.5, 0.4)
-    const y = beside ? (room.top + room.bottom) / 2 : room.bottom - sign.high * size / high / 2
-    const at = new T.Vector3((clamp(x, room.left + half, room.right - half) - 0.5) * wide, (0.5 - y) * high, -AWAY).applyMatrix4(lens.matrixWorld).sub(her)
-    sign.appear(new T.Vector3(at.dot(right), at.dot(up), at.dot(back)), size, lowest, run.chill ? FAINT : 1)
-  }
-
-  /** Whether advice stands where they would be. On an upright screen it is further down. */
-  private crowded(lens: T.PerspectiveCamera): boolean {
-    return this.advised && lens.aspect >= 1
-  }
-
-  /** Where in the picture there is room for them right now. */
-  private room(her: T.Vector3, lens: T.PerspectiveCamera): { room: Room; beside: boolean; lowest: number } {
-    const { up, right } = this.bearings, shape = lens.aspect < 1 ? 'upright' : 'wide', over = OVER[shape]
-    const lowest = this.crowded(lens) ? ADVICE : over.bottom, bottom = Math.min(lowest, (1 - her.clone().addScaledVector(up, HEAD).project(lens).y) / 2)
-    if (bottom - over.top >= ROOM) return { room: { ...over, bottom }, beside: false, lowest }
-    const left = (1 + her.clone().addScaledVector(right, ARMS).project(lens).x) / 2
-    return { room: { ...BESIDE[shape], left: Math.min(left, 0.6) }, beside: true, lowest: LOWEST }
+  private free(): Sign | undefined {
+    const { frame, last } = this
+    const side = (last?.mesh.visible ? last.side > 0 : frame.across > ASIDE) ? -1 : 1
+    let other: Sign | undefined
+    for (const sign of this.signs) {
+      if (sign.mesh.visible) continue
+      if (sign.side === side) return sign
+      other ??= sign
+    }
+    return other
   }
 }
