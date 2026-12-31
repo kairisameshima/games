@@ -41,7 +41,7 @@ export const LEAPS: readonly ((time: number) => Pose)[] = [
   // She just runs on through the air.
   time => {
     const out = sprint(0.32 + 1.7 * time, 11, 1)
-    return { ...out, hipPitch: out.hipPitch - 14, spinePitch: out.spinePitch - 4, headPitch: out.headPitch + 10, footYL: out.footYL + 0.08, footYR: out.footYR + 0.08, outL: out.outL + 16, outR: out.outR + 16 }
+    return { ...out, hipPitch: out.hipPitch - 8, spinePitch: out.spinePitch - 4, headPitch: out.headPitch + 6, footYL: out.footYL + 0.03, footYR: out.footYR + 0.03, outL: out.outL + 16, outR: out.outR + 16 }
   },
   // Knees up to her chest like a cat, arms ahead for the landing.
   held({
