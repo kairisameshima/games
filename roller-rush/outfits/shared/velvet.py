@@ -6,7 +6,7 @@ import garments as tailor
 import parts
 import rig
 from dressing import sewn_to
-from outfits.shared.frills import on_cone
+from outfits.shared.frills import on_cone, ruffle
 from outfits.shared.suits import straps, top_edges
 from outfits.shared.uniform import skirt_cone
 from sew import settle_waist
@@ -58,6 +58,16 @@ def transparent(obj: bpy.types.Object) -> bpy.types.Object:
     values = np.ones(len(obj.data.vertices), dtype=np.float32)
     obj.data.attributes.new('sheer', 'FLOAT', 'POINT').data.foreach_set('value', values)
     return obj
+
+
+def hip_frill(length: float) -> list[bpy.types.Object]:
+    body = bpy.data.objects['body']
+    belt = tailor.belt(body, width=0.019, ease=0.010)
+    lower = min(tailor.loops(belt), key=lambda ring: ring[:, 2].mean())
+    pieces = sewn_to(body, [belt, *ruffle(lower, -tailor.UP, length, 0.014, 32)])
+    for piece in pieces:
+        settle_waist(piece)
+    return pieces
 
 
 def mini(hem: float, flare: float, waist: float = tailor.SKIRT_TOP, room: float = 0.006) -> tailor.Cone:
