@@ -284,6 +284,11 @@ export class Strands {
     this.skirt = { chains: skirt, ties: seams, bunch: 0.6, stretch: 1.5 }
     this.thighs = skirt.length ? solids(THIGHS) : []
     this.legs = skirt.length ? [...this.thighs, ...solids(LEGS)] : []
+    // Follow the fitted seat with the rear contacts only. The shared thigh
+    // capsules still support the front of the skirt at the original pivots.
+    if (rig.has('briefL')) {
+      for (const solid of this.legs) if (solid.joint === 'hips') solid.offset = solid.offset.clone().setZ(0.024)
+    }
     // A wide, flared hem only yields at the point of contact. Pulling the
     // whole supporting chain inward would collapse the flare onto the leg.
     const waist = rig.rest('hips')

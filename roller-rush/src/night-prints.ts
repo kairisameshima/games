@@ -278,6 +278,7 @@ export const nightPrints = {
     },
   },
   silkmoth: {
+    tBack: { original: [0x5726af, 0xa8fff0, 0x26134c, 0xd7bdff], alternate: [0xb92761, 0xffdfb0, 0x531233, 0xff9a88] },
     briefs: {
       finish: 'satin', original: [0x251952, 0x6e52ad, 0x9676d8, 0xb7ffec], alternate: [0x912957, 0xe47178, 0xffae87, 0xfff3c2],
       paint(p) {

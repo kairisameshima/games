@@ -12,7 +12,7 @@ import { Rig, SIDES } from './rig.ts'
 import { SeatFit, seatCuts } from './seat-fit.ts'
 import type * as SkateShop from './skate-shop.ts'
 import type { Ride, RideModel } from './skateboard.ts'
-import { SkirtFit } from './skirt-fit.ts'
+import { fitWaist, SkirtFit } from './skirt-fit.ts'
 
 const WEAVE_TILE = 0.06
 const SEQUIN = 0.008
@@ -167,7 +167,7 @@ export class Skater {
       if (!(node instanceof T.SkinnedMesh) || node === fit?.underlayer.shorts) return
       const kind = (node.material as T.Material).name
       node.material = materials[kind]
-      if (fit && (kind === 'cloth' || kind === 'gear' || kind === 'shell')) fitSkirt(node.geometry)
+      if (fit && (kind === 'cloth' || kind === 'gear' || kind === 'shell')) fitWaist(node.geometry)
       // The diving boots also have fabric straps. Knitted leg warmers on other outfits stay on the shin.
       if (shop) {
         if (kind === 'gear' || kind === 'cloth' && (outfit.base ?? outfit.id) === 'diver') shop.removeSkates(node)
@@ -388,38 +388,6 @@ function skinMaterial(uniforms: Textures, head: boolean, fit?: HipFit): T.Materi
       }`,
     lighting: skinLighting,
   })
-}
-
-// The fabric between the waistband and the first swinging row cannot dodge
-// the fitted seat. Allow for the widest cut before skinning the skirt and trim.
-const SKIRT_BOTTOM = 0.815, SKIRT_TOP = 1.157, SKIRT_WIDTH = 5
-
-function skirtRoom(x: number, y: number, z: number): number {
-  const smooth = T.MathUtils.smoothstep
-  const height = smooth(y, SKIRT_BOTTOM, 1.025) * (1 - smooth(y, 1.054, SKIRT_TOP))
-  const around = smooth(z, -0.070, 0.032) * (1 - smooth(Math.abs(x), 0.100, 0.236))
-  return 0.021 * height * around
-}
-
-function fitSkirt(geometry: T.BufferGeometry): void {
-  const { position, normal, fitIndex } = geometry.attributes
-  const n = new T.Vector3(), jacobian = new T.Matrix3()
-  const h = 0.0005
-  for (let i = 0; i < position.count; i++) {
-    const y = position.getY(i)
-    if (y <= SKIRT_BOTTOM || y >= SKIRT_TOP || fitIndex?.getX(i)) continue
-    const x = position.getX(i), z = position.getZ(i), room = skirtRoom(x, y, z)
-    if (!room) continue
-    const width = 1 + SKIRT_WIDTH * room, side = SKIRT_WIDTH * x
-    position.setXYZ(i, x * width, y, z + room)
-    // Preserve the authored normal splits at pleats and trim.
-    const dx = (skirtRoom(x + h, y, z) - skirtRoom(x - h, y, z)) / (2 * h)
-    const dy = (skirtRoom(x, y + h, z) - skirtRoom(x, y - h, z)) / (2 * h)
-    const dz = (skirtRoom(x, y, z + h) - skirtRoom(x, y, z - h)) / (2 * h)
-    jacobian.set(width + side * dx, side * dy, side * dz, 0, 1, 0, dx, dy, 1 + dz)
-    n.fromBufferAttribute(normal, i).applyNormalMatrix(jacobian.invert().transpose())
-    normal.setXYZ(i, n.x, n.y, n.z)
-  }
 }
 
 // Evaluate the narrow straps per fragment too. On the phone mesh a triangle

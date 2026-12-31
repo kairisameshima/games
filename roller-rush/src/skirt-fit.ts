@@ -1,6 +1,38 @@
 import * as T from 'three'
 import { SIDES, type Rig } from './rig.ts'
 
+const SKIRT_BOTTOM = 0.815, SKIRT_TOP = 1.157, SKIRT_WIDTH = 5
+
+function skirtRoom(x: number, y: number, z: number): number {
+  const smooth = T.MathUtils.smoothstep
+  const height = smooth(y, SKIRT_BOTTOM, 1.025) * (1 - smooth(y, 1.054, SKIRT_TOP))
+  const around = smooth(z, -0.070, 0.032) * (1 - smooth(Math.abs(x), 0.100, 0.236))
+  return 0.021 * height * around
+}
+
+/** The fabric between the waistband and the first swinging row cannot dodge
+ * the fitted seat. Fit it and its trim once, before skinning, for all cuts. */
+export function fitWaist(geometry: T.BufferGeometry): void {
+  const { position, normal, fitIndex } = geometry.attributes
+  const n = new T.Vector3(), jacobian = new T.Matrix3()
+  const h = 0.0005
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i)
+    if (y <= SKIRT_BOTTOM || y >= SKIRT_TOP || fitIndex?.getX(i)) continue
+    const x = position.getX(i), z = position.getZ(i), room = skirtRoom(x, y, z)
+    if (!room) continue
+    const width = 1 + SKIRT_WIDTH * room, side = SKIRT_WIDTH * x
+    position.setXYZ(i, x * width, y, z + room)
+    // Preserve the authored normal splits at pleats and trim.
+    const dx = (skirtRoom(x + h, y, z) - skirtRoom(x - h, y, z)) / (2 * h)
+    const dy = (skirtRoom(x, y + h, z) - skirtRoom(x, y - h, z)) / (2 * h)
+    const dz = (skirtRoom(x, y, z + h) - skirtRoom(x, y, z - h)) / (2 * h)
+    jacobian.set(width + side * dx, side * dy, side * dz, 0, 1, 0, dx, dy, 1 + dz)
+    n.fromBufferAttribute(normal, i).applyNormalMatrix(jacobian.invert().transpose())
+    normal.setXYZ(i, n.x, n.y, n.z)
+  }
+}
+
 /** `room` gathers the moving chains. `radius` also covers trim between them. */
 export function sleeves() {
   return SIDES.flatMap(side => {
@@ -8,7 +40,7 @@ export function sleeves() {
       joint: joint + side, end: end + side, thumb, room, radius,
       from: new T.Vector3(), along: new T.Vector3(), inside: new T.Vector3(), inverseLengthSq: 0,
     })
-    return [part('arm', 'fore', 0.088, 0.086), part('fore', 'hand', 0.073, 0.08), part('hand', 'middleTip', 0.085, 0.092, `thumbTip${side}`)]
+    return [part('arm', 'fore', 0.088, 0.086), part('fore', 'hand', 0.073, 0.088), part('hand', 'middleTip', 0.085, 0.092, `thumbTip${side}`)]
   })
 }
 
@@ -38,20 +70,26 @@ export function placeSleeves(parts: ReturnType<typeof sleeves>, rig: Rig, facing
  * fades each support out when the leg hangs straight down. */
 export class LegSupport {
   readonly thigh = new T.Vector4()
+  readonly train = new T.Vector4()
   readonly shin = new T.Vector4()
   readonly across = new T.Vector3()
   private readonly axis = new T.Vector3()
   private readonly normal = new T.Vector3()
 
-  place(waist: T.Vector3, up: T.Vector3, hip: T.Vector3, knee: T.Vector3, ankle: T.Vector3): void {
+  place(waist: T.Vector3, up: T.Vector3, back: T.Vector3, hip: T.Vector3, knee: T.Vector3, ankle: T.Vector3): void {
     const { axis, normal, across } = this
     axis.subVectors(knee, hip).normalize()
     const lift = T.MathUtils.smoothstep(axis.dot(up), -0.85, -0.63)
+    const sweep = T.MathUtils.smoothstep(axis.dot(back), -0.1, 0.2)
     normal.copy(up).addScaledVector(axis, -0.62).normalize()
     this.thigh.set(normal.x, normal.y, normal.z, lift)
 
     axis.subVectors(ankle, knee)
     const fold = T.MathUtils.smoothstep(axis.dot(up) / axis.length(), -0.77, -0.4)
+    // A long train can catch the back of a folding knee before the thigh
+    // lifts. Carry it out and up, handing off as the thigh takes its weight.
+    normal.addVectors(up, back).multiplyScalar(Math.SQRT1_2)
+    this.train.set(normal.x, normal.y, normal.z, (1 - lift) * fold * sweep)
     normal.subVectors(waist, knee).addScaledVector(up, 0.14)
     normal.addScaledVector(axis, -T.MathUtils.clamp(normal.dot(axis) / axis.lengthSq(), 0, 1))
     normal.normalize().add(up).normalize()
@@ -74,6 +112,7 @@ const contact = /* glsl */`
   uniform vec3 uInside[6];
   uniform vec3 uLegJoint[6];
   uniform vec4 uThighLift[2];
+  uniform vec4 uTrainLift[2];
   uniform vec4 uShinFold[2];
   uniform vec3 uShinAcross[2];
 
@@ -104,7 +143,7 @@ const contact = /* glsl */`
     return clearLeg(p, offset, radius);
   }
 
-  vec3 drapeLegs(vec3 p, float freedom) {
+  vec3 drapeLegs(vec3 p, float freedom, float rear) {
     // Gather both returning shins first so the thighs can support the result.
     for (int i = 0; i < 2; ++i) {
       vec3 knee = uLegJoint[3*i+1], ankle = uLegJoint[3*i+2];
@@ -118,7 +157,13 @@ const contact = /* glsl */`
       vec3 hip = uLegJoint[3*i], knee = uLegJoint[3*i+1];
       vec4 offset = legOffset(p, hip, knee);
       float radius = mix(0.11, 0.096, smoothstep(0.18, 0.92, offset.w));
-      p = supportPanel(p, hip, knee, offset.xyz, offset.xyz, uThighLift[i], radius, freedom);
+      vec4 lift = uThighLift[i];
+      float carry = rear * uTrainLift[i].w;
+      if (carry > 0.0) {
+        lift.xyz = normalize(mix(lift.xyz, uTrainLift[i].xyz, carry));
+        lift.w += carry;
+      }
+      p = supportPanel(p, hip, knee, offset.xyz, offset.xyz, lift, radius, freedom);
     }
     return p;
   }
@@ -165,6 +210,8 @@ const contact = /* glsl */`
   vec3 fitPanel(vec3 p) {
     // Keep the sewn edge stable. A short tutu still has a free outer rim.
     float freedom = max(1.0 - 0.8 * smoothstep(0.76, 0.94, position.y), smoothstep(0.28, 0.37, length(position.xz)));
+    // Only the free fabric behind the legs follows a backward knee sweep.
+    float rear = smoothstep(0.0, 0.08, position.z) * (1.0 - smoothstep(0.78, 0.88, position.y));
     // Gather a long train earlier so lifting it cannot catch the fingertips.
     float train = 1.0 - smoothstep(0.6, 0.87, position.y);
     float edge = mix(0.083, 0.22, train);
@@ -181,7 +228,7 @@ const contact = /* glsl */`
         float weight = 1.0 - smoothstep(radius, radius + edge, across);
         p += uInside[i] * (weight * (radius - depth));
       }
-      p = drapeLegs(p, freedom);
+      p = drapeLegs(p, freedom, rear);
       if (all(equal(start, p))) break;
     }
     return p;
@@ -195,6 +242,7 @@ export class SkirtFit {
     hip: `thigh${side}`, knee: `shin${side}`, ankle: `foot${side}`, support: new LegSupport(),
   }))
   private readonly up = new T.Vector3()
+  private readonly back = new T.Vector3()
   private readonly starts = new Float32Array(6 * 4)
   private readonly spans = new Float32Array(6 * 4)
   private readonly joints = new Float32Array(6 * 3)
@@ -233,6 +281,7 @@ export class SkirtFit {
       shader.uniforms.uInside = { value: this.parts.map(part => part.inside) }
       shader.uniforms.uLegJoint = { value: this.joints }
       shader.uniforms.uThighLift = { value: this.legs.map(leg => leg.support.thigh) }
+      shader.uniforms.uTrainLift = { value: this.legs.map(leg => leg.support.train) }
       shader.uniforms.uShinFold = { value: this.legs.map(leg => leg.support.shin) }
       shader.uniforms.uShinAcross = { value: this.legs.map(leg => leg.support.across) }
       shader.vertexShader = contact + shader.vertexShader.replace('#include <project_vertex>', `
@@ -253,14 +302,16 @@ export class SkirtFit {
       along.toArray(this.spans, 4 * i)
       this.spans[4 * i + 3] = inverseLengthSq
     }
-    this.up.set(0, 1, 0).applyQuaternion(rig.turn('hips'))
+    const turn = rig.turn('hips')
+    this.up.set(0, 1, 0).applyQuaternion(turn)
+    this.back.set(0, 0, 1).applyQuaternion(turn)
     for (let i = 0; i < this.legs.length; i++) {
       const leg = this.legs[i]
       const hip = rig.position(leg.hip), knee = rig.position(leg.knee), ankle = rig.position(leg.ankle)
       hip.toArray(this.joints, 9 * i)
       knee.toArray(this.joints, 9 * i + 3)
       ankle.toArray(this.joints, 9 * i + 6)
-      leg.support.place(this.waist, this.up, hip, knee, ankle)
+      leg.support.place(this.waist, this.up, this.back, hip, knee, ankle)
     }
   }
 
