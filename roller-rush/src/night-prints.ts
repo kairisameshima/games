@@ -231,4 +231,40 @@ export const nightPrints = {
       },
     },
   },
+  campusnight: {
+    briefs: {
+      finish: 'cotton', original: [0x24172c, 0x842042, 0x3a1930, 0xffce79], alternate: [0x132c35, 0x14735f, 0x173944, 0xffdb91],
+      paint(p) {
+        p.repeat(36, 40, diamond, true)
+        p.band(TAPE, 0, 16)
+        p.band(THREAD, 11, 1.5)
+      },
+    },
+    vCut: {
+      finish: 'sport', edge: 'double', original: [0x47172e, 0x9a244b, 0x1e1526, 0xffcc72], alternate: [0x154144, 0x158273, 0x0c2233, 0xffdb91],
+      paint(p) {
+        p.band(INK, 4, 11)
+        for (let x = -160; x <= 160; x += 32) p.at(x, 11, 0.72, diamond)
+        p.band(THREAD, 19, 1.5)
+      },
+    },
+  },
+  serafukunight: {
+    briefs: {
+      finish: 'sport', original: [0x161540, 0x4645b7, 0x82efff, 0xffe495], alternate: [0x381637, 0xa7204b, 0xff9160, 0xffdd89],
+      paint(p) {
+        for (let y = 9; y < 80; y += 16) p.stroke(INK, 3, `M-180 ${y}q30 -14 60 0t60 0t60 0t60 0t60 0t60 0`)
+        p.band(TAPE, 5, 3)
+        p.at(0, 37, 1.35, crescent, -0.45)
+      },
+    },
+    vCut: {
+      finish: 'sport', edge: 'double', original: [0x18205a, 0x4546ba, 0x66dcf5, 0xffe495], alternate: [0x581634, 0xb31835, 0xff945a, 0xffdd89],
+      paint(p) {
+        p.band(INK, 4, 12)
+        p.band(TAPE, 14, 3)
+        for (let x = -144; x <= 144; x += 36) p.at(x, 10, 0.48, star)
+      },
+    },
+  },
 } satisfies Partial<Record<BaseId, Design>>

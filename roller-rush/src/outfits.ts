@@ -21,6 +21,7 @@ export type BaseId =
   | 'poodle' | 'harajuku' | 'army' | 'fire' | 'aerobics' | 'sailor' | 'alice' | 'wonder' | 'dirndl' | 'campus' | 'serafuku' | 'bloom' | 'mainstage'
   | 'disconight' | 'bloomnight' | 'midnight' | 'cowgirlnight' | 'cybernight' | 'bridenight' | 'kitsunenight' | 'idolnight' | 'gothnight'
   | 'racenight' | 'flamenconight' | 'angelnight' | 'balletnight' | 'dragonnight' | 'piratenight' | 'witchnight' | 'spynight' | 'galnight'
+  | 'campusnight' | 'serafukunight'
 
 /** An alternate shares its original's id with `-alt` after it. */
 export type OutfitId = BaseId | `${BaseId}-alt`
@@ -146,6 +147,8 @@ const NIGHT: readonly Original[] = [
   { id: 'witchnight', name: 'Hex Appeal After Dark', goal: { tally: 'hops', target: 55, task: 'Hop to 55 rails' }, dye: [0x220831, 0x702094, 0xc762ff], eyes: 0xdf8bff, wheels: 0xc478ff, sheer: true, trail: [0xa459ff, 0xffbf46] },
   { id: 'spynight', name: 'Deep Cover After Dark', goal: { tally: 'metres', target: 60_000, task: 'Skate 60 km in all' }, dye: [0x100d24, 0x2c3654, 0x336cb3], wheels: 0x57cbff, trail: [0x37beff, 0x254af9] },
   { id: 'galnight', name: 'Sugar Rush After Dark', goal: { tally: 'stars', target: 1_250, task: 'Collect 1,250 stars' }, dye: [0x673415, 0xe99356, 0xffe194], wheels: 0xff5299, hearts: true, glitters: true, trail: [0xff58af, 0xffcd45] },
+  { id: 'campusnight', name: 'Honor Roll After Dark', goal: { tally: 'perfects', target: 180, task: 'Hit 180 perfect tricks' }, dye: [0x211325, 0x63223b, 0xd86457], wheels: 0xffb747, trail: [0xffdc82, 0xf64162] },
+  { id: 'serafukunight', name: 'Serafuku After Dark', goal: { tally: 'hops', target: 90, task: 'Hop to 90 rails' }, dye: [0x110e36, 0x4238a2, 0x5de2fb], eyes: 0x71d1ff, wheels: 0x59eeff, glitters: true, trail: [0x83faff, 0x8768ff] },
 ]
 
 for (const outfit of NIGHT) outfit.afterDark = true

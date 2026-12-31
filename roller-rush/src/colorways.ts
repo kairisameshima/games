@@ -98,4 +98,6 @@ export const COLORWAYS: Record<BaseId, Colorway> = {
   witchnight: { name: 'Verdigris', goal: { tally: 'hops', target: 240, task: 'Hop to 240 rails' }, dye: [0x091c28, 0x0e604a, 0x3dd7a0], eyes: 0x2ecc91, wheels: 0x36f8b9, trail: [0x2cedbd, 0xed8949] },
   spynight: { name: 'Code Rouge', goal: { tally: 'metres', target: 200_000, task: 'Skate 200 km in all' }, dye: [0x250d18, 0x7f2136, 0xe27774], wheels: 0xff4661, trail: [0xff947e, 0xaf003a] },
   galnight: { name: 'Snow Leopard', goal: { tally: 'stars', target: 4_500, task: 'Collect 4,500 stars' }, dye: [0x34447e, 0x83bfef, 0xeaffff], wheels: 0x81f4ff, trail: [0xbaefff, 0x649aff] },
+  campusnight: { name: 'Ivy Nocturne', goal: { tally: 'perfects', target: 900, task: 'Hit 900 perfect tricks' }, dye: [0x211627, 0x824830, 0xf8ca74], wheels: 0x51ffbc, trail: [0x94ffe5, 0x04a482] },
+  serafukunight: { name: 'Lantern Tide', goal: { tally: 'hops', target: 360, task: 'Hop to 360 rails' }, dye: [0x210f29, 0x92223c, 0xff875c], eyes: 0xffbe54, wheels: 0xff9145, trail: [0xffe797, 0xff455c] },
 }

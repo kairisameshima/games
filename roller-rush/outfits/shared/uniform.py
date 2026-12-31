@@ -5,7 +5,8 @@ import garments as tailor
 import gear
 import parts
 import rig
-from dressing import sewn_to
+from dressing import Clothes, handwear, sewn_to
+from outfits.shared.bodice import ankle_sock, close_waist
 from outfits.shared.suits import HIP_Z, leg_line
 from sew import hold_waist, join_thighs, remove_skin
 
@@ -177,6 +178,35 @@ def covered_briefs(coat: str, *, gusset: float | None = None) -> list[bpy.types.
     """Opaque briefs for under a skirt."""
     join_thighs(bpy.data.objects['body'])
     return tailor.briefs(coat, gusset=gusset)
+
+
+def press_front(top: bpy.types.Object, pieces: list[bpy.types.Object]) -> None:
+    """Lay out trim in the front elevation. Negative Y is its stand-off from the shirt."""
+    tree = parts.surface_tree(top, bpy.data.objects['body'])
+    for piece in pieces:
+        co = rig.positions(piece.data)
+        co[:, 1] += [tree.ray_cast((x, -0.5, z), (0, 1, 0))[0].y for x, _, z in co]
+        rig.place(piece.data, co)
+
+
+def winter_uniform(top: bpy.types.Object, trim: list[bpy.types.Object], *, hem: float, flare: float, socks: float) -> Clothes:
+    """A long-sleeved uniform tucked into a belted, independently swinging pleated skirt."""
+    skirt, bones = tailor.skirt(top, hem=hem, flare=flare)
+    waist = tailor.belt(top, width=0.049, ease=0.003)
+    co = rig.positions(top.data)
+    # In the rest pose the cuffs are at waist height too.
+    tuck = rig.smoothstep(0.998, 0.975, co[:, 2]) * (np.abs(co[:, 0]) < 0.19)
+    co[:, :2] *= 1 - 0.12 * tuck[:, None]
+    rig.place(top.data, co)
+    elbow, wrist = np.array(rig.joints()['foreL'][1]), np.array(rig.joints()['handL'][1])
+    axis = (wrist - elbow) / np.linalg.norm(wrist - elbow)
+    for loop in tailor.loops(top):
+        side = loop[:, 0].mean()
+        if abs(side) > 0.2:
+            trim.append(tailor.tape('cuff', 'lining', loop, axis * [np.sign(side), 1, 1], 0.027, 0.004))
+    close_waist(top, [waist], trim)
+    return Clothes([top, *trim, waist, skirt, *covered_briefs('trousers')],
+                   [*ankle_sock(socks, False), *handwear(guards=False)], bones, swinging=[skirt], sealed=(rig.UPPER_ARM,))
 
 
 def slim_under_sleeves(share: float) -> None:

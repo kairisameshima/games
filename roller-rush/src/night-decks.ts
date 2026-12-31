@@ -574,4 +574,76 @@ export const NIGHT = {
       p.fill(main, 'M-14 190L-18 198L-10 198ZM14 190L10 198L18 198Z')
     },
   },
+
+  campusnight: {
+    original: ['#1b1427', '#fff2cf', '#9f183d', '#ed4155', '#ffc456'],
+    alternate: ['#11293a', '#fff8df', '#075c53', '#28bf95', '#ffcf73'],
+    panel: 'check',
+    mark(p, [ink, light, main, trim, pop]) {
+      p.fill(pop, 'M-44 -29L-18 -18Q0 -25 18 -18L44 -29L32 -3Q29 22 0 39Q-29 22 -32 -3Z')
+      p.fill(ink, 'M-36 -21L-16 -14Q0 -20 16 -14L36 -21L28 -2Q27 19 0 33Q-27 19 -28 -2Z')
+      for (const s of [-1, 1]) {
+        p.dot(main, 14 * s, 0, 14)
+        p.dot(light, 14 * s, 0, 11)
+        p.dot(ink, 12 * s, 0, 7)
+        p.dot(pop, 10 * s, -2, 2.5)
+        p.fill(trim, `M0 -7L${34 * s} -17L${6 * s} -1Z`)
+      }
+      p.fill(pop, 'M-6 9L0 5L6 9L0 20Z')
+      p.stroke(pop, 2, 'M-12 18L0 27L12 18')
+      spark(p, light, 0, -28, 2.2)
+    },
+    print(p, [ink, light, main, trim, pop], mark) {
+      p.rect(main, -52, -202, 104, 404)
+      for (let i = -4; i <= 4; i++) {
+        p.rect(ink, -52, i * 52 - 10, 104, 20)
+        p.rect(trim, -52, i * 52 - 16, 104, 3)
+        p.rect(pop, -52, i * 52 + 4, 104, 1.5)
+      }
+      for (const x of [-34, 18]) {
+        p.rect(ink, x, -202, 16, 404)
+        p.rect(pop, x + 7, -202, 2, 404)
+      }
+      p.fill(ink, 'M-52 -95L0 -68L52 -95V50L0 92L-52 50Z')
+      p.stroke(pop, 3, 'M-52 -86L0 -59L52 -86M-52 41L0 82L52 41')
+      p.stroke(trim, 5, 'M-52 -77L0 -50L52 -77M-52 32L0 72L52 32')
+      p.at(0, -5, 1, mark)
+      for (const y of [-151, 148]) {
+        p.dot(ink, 0, y, 19)
+        ring(p, pop, 0, y, 17)
+        spark(p, light, 0, y, 3)
+      }
+    },
+  },
+
+  serafukunight: {
+    original: ['#100e36', '#eaffff', '#4143bd', '#4de9ff', '#ffd77d'],
+    alternate: ['#2e1032', '#fff1cb', '#b81948', '#ff8055', '#ffe269'],
+    panel: 'swell',
+    mark(p, [ink, light, main, trim, pop]) {
+      p.fill(pop, 'M13 -39A40 40 0 1 0 36 19A34 34 0 0 1 13 -39Z')
+      spark(p, light, 14, -10, 5.6)
+      spark(p, pop, 33, -23, 1.4)
+      p.fill(main, 'M-46 11Q-23 35 0 12T46 11Q20 11 16 25Q-8 47 -46 11')
+      p.stroke(trim, 4, 'M-43 14Q-25 29 -2 10T43 9')
+      p.stroke(light, 2, 'M-28 29Q-13 35 2 23T30 14')
+      p.dot(ink, -24, 4, 2.6)
+    },
+    print(p, [ink, light, main, trim, pop], mark) {
+      p.rect(ink, -52, -202, 104, 404)
+      for (const sign of [-1, 1]) {
+        p.at(0, 0, 1, q => {
+          q.fill(main, 'M-52 -201H52V-72Q20 -48 0 -80T-52 -84Z')
+          for (let y = -194; y < -80; y += 26) {
+            q.stroke(trim, 2, `M-52 ${y}q25 -22 52 2t52 2`)
+            q.stroke(light, 1, `M-52 ${y + 6}q25 -22 52 2t52 2`)
+          }
+          q.stroke(pop, 2, 'M-52 -75Q-24 -104 0 -73T52 -65')
+          spark(q, light, -31, -55, 2)
+          spark(q, pop, 21, -44, 1.1)
+        }, sign < 0 ? Math.PI : 0)
+      }
+      p.at(0, 0, 1, mark)
+    },
+  },
 } satisfies Partial<Record<BaseId, SkateArt>>
