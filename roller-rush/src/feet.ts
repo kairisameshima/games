@@ -116,6 +116,6 @@ export const RAIL_SLIDES: readonly Pose[] = [
 
 /** Rolled up small, chin on her chest and both arms around her knees. */
 export const BALL = pose({
-  hipY: -0.1, hipPitch: 58, spinePitch: 66, headPitch: 34,
-  both: { footX: 0.09, footY: 0.36, footZ: -0.02, footPitch: 24, knee: 10, swing: 58, out: 24, elbow: 96, twist: 40, wrist: 20, fist: 44 },
+  hipY: -0.1, hipPitch: 56, spinePitch: 42, headPitch: 34,
+  both: { footX: 0.12, footY: 0.27, footZ: -0.02, footPitch: 24, knee: -10, swing: 70, out: 51, elbow: 82, twist: 52, shrug: -4, wrist: 8, fist: 44 },
 })

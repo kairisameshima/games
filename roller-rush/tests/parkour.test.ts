@@ -6,6 +6,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Chain } from '../src/chain.ts'
 import { LANE_WIDTH } from '../src/course.ts'
+import { BALL } from '../src/feet.ts'
 import { gripAt, holdAt, measure, type Grip } from '../src/grip.ts'
 import { Body } from '../src/motion.ts'
 import { SIDES } from '../src/rig.ts'
@@ -74,6 +75,21 @@ test('with her hands or a foot on it, nothing of her is inside of what she vault
       if (Math.abs(at.z - z) > 0.3 || Math.abs(at.x) > (vault.needs.to ?? Infinity) / 2) continue
       const free = at.y - radius - top
       assert.ok(free > -0.02, `${vault.name}: ${joint} is ${(-free * 100).toFixed(0)} cm inside of it`)
+    }
+  }
+})
+
+test('her knees clear both sleeves in a tucked roll', () => {
+  const body = new Body(skeleton(), true), { rig } = body
+  const arm = new T.Line3(), nearest = new T.Vector3()
+  // Clearance from the knee centre to the bone includes the thickness of both limbs.
+  const sleeveClearance = 0.12
+  body.solve(BALL, 0, 0)
+  for (const side of SIDES) {
+    const knee = rig.position(`shin${side}`), elbow = rig.position(`fore${side}`)
+    for (const end of [rig.position(`arm${side}`), rig.position(`hand${side}`)]) {
+      arm.set(elbow, end).closestPointToPoint(knee, true, nearest)
+      assert.ok(knee.distanceTo(nearest) >= sleeveClearance, `${side} knee is inside the sleeve`)
     }
   }
 })
