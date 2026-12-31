@@ -34,9 +34,13 @@ def blur(image: np.ndarray, sigma: float) -> np.ndarray:
     return ndimage.gaussian_filter(image, (sigma, sigma, 0) if image.ndim == 3 else sigma, mode='wrap')
 
 
-def save(name: str, image: np.ndarray, size: int, quality: int, full_chroma: bool) -> None:
+def save(name: str, image: np.ndarray, size: int, quality: int, full_chroma: bool, light: int = 0) -> None:
+    """`light` is the size of a version that the game shows until the full one is here, so that it can start sooner."""
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    picture = Image.fromarray((np.clip(image, 0, 1) * 255 + 0.5).astype(np.uint8)).resize((size, size), Image.LANCZOS)
+    whole = Image.fromarray((np.clip(image, 0, 1) * 255 + 0.5).astype(np.uint8))
+    picture = whole.resize((size, size), Image.LANCZOS)
+    if light:
+        whole.resize((light, light), Image.LANCZOS).save(OUTPUT / f'{name}_first.avif', quality=72, subsampling='4:4:4', speed=3)
     if full_chroma:
         picture.save(OUTPUT / f'{name}.avif', quality=quality, subsampling='4:4:4', speed=4)
     else:
@@ -71,8 +75,9 @@ def surface(name: str, source: str, size: int, level: float, color: float, contr
     low, high = roughness
     rough = (rough - rough.mean()) / (rough.std() + 1e-4)
     rough = np.clip((low + high) / 2 + rough * (high - low) / 4, 0.04, 1)
-    save(f'{name}_c', detail, size, 84, False)
-    save(f'{name}_n', np.dstack([normal * relief * 0.5 + 0.5, rough]), size, 76, True)
+    light = 512 if size > 512 else 0
+    save(f'{name}_c', detail, size, 84, False, light)
+    save(f'{name}_n', np.dstack([normal * relief * 0.5 + 0.5, rough]), size, 76, True, light)
 
 
 def fractal(size: int, seed: int, slope: float, low: int, high: int) -> np.ndarray:
@@ -104,7 +109,7 @@ def waves(size: int = 512) -> None:
     slope_y = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) / 2
     scale = 0.5 / np.percentile(np.abs(np.stack([slope_x, slope_y])), 99.7)
     level = np.clip((height - height.mean()) / (6 * height.std()) + 0.5, 0, 1)
-    save('waves', np.dstack([slope_x * scale + 0.5, slope_y * scale + 0.5, level]), size, 88, True)
+    save('waves', np.dstack([slope_x * scale + 0.5, slope_y * scale + 0.5, level]), size, 88, True, 256)
 
 
 def grunge(size: int = 512) -> None:
@@ -113,7 +118,7 @@ def grunge(size: int = 512) -> None:
     scuffs = fractal(size, 9, 1.0, 6, 220)
     scuffs = ndimage.gaussian_filter1d(scuffs, 11, axis=0, mode='wrap')
     scuffs = scuffs.ravel().argsort().argsort().reshape(size, size) / size ** 2
-    save('grunge', np.dstack([blotches, scuffs, fractal(size, 23, 0.55, 20, 256)]), size, 80, True)
+    save('grunge', np.dstack([blotches, scuffs, fractal(size, 23, 0.55, 20, 256)]), size, 80, True, 256)
 
 
 def weave(size: int = 256) -> None:

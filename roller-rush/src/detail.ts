@@ -1,54 +1,105 @@
 import * as T from 'three'
-import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js'
+import { simplifierReady, simplify, type Indices, type Surface, type Trait } from './simplify.ts'
 
-const LIGHT_SHARE = 0.22
-/** Largest shift of the surface, relative to the size of the object. */
-const LIGHT_ERROR = 0.012
 /** Index entries below which an object is already cheap. */
 const WORTH_REDUCING = 300
 /** What else to keep, and how much a change of it counts. Without these, flat walls would pick up the shading of their neighbours. */
 const KEPT = [{ name: 'normal', size: 3, weight: 0.05 }, { name: 'color', size: 3, weight: 0.05 }, { name: 'finish', size: 1, weight: 0.02 }] as const
 
-/** Entries of an index that holds the full surface followed by a simplified one over the same vertices. */
-type Counts = { full: number; light: number }
-export type Detail = Counts & { skip?: Counts }
+/** Entries of an index that holds the full surface and a simplified one over the same vertices, and where that begins. */
+export type Counts = { full: number; light: number }
+export type Detail = Counts & { from: number; skip?: Counts }
 
-export const detailReady = MeshoptSimplifier.ready
+export const detailReady = simplifierReady
 
-function simplified(geometry: T.BufferGeometry, indices: Uint16Array | Uint32Array): Uint16Array | Uint32Array {
-  const position = geometry.getAttribute('position')
-  const kept = KEPT.filter(({ name }) => geometry.hasAttribute(name))
-  const weights = kept.flatMap(({ size, weight }) => new Array<number>(size).fill(weight))
-  const values = new Float32Array(position.count * weights.length)
-  let column = 0
-  for (const { name, size } of kept) {
-    const attribute = geometry.getAttribute(name)
-    for (let c = 0; c < size; c++, column++) {
-      for (let i = 0; i < position.count; i++) values[i * weights.length + column] = attribute.getComponent(i, c)
-    }
-  }
-  const target = Math.floor(indices.length * LIGHT_SHARE / 3) * 3
-  return MeshoptSimplifier.simplifyWithAttributes(indices, position.array as Float32Array, 3, values, weights.length, weights, null, target, LIGHT_ERROR, ['Prune', 'Permissive'])[0]
+/** The whole number that stands for 1, by how the numbers are stored. */
+const LARGEST = new Map<unknown, number>([[Int8Array, 127], [Uint8Array, 255], [Int16Array, 32767], [Uint16Array, 65535]])
+
+function surfaceOf(geometry: T.BufferGeometry): Surface {
+  const traits = KEPT.flatMap(({ name, size, weight }): Trait[] => {
+    const attribute = geometry.getAttribute(name) as T.BufferAttribute | T.InterleavedBufferAttribute | undefined
+    if (!attribute) return []
+    const { array, stride, offset } = attribute instanceof T.InterleavedBufferAttribute
+      ? { array: attribute.data.array, stride: attribute.data.stride, offset: attribute.offset } : { array: attribute.array, stride: attribute.itemSize, offset: 0 }
+    return [{ array: array as Trait['array'], stride, offset, size, weight, scale: attribute.normalized ? 1 / LARGEST.get(array.constructor)! : 1 }]
+  })
+  return { indices: geometry.index!.array as Indices, positions: geometry.getAttribute('position').array as Float32Array, traits }
 }
 
 /** Appends a simplified surface to the index of a geometry. */
-export function addLightSurface(geometry: T.BufferGeometry): Detail {
-  const full = geometry.index!.array as Uint16Array | Uint32Array
-  const light = full.length < WORTH_REDUCING ? full : simplified(geometry, full)
+function append(geometry: T.BufferGeometry, light: Indices): Detail {
+  const full = geometry.index!.array as Indices
   const indices = full instanceof Uint16Array ? new Uint16Array(full.length + light.length) : new Uint32Array(full.length + light.length)
   indices.set(full)
   indices.set(light, full.length)
   geometry.setIndex(new T.BufferAttribute(indices, 1))
   geometry.setDrawRange(0, full.length)
-  return { full: full.length, light: light.length }
+  return { full: full.length, from: full.length, light: light.length }
 }
 
-/** The simplified surface alone, for copies far away. */
-export function lightSurface(geometry: T.BufferGeometry, detail: Detail): T.BufferGeometry {
-  const out = new T.BufferGeometry()
-  for (const [name, attribute] of Object.entries(geometry.attributes)) out.setAttribute(name, attribute)
-  out.setIndex(new T.BufferAttribute(geometry.index!.array.slice(detail.full), 1))
-  return out
+export function addLightSurface(geometry: T.BufferGeometry): Detail {
+  const full = geometry.index!.array as Indices
+  return append(geometry, full.length < WORTH_REDUCING ? full : simplify(surfaceOf(geometry)))
+}
+
+let worker: Worker | undefined
+/** Without it everything casts its shadow in full detail, which looks the same. */
+let broken = false
+/** What to do with the answers that are on their way, in their order. */
+const orders: ((light: Indices | null) => void)[] = []
+/** Settles with the last of them. */
+let latest: Promise<void> = Promise.resolve()
+
+function hire(): Worker {
+  const hired = new Worker(new URL('./simplify.worker.ts', import.meta.url), { type: 'module' })
+  hired.onmessage = ({ data }: MessageEvent<Indices | null>) => orders.shift()!(data)
+  // It answers whatever goes wrong with a surface, so this is only for when it cannot be loaded.
+  hired.onerror = event => {
+    console.warn('Shadows stay in full detail', event)
+    broken = true
+    hired.terminate()
+    for (const answer of orders.splice(0)) answer(null)
+  }
+  return hired
+}
+
+/** The worker takes one after the other, so they come back in the order in which they were sent. */
+function order({ indices, positions, traits }: Surface, deliver: (light: Indices) => void): void {
+  if (broken) return
+  worker ??= hire()
+  latest = new Promise(resolve => {
+    orders.push(light => {
+      if (light) deliver(light)
+      resolve()
+    })
+  })
+  // The game goes on using its own numbers, so the worker gets copies, and only of this shape: those of a whole file lie in one piece.
+  const copy = { indices: indices.slice(), positions: positions.slice(), traits: traits.map(trait => ({ ...trait, array: trait.array.slice() })) }
+  worker.postMessage(copy, [copy.indices, copy.positions, ...copy.traits.map(({ array }) => array)].map(({ buffer }) => buffer))
+}
+
+/** Settles when every simplified surface that was wanted until now is here. */
+export function lightened(): Promise<void> {
+  return latest
+}
+
+/**
+ * The same for scenery, of which there is so much that it would hold up the start. It is worked out beside the game, and until it is here the full surface
+ * stands in for it. `distant` has the simplified surface alone, for copies far away.
+ */
+export function lighten(geometry: T.BufferGeometry): { detail: Detail; distant: T.BufferGeometry } {
+  const { count } = geometry.index!, detail: Detail = { full: count, from: 0, light: count }, distant = new T.BufferGeometry()
+  for (const [name, attribute] of Object.entries(geometry.attributes)) distant.setAttribute(name, attribute)
+  distant.setIndex(geometry.index)
+  distant.boundingSphere = geometry.boundingSphere
+  geometry.setDrawRange(0, count)
+  if (count >= WORTH_REDUCING) {
+    order(surfaceOf(geometry), light => {
+      Object.assign(detail, append(geometry, light))
+      distant.setIndex(new T.BufferAttribute(light, 1))
+    })
+  }
+  return { detail, distant }
 }
 
 const depthMaterials = new Map<string, T.Material>()
@@ -69,10 +120,9 @@ export function castLightly(mesh: T.Mesh, detail: Detail): void {
   if (cutOut && !(mesh instanceof T.InstancedMesh)) return
   mesh.castShadow = true
   // Clothing can shorten either draw range without moving the shadow indices.
-  const start = detail.full
   mesh.onBeforeShadow = () => {
     const skip = detail.skip?.light ?? 0
-    mesh.geometry.setDrawRange(start + skip, detail.light - skip)
+    mesh.geometry.setDrawRange(detail.from + skip, detail.light - skip)
   }
   mesh.onAfterShadow = () => {
     const skip = detail.skip?.full ?? 0

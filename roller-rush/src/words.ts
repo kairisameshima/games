@@ -207,7 +207,7 @@ class Sign {
   private readonly places: T.InstancedBufferAttribute
   private readonly parts: T.InstancedBufferAttribute
 
-  constructor(letters: T.Texture) {
+  constructor() {
     const geometry = new T.InstancedBufferGeometry(), count = MOST * (LAYERS + 1)
     geometry.index = SQUARE.index
     geometry.setAttribute('position', SQUARE.getAttribute('position'))
@@ -219,7 +219,7 @@ class Sign {
     this.mesh = new T.Mesh(geometry, new T.ShaderMaterial({
       vertexShader, fragmentShader, depthFunc: T.AlwaysDepth, blending: T.CustomBlending, blendSrcAlpha: T.OneFactor,
       uniforms: {
-        uLetters: { value: letters }, uTints: { value: Array.from({ length: LINES }, () => PAPER) }, uEm: { value: 1 }, uAge: { value: 0 },
+        uLetters: { value: null }, uTints: { value: Array.from({ length: LINES }, () => PAPER) }, uEm: { value: 1 }, uAge: { value: 0 },
         uShow: { value: 1 }, uDark: { value: 1 }, uExposure: { value: 1 },
       },
     }))
@@ -340,7 +340,7 @@ export class Words implements Commentary {
   advised = false
   private readonly lettering: Lettering
   /** The first one is the last that appeared. */
-  private readonly signs: Sign[]
+  private readonly signs = [new Sign(), new Sign(), new Sign()]
   /** Seconds for which that one goes along, and whether it belongs to a trick for which time stands still. */
   private holds = 0
   private marvel = false
@@ -354,8 +354,12 @@ export class Words implements Commentary {
 
   constructor(lettering: Lettering) {
     this.lettering = lettering
-    this.signs = [new Sign(lettering.picture), new Sign(lettering.picture), new Sign(lettering.picture)]
     this.root.add(...this.signs.map(sign => sign.mesh))
+  }
+
+  /** Call before the first words, and not in the middle of a run, which it would hold up. */
+  prepare(): void {
+    for (const { mesh } of this.signs) mesh.material.uniforms.uLetters.value = this.lettering.picture
   }
 
   get visible(): boolean {

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { atmosphere, setTimeOfDay, skyModel } from './atmosphere.ts'
-import type { Climate } from './moods.ts'
+import { CLIMATES, type Climate } from './moods.ts'
 
 const vertexShader = /* glsl */`
 varying vec3 vDirection;
@@ -95,12 +95,16 @@ export type SkyLight = { day: T.Texture; night: T.Texture }
 
 export class Sky {
   readonly dome: T.Mesh
+  /** Only the dome shows them. The light does without. */
+  readonly clouds: T.IUniform<T.Texture | null> = { value: null }
+  private readonly lights = new Map<Climate, SkyLight>()
   private readonly probe: T.Scene
-  private readonly renderer: T.WebGLRenderer
+  /** Its shaders are the same for all places, so it stays until each of them has been captured. */
+  private readonly generator: T.PMREMGenerator
 
-  constructor(renderer: T.WebGLRenderer, clouds: T.Texture) {
+  constructor(renderer: T.WebGLRenderer) {
     const material = (lighting: number): T.ShaderMaterial => new T.ShaderMaterial({
-      vertexShader, fragmentShader, side: T.BackSide, depthWrite: false, uniforms: { ...atmosphere, uLighting: { value: lighting }, uClouds: { value: clouds } },
+      vertexShader, fragmentShader, side: T.BackSide, depthWrite: false, uniforms: { ...atmosphere, uLighting: { value: lighting }, uClouds: this.clouds },
     })
     const shape = new T.SphereGeometry(1, 48, 32)
     this.dome = new T.Mesh(shape, material(0))
@@ -109,19 +113,23 @@ export class Sky {
     const surround = new T.Mesh(shape, material(1))
     surround.frustumCulled = false
     this.probe = new T.Scene().add(surround)
-    this.renderer = renderer
+    this.generator = new T.PMREMGenerator(renderer)
   }
 
   /** Captures the light of a place. Changes the time of day, so it has to be set again after it. */
-  capture({ day: noon, night: midnight, open }: Climate): SkyLight {
-    const generator = new T.PMREMGenerator(this.renderer), before = atmosphere.uOpen.value
+  capture(climate: Climate): SkyLight {
+    const known = this.lights.get(climate)
+    if (known) return known
+    const { day: noon, night: midnight, open } = climate, before = atmosphere.uOpen.value
     atmosphere.uOpen.value = open ? 1 : 0
     const [day, night] = [0, 1].map(dusk => {
       setTimeOfDay(noon, midnight, dusk, 0)
-      return generator.fromScene(this.probe, 0, 0.1, 10).texture
+      return this.generator.fromScene(this.probe, 0, 0.1, 10).texture
     })
-    generator.dispose()
     atmosphere.uOpen.value = before
-    return { day, night }
+    const light = { day, night }
+    this.lights.set(climate, light)
+    if (this.lights.size === Object.keys(CLIMATES).length) this.generator.dispose()
+    return light
   }
 }

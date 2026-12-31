@@ -71,11 +71,15 @@
     <section id="title" class="screen">
       <img class="logo" src="/src/logo.svg" alt="Roller Rush" draggable="false">
       <div id="venues" aria-label="Where to start"></div>
-      <div id="loading" role="status"><i class="bar"></i><span>Loading</span></div>
+      <p id="failure" role="alert"></p>
       <div id="starts">
         <button id="play" class="go"><span>Start run</span><svg><use href="#go"/></svg></button>
         <button id="chill" aria-label="Chill mode: ride without an end or a score"><svg><use href="#breeze"/></svg><span>Chill</span></button>
       </div>
+      <script>
+        // The game itself takes a moment to get here. It acts on a button that was pressed by then.
+        document.querySelector('#starts').onclick = event => event.target.closest('button')?.classList.add('eager')
+      </script>
     </section>
 
     <section id="board" class="screen">

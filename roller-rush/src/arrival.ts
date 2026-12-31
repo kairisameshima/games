@@ -16,6 +16,11 @@ export class Arrival {
     this.gl = gl
   }
 
+  /** Whether the last pictures were prompt. */
+  get here(): boolean {
+    return this.prompt >= ENOUGH
+  }
+
   reset(): void {
     if (this.sent) this.gl.deleteSync(this.sent.fence)
     this.sent = null
@@ -23,7 +28,7 @@ export class Arrival {
   }
 
   /** Call after every drawn frame, with the milliseconds since the last one. */
-  check(now: number, passed: number): boolean {
+  check(now: number, passed: number): void {
     const { gl, sent } = this
     if (passed > PROMPT) this.prompt = 0
     if (sent && gl.getSyncParameter(sent.fence, gl.SYNC_STATUS) === gl.SIGNALED) {
@@ -36,6 +41,5 @@ export class Arrival {
       if (fence) this.sent = { fence, at: now }
       gl.flush()
     }
-    return this.prompt >= ENOUGH
   }
 }

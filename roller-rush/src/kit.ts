@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { gilding, weather } from './atmosphere.ts'
-import { addLightSurface, castLightly, detailReady, lightSurface, type Detail } from './detail.ts'
+import { castLightly, lighten, type Detail } from './detail.ts'
 import { loadLayers, loadModel, loadTexture } from './library.ts'
 import { swim, swimPars, swimSurface, swimSurfacePars } from './swim.ts'
 
@@ -318,8 +318,7 @@ type Part = {
 }
 
 export function part(geometry: T.BufferGeometry, skin: Skin): Part {
-  const detail = addLightSurface(geometry)
-  return { geometry, detail, distant: lightSurface(geometry, detail), skin }
+  return { geometry, ...lighten(geometry), skin }
 }
 
 type Asset = { name: string; parts: Part[]; origin: T.Vector3; data: Record<string, unknown> }
@@ -391,6 +390,15 @@ function meshesOf(node: T.Object3D): T.Mesh<T.BufferGeometry, T.Material>[] {
   return node instanceof T.Mesh ? [node, ...nested] : nested
 }
 
+/** Joins shapes. How large they are together follows from the sizes in their file, because measuring it point by point would hold up the first picture. */
+function join(geometries: readonly T.BufferGeometry[]): T.BufferGeometry {
+  if (geometries.length === 1) return geometries[0]
+  const joined = mergeGeometries([...geometries]), size = new T.Box3()
+  for (const { boundingBox } of geometries) size.union(boundingBox!)
+  joined.boundingSphere = size.getBoundingSphere(new T.Sphere())
+  return joined
+}
+
 /** Merges an asset's meshes into one part per material. */
 function gather(meshes: T.Mesh<T.BufferGeometry, T.Material>[], solid: Skin, atlases: ReadonlyMap<string, Skin>): Part[] {
   const batches = new Map<Skin, T.BufferGeometry[]>()
@@ -405,7 +413,7 @@ function gather(meshes: T.Mesh<T.BufferGeometry, T.Material>[], solid: Skin, atl
     list.push(geometry)
     batches.set(target, list)
   }
-  return [...batches].map(([skin, geometries]) => part(geometries.length > 1 ? mergeGeometries(geometries) : geometries[0], skin))
+  return [...batches].map(([skin, geometries]) => part(join(geometries), skin))
 }
 
 export class Kit {
@@ -420,17 +428,12 @@ export class Kit {
   private readonly atlases = new Map<string, Skin>()
   /** Files that are here or on their way. */
   private readonly fetched = new Map<string, Promise<void>>()
+  /** What every place needs. */
+  private readonly basics = Promise.all([this.paint(), this.take(['track'], [])])
 
   /** For everything with a finish attribute, including geometry built at run time. */
   get solid(): Skin {
     return this.skins.scenery
-  }
-
-  /** With what every place needs. */
-  static async load(): Promise<Kit> {
-    const kit = new Kit()
-    await Promise.all([kit.paint(), kit.add(['track'], [])])
-    return kit
   }
 
   private async paint(): Promise<void> {
@@ -444,6 +447,10 @@ export class Kit {
 
   /** Takes in the models of some files, and the atlases that their materials are named after. What is here already is not fetched again. */
   async add(files: readonly string[], atlases: readonly string[]): Promise<void> {
+    await Promise.all([this.basics, this.take(files, atlases)])
+  }
+
+  private async take(files: readonly string[], atlases: readonly string[]): Promise<void> {
     const painted = Promise.all(atlases.map(name => this.once(name, () => this.addAtlas(name))))
     await Promise.all(files.map(name => this.once(name, () => this.addModels(name, painted))))
     await painted
@@ -467,16 +474,16 @@ export class Kit {
 
   /** The models are split up by material, so their atlases have to be there first. */
   private async addModels(name: string, painted: Promise<unknown>): Promise<void> {
-    const [{ scene }] = await Promise.all([loadModel(name), detailReady, painted])
+    const [{ scene }] = await Promise.all([loadModel(name), painted])
     scene.updateMatrixWorld(true)
-    for (const node of scene.children) this.take(node, this.skins[roleOf(name)], true)
+    for (const node of scene.children) this.unpack(node, this.skins[roleOf(name)], true)
   }
 
-  private take(node: T.Object3D, solid: Skin, top: boolean): void {
+  private unpack(node: T.Object3D, solid: Skin, top: boolean): void {
     const parts = gather(meshesOf(node), solid, this.atlases)
     // Top-level placement is only the artist's contact-sheet layout.
     if (parts.length) this.assets.set(node.name, { name: node.name, parts, origin: top ? new T.Vector3() : node.position.clone(), data: node.userData })
-    for (const child of node.children) if (child.userData.name) this.take(child, solid, false)
+    for (const child of node.children) if (child.userData.name) this.unpack(child, solid, false)
   }
 
   /** Names of all models that match, in the order of the alphabet. */

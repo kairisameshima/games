@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { weather } from './atmosphere.ts'
-import { addLightSurface, castLightly, detailReady, type Detail } from './detail.ts'
+import { addLightSurface, castLightly, detailReady, type Counts, type Detail } from './detail.ts'
 import { loadModel } from './library.ts'
 import type { Outfit } from './outfits.ts'
 
@@ -120,10 +120,10 @@ export class Underlayer {
   readonly skin: T.Data3DTexture
   private readonly bindInset: () => BoundInset
   private inset?: BoundInset
-  private panel!: { geometry: T.BufferGeometry; active: Detail; original: Detail; hidden: Detail }
+  private panel!: { geometry: T.BufferGeometry; active: Detail; original: Counts; hidden: Counts }
   private choice: Clothing = 'shorts'
   private readonly detachable: boolean
-  private skirt?: Detail
+  private skirt?: Counts
 
   static async create(scene: T.Object3D, outfit: Outfit, inset: (skin: T.Data3DTexture) => Inset): Promise<Underlayer> {
     patterns ??= load().catch(error => { patterns = undefined; throw error })

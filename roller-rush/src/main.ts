@@ -9,7 +9,7 @@ import type { Commentary } from './commentary.ts'
 import { calm, handheld } from './device.ts'
 import { type Timing, TIMINGS } from './hoop.ts'
 import { Hud } from './hud.ts'
-import { watchLoading } from './library.ts'
+import { hasten, watchLoading } from './library.ts'
 import type { Outfit } from './outfits.ts'
 import { element } from './page.ts'
 import { Report } from './report.ts'
@@ -19,6 +19,7 @@ import { comboStage, POINTS, Run, STEP, type Crash, type Cue } from './run.ts'
 import { Scores } from './scores.ts'
 import { Selector } from './selector.ts'
 import { SlowMotion, type Strength, STRENGTHS } from './slow-motion.ts'
+import { hurry } from './spread.ts'
 import { Music } from './music.ts'
 import { Sounds } from './sound.ts'
 import { RIDES, WORDS, type Ride } from './ride.ts'
@@ -40,10 +41,11 @@ const UNSKIPPED = 400
 /** Beats that are counted before a paused run goes on, and their length in milliseconds. */
 const BEATS = 3
 const BEAT = 430
-/** Milliseconds that a run waits for the world to be drawn: until it says so, until it counts down as well, and before it goes ahead regardless. */
+/** Milliseconds that a run waits for the world to be drawn, until it says so and before it goes ahead regardless. */
 const WAIT_SHOWN = 450
-const WAIT_LONG = 700
 const WAIT_LIMIT = 12_000
+/** The same since the player asked for it, after which it counts down as well, because they may look elsewhere by then. */
+const WAIT_LONG = 6000
 /** Seconds at the start of a run in which nothing new is unpacked, because that makes a phone stutter. */
 const UNDISTURBED = 8
 /**
@@ -105,7 +107,7 @@ const marvels = element('#marvels')
 const afloat = element('#afloat')
 const audio = element('#audio')
 const full = element<HTMLButtonElement>('#full')
-const loading = element('#loading')
+const failure = element('#failure')
 const bestChip = element<HTMLButtonElement>('#best')
 const cover = element('#cover')
 const versionLabel = element('#version')
@@ -115,7 +117,9 @@ const headline = element('#headline')
 const panelOfBoard = element('#board .slab')
 
 let mode: Mode = 'loading'
-let run: Run
+/** What was pressed while the game still loaded. It happens as soon as it can. */
+let eager = null as (() => void) | null
+let run!: Run
 let clock = 0
 let last = 0
 let accumulated = 0
@@ -133,8 +137,9 @@ let crashedAt = 0
 let replaying = false
 /** When the count before a paused run is over. */
 let goesOn = 0
-/** When a run began to wait for the world to be drawn, or 0. */
+/** When a run began to wait for the world to be drawn, and when the player asked for it, which may have been earlier, or 0. */
 let heldSince = 0
+let askedAt = 0
 /** Everything in the first place is ready for the graphics chip. */
 let settled = false
 let turning: { id: number; x: number } | null = null
@@ -152,13 +157,18 @@ let fresh: Outfit[] = []
 /** The outfit she is waiting for. */
 let dressing: Outfit | null = null
 
-const sounds = new Sounds()
-const music = new Music(sounds.context)
 const career = new Career(recall('career'), Number(recall('best')))
 // For a scripted test run: an address that asks for a ride overrides what was saved.
 const urlRide = new URLSearchParams(location.search).get('ride')
 const asked = RIDES.find(ride => ride === urlRide)
 if (asked) career.useRide(asked)
+/** The place where runs begin. */
+let venue: Venue = VENUES.find(name => name === recall('venue')) ?? VENUES[0]
+// Its files take longest, so nothing else keeps them waiting.
+hasten()
+const arriving = ChaseView.load(canvas, career.worn, venue, career.ride)
+const sounds = new Sounds()
+const music = new Music(sounds.context)
 const coach = new Coach(recall('coach'))
 const hud = new Hud(coach)
 const scores = new Scores(recall('scores'))
@@ -186,8 +196,6 @@ let awed = recall('ultimates') !== 'off'
 /** Whether names of tricks and news float in the world, instead of lying flat on the screen. */
 let floating = recall('floating') === 'on'
 let angle: Angle = ANGLES.find(name => name === recall('camera')) ?? 'wide'
-/** The place where runs begin. */
-let venue: Venue = VENUES.find(name => name === recall('venue')) ?? VENUES[0]
 /** The initials she had last time, kept as the default. */
 let lastInitials = recall('initials') ?? 'YOU'
 /** Only a recognised saved choice unlocks the control. */
@@ -269,6 +277,7 @@ function switchFloating(): void {
   floating = !floating
   save('floating', floating ? 'on' : 'off')
   afloat.setAttribute('aria-checked', String(floating))
+  if (floating) view.words.prepare()
   view.words.reset()
   render(0)
 }
@@ -304,10 +313,12 @@ function applyWrap(): void {
 function updateStart(): void {
   const locked = mode === 'wardrobe' && wardrobe.locked
   chill.disabled = dressing !== null || heading !== null
+  play.classList.toggle('eager', eager === start)
+  chill.classList.toggle('eager', eager === startChill)
   for (const button of [play, skate]) {
     button.disabled = locked || dressing !== null || heading !== null
     button.querySelector('use')!.setAttribute('href', locked ? '#lock' : '#go')
-    button.querySelector('span')!.textContent = locked ? 'Locked' : dressing ? 'Changing' : heading ? 'Loading' : 'Start run'
+    button.querySelector('span')!.textContent = locked ? 'Locked' : dressing ? 'Changing' : heading ? 'Loading' : eager === start ? 'Get ready' : 'Start run'
   }
 }
 
@@ -451,11 +462,13 @@ async function pickVenue(next: Venue): Promise<void> {
 
 /** Readies the rest of the place on the title, and then fetches the others, one after another. */
 async function openPlaces(): Promise<void> {
+  if (floating) view.words.prepare()
   try {
     await view.settle()
   } finally {
     settled = true
   }
+  await view.refine().catch((error: unknown) => console.warn('Some pictures stay light', error))
   for (const place of VENUES) {
     if (place === venue) continue
     while (mode === 'playing' && run.elapsed < UNDISTURBED) await new Promise(resolve => setTimeout(resolve, 500))
@@ -503,19 +516,37 @@ function begin(title: boolean, chill = false): void {
 /** Keeps the run at its start until the world is on screen. */
 function hold(): void {
   heldSince = performance.now()
-  view.arrival.reset()
+  askedAt ||= heldSince
+  hurry(!settled)
+}
+
+function letGo(): void {
+  heldSince = askedAt = 0
+  hurry(false)
 }
 
 function launch(): void {
-  hold()
+  // Behind the title the same world has usually been on screen for a while.
+  if (!settled || !view.arrival.here) hold()
   previousBestScore = scores.best
   surpassedScore = false
   enter('playing')
   hud.update(run)
 }
 
+/** Keeps in mind what was pressed if the game is still loading. */
+function postpone(wish: () => void): boolean {
+  if (mode !== 'loading') return false
+  eager = wish
+  askedAt = performance.now()
+  // Only a tap can turn the sound on, and the start that comes from this one is none.
+  sounds.unlock()
+  updateStart()
+  return true
+}
+
 function start(): void {
-  if (mode === 'playing' || mode === 'loading' || mode === 'failed' || play.disabled || (mode === 'over' && performance.now() - stoppedAt < 450)) return
+  if (postpone(start) || mode === 'playing' || mode === 'failed' || play.disabled || (mode === 'over' && performance.now() - stoppedAt < 450)) return
   sounds.unlock()
   if (mode === 'paused') {
     hold()
@@ -527,7 +558,7 @@ function start(): void {
 
 /** Rides without an end, a score or a rising pace. */
 function startChill(): void {
-  if (mode !== 'ready' || chill.disabled) return
+  if (postpone(startChill) || mode !== 'ready' || chill.disabled) return
   sounds.unlock()
   // The title stands in front of an ordinary run, and this one needs a course of its own.
   begin(true, true)
@@ -554,7 +585,10 @@ function leave(): void {
 function halt(next: 'paused' | 'crashed'): void {
   enter(next)
   stoppedAt = performance.now()
-  goesOn = heldSince = 0
+  goesOn = 0
+  letGo()
+  // Whatever comes next begins with a world that may have to be drawn anew.
+  view.arrival.reset()
   swipes.clear()
   hud.count(0)
   hud.hush()
@@ -776,6 +810,8 @@ function drag(event: PointerEvent): void {
 }
 
 function release(event: PointerEvent): void {
+  // The tap that started the run may have come before there was any sound to turn on.
+  sounds.unlock()
   if (turning?.id === event.pointerId) turning = null
   const tapped = swipes.release(event) && event.type === 'pointerup'
   if (!tapped || mode !== 'playing') return
@@ -891,16 +927,17 @@ function waits(now: number): boolean {
 /** Draws the world without moving her until the graphics chip keeps up. Returns whether the run still waits. */
 function holds(now: number, passed: number): boolean {
   if (!heldSince) return false
-  const waitedFor = now - heldSince, resumed = run.elapsed > 0, dt = Math.min(0.075, passed)
+  const waitedFor = now - heldSince, long = now - askedAt > WAIT_LONG, resumed = run.elapsed > 0, dt = Math.min(0.075, passed)
   if (!resumed) clock += dt
   render(resumed ? 0 : dt)
-  if (waitedFor < WAIT_LIMIT && !(view.arrival.check(now, passed * 1000) && settled)) {
+  view.arrival.check(now, passed * 1000)
+  if (waitedFor < WAIT_LIMIT && !(settled && view.arrival.here)) {
     if (waitedFor > WAIT_SHOWN) hud.ready()
     return true
   }
-  heldSince = 0
+  letGo()
   hud.count(0)
-  if (resumed || waitedFor > WAIT_LONG) goesOn = now + BEATS * BEAT
+  if (resumed || long) goesOn = now + BEATS * BEAT
   return true
 }
 
@@ -938,6 +975,7 @@ function tick(now: number): void {
   }
   if (mode === 'crashed' && now - crashedAt > REPLAYED) replay(Math.min(0.075, passed))
   else render(dt, Math.min(0.075, passed))
+  if (mode !== 'playing') view.arrival.check(now, passed * 1000)
   const { venue: around, tunnel } = view.whereabouts(run)
   sounds.surround(around, tunnel)
   const loudness = sounds.muted || !musical ? 0 : ultimate.active ? MUSIC_HELD : tunnel || mode === 'over' || mode === 'crashed' ? MUSIC_BEHIND : 1
@@ -946,7 +984,7 @@ function tick(now: number): void {
 
 function fail(reason: string): void {
   enter('failed')
-  loading.querySelector('span')!.textContent = reason
+  failure.textContent = reason
   play.querySelector('span')!.textContent = 'Try again'
   play.addEventListener('click', () => location.reload())
 }
@@ -975,15 +1013,27 @@ lens.show(angle)
 slowness.show(slow.strength)
 updateBest()
 updateSound()
-const wardrobe = new Wardrobe(career, change, changeRide, openWardrobe, () => {
-  remember()
-  sounds.fanfare()
+watchLoading(share => play.style.setProperty('--share', String(share)))
+for (const button of document.querySelectorAll('.go')) button.addEventListener('click', start)
+chill.addEventListener('click', startChill)
+// Until here the page itself has watched them.
+element('#starts').onclick = null
+if (play.classList.contains('eager')) start()
+if (chill.classList.contains('eager')) startChill()
+window.addEventListener('click', event => {
+  if (event.target instanceof Element && event.target.closest('button')) sounds.tap()
+  // After a click or a tap, the keys belong to the game again. A button that was pressed with a key keeps the focus.
+  if (event.detail && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur()
 })
-watchLoading(share => loading.style.setProperty('--share', String(share)))
-const view = await ChaseView.load(canvas, career.worn, venue, career.ride).catch((error: unknown) => {
+const view = await arriving.catch((error: unknown) => {
   const supported = document.createElement('canvas').getContext('webgl2') !== null
   fail(supported ? 'The game did not load. Check your connection' : 'This game needs WebGL 2, which this browser lacks')
   throw error
+})
+// Its pictures would take their share of the line from what the start needs.
+const wardrobe = new Wardrobe(career, change, changeRide, openWardrobe, () => {
+  remember()
+  sounds.fanfare()
 })
 tellRide(career.ride)
 view.film(angle, true)
@@ -995,10 +1045,10 @@ wrap.addEventListener('click', () => {
 })
 view.timing = TIMINGS.find(name => name === recall('timing')) ?? view.timing
 timing.show(view.timing)
+begin(true)
+await view.compile(run)
 venues.mark(venue, 'ready')
 for (const place of VENUES) if (place !== venue) venues.mark(place, 'loading')
-for (const button of document.querySelectorAll('.go')) button.addEventListener('click', start)
-chill.addEventListener('click', startChill)
 element('#hold').addEventListener('click', pause)
 element('#restart').addEventListener('click', restart)
 element('#home').addEventListener('click', leave)
@@ -1031,11 +1081,6 @@ window.addEventListener('pointerup', release)
 window.addEventListener('pointercancel', release)
 window.addEventListener('keydown', key)
 window.addEventListener('keyup', key)
-window.addEventListener('click', event => {
-  if (event.target instanceof Element && event.target.closest('button')) sounds.tap()
-  // After a click or a tap, the keys belong to the game again. A button that was pressed with a key keeps the focus.
-  if (event.detail && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur()
-})
 window.addEventListener('blur', () => { if (mode === 'playing') pause() })
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return
@@ -1046,9 +1091,8 @@ document.addEventListener('visibilitychange', () => {
     quiet()
   }
 })
-begin(true)
 mode = 'ready'
-// The first frame compiles every shader. Drawn now, the wait falls behind the loading bar and not on a frozen title.
+// The first picture takes longest. Drawn now, the wait still belongs to the loading, and the title never freezes.
 render(0)
 document.body.dataset.mode = mode
 // Both also call back once right away. The second one covers the logo and the fonts, which can arrive late.
@@ -1056,3 +1100,9 @@ new ResizeObserver(resize).observe(canvas)
 for (const part of [navigation, logo, play, caption, shelf, venues.root]) new ResizeObserver(frameTitle).observe(part)
 requestAnimationFrame(tick)
 void openPlaces()
+if (eager) {
+  const wish = eager
+  eager = null
+  updateStart()
+  wish()
+}
