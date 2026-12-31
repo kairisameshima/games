@@ -3,7 +3,7 @@ import { METER } from '../src/course.ts'
 import { STAND, type Pose, type Style, type Trick } from '../src/moves.ts'
 import { OUTFITS, outfitNamed, type Outfit, type OutfitId } from '../src/outfits.ts'
 import { Run } from '../src/run.ts'
-import type { Ride } from '../src/ride.ts'
+import { RIDES, type Ride } from '../src/ride.ts'
 import { ChaseView } from '../src/view.ts'
 import { DEFAULT_BUST_MM, fitBust } from '../src/bust-fit.ts'
 import { MOVES, turnedBoard, type Move } from './poses.ts'
@@ -33,6 +33,7 @@ type Inside = {
     wall: number
     idle: (time: number) => Pose
     boardIdle: (time: number) => Pose
+    runner: { standing: (time: number) => Pose }
     ride: Ride
     flipped: number
     flipping: number
@@ -82,7 +83,7 @@ export class Figure {
     this.inside = view as unknown as Inside
     const { performer, camera, look, scene } = this.inside
     const idle = performer.idle.bind(performer)
-    performer.idle = performer.boardIdle = () => this.move.shape ? this.move.shape(this.playhead) : idle(this.playhead)
+    performer.idle = performer.boardIdle = performer.runner.standing = () => this.move.shape ? this.move.shape(this.playhead) : idle(this.playhead)
     // The playhead owns both turns. Advancing them again during a settle step
     // would leave the cloth ahead of the rider when a paused frame is drawn.
     performer.lasting = performer.flipping = Infinity
@@ -125,7 +126,7 @@ export class Figure {
   }
 
   async wear(id: OutfitId, fresh = false): Promise<void> {
-    if (fresh) for (const ride of ['skates', 'board']) this.inside.closet.delete(`${id}:${ride}`)
+    if (fresh) for (const ride of RIDES) this.inside.closet.delete(`${id}:${ride}`)
     await this.view.wear(outfitNamed(id), false, this.wanted)
     fitBust(this.inside.performer.root, this.bustDepth)
     this.settle()
@@ -133,7 +134,7 @@ export class Figure {
 
   /** What she has to stand on for this pose. */
   private get wanted(): Ride {
-    return this.move.board ? 'board' : 'skates'
+    return this.move.board ? 'board' : this.move.foot ? 'parkour' : 'skates'
   }
 
   /** Whether she still stands on the other thing. Putting her outfit on again changes that. */

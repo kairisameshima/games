@@ -1,12 +1,16 @@
 import { GRINDS } from '../src/clips.ts'
+import { BALL, LEAPS, RAIL_SLIDES, SIDE_LEAP, SLIDES } from '../src/feet.ts'
 import {
   APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRABS, BOARD_GRINDS, BOARD_LAND, BOARD_POP, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, boardFlipShape, boardPush, boardPushTime, boardGrabShape,
   CARVE_RIGHT, DUCK, LAND, LAUNCH, MANUAL, mix, NOSE_MANUAL, pose, pushing, RIDE_RIGHT, smooth, STYLES, stride, strideTime, TRICK_NAMES, TRICKS, trickShape, waver, type BoardSpin, type Pose, type Style, type Trick,
 } from '../src/moves.ts'
 import type { Stage } from '../src/run.ts'
+import { cadence, sprint, trail } from '../src/sprint.ts'
+import { STUNTS } from '../src/stunts.ts'
+import { VAULTS, vaultShape, type Vault } from '../src/vaults.ts'
 
 /** What the game would report about the run while she does this. */
-type Situation = { speed?: number; lean?: number; tilt?: number; trick?: Trick; style?: Style; board?: Board }
+type Situation = { speed?: number; lean?: number; tilt?: number; trick?: Trick; style?: Style; board?: Board; foot?: true }
 
 /** For poses on the skateboard: how the board turns below her, how far her back foot is off it at a time within the round, and whether it lies upside down. */
 type Board = { spin?: BoardSpin; stepped?: (time: number) => number; over?: boolean }
@@ -73,6 +77,34 @@ export function turnedBoard(share: number): number {
   return Math.min(1, Math.max(0, (share - 0.14) / (JUMP.down - 0.22)))
 }
 
+const FOOT_GROUP = 'On foot'
+const LEAP_NAMES = ['Long stride', 'Running leap', 'Cat leap', 'Hurdle']
+const SLIDE_NAMES = ['Hip slide', 'Knee slide', 'Lunge slide']
+const RAIL_NAMES = ['Surfing slide', 'Low slide']
+/** Seconds for one leap. */
+const LEAP_SECONDS = 0.85
+
+function onFoot(id: string, name: string, shape: Pose, situation: Situation = {}, group = FOOT_GROUP): Move {
+  return held(`foot-${id}`, name, group, shape, { foot: true, ...situation })
+}
+
+function running(name: string, speed: number): Move {
+  const seconds = 2 / cadence(speed)
+  return { id: `foot-${slug(name.toLowerCase())}`, name, group: FOOT_GROUP, seconds, shape: time => trail(sprint(time / seconds, speed, speed > 12 ? 1 : 0.5), speed, time), speed, foot: true }
+}
+
+/** A whole vault, with her hands down halfway through it. */
+function vaulted(vault: Vault): Move {
+  const shape = (time: number): Pose => {
+    const t = 2 * time / TRICK_SECONDS
+    return vaultShape(vault, Math.min(1, t), Math.max(0, t - 1), 1)
+  }
+  return {
+    id: `foot-${slug(vault.name)}`, name: titled(vault.name), group: 'On foot, vaults', seconds: TRICK_SECONDS, shape, speed: ROLLING, foot: true,
+    ...(vault.turn === 'over' ? { trick: 'front' } : vault.turn === 'around' ? { trick: 'spin' } : {}),
+  }
+}
+
 export const MOVES: readonly Move[] = [
   { id: 't', name: 'T-pose', group: 'Standing', seconds: HELD_SECONDS, shape: () => ({ ...T_POSE }) },
   { id: 'title', name: 'Title', group: 'Standing', seconds: 24, shape: null },
@@ -107,4 +139,14 @@ export const MOVES: readonly Move[] = [
   })),
   ...TRICKS.map(flip),
   ...(['air', 'rail', 'wall', 'slide'] as const).flatMap(stage => STYLES[stage].map(style => tapped(stage, style))),
+  running('Run', 10),
+  running('Fast run', 17),
+  running('Ninja run', 32),
+  onFoot('lane', 'Lane change', SIDE_LEAP, { lean: 0.9 }),
+  ...LEAPS.map((leap, i): Move => ({ id: `foot-leap-${i + 1}`, name: LEAP_NAMES[i] ?? `Leap ${i + 1}`, group: FOOT_GROUP, seconds: LEAP_SECONDS, shape: leap, speed: ROLLING, foot: true })),
+  { ...onFoot('roll', 'Landing roll', BALL), seconds: TRICK_SECONDS, trick: 'front' },
+  ...SLIDES.map(({ pose: shape }, i) => onFoot(`slide-${i + 1}`, SLIDE_NAMES[i] ?? `Slide ${i + 1}`, shape)),
+  ...RAIL_SLIDES.map((shape, i) => onFoot(`rail-${i + 1}`, RAIL_NAMES[i] ?? `Rail ${i + 1}`, shape)),
+  ...VAULTS.map(vaulted),
+  ...(['air', 'rail', 'wall', 'slide'] as const).flatMap(stage => STUNTS[stage].map(style => ({ ...tapped(stage, style), id: `foot-${stage}-${slug(style.name)}`, group: `On foot, ${stage}`, foot: true as const }))),
 ]
