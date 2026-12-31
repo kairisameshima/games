@@ -126,12 +126,12 @@ export const VAULTS: readonly Vault[] = [
     finish: { name: 'reverse vault 720', turn: 'twist', pose: SPIRE },
     reach: pose({
       hipY: 0.03, hipPitch: 12, spinePitch: 14, spineYaw: 20, headPitch: -18, headYaw: 30,
-      L: { footX: 0.1, footY: 0.44, footZ: 0.1, footPitch: 34, knee: 14, swing: 40, out: 40, elbow: 34, wrist: 30, fist: 0 },
-      R: { footX: 0.1, footY: 0.56, footZ: -0.1, footPitch: 24, knee: 14, swing: 30, out: 44, elbow: 34, wrist: 30, fist: 0 },
+      L: { footX: 0.1, footY: 0.34, footZ: 0.8, footPitch: 98, knee: 14, swing: 40, out: 40, elbow: 34, wrist: 30, fist: 0 },
+      R: { footX: 0.1, footY: 0.29, footZ: 0.68, footPitch: 92, knee: 14, swing: 30, out: 44, elbow: 34, wrist: 30, fist: 0 },
     }),
     over: pose({
-      hipY: 0.04, hipPitch: 68, spinePitch: 12, headPitch: -52,
-      both: { footX: 0.12, footY: 1.30, footZ: 0.93, footPitch: 173, knee: 24, swing: 84, out: 8, elbow: 10, wrist: 60, fist: 0, shrug: 12 },
+      hipY: 0.04, hipPitch: 72, spinePitch: 10, headPitch: -52,
+      both: { footX: 0.12, footY: 1.16, footZ: 1.02, footPitch: 158, knee: 24, swing: 84, out: 8, elbow: 10, wrist: 60, fist: 0, shrug: 12 },
     }),
     leave: pose({
       hipY: 0.03, hipPitch: 8, spinePitch: 8, spineYaw: 16, headPitch: -10, headYaw: 20,
