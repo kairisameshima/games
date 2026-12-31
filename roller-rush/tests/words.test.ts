@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
+import type { Hazard } from '../src/course.ts'
 import { LETTERS, type Lettering } from '../src/lettering.ts'
 import * as moves from '../src/moves.ts'
+import { center } from '../src/path.ts'
 import type { Performer } from '../src/performer.ts'
 import { WORDS } from '../src/ride.ts'
 import { VENUE_NAMES } from '../src/route.ts'
@@ -33,6 +35,18 @@ test('every name in the game can be written in the world', () => {
   assert.deepEqual(names.filter(name => [...name.toUpperCase()].some(letter => letter !== ' ' && !LETTERS.includes(letter))), [])
 })
 
+/** Metres of her joints beside and above her middle. */
+const JOINTS: Record<string, readonly [number, number]> = { head: [0, 0.6], hips: [0, -0.1], footL: [-0.15, -0.95], footR: [0.15, -0.95] }
+
+function rider(middle: T.Vector3): Performer {
+  const rig = { position: (joint: string) => new T.Vector3(...JOINTS[joint], 0).add(middle) }
+  return { middle, upright: new T.Vector3(0, 1, 0), rig, root: { matrixWorld: new T.Matrix4() } } as unknown as Performer
+}
+
+function course(hazards: Hazard[] = []): object {
+  return { crash: null, chill: false, lane: 0, targetLane: 0, loop: null, flight: null, x: 0, course: { hazards } }
+}
+
 const SLOW = 410 / METER
 type Picture = { x: number; y: number; distance: number; span: number; em: number; opacity: number }
 
@@ -40,8 +54,8 @@ type Picture = { x: number; y: number; distance: number; span: number; em: numbe
 function chase(aspect: number, pace: number, jumps: boolean, calls: number[], belowMeter = 0): Picture[][] {
   const words = new Words(lettering), lens = new T.PerspectiveCamera(70, aspect, 0.1, 100)
   words.belowMeter = belowMeter
-  const middle = new T.Vector3(), her = { middle, upright: new T.Vector3(0, 1, 0) } as Performer
-  const run = { crash: null, chill: false, speed: pace * METER, x: 0 }
+  const middle = new T.Vector3(), her = rider(middle)
+  const run = { ...course(), speed: pace * METER, x: 0 }
   const behind = 5
   const pictures = []
   let next = 0
@@ -93,8 +107,8 @@ for (const aspect of [9 / 19.5, 19.5 / 9, 16 / 9]) for (const pace of [SLOW, PAC
 
 test('an ultimate and its trick stay on opposite shoulders through a banked camera orbit', () => {
   const words = new Words(lettering), lens = new T.PerspectiveCamera(70, 9 / 19.5, 0.1, 100)
-  const middle = new T.Vector3(0, 1, 0), her = { middle, upright: new T.Vector3(0, 1, 0) } as Performer
-  const run = { crash: null, chill: false, speed: 410, x: 0 } as Run
+  const middle = new T.Vector3(0, 1, 0), her = rider(middle)
+  const run = { ...course(), speed: 410 } as Run
   words.timed('Speed vault 360', 'perfect', 1)
   words.banner('Ultimate!', 'ultimate', '+2,000')
   let side = 0
@@ -150,6 +164,70 @@ test('only the upper-left name on an upright screen makes room for the star coun
     assert.equal(left.opacity, before.opacity)
   }
   assert.deepEqual(chase(1 / phone, SLOW, false, calls, belowMeter), chase(1 / phone, SLOW, false, calls))
+})
+
+type Seen = { covers: (point: T.Vector3) => boolean; nearer: boolean; size: number; opacity: number }
+
+/** Every name in the picture, and which points of the world lie behind it on screen. */
+function shown(words: InstanceType<typeof Words>, lens: T.PerspectiveCamera, away: number): Seen[] {
+  const { signs } = words as unknown as { signs: { mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial>; wide: number; high: number }[] }
+  return signs.filter(({ mesh }) => mesh.visible).map(({ mesh, wide, high }) => {
+    const corners = [-1, 1].flatMap(x => [-1, 1].map(y => new T.Vector3(x * wide / 2, y * high / 2, 0).applyMatrix4(mesh.matrix.compose(mesh.position, mesh.quaternion, mesh.scale)).project(lens)))
+    const box = new T.Box2().setFromPoints(corners.map(({ x, y }) => new T.Vector2(x, y)))
+    const distance = -mesh.position.clone().applyMatrix4(lens.matrixWorldInverse).z
+    return {
+      covers: point => { const { x, y } = point.clone().project(lens); return box.containsPoint(new T.Vector2(x, y)) },
+      nearer: distance < away * 0.99, size: mesh.scale.x * wide / distance, opacity: mesh.material.uniforms.uShow.value,
+    }
+  })
+}
+
+test('names that pass leave her in view when she changes lanes', () => {
+  const words = new Words(lettering), lens = new T.PerspectiveCamera(70, 390 / 844, 0.1, 100)
+  const middle = new T.Vector3(), her = rider(middle), run = { ...course(), speed: SLOW * METER } as unknown as Run
+  lens.position.set(0, 2, 4)
+  lens.lookAt(0, 1.2, 0)
+  lens.updateMatrixWorld(true)
+  for (let i = 0; i < 4; i++) words.trick('Front Flip!', '+150')
+  let passing = 0
+  for (let frame = 0; frame < 120; frame++) {
+    // To the right while the names on that side go by, at the height of the lower one.
+    run.lane = T.MathUtils.smoothstep(frame * FRAME, 0.75, 1.2)
+    middle.set(run.lane, 1, 0)
+    words.update(run, her, lens, false, 1, FRAME, FRAME)
+    for (const { covers, nearer, opacity } of shown(words, lens, 4)) {
+      if (!nearer || opacity < 0.25) continue
+      passing++
+      assert.ok(!Object.values(JOINTS).some(([x, y]) => covers(new T.Vector3(x, y, 0).add(middle))), `she is hidden at frame ${frame}`)
+    }
+  }
+  assert.ok(passing > 100)
+})
+
+test('names leave the next obstacle in her lane in view, at the same size and for as long', () => {
+  const s = 20
+  const barrier: Hazard = { kind: 'barrier', x: s * METER, y: 0, half: 27, lane: 0, span: 1, golden: false }
+  const at = new T.Vector3(center(s), 0.6, -s)
+  function film(hazards: Hazard[]): Seen[][] {
+    const words = new Words(lettering), lens = new T.PerspectiveCamera(70, 390 / 844, 0.1, 100)
+    // On a bend the track ahead is at the side of the picture, where the names are.
+    const across = Math.atan(0.62 * Math.tan(35 * T.MathUtils.DEG2RAD) * lens.aspect), aim = Math.atan2(at.x, s + 4)
+    lens.position.set(0, 2, 4)
+    lens.rotation.set(0, across - aim, 0)
+    lens.updateMatrixWorld(true)
+    const middle = new T.Vector3(-0.8, 1, 0), run = { ...course(hazards), speed: s * METER / 0.7 } as unknown as Run
+    for (let i = 0; i < 4; i++) words.trick('Front Flip!', '+150')
+    return Array.from({ length: 120 }, () => {
+      words.update(run, rider(middle), lens, false, 1, FRAME, FRAME)
+      const seen = shown(words, lens, 4)
+      return seen.map(name => ({ ...name, covers: () => name.covers(at) }))
+    })
+  }
+  const free = film([]), guarded = film([barrier])
+  assert.ok(free.flat().some(({ covers }) => covers(at)), 'a name would hide it')
+  assert.ok(!guarded.flat().some(({ covers, opacity }) => opacity > 0.25 && covers(at)), 'nothing hides it')
+  const looks = (names: Seen[]) => names.map(({ size, opacity }) => [size.toFixed(6), opacity.toFixed(6)])
+  assert.deepEqual(guarded.map(looks), free.map(looks), 'only their place changes')
 })
 
 test('a burst larger than the available space loses no names or reading time', () => {

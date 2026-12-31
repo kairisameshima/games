@@ -1,7 +1,9 @@
 import * as T from 'three'
 import type { Commentary, Grade, News } from './commentary.ts'
+import { HEIGHT, laneOf, LANE_WIDTH, METER, obstacleTop } from './course.ts'
 import { calm } from './device.ts'
 import { COLUMNS, FALLS, FIELD, ROWS, type Laid, type Lettering } from './lettering.ts'
+import { center } from './path.ts'
 import type { Performer } from './performer.ts'
 import type { Run } from './run.ts'
 
@@ -46,6 +48,8 @@ const BESIDE = {
   upright: { wide: 0.255, top: 0.215, bottom: 0.38, em: 0.044 },
   wide: { wide: 0.22, top: 0.18, bottom: 0.38, em: 0.08 },
 } as const
+/** On an upright screen only the pause button is above the names on the right, so one that makes way may go up to there. */
+const BELOW_PAUSE = 0.105
 /** Vertical positions below each shoulder for consecutive tricks, measured from the top of the picture. */
 const ROWS_BELOW = [0.53, 0.735, 0.895] as const
 const MAX_HEIGHT = 0.09
@@ -55,11 +59,24 @@ const SHOULDER = 0.265
 const ASIDE = 0.045
 const SMALLEST = 0.78
 const FOLLOW = 12
+/** The same while it makes way, which has to be quicker than she changes lanes. */
+const MAKES_WAY = 20
 /** The prompt sits below the score on a phone and above the words on a wide screen. */
 const ADVICE = { upright: 0.318, wide: 0.28 }
 /** Metres from her middle to her helmet and to the end of an arm. */
 const HEAD = 0.85
 const ARMS = 0.74
+/** The joints between which she must not be hidden, and metres from there to her outside. */
+const LIMBS = [['head', 'hips'], ['hips', 'footL'], ['hips', 'footR']] as const
+const FLESH = 0.14
+/** Seconds ahead at which an obstacle in her way has to be in plain view. Any later she is already over it or under it. */
+const AHEAD = { from: 0.95, until: 0.15 }
+/** Share of an obstacle's lane, around its middle, that no name covers. It may touch the edges. */
+const PLAIN = 0.6
+/** Room between a name and what it makes way for, as a share of the height of the picture. */
+const CLEAR = 0.015
+/** Shares of the width by which a name goes outwards where there is no such room: up to the edge, and over it once it passes. */
+const OUTWARDS = { held: 0.03, passes: 0.1 }
 
 /** Light that shows on screen as the colours of the game, after everything that the picture goes through at an exposure of 1. */
 const PAPER = new T.Color(2.4, 1.77, 0.75)
@@ -151,9 +168,56 @@ function broken(line: Line, lettering: Lettering): readonly Line[] {
   return best.map(text => ({ ...line, text }))
 }
 
+/** A part of the picture, in shares of it. Left and right are measured from the middle, top and bottom from the top. */
+class Patch {
+  left = 0
+  right = 0
+  top = 0
+  bottom = 0
+  visible = false
+
+  start(): void {
+    this.left = this.top = Infinity
+    this.right = this.bottom = -Infinity
+    this.visible = true
+  }
+
+  /** Grows to take in a point of the world and `radius` metres around it. The point is lost afterwards. */
+  include(point: T.Vector3, lens: T.PerspectiveCamera, radius = 0): void {
+    const away = -point.applyMatrix4(lens.matrixWorldInverse).z
+    if (away < lens.near) {
+      this.visible = false
+      return
+    }
+    const high = radius * lens.projectionMatrix.elements[5] / (2 * away), wide = high / lens.aspect
+    const { x, y } = point.applyMatrix4(lens.projectionMatrix)
+    this.left = Math.min(this.left, x / 2 - wide)
+    this.right = Math.max(this.right, x / 2 + wide)
+    this.top = Math.min(this.top, (1 - y) / 2 - high)
+    this.bottom = Math.max(this.bottom, (1 - y) / 2 + high)
+  }
+
+  /** Whether the middle of this lies between two heights. */
+  parts(one: number, other: number): boolean {
+    const middle = (this.top + this.bottom) / 2
+    return (middle - one) * (middle - other) < 0
+  }
+
+  /** Whether a name in the same columns has this in its way with its middle at that height. */
+  hides(down: number, half: number): boolean {
+    return down + half > this.top && down - half < this.bottom
+  }
+}
+
 /** The plane through her shoulders facing the lens, in metres. Across is measured from the middle, down from the top. */
 class Shoulders {
   private readonly point = new T.Vector3()
+  private readonly limbs = LIMBS.map(() => new Patch())
+  /** The next obstacle in her lane or in the one she steers to, which no name may hide. */
+  private readonly obstacle = new Patch()
+  private readonly both: readonly Patch[] = [...this.limbs, this.obstacle]
+  private readonly ahead: readonly Patch[] = [this.obstacle]
+  private aside = false
   away = 0
   wide = 0
   high = 0
@@ -163,7 +227,7 @@ class Shoulders {
   bottom = 0
   belowMeter = 0
 
-  measure({ middle, upright }: Performer, lens: T.PerspectiveCamera, advised: boolean): void {
+  measure(run: Run, { middle, upright, rig, root }: Performer, lens: T.PerspectiveCamera, advised: boolean): void {
     const at = this.point.copy(middle).applyMatrix4(lens.matrixWorldInverse)
     this.away = -at.z
     this.high = 2 * this.away / lens.projectionMatrix.elements[5]
@@ -173,6 +237,35 @@ class Shoulders {
     const phone = lens.aspect < 1, room = phone ? BESIDE.upright : BESIDE.wide
     this.top = advised && !phone ? ADVICE.wide : room.top
     this.bottom = advised && phone ? ADVICE.upright : room.bottom
+    for (const [i, limb] of this.limbs.entries()) {
+      limb.start()
+      for (const joint of LIMBS[i]) limb.include(at.copy(rig.position(joint)).applyMatrix4(root.matrixWorld), lens, FLESH)
+    }
+    this.aside = Math.abs(run.lane) > 0.5
+    this.lookAhead(run, lens)
+  }
+
+  /** What a name has to leave in view. One that goes along in the middle lane is drawn behind her, so only one that passes can hide her there. */
+  inView(passes: boolean): readonly Patch[] {
+    return passes || this.aside ? this.both : this.ahead
+  }
+
+  private lookAhead(run: Run, lens: T.PerspectiveCamera): void {
+    const { obstacle, point } = this
+    obstacle.visible = false
+    if (run.loop || run.flight) return
+    let least = AHEAD.from
+    for (const hazard of run.course.hazards) {
+      const seconds = (hazard.x - run.x) / Math.max(run.speed, 1)
+      if (seconds < AHEAD.until || seconds > least || Math.min(Math.abs(hazard.lane - run.lane), Math.abs(hazard.lane - run.targetLane)) >= hazard.span / 2) continue
+      // Two that stand side by side are one.
+      if (seconds < least) obstacle.start()
+      least = seconds
+      const s = hazard.x / METER, lane = hazard.span > 1 ? run.targetLane : laneOf(hazard, seconds)
+      for (const edge of [-PLAIN / 2, PLAIN / 2]) for (const y of [hazard.y, obstacleTop(hazard)]) {
+        obstacle.include(point.set(center(s) + (lane + edge) * LANE_WIDTH, -y / HEIGHT, -s), lens)
+      }
+    }
   }
 }
 
@@ -194,6 +287,12 @@ class Sign {
   private away = 0
   private down = 0
   private inside = 0
+  /** Where it is, or is on its way to. */
+  readonly patch = new Patch()
+  /** How far it has to move down to make way, and how far it has come. */
+  private dodge = 0
+  private dodged = 0
+  private outwards = 0
   private readonly places: T.InstancedBufferAttribute
   private readonly parts: T.InstancedBufferAttribute
 
@@ -273,14 +372,14 @@ class Sign {
     const { uniforms } = this.mesh.material
     uniforms.uEm.value = size
     uniforms.uDark.value = chill ? FAINT : 1
-    this.age = this.gone = 0
+    this.age = this.gone = this.dodge = 0
     this.holds = (news ? HOLDS.news : HOLDS.trick) * (calm ? LONGER : 1)
     this.share = 1
     this.attached = this.mesh.visible = true
   }
 
   /** On a bend or in a landing she may move into the space it started in. Give her room without crossing the road. */
-  private follow(frame: Shoulders, lens: T.PerspectiveCamera, passed: number): void {
+  private follow(frame: Shoulders, lens: T.PerspectiveCamera, others: readonly Sign[], passed: number): void {
     const { wide, high, across, helmet, top, bottom } = frame
     const inner = Math.max(ROAD, this.side * across + ARMS / wide)
     const room = 0.5 - EDGE - inner
@@ -294,17 +393,53 @@ class Sign {
     this.inside = x - half
     this.away = frame.away
     this.mesh.scale.setScalar(high * fit)
-    this.place(lens, x * wide, high, this.away, frame.belowMeter)
+    this.place(frame, lens, others, x * wide, high, this.away, passed)
   }
 
-  private place(lens: T.PerspectiveCamera, x: number, high: number, away: number, belowMeter: number): void {
+  private place(frame: Shoulders, lens: T.PerspectiveCamera, others: readonly Sign[], x: number, high: number, away: number, passed: number): void {
+    const { side, patch } = this, { belowMeter } = frame, wide = high * lens.aspect, size = this.mesh.scale.y
     // As it nears the lens the same letter occupies more of the screen. Protect its top edge, not its centre.
-    const down = belowMeter && this.side < 0 && !this.row ? Math.max(this.down, belowMeter + this.above * this.mesh.scale.y / high) : this.down
-    this.mesh.position.set(this.side * x, (0.5 - down) * high, -away).applyMatrix4(lens.matrixWorld)
+    const half = this.above * size / high
+    const home = side < 0 && belowMeter && !this.row ? Math.max(this.down, belowMeter + half) : this.down
+    patch.left = (side * x - this.wide * size / 2) / wide
+    patch.right = (side * x + this.wide * size / 2) / wide
+    const highest = (side < 0 ? belowMeter || frame.top : lens.aspect < 1 ? BELOW_PAUSE : frame.top) + half
+    const passes = !this.attached && !calm, inWay = frame.inView(passes).filter(other => other.visible && other.left < patch.right && other.right > patch.left)
+    this.dodge = this.makeWay(inWay, others, home, half, highest) - home
+    this.dodged = this.age ? damp(this.dodged, this.dodge, MAKES_WAY, passed) : this.dodge
+    patch.top = home + this.dodge - half
+    patch.bottom = home + this.dodge + half
+    let out = 0
+    for (const other of inWay) {
+      if (other.hides(home + this.dodge, half)) out = Math.max(out, side < 0 ? patch.right - other.left : other.right - patch.left)
+    }
+    out = Math.min(out, passes ? OUTWARDS.passes : OUTWARDS.held)
+    this.outwards = this.age ? damp(this.outwards, out, MAKES_WAY, passed) : out
+    const down = Math.max(home + this.dodged, side < 0 && belowMeter ? belowMeter + half : 0)
+    this.mesh.position.set(side * (x + this.outwards * wide), (0.5 - down) * high, -away).applyMatrix4(lens.matrixWorld)
+  }
+
+  /** The nearest height at which it hides neither her nor the next obstacle, and no other name if that is possible. It never gets there across them. */
+  private makeWay(inWay: readonly Patch[], others: readonly Sign[], home: number, half: number, highest: number): number {
+    const { side } = this, lowest = 1 - half
+    const now = this.dodge ? clamp(home + this.dodge, highest, lowest) : home
+    if (!inWay.some(other => other.hides(now, half))) return now
+    const names = others.filter(other => other !== this && other.side === side && other.mesh.visible).map(other => other.patch)
+    let best = now, least = Infinity
+    for (const { top, bottom } of [...inWay, ...names]) {
+      for (const down of [top - half - CLEAR, bottom + half + CLEAR]) {
+        if (down < highest || down > lowest || inWay.some(other => other.hides(down, half) || other.parts(now, down))) continue
+        const cost = Math.abs(down - now) + (names.some(other => other.hides(down, half)) ? 1 : 0)
+        if (cost >= least) continue
+        best = down
+        least = cost
+      }
+    }
+    return best
   }
 
   /** Keep its physical size and bring it nearer. Its inner edge follows a ray beside the rider, even as the lens rolls. */
-  private pass(lens: T.PerspectiveCamera, belowMeter: number): number {
+  private pass(frame: Shoulders, lens: T.PerspectiveCamera, others: readonly Sign[], passed: number): number {
     const t = this.gone / PASS
     const distance = 1 - (1 - NEAR) * t * t * (2 - t)
     const away = this.away * distance
@@ -312,22 +447,22 @@ class Sign {
     const out = 1 - smoothstep(distance, NEAR, TURN_OUT)
     const inside = this.inside + (0.5 - this.inside) * out
     const x = inside * high * lens.aspect + this.wide * this.mesh.scale.x / 2
-    this.place(lens, x, high, away, belowMeter)
+    this.place(frame, lens, others, x, high, away, passed)
     this.share = distance
     return smoothstep(distance, NEAR, FADE_FROM)
   }
 
   /** A trick's clock belongs to it alone. Reading uses player time and the pass slows with the world. */
-  update(frame: Shoulders, lens: T.PerspectiveCamera, held: boolean, exposure: number, dt: number, passed: number): void {
+  update(frame: Shoulders, lens: T.PerspectiveCamera, others: readonly Sign[], held: boolean, exposure: number, dt: number, passed: number): void {
     const { mesh } = this, { uniforms } = mesh.material
     if (!held && this.age >= this.holds) this.attached = false
     if (!this.attached) {
       this.gone += calm ? passed : dt
       if (this.gone >= (calm ? FADES : PASS)) return this.clear()
     }
-    if (this.attached || calm) this.follow(frame, lens, passed)
+    if (this.attached || calm) this.follow(frame, lens, others, passed)
     mesh.quaternion.copy(lens.quaternion).multiply(TILT)
-    uniforms.uShow.value = this.attached ? 1 : calm ? 1 - this.gone / FADES : this.pass(lens, frame.belowMeter)
+    uniforms.uShow.value = this.attached ? 1 : calm ? 1 - this.gone / FADES : this.pass(frame, lens, others, passed)
     uniforms.uAge.value = this.age
     uniforms.uExposure.value = exposure
     this.age += passed
@@ -394,7 +529,7 @@ export class Words implements Commentary {
   update(run: Run, her: Performer, lens: T.PerspectiveCamera, held: boolean, exposure: number, dt: number, passed: number): void {
     const { waiting, frame, signs } = this
     if (!waiting.length && !this.visible) return
-    frame.measure(her, lens, this.advised)
+    frame.measure(run, her, lens, this.advised)
     frame.belowMeter = lens.aspect < 1 && !run.chill ? this.belowMeter : 0
     // A burst beyond the available space waits its turn. Never take a name off the screen to make room.
     while (waiting.length) {
@@ -404,7 +539,7 @@ export class Words implements Commentary {
       this.last = sign
     }
     for (const sign of signs) {
-      if (sign.mesh.visible) sign.update(frame, lens, held, exposure, dt, passed)
+      if (sign.mesh.visible) sign.update(frame, lens, signs, held, exposure, dt, passed)
     }
     if (this.last?.mesh.visible) {
       const { position } = this.last.mesh
