@@ -93,12 +93,11 @@ const shelf = element('#shelf')
 const ANGLE_NAMES: Record<Angle, string> = { wide: 'Far', close: 'Near', low: 'Low' }
 const STRENGTH_NAMES: Record<Strength, string> = { off: 'Off', original: 'Original', strong: 'Strong', extreme: 'Extreme' }
 const TIMING_NAMES: Record<Timing, string> = { original: 'Original', hoop: 'Hoop' }
-const CLOTHING_NAMES: Record<Clothing, string> = { shorts: 'Shorts', briefs: 'Briefs', thong: 'V-Cut', 't-back': 'T-Back' }
 const clothingRow = element('#clothing')
 const lens = new Selector(element('#lens'), ANGLE_NAMES, chooseCamera)
 const slowness = new Selector(element('#slowness'), STRENGTH_NAMES, chooseStrength)
 const timing = new Selector(element('#timing'), TIMING_NAMES, chooseTiming)
-const cut = new Selector(clothingRow, CLOTHING_NAMES, chooseClothing)
+const cut = new Selector(clothingRow, CLOTHING, chooseClothing)
 const tunes = element('#tunes')
 const marvels = element('#marvels')
 const audio = element('#audio')
@@ -188,8 +187,8 @@ let venue: Venue = VENUES.find(name => name === recall('venue')) ?? VENUES[0]
 let lastInitials = recall('initials') ?? 'YOU'
 /** Only a recognised saved choice unlocks the control. */
 const savedClothing = recall('clothing')
-const unlockedClothing = CLOTHING.find(choice => choice === savedClothing)
-let clothing: Clothing = unlockedClothing ?? 'shorts'
+const unlockedClothing = savedClothing !== null && Object.hasOwn(CLOTHING, savedClothing)
+let clothing: Clothing = unlockedClothing ? savedClothing as Clothing : 'shorts'
 let versionTaps = 0
 const venues = new Venues(venue, pickVenue)
 

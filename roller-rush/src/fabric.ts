@@ -4,8 +4,9 @@ import { fablePrints } from './fable-prints.ts'
 import { nightPrints } from './night-prints.ts'
 import { stagePrints } from './stage-prints.ts'
 import { streetPrints } from './street-prints.ts'
-import { ABOVE, HEIGHT, Pen, WIDTH, type Design, type Finish } from './thread.ts'
+import { ABOVE, HEIGHT, INK, Pen, TAPE, THREAD, WIDTH, type Design, type Finish, type Mark } from './thread.ts'
 import type { Outfit, OutfitId } from './outfits.ts'
+import type { FittedCut } from './underlayer.ts'
 
 const designs: Partial<Record<OutfitId, Design>> = { ...classicPrints, ...stagePrints, ...fablePrints, ...streetPrints, ...nightPrints }
 
@@ -21,57 +22,88 @@ const finishes: Record<Finish, T.Vector4> = {
 }
 const edges = { double: 1, dashed: 2, dotted: 3, split: 4, scalloped: 5 }
 
-/** One opaque pair of plates per worn outfit. Neither is needed for Shorts. */
-function plates(design: Design, alt: boolean, phone: boolean): T.CanvasTexture {
+function cheeky(p: Pen, emblem: Mark): void {
+  p.band(INK, 0, 24)
+  p.band(TAPE, 22, 2)
+  p.band(THREAD, 5, 1)
+  for (let x = -150; x <= 150; x += 30) p.at(x, 13, x === 0 ? 1 : 0.48, emblem)
+  p.stroke(THREAD, 4, 'M-175 29Q-134 30 -95 42M175 29Q134 30 95 42')
+  p.stroke(TAPE, 3, 'M-175 36Q-134 37 -99 48M175 36Q134 37 99 48')
+}
+
+function brazilian(p: Pen, emblem: Mark): void {
+  p.band(TAPE, 0, 7)
+  p.band(INK, 7, 2)
+  p.stroke(INK, 10, 'M-154 9Q-85 17 0 41Q85 17 154 9')
+  p.stroke(TAPE, 2, 'M-154 13Q-85 21 0 45Q85 21 154 13')
+  p.at(0, 22, 1.08, emblem)
+}
+
+function plate(paint: Mark, alt: boolean, phone: boolean): T.CanvasTexture {
   const scale = phone ? 1.5 : 2
   const canvas = document.createElement('canvas')
   canvas.width = WIDTH * scale
-  canvas.height = 2 * HEIGHT * scale
+  canvas.height = HEIGHT * scale
   const ctx = canvas.getContext('2d', { alpha: false })!
-  const pen = new Pen(ctx, alt)
   ctx.scale(scale, scale)
-  for (const cut of [design.briefs, design.vCut]) {
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(0, 0, WIDTH, HEIGHT)
-    ctx.clip()
-    ctx.translate(WIDTH / 2, ABOVE)
-    cut.paint(pen)
-    ctx.restore()
-    ctx.translate(0, HEIGHT)
-  }
+  ctx.translate(WIDTH / 2, ABOVE)
+  paint(new Pen(ctx, alt))
   const texture = new T.CanvasTexture(canvas)
   texture.flipY = false
   texture.anisotropy = 4
   return texture
 }
 
-export function fabric(outfit: Outfit) {
+export type Fabric = {
+  uniforms: {
+    uPattern: T.IUniform<T.CanvasTexture | null>
+    uFinish: T.IUniform<T.Vector4>
+    uYarns: T.IUniform<T.Color[]>
+    uEdgeStyle: T.IUniform<number>
+  }
+  select(choice: FittedCut): void
+  dispose(): void
+}
+
+export function fabric(outfit: Outfit, phone: boolean): Fabric {
   const id = outfit.base ?? outfit.id, design = designs[id]
   if (!design) throw new Error(`Missing fitted fabric for ${id}`)
   const alt = !!outfit.base
-  const uPattern: T.IUniform<T.CanvasTexture | null> = { value: null }
   const variant = alt ? 'alternate' : 'original'
+  const uPattern: T.IUniform<T.CanvasTexture | null> = { value: null }
+  const uFinish = { value: finishes[design.briefs.finish] }
+  const uYarns = { value: design.briefs[variant].map(color => new T.Color(color)) }
+  const uEdgeStyle = { value: 0 }
+
+  // The separate Briefs panel and the inlaid fabric are never worn together.
+  // Share their uniforms and only upload a print when that cut is worn.
+  const patterns = new Map<Mark, T.CanvasTexture>()
+  const cuts: Record<FittedCut, Design['vCut']> = {
+    briefs: design.briefs,
+    cheeky: { ...design.cheeky, finish: design.briefs.finish, paint: p => cheeky(p, design.emblem) },
+    brazilian: { ...design.brazilian, finish: design.vCut.finish, paint: p => brazilian(p, design.emblem) },
+    thong: design.vCut,
+    't-back': { ...design.vCut, ...design.tBack },
+  }
   return {
-    briefs: {
-      uPattern, uFinish: { value: finishes[design.briefs.finish] },
-      uYarns: { value: design.briefs[variant].map(color => new T.Color(color)) },
-    },
-    // Underlayer binds the inset exactly once, on the first switch away from Shorts.
-    inset(material: T.Material, phone: boolean, tBack: T.IUniform<boolean>) {
-      uPattern.value = plates(design, alt, phone)
-      material.addEventListener('dispose', () => {
-        uPattern.value?.dispose()
-        uPattern.value = null
-      })
-      const { vCut } = design
-      const vCutYarns = vCut[variant].map(color => new T.Color(color))
-      const tBackYarns = design.tBack[variant].map(color => new T.Color(color))
-      return {
-        uPattern, uFinish: { value: finishes[vCut.finish] },
-        uYarns: { get value() { return tBack.value ? tBackYarns : vCutYarns } },
-        uEdgeStyle: { value: vCut.edge ? edges[vCut.edge] : 0 },
+    uniforms: { uPattern, uFinish, uYarns, uEdgeStyle },
+    select(choice: FittedCut): void {
+      const cut = cuts[choice]
+      let texture = patterns.get(cut.paint)
+      if (!texture) {
+        texture = plate(cut.paint, alt, phone)
+        patterns.set(cut.paint, texture)
       }
+      uPattern.value = texture
+      uFinish.value = finishes[cut.finish]
+      uEdgeStyle.value = cut.edge ? edges[cut.edge] : 0
+      const palette = cut[variant]
+      for (let i = 0; i < palette.length; i++) uYarns.value[i].setHex(palette[i])
+    },
+    dispose(): void {
+      for (const texture of patterns.values()) texture.dispose()
+      patterns.clear()
+      uPattern.value = null
     },
   }
 }
@@ -91,12 +123,12 @@ export const printSurface = /* glsl */`
   uniform vec3 uYarns[4];
   uniform vec4 uFinish;
   struct Textile { vec3 color; vec2 slope; float rough; float metal; };
-  const vec2 sheet = vec2(${WIDTH}.0, ${2 * HEIGHT}.0);
+  const vec2 sheet = vec2(${WIDTH}.0, ${HEIGHT}.0);
   float raised(vec3 w) { return dot(w, vec3(uFinish.w, 0.15, 0.42)); }
   // Edge RGB holds the weights of the three yarns, alpha replaces the print
   // with the edging. Neither changes the coverage of the fabric.
-  Textile textile(vec2 at, vec4 footprint, float row, vec4 edge) {
-    vec2 uv = (at + vec2(${WIDTH / 2}.0, ${ABOVE}.0)) / sheet + vec2(0.0, row);
+  Textile textile(vec2 at, vec4 footprint, vec4 edge) {
+    vec2 uv = (at + vec2(${WIDTH / 2}.0, ${ABOVE}.0)) / sheet;
     // Take derivatives before the cut branches: skin pixels need no fabric
     // fetches, but still contribute to the footprint of a pixel along the edge.
     vec2 dx = footprint.xy / sheet, dy = footprint.zw / sheet;

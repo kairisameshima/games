@@ -5,15 +5,18 @@ export const BASE = '#000', INK = '#f00', TAPE = '#0f0', THREAD = '#00f'
 export type Mark = (pen: Pen) => void
 export type Finish = 'cotton' | 'sport' | 'satin' | 'velvet' | 'embroidery' | 'lace' | 'metallic'
 export type Palette = readonly [base: number, ink: number, tape: number, thread: number]
-type Cut = { finish: Finish; original: Palette; alternate: Palette; paint: Mark }
+type Dyes = { original: Palette; alternate: Palette }
+type Cut = Dyes & { finish: Finish; paint: Mark }
 export type Design = {
+  emblem: Mark
   briefs: Cut
-  tBack: Pick<Cut, 'original' | 'alternate'>
+  cheeky: Dyes
+  brazilian: Dyes
+  tBack: Dyes
   vCut: Cut & { edge?: 'double' | 'dashed' | 'dotted' | 'split' | 'scalloped' }
 }
 
-// Millimetres down from the waistband in the rest pose. Room above and below
-// each cut keeps their mip levels separate where the two drawings meet.
+// Millimetres down from the waistband in the rest pose.
 export const WIDTH = 360, HEIGHT = 240, ABOVE = 32
 
 type Ink = string | CanvasGradient

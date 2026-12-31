@@ -60,6 +60,9 @@ function pinstripe(p: Pen): void {
 
 export const stagePrints = {
   bloom: {
+    emblem: daisy,
+    cheeky: { original: [0xe63579, 0x471754, 0xffad39, 0xffed83], alternate: [0x0bbdb6, 0x432874, 0x91f7eb, 0xf5ff77] },
+    brazilian: { original: [0x47143e, 0xff8a25, 0xff478e, 0xffeea7], alternate: [0x272367, 0x48fbde, 0x16b8ac, 0xedff75] },
     tBack: { original: [0x55136c, 0xfff58b, 0xff4084, 0xff9826], alternate: [0x362078, 0x96ffdc, 0x10d4d5, 0xeaff83] },
     briefs: {
       finish: 'sport',
@@ -85,6 +88,9 @@ export const stagePrints = {
     },
   },
   bloomnight: {
+    emblem: star,
+    cheeky: { original: [0xf54a20, 0x65102f, 0xff92ae, 0xfff690], alternate: [0xc31e4a, 0x481335, 0xffb723, 0xfff5c5] },
+    brazilian: { original: [0x421838, 0xd92d54, 0xff742e, 0xffea69], alternate: [0x5c1130, 0xcf1f44, 0xffba1b, 0xfff6aa] },
     tBack: { original: [0xf04b20, 0x35122e, 0xfa2688, 0xfff477], alternate: [0xb50733, 0x371127, 0xffb629, 0xfff2b1] },
     briefs: {
       finish: 'metallic',
@@ -119,6 +125,9 @@ export const stagePrints = {
     },
   },
   ballet: {
+    emblem: bow,
+    cheeky: { original: [0xf9c0ce, 0x893857, 0xd15c8c, 0xffefd9], alternate: [0x8d1239, 0x211629, 0xcd839d, 0xffead3] },
+    brazilian: { original: [0x873452, 0xc96b88, 0xffabc1, 0xffeddc], alternate: [0x261329, 0x861a43, 0xe397b1, 0xffcebb] },
     tBack: { original: [0xe59bbc, 0xfff5ef, 0x9c2856, 0xffe2c3], alternate: [0x800f29, 0xd59fb3, 0x171424, 0xe6dbe7] },
     briefs: {
       finish: 'embroidery',
@@ -146,6 +155,9 @@ export const stagePrints = {
     },
   },
   belly: {
+    emblem: pendant,
+    cheeky: { original: [0x09888e, 0x112e4b, 0xf1ba5b, 0xfff6b6], alternate: [0xcf3b65, 0x531432, 0xf3a943, 0xffeca2] },
+    brazilian: { original: [0x0a3246, 0x167e86, 0x3bd8c6, 0xffde88], alternate: [0x55122e, 0xa31a4d, 0xff6b83, 0xffdf75] },
     tBack: { original: [0x108f94, 0x063349, 0xf4be57, 0xfff3aa], alternate: [0xb82648, 0x490c21, 0xfac84d, 0xffe2a2] },
     briefs: {
       finish: 'embroidery',
@@ -172,6 +184,9 @@ export const stagePrints = {
     },
   },
   bride: {
+    emblem: laceFlower,
+    cheeky: { original: [0xffeedb, 0x99485f, 0xd57987, 0xfff9de], alternate: [0xa91538, 0x30132a, 0xff8091, 0xffead3] },
+    brazilian: { original: [0x9f475f, 0xfff3e6, 0xfaa298, 0xffdd9f], alternate: [0x38132c, 0xffdee7, 0xe83e65, 0xffc780] },
     tBack: { original: [0xd590a3, 0xfffae2, 0x9f425f, 0xfff7f1], alternate: [0x92112e, 0xf6d6da, 0x241326, 0xfed196] },
     briefs: {
       finish: 'lace',
@@ -201,6 +216,9 @@ export const stagePrints = {
     },
   },
   flamenco: {
+    emblem: rose,
+    cheeky: { original: [0xc21431, 0x23111d, 0xffbd6b, 0xff6e66], alternate: [0x14764e, 0x0f2331, 0xe9ac42, 0xfff2cc] },
+    brazilian: { original: [0x241122, 0x9e0e27, 0xffc652, 0xf82942], alternate: [0x0e2932, 0x11654c, 0x44bd82, 0xffdf8a] },
     tBack: { original: [0xcf1137, 0xffda80, 0x251122, 0xffa041], alternate: [0x007950, 0xf3c45c, 0x101925, 0xffecbe] },
     briefs: {
       finish: 'satin',
@@ -225,6 +243,9 @@ export const stagePrints = {
     },
   },
   ice: {
+    emblem: snowflake,
+    cheeky: { original: [0x74caf9, 0x264691, 0xe0feff, 0xa7faff], alternate: [0x8d72bf, 0x372565, 0x83feff, 0xffe5ff] },
+    brazilian: { original: [0x203d82, 0x509adb, 0x9efbff, 0xffffff], alternate: [0x342472, 0x7353ae, 0x41ebfb, 0xffedfc] },
     tBack: { original: [0x2875b6, 0xc4f3ff, 0xf6fdff, 0xb2ceff], alternate: [0x4d298c, 0xe2cdff, 0x5ff5bf, 0xedfffa] },
     briefs: {
       finish: 'satin',
@@ -256,6 +277,9 @@ export const stagePrints = {
     },
   },
   jazz: {
+    emblem: p => p.at(0, 8, 0.87, fan),
+    cheeky: { original: [0x995533, 0x2a1725, 0xe5a34e, 0xffe69d], alternate: [0x1c6950, 0x102730, 0xe6af4a, 0xffebb1] },
+    brazilian: { original: [0x26172b, 0x8c3d27, 0xe59737, 0xffdf86], alternate: [0x12262c, 0x319575, 0xe6a349, 0xffedc2] },
     tBack: { original: [0x703f25, 0xffda76, 0x211522, 0xfff3c0], alternate: [0x0d302d, 0x42b48c, 0xf1b552, 0xffe8ac] },
     briefs: {
       finish: 'velvet',
@@ -280,6 +304,9 @@ export const stagePrints = {
     },
   },
   idol: {
+    emblem: star,
+    cheeky: { original: [0xe051aa, 0x321a70, 0xffe8ee, 0xffde4e], alternate: [0xe74b64, 0x7e204b, 0xffbe77, 0xfff6e4] },
+    brazilian: { original: [0x372075, 0x9656bf, 0xff68cf, 0xffea81], alternate: [0x841841, 0xc63348, 0xff7856, 0xffefab] },
     tBack: { original: [0x392376, 0xb8adff, 0xff60cd, 0xfff1b0], alternate: [0x921d4b, 0xf9abb7, 0xff693e, 0xfff2ce] },
     briefs: {
       finish: 'satin',
@@ -309,6 +336,9 @@ export const stagePrints = {
     },
   },
   magic: {
+    emblem: heart,
+    cheeky: { original: [0xff8cc1, 0x9f1558, 0xffebcc, 0xffdf56], alternate: [0x335dba, 0x181e43, 0xb7f3ff, 0xffc34a] },
+    brazilian: { original: [0x931455, 0xf3569a, 0xffb0d2, 0xffe354], alternate: [0x192e6e, 0x4169c7, 0xc0e3ff, 0xffdb50] },
     tBack: { original: [0xb42672, 0xffd4eb, 0xfff9e4, 0xffc739], alternate: [0x3045bb, 0xd0dfff, 0x141035, 0xffc84d] },
     briefs: {
       finish: 'satin',

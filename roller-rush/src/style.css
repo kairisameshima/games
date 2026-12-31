@@ -372,7 +372,9 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 #rest :is(.toggle, .selector) { margin-top: .5rem }
 #clothing[hidden] { display: none }
 #slowness i { font-size: .88rem }
-#clothing i { font-size: .9rem }
+#clothing { flex: none; grid-row: span 2 }
+#clothing i { display: grid; grid-template-columns: 1.14fr .9fr 1fr; font-size: .95rem; max-width: 17rem; flex: 1 }
+#clothing button { padding-inline: .32em }
 
 /* Results. */
 #over .slab { display: grid; grid-template-columns: auto 1fr; align-content: center; gap: .85rem 1.4rem }
@@ -492,7 +494,7 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   /* As large as the room beside the label allows. */
   .selector i { gap: .2rem }
   #slowness i { font-size: min(.92rem, (100vw - 12rem) / 19) }
-  #clothing i { font-size: min(.95rem, (100vw - 12.4rem) / 19) }
+  #clothing i { font-size: min(.95rem, (100vw - 12.4rem) / 16.5) }
   #points { font-size: 3.3rem }
   /* Right above the button, within reach of the thumb, and in two rows so that every name fits. */
   #venues { display: grid; grid-template-columns: 1fr 1fr; width: min(82vw, 25rem); gap: .7rem .6rem; margin-top: auto }
@@ -647,11 +649,34 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   .placed #stats, #reason, #reward { display: none }
 }
 
-/* With clothing there are six rows below the buttons. */
-@media (min-height: 681px) and (max-height: 800px) and (min-aspect-ratio: 1/1) {
-  #rest .slab:has(#clothing:not([hidden])) { gap: .7rem }
+/* Clothing takes two rows of full-height tap targets. Keep the title clear
+   of the navigation bar and count the extra row on short screens. */
+@media (min-height: 681px) and (aspect-ratio > 1) {
+  #rest .slab:has(#clothing:not([hidden])) { gap: clamp(.25rem, (100vh - 21rem - 8 * var(--touch)) / 9, .9rem) }
+  #rest .slab:has(#clothing:not([hidden])) :is(.toggle, .selector) { margin-top: 0 }
 }
-@media (max-height: 480px) and (max-aspect-ratio: 1/1) {
+@media (max-height: 680px) and (aspect-ratio > 1) {
+  #rest .slab:has(#clothing:not([hidden])) { padding-top: var(--top); row-gap: clamp(2px, (100vh - var(--top) - 6 * var(--touch) - 2.5rem) / 6, 1rem) }
+}
+@media (max-width: 550px) and (aspect-ratio > 1) {
+  #rest .slab:has(#clothing:not([hidden])) { column-gap: 1rem; padding-inline: 1.2rem 2.8rem }
+  #rest .slab:has(#clothing:not([hidden])) :is(.toggle, .selector) svg { display: none }
+}
+@media (min-height: 801px) and (max-aspect-ratio: 1/1) {
+  #rest .slab:has(#clothing:not([hidden])) { gap: clamp(.3rem, (100vh - 20rem - var(--top) - var(--bottom) - 9 * var(--touch)) / 9, .7rem) }
+}
+@media (min-height: 601px) and (max-height: 800px) and (max-aspect-ratio: 1/1) {
+  #rest .slab:has(#clothing:not([hidden])) {
+    display: grid; grid-template-columns: 1.2fr 1fr; align-items: center;
+    gap: clamp(2px, (100vh - 15rem - var(--top) - var(--bottom) - 9 * var(--touch)) / 8, .6rem) 1rem;
+  }
+  #rest .slab:has(#clothing:not([hidden])) :is(h1, #so-far, .toggle, .selector) { grid-column: 1 / -1 }
+  #rest .slab:has(#clothing:not([hidden])) .go { font-size: 1.5rem; min-height: var(--touch) }
+}
+@media (max-height: 600px) and (max-aspect-ratio: 1/1) {
+  #rest .slab:has(#clothing:not([hidden])) { row-gap: clamp(2px, (100vh - var(--top) - var(--bottom) - 9 * var(--touch) - 2rem) / 9, 1rem) }
+}
+@media (max-height: 520px) and (max-aspect-ratio: 1/1) {
   #rest .slab:has(#clothing:not([hidden])) #so-far { display: none }
 }
 
