@@ -45,6 +45,7 @@ export class Hud implements Commentary {
   private readonly band = element('#banner')
   private readonly bandText = element('#banner span')
   private readonly prompt = element('#prompt')
+  private readonly promptIcon = element<SVGUseElement>('#prompt use')
   private readonly promptText = element('#prompt span')
   private readonly gesture = element('#coach')
   private readonly gestureText = element('#coach b')
@@ -147,6 +148,7 @@ export class Hud implements Commentary {
     const advice = this.coach.advise(run)
     if (!advice) return this.hush()
     const { way, text, form, lesson } = advice
+    if (this.prompt.dataset.way !== way) this.promptIcon.setAttribute('href', way === 'tap' ? '#tap' : '#arrow')
     this.prompt.dataset.way = way
     this.prompt.classList.toggle('bare', form === 'arrow')
     write(this.promptText, text)

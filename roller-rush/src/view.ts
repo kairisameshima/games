@@ -97,7 +97,7 @@ export class ChaseView {
   /** How far the camera has come on its way around her in an ultimate trick, from 0 to 1. */
   orbit = 0
   /** What shows when to tap for an extra trick. */
-  timing: Timing = 'original'
+  timing: Timing = 'hoop'
   /** Whether it may show that now. */
   offersTricks = true
   /** Tells when what was drawn is really on screen. */

@@ -211,7 +211,7 @@ let musical = recall('music') !== 'off'
 /** Whether time stops for a trick on something golden. The points are the same without. */
 let awed = recall('ultimates') !== 'off'
 /** Whether names of tricks and news float in the world, instead of lying flat on the screen. */
-let floating = recall('floating') === 'on'
+let floating = recall('floating') !== 'off'
 let angle: Angle = ANGLES.find(name => name === recall('camera')) ?? 'wide'
 /** The initials she had last time, kept as the default. */
 let lastInitials = recall('initials') ?? 'YOU'
