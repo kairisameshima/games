@@ -4,28 +4,14 @@ import { Debris } from './debris.ts'
 import { measure, type Grip } from './grip.ts'
 import { GOLDEN, Stamp, type Kit } from './kit.ts'
 import { center, heading } from './path.ts'
+import { DEBRIS, KINDS, modelOf, modelsOf, PIECES, type Kind, type Piece } from './pieces.ts'
 import { legAt, type Venue } from './route.ts'
 import type { Cue, Run } from './run.ts'
 
-/** Most copies that can be in sight, by role. Every place has its own model for each. */
-const LIMITS = {
-  barrier_wide: 16, gate_wide: 16, stack: 24,
-  arch: 1, crawl: 32, crawl_front: 8, pad_rim: 12, pad_skin: 12, board: 40, board_end: 8, mover: 8, mover_left: 8, mover_right: 8,
-} as const
-/**
- * Things of which a place has as many different ones as it likes, and the most copies of each. Their models are named after the kind and a letter, like `school_barrier_a`.
- * To add one, add such a model to the file of the place. It is found by its name, stands on the track from then on, and on foot she knows how to get over it.
- */
-const KINDS = { barrier: 16, gate: 16, wall: 24 } as const
-type Piece = keyof typeof LIMITS
-type Kind = keyof typeof KINDS
 /** What a place puts on the track. */
 type Set = Readonly<Record<Piece, Stamp> & Record<Kind, readonly Stamp[]>>
 /** Those that move are placed in every frame, all others only when the course changes. */
 const MOVING: readonly Piece[] = ['pad_skin', 'mover', 'mover_left', 'mover_right']
-/** Files of every place. The first obstacles of the boardwalk are older and have no prefix. */
-const SIGNS: Readonly<Record<Venue, readonly string[]>> = { pier: ['gadgets_pier_signs'], school: ['gadgets_school_signs'], aquarium: ['gadgets_aquarium_signs'], brooklyn: ['gadgets_brooklyn_signs'] }
-const OLD: ReadonlySet<Piece> = new Set(['arch', 'barrier_wide', 'gate_wide'])
 
 /** Metres from the start to the gate over it. */
 const ARCH = 23
@@ -38,8 +24,8 @@ const BODY = 28
 const SWING_TIME = 0.7
 const SWING_DEPTH = 0.09
 const SWING_RATE = 5.5
-/** Pieces that fly when a stack breaks. */
-const PIECES = 14
+/** How many pieces fly when a stack breaks. */
+const FLYING = 14
 /** Radians that the legs of a mover swing, and steps per metre. */
 const STEP_ANGLE = 0.6
 const STEP_RATE = 3.2
@@ -90,20 +76,20 @@ export class Gadgets {
 
   /** Fetches the models of a place. */
   async equip(venue: Venue): Promise<void> {
-    await this.kit.add([`gadgets_${venue}`], SIGNS[venue])
+    await this.kit.add([`gadgets_${venue}`], [`gadgets_${venue}_signs`])
     // A place that failed to load is asked for again, and its gadgets may be here already.
     if (this.sets.has(venue)) return
     const set = {} as Record<Piece, Stamp> & Record<Kind, readonly Stamp[]>, stamp = (model: string, limit: number): Stamp => new Stamp(this.kit.asset(model), limit, this.root, { tinted: true })
-    for (const piece of Object.keys(LIMITS) as Piece[]) {
-      set[piece] = stamp(venue === 'pier' && OLD.has(piece) ? piece : `${venue}_${piece}`, LIMITS[piece])
+    for (const piece of Object.keys(PIECES) as Piece[]) {
+      set[piece] = stamp(modelOf(venue, piece), PIECES[piece])
       ;(MOVING.includes(piece) ? this.moving : this.standing).push(set[piece])
     }
     for (const kind of Object.keys(KINDS) as Kind[]) {
-      set[kind] = this.kit.named(new RegExp(`^${venue === 'pier' ? '(pier_)?' : `${venue}_`}${kind}_[a-z]$`)).map(model => stamp(model, KINDS[kind]))
+      set[kind] = this.kit.named(modelsOf(venue, kind)).map(model => stamp(model, KINDS[kind]))
       this.standing.push(...set[kind])
     }
     this.sets.set(venue, set)
-    this.debris.set(venue, new Debris(this.kit, ['a', 'b', 'c'].map(piece => `${venue}_stack_piece_${piece}`), this.root))
+    this.debris.set(venue, new Debris(this.kit, DEBRIS.map(piece => modelOf(venue, piece)), this.root))
     this.layout = ''
   }
 
@@ -120,7 +106,7 @@ export class Gadgets {
     if (cue === 'bounce' || cue === 'slam') this.swung = { x: run.x, lane: Math.round(run.lane), at: time }
     if (cue !== 'smash') return
     const { x, y, lane } = run.smashed.at(-1)!, s = x / METER
-    this.debris.get(venue)!.scatter(new T.Vector3(center(s) + lane * LANE_WIDTH, -y / HEIGHT, -s), travel, PIECES)
+    this.debris.get(venue)!.scatter(new T.Vector3(center(s) + lane * LANE_WIDTH, -y / HEIGHT, -s), travel, FLYING)
   }
 
   /** Forgets what happened in the last run. */

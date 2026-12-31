@@ -27,6 +27,11 @@ type Place = { scenery: Scenery; light: SkyLight }
 /** Textures that all places use for their ground. */
 export type Ground = Readonly<Record<string, T.IUniform>>
 
+/** What stands to both sides of the track. */
+const SCENERIES: Readonly<Record<Venue, (kit: Kit, ground: Ground) => Promise<Scenery>>> = {
+  pier: (kit, ground) => Pier.load(kit, ground), school: kit => School.load(kit), aquarium: kit => Aquarium.load(kit), brooklyn: (kit, ground) => Brooklyn.load(kit, ground),
+}
+
 /** The places a run leads through. Only one is there at a time, and it is exchanged for the next inside a tunnel. */
 export class World {
   readonly root = new T.Group()
@@ -72,7 +77,7 @@ export class World {
   }
 
   private async build(venue: Venue, camera: T.Camera, prepare: (root: T.Object3D) => Promise<void>): Promise<void> {
-    const [scenery] = await Promise.all([this.scenery(venue), this.gadgets.equip(venue)])
+    const [scenery] = await Promise.all([SCENERIES[venue](this.kit, this.ground), this.gadgets.equip(venue)])
     // Some of it is only made when it comes into view, and nothing may be new to the graphics chip by then.
     scenery.update({ s: 0, anchor: 0, time: 0, dt: 0, camera, stretch: legStretch(0), lift: () => 0, gaps: () => [], peaks: () => [] })
     scenery.root.visible = false
@@ -89,13 +94,6 @@ export class World {
 
   private async polish(scenery: Scenery, prepare: (root: T.Object3D) => Promise<void>): Promise<void> {
     for (const root of [scenery.root, this.gadgets.root, this.tunnel.root]) await prepare(root)
-  }
-
-  private scenery(venue: Venue): Promise<Scenery> {
-    if (venue === 'school') return School.load(this.kit)
-    if (venue === 'aquarium') return Aquarium.load(this.kit)
-    if (venue === 'brooklyn') return Brooklyn.load(this.kit, this.ground)
-    return Pier.load(this.kit, this.ground)
   }
 
   /** The place that she is in. */
