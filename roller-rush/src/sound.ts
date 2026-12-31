@@ -36,6 +36,11 @@ const TONE_TIME = 0.23
 const SHIELD_TIME = 0.58
 /** Steps of the scale that well-timed tricks climb, in semitones. It never sounds wrong, wherever a row of them stops. */
 const SCALE = [0, 2, 4, 7, 9]
+/** The note for a trick at the right moment, one step up the scale for every one in a `row`. The row is 0 if she hit something in the same instant, and the trick counts as its first. */
+export function bellNote(row: number): number {
+  const step = Math.min(Math.max(row, 1) - 1, 14)
+  return 784 * 2 ** ((SCALE[step % SCALE.length] + 12 * Math.floor(step / SCALE.length)) / 12)
+}
 
 export class Sounds {
   muted = false
@@ -204,9 +209,9 @@ export class Sounds {
     skin.stop(now + duration)
   }
 
-  /** A trick at the right moment, one step up the scale for every one in a row. */
-  private bell(streak: number, perfect: boolean): void {
-    const step = Math.min(streak - 1, 14), root = 784 * 2 ** ((SCALE[step % SCALE.length] + 12 * Math.floor(step / SCALE.length)) / 12)
+  /** A trick at the right moment. */
+  private bell(row: number, perfect: boolean): void {
+    const root = bellNote(row)
     this.note(root, root, 0, perfect ? 0.5 : 0.22)
     if (perfect) this.note(root * 1.5, root * 1.5, 0.05, 0.6)
   }
