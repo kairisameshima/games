@@ -482,7 +482,7 @@ export class ChaseView {
   /** Whether she rolls or slides along, instead of stepping on whatever is below her. */
   glides(run: Run): boolean {
     const { ride, runner } = this.performer
-    return ride !== 'parkour' || run.sliding || runner.scrapes
+    return ride !== 'parkour' || run.sliding && !runner.rolls || runner.scrapes
   }
 
   /** Whether that flowed from the trick before it. */

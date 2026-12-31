@@ -64,11 +64,11 @@ export const STEPPING = pose({
   R: { footX: 0.44, footY: 0.36, footZ: 0.18, footPitch: 44, footYaw: 40, knee: 40, swing: -36, out: 70, elbow: 34, fist: 60 },
 })
 
-/** Along a rail on both soles, side on and low, arms out for balance. */
+/** Along a rail on both soles, folded down until one hand is on it, the other arm straight up. */
 const SOUL_SLIDE = pose({
-  hipX: -0.03, hipY: -0.26, hipPitch: 14, hipYaw: -64, spinePitch: 12, spineYaw: 16, headPitch: -8, headYaw: 44,
-  L: { footX: -0.01, footZ: -0.3, footYaw: -40, knee: 30, swing: 22, out: 88, elbow: 16, fist: 6, wrist: -14 },
-  R: { footX: 0.01, footZ: 0.26, footYaw: 78, knee: -20, swing: -34, out: 84, elbow: 22, fist: 6, wrist: -14, shrug: 6 },
+  hipX: -0.02, hipY: -0.42, hipPitch: 34, hipYaw: -58, spinePitch: 36, spineRoll: 14, headPitch: -30, headYaw: 40,
+  L: { footX: -0.01, footZ: -0.32, footYaw: -40, knee: 34, swing: 76, out: 4, elbow: 6, wrist: -20, fist: 4 },
+  R: { footX: 0.01, footZ: 0.27, footYaw: 78, knee: -20, swing: -50, out: 96, elbow: 6, fist: 4, wrist: -10, shrug: 10 },
 })
 /** On one leg like a crane, both arms high with drooping hands. */
 const CRANE = pose({

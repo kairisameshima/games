@@ -71,8 +71,8 @@ export const SIDE_LEAP = pose({
   R: { footX: 0.32, footY: 0.2, footZ: -0.24, footPitch: 8, footYaw: 6, knee: 18, swing: -34, out: 50, elbow: 50, fist: 16, wrist: -10 },
 })
 
-/** Ways to get under something. In those with `handed` the hand on the side of the bent leg is on the ground, and those with `kicks` go into boxes feet first. */
-export const SLIDES: readonly { pose: Pose; handed?: true; kicks?: true }[] = [
+/** Ways to get under something. In those with `handed` the hand on the side of the bent leg is on the ground, and those with `kicks` go into boxes feet first. One with `rolls` begins with a roll over her shoulder, and she comes out of it in the pose. */
+export const SLIDES: readonly { pose: Pose; handed?: true; kicks?: true; rolls?: true }[] = [
   // On one hip, a leg long ahead and the other bent, a hand on the ground behind her.
   { handed: true, kicks: true, pose: pose({
     hipX: 0.02, hipY: -0.72, hipZ: 0.16, hipPitch: -30, hipYaw: 10, hipRoll: -8, spinePitch: 2, spineYaw: 6, spineRoll: 8, headPitch: 22, headYaw: -10,
@@ -83,6 +83,12 @@ export const SLIDES: readonly { pose: Pose; handed?: true; kicks?: true }[] = [
   { pose: pose({
     hipY: -0.52, hipZ: 0.02, hipPitch: -36, spinePitch: -26, headPitch: 28,
     both: { footX: 0.13, footY: 0.0, footZ: 0.44, footPitch: 92, footYaw: 6, knee: 12, swing: -22, out: 92, elbow: 10, fist: 4, wrist: -14, shrug: 4 },
+  }) },
+  // A dive roll, and up from it onto one foot.
+  { rolls: true, pose: pose({
+    hipX: 0, hipY: -0.47, hipZ: 0.04, hipPitch: 38, hipYaw: 8, spinePitch: 22, spineYaw: -12, headPitch: -46,
+    L: { footX: 0.09, footY: 0, footZ: 0.42, footPitch: 62, knee: 8, swing: 34, out: 40, elbow: 34, wrist: -10, fist: 10 },
+    R: { footX: 0.1, footY: 0, footZ: -0.24, footPitch: 0, footYaw: 6, knee: 16, swing: -30, out: 46, elbow: 40, fist: 14, wrist: -10 },
   }) },
   // Side on in a long lunge, one hand on the ground and the other thrown up behind her.
   { handed: true, kicks: true, pose: pose({

@@ -343,6 +343,7 @@ export class Performer {
       this.styled = 1
       return
     }
+    this.runner.hurry()
     // On golden track the camera needs room around her, so she hops high above it for a single trick.
     if (run.flight || (run.loop && !run.loop.golden)) {
       // Her left foot is always in front on the board.

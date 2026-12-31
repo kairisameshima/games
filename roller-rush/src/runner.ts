@@ -11,7 +11,7 @@ import type { Run } from './run.ts'
 import { cadence, sprint, trail } from './sprint.ts'
 import { fitting, VAULTS, vaultShape, type Vault } from './vaults.ts'
 
-/** Metres that she falls before she takes the landing with a roll, seconds for a roll, and for what is left of one when she has to go on at once. */
+/** Metres that she falls before she takes the landing with a roll, seconds for a roll, and for what is left of one when she has to go on at once. A roll that begins a slide is over when its trick is due. */
 const ROLLS_FROM = 2.4
 const ROLL_TIME = 0.5
 const ROLL_CUT = 0.2
@@ -95,7 +95,9 @@ export class Runner {
   private vaulted: Vaulting | null = null
   /** Vaults in the order in which they come next. One that does not fit keeps its place. */
   private readonly queue = [...VAULTS]
+  /** How far she is in a roll, from 0 to 1, and how many seconds all of it takes. */
   private rolled = 1
+  private rollTime = ROLL_TIME
   /** The highest point of this leap, as the run counts it. */
   private peak = 0
 
@@ -125,7 +127,7 @@ export class Runner {
     if (!rail) this.scrapes = false
     else if (!this.railed) this.scrapes = !row.active && ++this.rails % 2 === 0
     this.railed = rail
-    if (this.rolled < 1) this.rolled = Math.min(1, this.rolled + dt / (run.grounded && !run.sliding ? ROLL_TIME : ROLL_CUT))
+    if (this.rolled < 1) this.rolled = Math.min(1, this.rolled + dt / (run.grounded ? this.rollTime : ROLL_CUT))
     this.sinks = this.follow(run, dt)
     this.lie(run, row.touching)
   }
@@ -135,6 +137,24 @@ export class Runner {
     const boxes = course.hazards.some(h => WAYS[h.kind] === 'through' && h.x > x && h.x < x + speed * SLIDE_SIGHT && Math.abs(h.lane - targetLane) < (h.span + 1) / 2)
     do this.slides++
     while (boxes && !SLIDES[this.slides % SLIDES.length].kicks)
+    if (this.rolls) this.hurry()
+    else if (SLIDES[this.slides % SLIDES.length].rolls) this.roll()
+  }
+
+  private roll(): void {
+    this.rolled = 0
+    this.rollTime = ROLL_TIME
+    this.count(this.foot, true)
+  }
+
+  /** Whether she is in a roll. */
+  get rolls(): boolean {
+    return this.rolled < 1
+  }
+
+  /** Something else is due, and she is done with a roll as fast as she can. */
+  hurry(): void {
+    this.rollTime = ROLL_CUT
   }
 
   /** Between two tricks in the air she comes down on her hands or on a foot, which counts as a step. */
@@ -148,7 +168,7 @@ export class Runner {
     const before = Math.floor(this.phase * 2)
     this.phase += dt * cadence(pace) / 2
     const now = Math.floor(this.phase * 2)
-    if (now === before || run.sliding || this.scrapes || this.rolled < 1) return
+    if (now === before || run.sliding || this.scrapes || this.rolls) return
     this.count(now % 2 ? 0 : 1)
   }
 
@@ -171,7 +191,7 @@ export class Runner {
     this.phase = Math.ceil(this.phase) + (this.side > 0 ? 0 : 0.5)
     this.count(this.side > 0 ? 1 : 0)
     this.vaulted = null
-    if (run.grounded && !run.grinding && !run.loop && !run.sliding && (run.y - this.peak) / HEIGHT > ROLLS_FROM) this.rolled = 0
+    if (run.grounded && !run.grinding && !run.loop && !run.sliding && (run.y - this.peak) / HEIGHT > ROLLS_FROM) this.roll()
   }
 
   /** The vault for this leap, if there is something in the way that one of them fits. */
@@ -180,7 +200,7 @@ export class Runner {
     const hazard = run.course.hazards.find(h => WAYS[h.kind] === 'over' && h.x > x && h.x < end && Math.abs(targetLane - h.lane) < h.span / 2 + 0.06), grip = hazard && this.gripOf(hazard)
     if (!hazard || !grip) return null
     // Straight out of a roll one more turn would be a mess.
-    const seconds = (hazard.x - x) / speed, able = fitting(grip, seconds, left - seconds).filter(({ turn }) => !turn || this.rolled === 1)
+    const seconds = (hazard.x - x) / speed, able = fitting(grip, seconds, left - seconds).filter(({ turn }) => !turn || !this.rolls)
     if (!able.length) return null
     const vault = this.following(able), { side } = this, holds: Vaulting['holds'] = {}, across = hazard.span === 1 ? hazard.lane : targetLane, s = hazard.x / METER
     // Where her shoulders are in that pose decides where the rest of her passes.
@@ -317,9 +337,8 @@ export class Runner {
       out.outL += 26 * sunk
       out.outR += 26 * sunk
     }
-    if (this.rolled < 1) out = mix(out, BALL, this.curled)
     if (run.crouch > 0) out = mix(out, this.low, smooth(0.05, 0.9, run.crouch))
-    return out
+    return this.rolls ? mix(out, BALL, this.curled) : out
   }
 
   private get low(): Pose {
@@ -341,7 +360,7 @@ export class Runner {
       if (side < 0) out = mirror(out)
       waver(out, time, 0.6 * opened * (1 - meets))
     }
-    if (this.rolled < 1) out = mix(out, BALL, this.curled)
+    if (this.rolls) out = mix(out, BALL, this.curled)
     return run.crouch > 0 ? mix(out, this.low, 0.7 * smooth(0, 1, run.crouch)) : out
   }
 
@@ -384,7 +403,7 @@ export class Runner {
         const at = spot.copy(hold).applyMatrix4(into), far = at.distanceTo(body.rig.position(`arm${side}`))
         body.press(pose, side, at, up, ahead, vaulted.share * (1 - smooth(REACHES.there, REACHES.from, far)))
       }
-    } else if (run.crouch > 0 && this.floored > 0 && SLIDES[this.slides % SLIDES.length].handed) {
+    } else if (run.crouch > 0 && this.floored > 0 && !this.rolls && SLIDES[this.slides % SLIDES.length].handed) {
       // On the ground beside her, wherever the slide has that hand.
       const side = this.side > 0 ? 'L' : 'R', up = normal.set(0, 1, 0).transformDirection(into)
       const palm = spot.copy(body.rig.position(`middle${side}`)), high = up.dot(palm) - up.dot(floor.copy(ground).applyMatrix4(into))
