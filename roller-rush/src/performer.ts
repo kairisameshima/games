@@ -540,6 +540,11 @@ export class Performer {
     for (const [i, side] of (['L', 'R'] as const).entries()) out[i].copy(this.rig.position(`middle${side}`)).applyMatrix4(this.root.matrixWorld)
   }
 
+  /** Metres that a vault takes her below the path of the run. */
+  get below(): number {
+    return this.ride === 'parkour' ? this.runner.sinks : 0
+  }
+
   cheer(amount: number): void {
     this.joy = Math.max(this.joy, amount)
   }
@@ -928,8 +933,7 @@ export class Performer {
       this.root.position.add(way)
       this.lifted = way.y
     } else this.lifted = 0
-    // Over an obstacle on her hands she is lower than her leap.
-    if (running) this.lifted -= this.runner.sinks
+    this.lifted -= this.below
     this.root.updateMatrixWorld(true)
     this.middle.set(0, CENTRE_OF_MASS - run.crouch * 0.35, 0).applyMatrix4(this.root.matrixWorld)
 

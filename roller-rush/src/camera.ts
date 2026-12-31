@@ -177,7 +177,7 @@ export class ChaseCamera {
     if (!ready) this.blend = Math.min(1, this.blend + dt / TITLE_BLEND)
     this.reveal = 1 - eased(this.blend)
     const portrait = clamp((1.25 - lens.aspect) / 0.75)
-    const height = -run.y / HEIGHT + this.hills.follow(run, dt) + Math.min(0, performer.lifted)
+    const height = -run.y / HEIGHT + this.hills.follow(run, dt) - performer.below
     // Down a drop it comes along before she lands.
     if (run.grounded) this.floor = damp(this.floor, height, 14, dt)
     else if (height < this.floor) this.floor = damp(this.floor, height, 7, dt)
