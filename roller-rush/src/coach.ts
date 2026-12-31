@@ -1,4 +1,5 @@
 import { openingAt } from './course.ts'
+import { WORDS } from './ride.ts'
 import type { Crash, Run } from './run.ts'
 import type { Way } from './swipes.ts'
 
@@ -25,6 +26,7 @@ function change(lane: number, target: number): Advice {
 /** Teaches the moves while they are needed, and says less with every time the player gets one right. */
 export class Coach {
   private readonly learned = {} as Record<Lesson, number>
+  words = WORDS.skates
   /** What the player is being asked for, until it is done. */
   private asked: Advice | null = null
 
@@ -116,7 +118,7 @@ export class Coach {
       const onLine = rails.some(rail => rail.lane === run.targetLane)
       if (rails.length && !onLine) return change(rails[0].lane, run.targetLane)
       if (!run.grounded || seconds > this.ahead('jump', 0.42, 0.26)) return null
-      return { lesson: 'jump', way: 'up', text: deck.exit === 'wide' ? 'Double jump' : onLine ? 'Jump to grind' : 'Jump' }
+      return { lesson: 'jump', way: 'up', text: deck.exit === 'wide' ? 'Double jump' : onLine ? this.words.ontoRail : 'Jump' }
     }
     return null
   }
@@ -126,7 +128,7 @@ export class Coach {
     const board = run.course.boards.find(({ start, end }) => start < edge && end > edge)
     if (!board || run.riding) return null
     if (run.targetLane !== board.side) return change(board.side, run.targetLane)
-    return run.x < board.start ? null : { lesson: 'ride', way: board.side < 0 ? 'left' : 'right', text: 'Ride the wall' }
+    return run.x < board.start ? null : { lesson: 'ride', way: board.side < 0 ? 'left' : 'right', text: this.words.ontoWall }
   }
 
   /** An extra trick, once the moves that keep her alive have settled in. The ring around her shows the moment, so the words soon stop. */

@@ -20,7 +20,7 @@ import { Selector } from './selector.ts'
 import { SlowMotion, type Strength, STRENGTHS } from './slow-motion.ts'
 import { Music } from './music.ts'
 import { Sounds } from './sound.ts'
-import { RIDES, type Ride } from './ride.ts'
+import { RIDES, WORDS, type Ride } from './ride.ts'
 import { CLOTHING, type Clothing } from './underlayer.ts'
 import { Swipes, type Way } from './swipes.ts'
 import { Venues } from './venues.ts'
@@ -73,11 +73,11 @@ const HEADROOM = 0.36
 /** Radians the skater turns per pixel of dragging on the wardrobe screen. */
 const TURN_PER_PIXEL = 0.012
 const hints: Record<Crash, string> = {
-  gap: 'Jump at the arrows, flip for more', rail: 'Hop to the next rail before one ends', board: 'Steer into the wall to ride across', barrier: 'Jump or dodge striped barriers',
+  gap: 'Jump at the arrows, flip for more', rail: 'Hop to the next rail before one ends', board: WORDS.skates.missedWall, barrier: 'Jump or dodge striped barriers',
   gate: 'Slide under the arrows', wall: 'Steer into the open lane', stack: 'Slide through stacks to smash them',
 }
 const tricks: Partial<Record<Cue, string>> = {
-  grind: 'Rail grind!', launch: 'Big air!', shield: 'Shield up!', save: 'Saved!', hop: 'Rail hop!', ride: 'Wall ride!', bounce: 'Bounce!', slam: 'Power slam!', smash: 'Smash!', mega: 'Mega jump!', loop: 'Loop the loop!', helix: 'Helix!', corkscrew: 'Corkscrew!', edge: 'Last second!',
+  launch: 'Big air!', shield: 'Shield up!', save: 'Saved!', hop: 'Rail hop!', bounce: 'Bounce!', slam: 'Power slam!', smash: 'Smash!', mega: 'Mega jump!', loop: 'Loop the loop!', helix: 'Helix!', corkscrew: 'Corkscrew!', edge: 'Last second!',
 }
 /** The same for those that go round twice. */
 const doubles: Partial<Record<Cue, string>> = { loop: 'Double loop!', helix: 'Double helix!', corkscrew: 'Double corkscrew!' }
@@ -560,7 +560,7 @@ function finish(crash: Crash): void {
   crashedAt = stoppedAt
   coach.missed(crash)
   remember()
-  element('#reason').textContent = hints[crash]
+  element('#reason').textContent = crash === 'board' ? WORDS[view.ride].missedWall : hints[crash]
 }
 
 /** Shows the crash once more, slowly and from the side. */
@@ -653,6 +653,12 @@ async function change(outfit: Outfit): Promise<void> {
   updateStart()
 }
 
+/** Everything outside of the picture that is not the same on each ride. */
+function tellRide(ride: Ride): void {
+  sounds.ride = ride
+  coach.words = WORDS[ride]
+}
+
 /** The wardrobe switches rides; the run, course and scoring stay exactly as they are. */
 async function changeRide(ride: Ride): Promise<void> {
   const outfit = wardrobe.shown
@@ -666,7 +672,7 @@ async function changeRide(ride: Ride): Promise<void> {
   }
   if (dressing !== outfit) return
   dressing = null
-  sounds.ride = ride
+  tellRide(ride)
   remember()
   updateStart()
 }
@@ -805,6 +811,7 @@ function step(): void {
     else if (cue === 'perfect') hud.perfect(`${view.linked ? '' : 'Perfect '}${view.style.name}${inRow}`)
     else if (cue === 'good') hud.trick(`Good${inRow}`)
     else if (cue === 'flip') hud.trick(worth(view.trickName, cue))
+    else if (cue === 'grind' || cue === 'ride') hud.trick(worth(WORDS[view.ride][cue], cue))
     else if (tricks[cue]) hud.trick(worth((run.loop?.turns === 2 && doubles[cue]) || tricks[cue]!, cue))
   }
   run.events.length = 0
@@ -900,6 +907,7 @@ function tick(now: number): void {
     }
     if (!run.crash) {
       sounds.roll(run.grounded ? run.speed * rate : 0, run.grinding, run.sliding)
+      if (view.footfall) sounds.step(run.grinding && !run.loop ? 'rail' : run.riding ? 'wall' : 'road')
       hud.update(run)
       document.body.classList.toggle('lesson', coach.firstTime)
     }
@@ -953,7 +961,7 @@ const view = await ChaseView.load(canvas, career.worn, venue, career.ride).catch
   fail(supported ? 'The game did not load. Check your connection' : 'This game needs WebGL 2, which this browser lacks')
   throw error
 })
-sounds.ride = career.ride
+tellRide(career.ride)
 view.film(angle, true)
 view.setClothing(clothing)
 view.timing = TIMINGS.find(name => name === recall('timing')) ?? view.timing

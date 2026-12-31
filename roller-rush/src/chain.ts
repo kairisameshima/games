@@ -6,14 +6,17 @@ const AXES = ['roll', 'spin', 'flip', 'twist'] as const
 type Axis = (typeof AXES)[number]
 export type Turns = Record<Axis, number>
 
-/** A shape that a tap opens, and how she lies in the air in it. In one with `plant` she stands on her hands. */
-export type Figure = { name: string; pose: Pose; lies?: Partial<Turns>; plant?: boolean; hold?: Hold }
+/**
+ * A shape that a tap opens, and how she lies in the air in it. In one with `plant` she stands on her hands. One with `air` she shows so many metres above the track.
+ * On the way from there to the next one she comes down halfway, on whatever is below her at that moment, and pushes herself up again.
+ */
+export type Figure = { name: string; pose: Pose; lies?: Partial<Turns>; plant?: boolean; hold?: Hold; air?: number }
 /**
  * How she gets from one figure to the next: she pulls herself together, turns, and opens again. `least` are the turns that it takes at the least, with their
- * direction. Whatever is missing to the next figure comes on top, and more whole turns around the axis `more` where there is time. `tilt` leans her back
- * halfway, and `hop` is how many metres she leaves the ground for it.
+ * direction. Whatever is missing to the next figure comes on top, and more whole turns around the axis `more` where there is time. `halfway` are turns that she
+ * makes until halfway and takes back again, and `hop` is how many metres she leaves the ground for it.
  */
-export type Passage = { name: string; through: Pose; least: Partial<Turns>; more?: Axis; tilt?: number; hop?: number; boardSpin?: BoardSpin }
+export type Passage = { name: string; through: Pose; least: Partial<Turns>; more?: Axis; halfway?: Partial<Turns>; hop?: number; boardSpin?: BoardSpin }
 /** A figure and how she gets there from the one before it. */
 export type Link = { figure: Figure; by: Passage }
 /** Links that follow each other well. `out` is how she gets back to her feet if there is time after the last beat. In one that goes `round` she begins where she was the last time, so that short ways show all of it sooner or later. */
@@ -30,6 +33,11 @@ const READY = 0.35
 const WHIRL = { up: 0.3, down: 0.36 } as const
 /** Share of a whirl after which she is back on the track from a hop. */
 const LANDED = 0.93
+/** Seconds of her leap up to the first figure in the air, and how high she goes once more on the way out, as a share of the figure's height. */
+const LEAPS = 0.24
+const REBOUNDS = 0.4
+/** Share of a whirl before and after the middle of it in which whatever she comes down on stays on the ground. */
+const TOUCHES = 0.09
 /** Share of a whirl up to which another turn still fits into it. */
 const LATEST = 0.3
 /** Share of the whirl after which the board leaves her feet. */
@@ -104,6 +112,8 @@ export class Chain {
   private readonly restRate: Turns = { ...STILL }
   private readonly rate: Turns = { ...STILL }
   private liftRest = 0
+  /** How high she was when she began to leave. */
+  private leaves = 0
   private last: Pose | null = null
   private flips = false
   /** Turns that the player added and that she has not begun yet. */
@@ -145,6 +155,11 @@ export class Chain {
     return this.lasts - this.clock
   }
 
+  /** How firmly she is on the ground halfway between two figures in the air, from 0 to 1. */
+  get touching(): number {
+    return this.figure?.air && this.passage ? 1 - smooth(TOUCHES, 2 * TOUCHES, Math.abs(this.whirling - 0.5)) : 0
+  }
+
   /** Whether she will be on her hands, or is. */
   get planted(): boolean {
     return (this.whirling > 0.5 ? this.next : this.figure)?.plant === true
@@ -152,7 +167,7 @@ export class Chain {
 
   reset(): void {
     this.figure = this.next = this.passage = this.routine = this.last = null
-    this.length = this.lift = this.liftRest = this.added = 0
+    this.length = this.lift = this.liftRest = this.leaves = this.added = 0
     this.leaving = false
     Object.assign(this.turns, STILL)
     Object.assign(this.rate, STILL)
@@ -199,6 +214,7 @@ export class Chain {
   leave(within = LEAVE): void {
     if (!this.figure || this.leaving) return
     this.last = this.shape(this.figure.pose)
+    this.leaves = this.figure.air ? this.lift : 0
     this.leaving = true
     this.next = null
     const { turns, by } = this
@@ -297,15 +313,24 @@ export class Chain {
   /** Where the turns of this link are right now. */
   private get aim(): Turns {
     const { from, by, passage } = this, u = clamp(this.clock / this.lasts), t = this.leaving ? smooth(0, 1, u) : whirl(this.whirling)
-    const tilt = (passage?.tilt ?? 0) * Math.sin(Math.PI * t)
+    const over = Math.sin(Math.PI * t)
     return each(axis => {
       const drift = Math.abs(by[axis]) > DRIFT * 2 && !this.leaving ? Math.sign(by[axis]) * DRIFT : 0
-      return from[axis] + drift * u + (by[axis] - drift) * t + (axis === 'flip' ? tilt : 0)
+      return from[axis] + drift * u + (by[axis] - drift) * t + (passage?.halfway?.[axis] ?? 0) * (axis === 'flip' ? 1 : this.side) * over
     })
   }
 
   private get hopping(): number {
+    const { figure, next, passage, clock, lasts } = this, high = figure?.air, u = clamp(clock / lasts)
+    if (this.leaving) return this.leaves * (1 - u * u)
+    if (high) {
+      if (!passage) return high * (1 - u * u)
+      // Down, and up again: to the next figure, or a little for the landing on her feet.
+      const t = 2 * this.whirling - 1
+      if (t > 0) return next ? (next.air ?? 0) * (1 - (1 - t) ** 2) : high * REBOUNDS * 4 * t * (1 - t)
+      return high * (1 - (1 + t) ** 2) * (this.length === 1 ? smooth(0, LEAPS, clock) : 1)
+    }
     const t = clamp(this.whirling / LANDED)
-    return this.leaving || !this.passage?.hop ? 0 : this.passage.hop * 4 * t * (1 - t)
+    return passage?.hop ? passage.hop * 4 * t * (1 - t) : 0
   }
 }

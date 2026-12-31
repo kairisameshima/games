@@ -21,6 +21,7 @@ import type { Ride } from './ride.ts'
 import { Runner } from './runner.ts'
 import { carry, flipOver, flipTime, Flyaway, REAR_WHEELS, steer, upend, type RideModel } from './skateboard.ts'
 import { Strands } from './strands.ts'
+import { MARVELS, STUNTS } from './stunts.ts'
 import { Tumble, type Terrain } from './tumble.ts'
 import { SEA_LEVEL } from './water.ts'
 
@@ -28,8 +29,12 @@ const X = new T.Vector3(1, 0, 0)
 const Y = new T.Vector3(0, 1, 0)
 const Z = new T.Vector3(0, 0, 1)
 const CENTRE_OF_MASS = 1.02
-/** Height that she turns around to stand on her hands, so that they reach whatever her skates left. */
+/** Height that she turns around to stand on her hands, so that they reach whatever her skates left. On her own soles everything of her is lower, and she turns around the same point for both. */
 const HANDSTAND = 0.955
+const ON_SOLES = 0.92
+/** What a tap can bring on each ride, and what time stops for. Rails are not in the list for the board, because there it depends on how she rides them. */
+const SHOWN: Readonly<Record<Ride, Readonly<Partial<Record<Stage, readonly Style[]>>>>> = { skates: STYLES, board: BOARD_STYLES, parkour: STUNTS }
+const WONDERS: Readonly<Record<Ride, readonly Style[]>> = { skates: ULTIMATES, board: BOARD_ULTIMATES, parkour: MARVELS }
 const TURN_TIME = 0.62
 /** Seconds for the turn in which she changes clothes. */
 const TWIRL_TIME = 0.72
@@ -330,7 +335,12 @@ export class Performer {
 
   /** Shows a trick that fits where she is. After a perfect tap it is complete, with a turn where it has one. */
   strike(run: Run, perfect: boolean): void {
-    const stage = this.stage = run.struck
+    const stage = this.stage = run.struck, vault = stage === 'air' ? this.runner.flaunt(run, perfect) : null
+    if (vault) {
+      this.style = vault
+      this.styled = 1
+      return
+    }
     // On golden track the camera needs room around her, so she hops high above it for a single trick.
     if (run.flight || (run.loop && !run.loop.golden)) {
       // Her left foot is always in front on the board.
@@ -345,8 +355,8 @@ export class Performer {
     }
     // Two flips at once would be a mess, and one that is not over at the landing would put her on her head.
     // Curved track is long enough for any of them.
-    const roomy = run.loop !== null || run.spin === 0 && this.remaining(run) > STYLE_TIMES[stage] * TURNED
-    const styles = this.ride === 'skates' ? STYLES[stage] : stage === 'rail' ? null : BOARD_STYLES[stage]
+    const roomy = run.loop !== null || run.spin === 0 && (run.grinding || run.riding ? run.holdsFor : this.remaining(run)) > STYLE_TIMES[stage] * TURNED
+    const styles = SHOWN[this.ride][stage]
     const hasty = stage === 'air' && flipTime(this.remaining(run)) < DOUBLE_FLIP_TIME
     this.style = !styles ? this.boardGrind.tap : this.following(styles, style => (roomy || !style.trick) && !(hasty && this.ride === 'board' && slow(style)))
     this.hand = run.riding?.side ?? (run.grinding ? this.grindSide : this.jump % 2 ? 1 : -1)
@@ -454,7 +464,8 @@ export class Performer {
     const left = run.flight ? (run.flight.end - run.x) / run.speed : run.grinding || run.loop ? run.holdsFor : this.remaining(run)
     const short = left < ULTIMATE_TIME * HOPPED
     if (short && (run.grinding || run.loop)) return
-    const all = this.ride === 'board' ? BOARD_ULTIMATES : ULTIMATES, styles = short ? quick(all) : all
+    const all = WONDERS[this.ride], styles = short ? quick(all) : all
+    this.runner.letGo()
     this.style = styles[this.ultimates++ % styles.length]
     this.lasting = short ? STYLE_TIMES.air : ULTIMATE_TIME
     this.styled = 0
@@ -585,7 +596,7 @@ export class Performer {
     if (!run.grounded && !this.style.turn && this.stage === 'slide') this.styled = 1
     // On curved track the ground goes by at a pace of its own.
     const pace = run.loop ? this.velocity.length() : speed
-    if (running && !ready) this.runner.update(run, dt, pace, this.remaining(run), this.body)
+    if (running && !ready) this.runner.update(run, dt, pace, this.remaining(run), this.body, this.chain)
     const state = this.choose(run, ready)
     const pulledIn = Math.sin(Math.PI * this.twirl)
     const boarding = this.ride === 'board', resting = boarding ? this.boardIdle(time) : running ? this.runner.standing(time) : this.idle(time)
@@ -894,7 +905,7 @@ export class Performer {
     this.upright.set(0, 1, 0)
     if (run.loop) this.upright.applyQuaternion(spin)
     if (run.tilt > 0) spin.multiply(new T.Quaternion().setFromAxisAngle(Z, this.wall * RIDE_ANGLE * smooth(0, 1, run.tilt)))
-    const pivot = new T.Vector3(0, this.chain.planted || (this.style.turn === 'plant' && this.styled < 1) ? HANDSTAND : CENTRE_OF_MASS, 0)
+    const pivot = new T.Vector3(0, running ? ON_SOLES : this.chain.planted || (this.style.turn === 'plant' && this.styled < 1) ? HANDSTAND : CENTRE_OF_MASS, 0)
     this.root.quaternion.copy(spin)
     this.root.position.copy(this.position)
     if (run.spin > 0 || this.chain.active || (this.styled < 1 && this.flair === 1)) {

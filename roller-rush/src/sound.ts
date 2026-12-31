@@ -34,6 +34,12 @@ const HORN = [370, 466] as const
 const ECHO = { level: 0.42, delay: 0.085, again: 0.46 }
 const TONE_TIME = 0.23
 const SHIELD_TIME = 0.58
+/** A step on foot: the pitch and level of the thump, and how loud and bright the sole is on it. */
+const STEPS = {
+  road: { thump: 128, level: 0.16, grain: 0.1, bright: 900 },
+  wall: { thump: 176, level: 0.17, grain: 0.09, bright: 1300 },
+  rail: { thump: 240, level: 0.08, grain: 0.06, bright: 2600 },
+} as const
 /** Steps of the scale that well-timed tricks climb, in semitones. It never sounds wrong, wherever a row of them stops. */
 const SCALE = [0, 2, 4, 7, 9]
 
@@ -127,10 +133,30 @@ export class Sounds {
   roll(speed: number, grind: boolean, slide: boolean): void {
     if (!this.context || !this.wheels || !this.rumble) return
     const now = this.context.currentTime, board = this.ride === 'board'
-    const level = !speed || this.muted ? 0 : grind ? 0.19 : slide ? 0.094 : board ? 0.068 : 0.044
+    // On foot nothing rolls, and only a slide goes on.
+    const level = !speed || this.muted || (this.ride === 'parkour' && !slide) ? 0 : grind ? 0.19 : slide ? 0.094 : board ? 0.068 : 0.044
     this.wheels.gain.setTargetAtTime(level, now, 0.027)
     this.rumble.frequency.setTargetAtTime(grind ? 2550 : slide ? 1250 : speed * (board ? 0.4 : 0.73), now, 0.05)
     this.rumble.Q.setTargetAtTime(board ? 0.55 : 1, now, 0.15)
+  }
+
+  /** One step in sneakers. No two sound quite the same. */
+  step(on: keyof typeof STEPS): void {
+    const audio = this.context
+    if (!audio || this.muted) return
+    const { thump, level, grain, bright } = STEPS[on], now = audio.currentTime, vary = 0.92 + Math.random() * 0.16
+    this.drum(thump * vary, thump * 0.45, 0.07, 0, level)
+    const noise = audio.createBufferSource(), filter = audio.createBiquadFilter(), gain = audio.createGain()
+    noise.buffer = this.buffer!
+    filter.type = 'bandpass'
+    filter.frequency.value = bright * vary
+    filter.Q.value = 1.1
+    gain.gain.setValueAtTime(grain, now)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05)
+    noise.connect(filter).connect(gain).connect(this.out!)
+    noise.start(now, Math.random() * 0.5, 0.05)
+    // A rail rings.
+    if (on === 'rail') this.note(1480 * vary, 1460 * vary, 0, 0.11, 0.016)
   }
 
   /** A wooden knock: the pop of an ollie, a low thump with a short grain of a click on top. */
@@ -163,7 +189,7 @@ export class Sounds {
     const tone = TONES[cue], hit = HITS[cue], drum = DRUMS[cue]
     if (cue === 'pop' && this.ride === 'board') this.wood()
     else if (tone) this.note(tone[0], tone[1], 0, cue === 'shield' ? SHIELD_TIME : TONE_TIME)
-    if (hit) this.hit(hit[0], hit[1])
+    if (hit && !(cue === 'grind' && this.ride === 'parkour')) this.hit(hit[0], hit[1])
     if (drum) this.drum(drum[0], drum[1], drum[2])
     if (cue === 'star') {
       const pitch = 955 + (count % 5) * 105

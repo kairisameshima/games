@@ -2,8 +2,9 @@ import * as T from 'three'
 import { clamp, HEIGHT, LANE_WIDTH, METER, type Hazard } from './course.ts'
 import { BALL, LEAPS, MEETING, SIDE_LEAP, SLIDES, SPRING, STANDING } from './feet.ts'
 import { holdAt, type Grip } from './grip.ts'
+import type { Chain } from './chain.ts'
 import type { Body } from './motion.ts'
-import { mirror, mix, smooth, waver, type Pose } from './moves.ts'
+import { mirror, mix, smooth, waver, type Pose, type Style } from './moves.ts'
 import { center } from './path.ts'
 import { SIDES, type Side } from './rig.ts'
 import type { Run } from './run.ts'
@@ -23,6 +24,9 @@ const SPRINTS = { from: 4, until: 13 }
 const LETS_GO = 0.12
 /** Metres from a shoulder at which a hand begins to reach for its hold, and at which it is there, and from the hold up to her shoulder when she is right above it. */
 const REACHES = { from: 0.72, there: 0.46, above: 0.35 }
+/** Least seconds for one more turn on the way down, and the share of that way after which it is over. */
+const FINISH_TIME = 0.24
+const FINISHED = 0.92
 /** How softly her path bends where her hands push off, as a share of the way to there. */
 const PUSH_ROUND = 0.16
 
@@ -37,8 +41,11 @@ type Vaulting = {
   sinks: number
   /** Where her hands go, in the world. */
   holds: Partial<Record<Side, T.Vector3>>
-  /** Falls to 0 when something else comes up. */
+  /** Falls to 0 once something else comes up. */
   share: number
+  dropped: boolean
+  /** How far she was on the way down when she began to turn once more, if she does. */
+  turns: number | null
 }
 
 /** What she does on foot, wherever that takes more than a pose: steps that grip, vaults and rolls that leave the path of the run, and hands that hold on to things. */
@@ -61,6 +68,7 @@ export class Runner {
   private leaps = 0
   private slides = 0
   private slid = false
+  private touched = false
   private ran = true
   private vaulted: Vaulting | null = null
   /** Vaults in the order in which they come next. One that does not fit keeps its place. */
@@ -78,15 +86,11 @@ export class Runner {
     this.turn.identity()
   }
 
-  /** The vault that she is in, if her hands are not off the thing for long. */
-  get vault(): Vault | null {
-    return this.vaulted && this.vaulted.share === 1 ? this.vaulted.vault : null
-  }
-
-  /** `pace` is how many metres per second go by below her, and `left` the seconds until she lands. */
-  update(run: Run, dt: number, pace: number, left: number, body: Body): void {
+  /** `pace` is how many metres per second go by below her, `left` the seconds until she lands, and `row` the tricks that she does one after the other. */
+  update(run: Run, dt: number, pace: number, left: number, body: Body, row: Chain): void {
     const runs = run.grounded || run.riding !== null
-    if (runs) this.step(dt, pace, run)
+    if (row.figure?.air) this.touch(row.touching)
+    else if (runs) this.step(dt, pace, run)
     else this.peak = this.ran ? run.y : Math.min(this.peak, run.y)
     if (!runs && this.ran) this.leap(run, left, body)
     else if (runs && !this.ran) this.land(run)
@@ -96,7 +100,14 @@ export class Runner {
     this.slid = slides
     if (this.rolled < 1) this.rolled = Math.min(1, this.rolled + dt / (run.grounded && !run.sliding ? ROLL_TIME : ROLL_CUT))
     this.sinks = this.follow(run, dt)
-    this.lie(run)
+    this.lie(run, row.touching)
+  }
+
+  /** Between two tricks in the air she comes down on her hands or on a foot, which counts as a step. */
+  private touch(touching: number): void {
+    const touches = touching > 0.5
+    if (touches && !this.touched) this.steps++
+    this.touched = touches
   }
 
   private step(dt: number, pace: number, run: Run): void {
@@ -150,7 +161,26 @@ export class Runner {
     }
     const at = hazard.x - deep / hands * METER, time = (at - x) / speed
     const flies = -(y + vy * time + run.gravity / 2 * time * time) / HEIGHT, passes = -hazard.y / HEIGHT + height / hands
-    return { vault, side, from: x, at, until: end, sinks: flies - passes, holds, share: 1 }
+    return { vault, side, from: x, at, until: end, sinks: flies - passes, holds, share: 1, dropped: false, turns: null }
+  }
+
+  /** A well-timed tap makes the vault that she is in the trick, and after a perfect one she turns once more on the way down. */
+  flaunt(run: Run, perfect: boolean): Style | null {
+    const { vaulted } = this
+    if (!vaulted || vaulted.dropped) return null
+    const { vault, until, at } = vaulted, { behind } = this.progress(run, vaulted)
+    if (perfect && (until - Math.max(run.x, at)) / run.speed > FINISH_TIME) vaulted.turns = behind
+    return { name: vaulted.turns === null ? vault.name : vault.finish.name, pose: vault.over }
+  }
+
+  /** Something bigger comes up, and she lets go of the thing. */
+  letGo(): void {
+    if (this.vaulted) this.vaulted.dropped = true
+  }
+
+  /** How far the turn is that she added, from 0 to 1. */
+  private finishing({ turns }: Vaulting, behind: number): number {
+    return turns === null ? 0 : clamp((behind - turns) / (FINISHED - turns))
   }
 
   private following(able: readonly Vault[]): Vault {
@@ -169,7 +199,8 @@ export class Runner {
     const { vaulted } = this
     if (!vaulted) return 0
     // A flip of its own, a dive to the ground or anything else that was not planned ends it.
-    if (run.spin > 0 || run.flight || run.loop) vaulted.share = Math.max(0, vaulted.share - dt / LETS_GO)
+    if (run.spin > 0 || run.flight || run.loop) vaulted.dropped = true
+    if (vaulted.dropped) vaulted.share = Math.max(0, vaulted.share - dt / LETS_GO)
     if (vaulted.share === 0) this.vaulted = null
     const { before, behind } = this.progress(run, vaulted), away = behind > 0 ? behind : 1 - before
     const tent = 1 - (Math.hypot(away, PUSH_ROUND) - PUSH_ROUND) / (Math.hypot(1, PUSH_ROUND) - PUSH_ROUND)
@@ -177,18 +208,20 @@ export class Runner {
   }
 
   /** Sets how her body is turned, and how much of it is on the floor. */
-  private lie(run: Run): void {
+  private lie(run: Run, touching: number): void {
     const { turn, vaulted, rolled } = this
     turn.identity()
     this.pivot = CENTRE
-    this.floored = run.grounded && !run.grinding && !run.loop ? smooth(0.1, 0.8, run.crouch) : 0
+    this.floored = run.grounded && !run.grinding && !run.loop ? smooth(0.1, 0.8, run.crouch) : touching
     if (rolled < 1) {
       this.pivot = BALL_CENTRE
       this.floored = Math.max(this.floored, this.curled * (run.grounded ? 1 : 0))
       turn.setFromAxisAngle(ACROSS, -FULL_TURN * (0.3 * rolled + 0.7 * smooth(0, 1, rolled)))
-    } else if (vaulted?.vault.turn === 'flip') {
-      const { before, behind } = this.progress(run, vaulted)
-      turn.setFromAxisAngle(ACROSS, -Math.PI * (behind > 0 ? 1 + smooth(-0.6, 0.86, behind) * 2 - 2 * smooth(-0.6, 0.86, 0) : before))
+    } else if (vaulted) {
+      const { before, behind } = this.progress(run, vaulted), { vault, side } = vaulted
+      if (vault.turn === 'flip') turn.setFromAxisAngle(ACROSS, -Math.PI * (behind > 0 ? 1 + smooth(-0.6, 0.86, behind) * 2 - 2 * smooth(-0.6, 0.86, 0) : before))
+      const more = FULL_TURN * smooth(0, 1, this.finishing(vaulted, behind)), way = vault.finish.turn
+      if (more > 0) turn.multiply(added.setFromAxisAngle(way === 'twist' ? ALONG : ACROSS, more * (way === 'front' ? -1 : way === 'back' ? 1 : side)))
     }
   }
 
@@ -242,7 +275,9 @@ export class Runner {
     let out: Pose
     if (vaulted) {
       const { before, behind } = this.progress(run, vaulted)
-      out = vaultShape(vaulted.vault, before, behind, vaulted.side)
+      const { vault, side } = vaulted, t = this.finishing(vaulted, behind), { pose } = vault.finish
+      out = vaultShape(vault, before, behind, side)
+      if (t > 0) out = mix(out, side > 0 ? pose : mirror(pose), smooth(0, 0.28, t) * (1 - smooth(0.7, 1, t)))
     } else {
       const leap = LEAPS[this.leaps % LEAPS.length], opened = smooth(0.06, 0.24, run.airborne), meets = smooth(0.28, 0.07, left)
       out = mix(mix(SPRING, leap, opened), MEETING, meets)
@@ -299,6 +334,8 @@ export class Runner {
 
 const FULL_TURN = Math.PI * 2
 const ACROSS = new T.Vector3(1, 0, 0)
+const ALONG = new T.Vector3(0, 1, 0)
+const added = new T.Quaternion()
 const normal = new T.Vector3()
 const along = new T.Vector3()
 const spot = new T.Vector3()

@@ -103,6 +103,9 @@ export class ChaseView {
   /** Whether everything has been drawn once. */
   private warm = false
   private splashed = false
+  /** Whether a foot or a hand of hers came down in this frame, when she is on foot. */
+  footfall = false
+  private steps = 0
   /** Streaks of wind that are still to come. */
   private gusts = 0
   /** What was drawn last, for the replay of a crash. `splash` is where she fell into the water in it. */
@@ -357,8 +360,12 @@ export class ChaseView {
     this.gadgets.react(run, cue, time, travel, this.world.venue)
     const feet = new T.Vector3(center(s) + run.lane * LANE_WIDTH, -run.y / HEIGHT + 0.05, -s)
     const middle = performer.middle
-    if (cue === 'grind') effects.sparks(feet, travel, 26)
-    else if (cue === 'star') {
+    // Only wheels and trucks throw sparks.
+    const rolls = performer.ride !== 'parkour'
+    if (cue === 'grind') {
+      if (rolls) effects.sparks(feet, travel, 26)
+      else effects.dust(feet, travel, 5, 0.8)
+    } else if (cue === 'star') {
       const star = new T.Vector3(feet.x, middle.y + 0.15, feet.z - 0.35)
       effects.burst(star, travel, GOLD, 10)
       if (performer.outfit.hearts) effects.hearts(star, travel, 2)
@@ -390,7 +397,7 @@ export class ChaseView {
       effects.burst(middle, travel, TEAL, 8)
     } else if (cue === 'hop') camera.kick(0.35)
     else if (cue === 'ride') {
-      effects.sparks(feet, travel, 16)
+      if (rolls) effects.sparks(feet, travel, 16)
       effects.dust(feet, travel, 10, 1.2)
       camera.kick(1)
       performer.cheer(0.8)
@@ -422,7 +429,7 @@ export class ChaseView {
     } else if (cue === 'miss') this.answer(0.5)
     else if (cue === 'mega' || cue === 'loop' || cue === 'helix' || cue === 'corkscrew') {
       this.shower(travel, 40)
-      effects.sparks(feet, travel, 30)
+      if (rolls) effects.sparks(feet, travel, 30)
       camera.kick(1.6)
       performer.cheer(1)
     } else if (cue === 'arrive') {
@@ -539,6 +546,10 @@ export class ChaseView {
     atmosphere.uClose.value = camera.closeness
     performer.soles(atmosphere.uFeet.value)
     performer.palms(this.palms)
+    const { runner } = performer, rolls = performer.ride !== 'parkour'
+    this.footfall = !rolls && !this.replaying && runner.steps !== this.steps
+    this.steps = runner.steps
+    if (this.footfall && !(run.grinding && !run.loop)) effects.dust(atmosphere.uFeet.value[runner.foot], performer.travel(run.speed / METER), 2, 0.5)
     this.glow.update(run, dt, performer.travel(run.speed / METER), atmosphere.uFeet.value, this.palms, performer.outfit.trail)
     this.track.update(run, time)
     this.gadgets.update(run, time, dt, leg => this.placeAt(leg))
@@ -549,13 +560,13 @@ export class ChaseView {
     const offered = this.offersTricks && !this.replaying
     this.beat.update(run, offered && this.timing === 'original', performer.middle, camera.lens, camera.closeness, passed)
     this.hoop.update(run, offered && this.timing === 'hoop', performer.middle, performer.upright, camera.lens.position, camera.closeness, dt, passed)
-    if ((run.grinding && !run.loop) || run.riding) effects.sparks(new T.Vector3(center(s) + run.lane * LANE_WIDTH, -run.y / HEIGHT + 0.02, -s), performer.travel(run.speed / METER), Math.round(dt * (run.riding ? 90 : 260)))
+    if (rolls && ((run.grinding && !run.loop) || run.riding)) effects.sparks(new T.Vector3(center(s) + run.lane * LANE_WIDTH, -run.y / HEIGHT + 0.02, -s), performer.travel(run.speed / METER), Math.round(dt * (run.riding ? 90 : 260)))
     if (run.pace && !run.crash) {
       this.gusts += Math.min(run.pace, 5) * 8 * dt
       effects.wind(performer.middle, performer.travel(run.speed / METER), Math.floor(this.gusts))
       this.gusts %= 1
     }
-    if (run.loop) effects.sparks(atmosphere.uFeet.value[0].clone(), performer.travel(run.speed / METER * 0.3), Math.round(dt * (run.grinding ? 260 : 120)))
+    if (rolls && run.loop) effects.sparks(atmosphere.uFeet.value[0].clone(), performer.travel(run.speed / METER * 0.3), Math.round(dt * (run.grinding ? 260 : 120)))
     if (run.grounded && !run.loop) effects.floor.value = -run.y / HEIGHT
     this.mark(run)
     this.guard.update(run, time, dt, performer.middle, performer.upright, camera.lens.position)

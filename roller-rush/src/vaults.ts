@@ -1,6 +1,6 @@
 import type { Grip } from './grip.ts'
 import { MEETING, SPRING } from './feet.ts'
-import { mirror, mix, pose, smooth, type Pose } from './moves.ts'
+import { mirror, mix, PENCIL, pose, smooth, SPIRE, TUCK, type Pose } from './moves.ts'
 import type { Side } from './rig.ts'
 
 /**
@@ -17,6 +17,8 @@ export type Vault = {
   leave: Pose
   /** She turns over forward once on the way, upside down while her hands are on it, or around once. */
   turn?: 'flip' | 'spin'
+  /** What a perfect tap adds: she turns once more on the way down, in this shape. */
+  finish: { name: string; turn: 'front' | 'back' | 'twist'; pose: Pose }
   /** What it takes: seconds before and after the hands touch it, and the width of the thing in metres. */
   needs: { before: number; behind: number; from?: number; to?: number }
 }
@@ -25,6 +27,7 @@ export const VAULTS: readonly Vault[] = [
   {
     // One hand down, both legs past the other side of it.
     name: 'speed vault', hands: { L: -0.3 }, needs: { before: 0.1, behind: 0.15, from: 0.5 },
+    finish: { name: 'speed vault 360', turn: 'twist', pose: SPIRE },
     reach: pose({
       hipY: 0, hipPitch: 26, hipYaw: -8, hipRoll: 16, spinePitch: 14, spineRoll: 12, spineYaw: -12, headPitch: -22, headRoll: -14,
       L: { footX: -0.02, footY: 0.32, footZ: 0.42, footPitch: 60, knee: 6, swing: 84, out: 22, elbow: 16, wrist: 34, fist: 4 },
@@ -44,6 +47,7 @@ export const VAULTS: readonly Vault[] = [
   {
     // A dive with both hands down, and the legs come through between the arms.
     name: 'kong vault', hands: { L: -0.17, R: 0.17 }, needs: { before: 0.18, behind: 0.2, from: 0.5 },
+    finish: { name: 'kong front flip', turn: 'front', pose: TUCK },
     reach: pose({
       hipY: 0.06, hipPitch: 62, spinePitch: 16, headPitch: -58,
       both: { footX: 0.1, footY: 0.62, footZ: 0.66, footPitch: 84, knee: 6, swing: 128, out: 10, elbow: 12, wrist: 30, fist: 4, shrug: 8 },
@@ -60,6 +64,7 @@ export const VAULTS: readonly Vault[] = [
   {
     // Feet first, and the hands push off behind her.
     name: 'dash vault', hands: { L: -0.2, R: 0.2 }, needs: { before: 0.18, behind: 0.18, from: 0.5 },
+    finish: { name: 'dash gainer', turn: 'back', pose: TUCK },
     reach: pose({
       hipY: 0.03, hipPitch: -8, hipYaw: 8, spinePitch: 6, headPitch: -4,
       L: { footX: 0.08, footY: 0.5, footZ: -0.36, footPitch: -4, knee: 4, swing: 20, out: 40, elbow: 36, fist: 6, wrist: 10 },
@@ -79,6 +84,7 @@ export const VAULTS: readonly Vault[] = [
   {
     // Over it on both hands with straight legs.
     name: 'handspring', hands: { L: -0.18, R: 0.18 }, turn: 'flip', needs: { before: 0.24, behind: 0.26, from: 0.5 },
+    finish: { name: 'handspring full twist', turn: 'twist', pose: PENCIL },
     reach: pose({
       hipY: 0.03, hipPitch: 30, hipYaw: 6, spinePitch: 10, headPitch: -30,
       L: { footX: 0.08, footY: 0.36, footZ: 0.56, footPitch: 64, swing: 150, out: 8, elbow: 8, wrist: 30, fist: 4, shrug: 12 },
@@ -97,6 +103,7 @@ export const VAULTS: readonly Vault[] = [
   {
     // Whoever is small and round gets both hands on the head and the legs to either side.
     name: 'leapfrog', hands: { L: -0.08, R: 0.08 }, needs: { before: 0.14, behind: 0.16, to: 0.7 },
+    finish: { name: 'leapfrog flip', turn: 'front', pose: TUCK },
     reach: pose({
       hipY: 0.05, hipPitch: 44, spinePitch: 16, headPitch: -44,
       both: { footX: 0.3, footY: 0.42, footZ: 0.42, footPitch: 60, footYaw: 20, knee: 24, swing: 104, out: 4, elbow: 14, wrist: 30, fist: 4, shrug: 6 },
