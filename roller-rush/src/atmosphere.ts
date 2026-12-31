@@ -298,11 +298,12 @@ export function weather<M extends T.MeshStandardMaterial>(material: M, hooks: Ho
         ${hooks.parts ? 'if (hidesHero()) discard;' : ''}
         float occlusion = 1.0;
         vec3 glow = vec3(0.0);
+        // Multisampled edges read these values far outside of the triangle. Below 0 a pixel turns black, and above 1 metal divides by zero.
         #if defined( USE_COLOR_ALPHA )
-          diffuseColor.rgb *= vColor.rgb;
-          occlusion = vColor.a;
+          diffuseColor.rgb *= clamp(vColor.rgb, 0.0, 1.0);
+          occlusion = clamp(vColor.a, 0.0, 1.0);
         #elif defined( USE_COLOR )
-          diffuseColor.rgb *= vColor.rgb;
+          diffuseColor.rgb *= clamp(vColor.rgb, 0.0, 1.0);
         #endif
         vec2 slope = vec2(0.0);
         vec2 slopeUv = vec2(0.0);

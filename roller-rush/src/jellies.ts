@@ -103,7 +103,8 @@ varying float vFacing;
 varying float vStrength;
 
 void main() {
-  float a = vPlace.x, share = vPlace.y, side = vPlace.z;
+  // Multisampled edges of the thin arms read far past their ends.
+  float a = vPlace.x, share = clamp(vPlace.y, 0.0, 1.0), side = clamp(vPlace.z, -1.0, 1.0);
   vec3 color;
   if (vPlace.w < 0.5) {
     // Thin skin is brightest where one looks along it.

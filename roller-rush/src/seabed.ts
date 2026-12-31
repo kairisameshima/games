@@ -112,7 +112,9 @@ function coralMaterial(grunge: T.Texture): T.Material {
     surface: /* glsl */`
       vec3 flesh = diffuseColor.rgb;
       int pattern = int(vTraits.z + 0.5);
-      float tip = vTraits.y;
+      // Multisampled edges read both far outside of the triangle.
+      float tip = clamp(vTraits.y, 0.0, 1.0);
+      occlusion = clamp(vTraits.w, 0.0, 1.0);
       vec3 grain = texture2D(uGrunge, vGrown.xz * 0.9 + vGrown.y * vec2(0.8, 0.5) + vSeed).rgb;
       // Dark and violet at the foot, its own colour higher up, and pale where it grows.
       float ripe = clamp(tip + (grain.r - 0.5) * 0.35, 0.0, 1.0);
@@ -138,11 +140,10 @@ function coralMaterial(grunge: T.Texture): T.Material {
       // Water swallows red first, so what is far away turns blue before the haze takes it.
       float far = smoothstep(8.0, 75.0, distance(vWorld, cameraPosition));
       diffuseColor.rgb = body * mix(vec3(0.92), vec3(0.34, 0.66, 0.86), far);
-      occlusion = vTraits.w;
       surfaceRoughness = 0.62 - 0.12 * relief;
       sheer = pattern == ${PATTERN.leaf} || pattern == ${PATTERN.ribs} ? 0.8 : 0.25;
       // Corals glow a little by themselves in blue light, and at night every other one lights up at its tips.
-      glow = mix(diffuseColor.rgb, flesh * flesh, 0.75 * uDusk) * vTraits.w * (0.1 + uDusk * (0.1 + 2.6 * step(0.5, vSeed) * tip * tip));`,
+      glow = mix(diffuseColor.rgb, flesh * flesh, 0.75 * uDusk) * occlusion * (0.1 + uDusk * (0.1 + 2.6 * step(0.5, vSeed) * tip * tip));`,
     lighting: sheerLighting,
   })
 }
