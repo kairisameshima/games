@@ -80,6 +80,36 @@ test('with her hands or a foot on it, nothing of her is inside of what she vault
   }
 })
 
+test('the lunge keeps the palm planted through a turn, from a stride or a shortened roll', () => {
+  const dt = 1 / 60, ground = new T.Vector3(), into = new T.Matrix4()
+  for (const cut of [false, true]) {
+    const run = new Run(7), runner = new Runner(), chain = new Chain()
+    const rig = skeleton('vespers'), body = new Body(rig, true)
+    // The second slide rolls. Ask for the third while she is turning over, or after she is running again.
+    for (const crouch of [1, 0, 1, 0]) {
+      run.crouch = crouch
+      runner.update(run, dt, 10, 0, body, chain)
+    }
+    for (let frame = 0; frame < (cut ? 8 : 36); frame++) runner.update(run, dt, 10, 0, body, chain)
+    assert.equal(runner.rolls, cut)
+    run.crouch = 1
+    let planted: T.Vector3 | undefined
+    for (let frame = 0; frame < 32; frame++) {
+      runner.update(run, dt, 10, 0, body, chain)
+      if (runner.rolls) continue
+      const pose = runner.ground(run, 10, 0, frame * dt)
+      body.solve(pose, 14 * Math.sin(frame / 4), 0)
+      runner.hold(run, pose, body, ground, into)
+      const palm = rig.position('middleL')
+      assert.ok(palm.y > 0.02 && palm.y < 0.04, `knuckles ${Math.round(palm.y * 1000)} mm above the track`)
+      planted ??= palm.clone()
+      assert.ok(planted.distanceTo(palm) < 0.001, 'the loaded palm slides under her')
+      assert.ok(rig.position('middleR').y > 0.65, 'the free hand drops')
+    }
+    assert.ok(planted)
+  }
+})
+
 test('her knees clear both sleeves in a tucked roll', () => {
   const body = new Body(skeleton(), true), { rig } = body
   const arm = new T.Line3(), nearest = new T.Vector3()

@@ -2,14 +2,14 @@ import { clamp } from './course.ts'
 import type { Stage } from './run.ts'
 
 // Angles are in degrees and distances in metres. `Out` values point away from the body on both sides.
-const BODY = ['hipX', 'hipY', 'hipZ', 'hipPitch', 'hipYaw', 'hipRoll', 'spinePitch', 'spineYaw', 'spineRoll', 'headPitch', 'headYaw', 'headRoll'] as const
+const BODY = ['hipX', 'hipY', 'hipZ', 'hipPitch', 'hipYaw', 'hipRoll', 'spinePitch', 'spineYaw', 'spineRoll', 'headPitch', 'headYaw', 'headRoll', 'brace'] as const
 const LIMBS = ['swing', 'out', 'twist', 'elbow', 'wrist', 'palm', 'fist', 'shrug', 'footX', 'footY', 'footZ', 'footPitch', 'footYaw', 'footRoll', 'knee', 'hoist'] as const
 type Limb = (typeof LIMBS)[number]
 export type Channel = (typeof BODY)[number] | `${Limb}${'L' | 'R'}`
 export type Pose = Record<Channel, number>
 export const CHANNELS = [...BODY, ...LIMBS.flatMap(limb => [`${limb}L`, `${limb}R`] as const)] as readonly Channel[]
-/** A hoist controls a free skate's path, not a tracked joint: +1 behind the head, -1 out in front. */
-export const TRACKS = CHANNELS.filter(channel => channel !== 'hoistL' && channel !== 'hoistR')
+/** Untracked controls: a hoist leads a skate behind the head (+1) or ahead (-1), a brace puts weight on the left (-1) or right (+1) palm. */
+export const TRACKS = CHANNELS.filter(channel => channel !== 'hoistL' && channel !== 'hoistR' && channel !== 'brace')
 
 type Values = Partial<Record<(typeof BODY)[number], number>> & { L?: Partial<Record<Limb, number>>; R?: Partial<Record<Limb, number>>; both?: Partial<Record<Limb, number>> }
 
@@ -33,7 +33,7 @@ export function mix(a: Pose, b: Pose, t: number): Pose {
 /** Swaps left and right, so every asymmetric pose is authored once. */
 export function mirror(source: Pose): Pose {
   const out = { ...source }
-  for (const channel of ['hipX', 'hipYaw', 'hipRoll', 'spineYaw', 'spineRoll', 'headYaw', 'headRoll'] as const) out[channel] = -source[channel]
+  for (const channel of ['hipX', 'hipYaw', 'hipRoll', 'spineYaw', 'spineRoll', 'headYaw', 'headRoll', 'brace'] as const) out[channel] = -source[channel]
   for (const limb of LIMBS) {
     out[`${limb}L`] = source[`${limb}R`]
     out[`${limb}R`] = source[`${limb}L`]

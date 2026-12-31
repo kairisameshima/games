@@ -90,11 +90,11 @@ export const SLIDES: readonly { pose: Pose; handed?: true; kicks?: true; rolls?:
     L: { footX: 0.09, footY: 0, footZ: 0.42, footPitch: 62, knee: 8, swing: 34, out: 40, elbow: 34, wrist: -10, fist: 10 },
     R: { footX: 0.1, footY: 0, footZ: -0.24, footPitch: 0, footYaw: 6, knee: 16, swing: -30, out: 46, elbow: 40, fist: 14, wrist: -10 },
   }) },
-  // Side on in a long lunge, one hand on the ground and the other thrown up behind her.
-  { handed: true, kicks: true, pose: pose({
-    hipX: 0, hipY: -0.52, hipZ: 0.1, hipPitch: 22, hipYaw: 52, spinePitch: 26, spineYaw: 6, headPitch: -20, headYaw: -50,
-    L: { footX: 0.08, footY: 0, footZ: 0.16, footPitch: 30, footYaw: 46, knee: 10, swing: 26, out: 14, elbow: 6, wrist: 40, fist: 0 },
-    R: { footX: 0.02, footY: 0, footZ: -0.66, footPitch: -6, footYaw: -30, knee: -10, swing: -40, out: 96, elbow: 10, fist: 6, wrist: -14, shrug: 8 },
+  // Turn the bent knee out behind the supporting arm so the shoulder can come down over the palm.
+  { kicks: true, pose: pose({
+    brace: -1, hipY: -0.565, hipZ: 0.1, hipPitch: 50, hipYaw: 42, hipRoll: 10, spinePitch: 40, spineYaw: -42, spineRoll: 27, headPitch: -28, headYaw: -31, headRoll: -6,
+    L: { footX: 0.08, footY: 0.0025, footZ: 0.7, footPitch: 32, footYaw: 22, knee: 35, swing: 12, out: 51, twist: -20, elbow: 27, wrist: 9, shrug: -6 },
+    R: { footX: 0.02, footY: 0.0015, footZ: -0.73, footPitch: -12, footYaw: -30, knee: -10, swing: -34, out: 56, elbow: 20, fist: 6, wrist: -6, shrug: 8 },
   }) },
 ]
 

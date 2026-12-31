@@ -139,6 +139,7 @@ function softenBoots({ geometry, skeleton }: T.SkinnedMesh): void {
 export class Skater {
   readonly outfit: Outfit
   readonly ride: Ride
+  readonly gloved: boolean
   readonly root: T.Object3D
   readonly rig: Rig
   readonly fit: HipFit | undefined
@@ -166,12 +167,19 @@ export class Skater {
     const bones = new Map<string, T.Bone>()
     const base = outfit.base ?? outfit.id
     let face: T.SkinnedMesh | null = null
+    let gloved = false
     let height = 0
     scene.traverse(node => {
       if (node instanceof T.Bone) bones.set(node.name, node)
       if (!(node instanceof T.SkinnedMesh) || node === fit?.underlayer.shorts) return
       const kind = (node.material as T.Material).name
       node.material = materials[kind]
+      if (ride === 'parkour' && kind === 'cloth') {
+        // Cuffs also follow the wrist. Only a glove has cloth faces that follow the fingers.
+        const middle = node.skeleton.bones.findIndex(bone => bone.name === 'middleL')
+        const { index, attributes }: T.BufferGeometry = node.geometry
+        gloved = index!.array.some(i => attributes.skinIndex.getX(i) === middle)
+      }
       if (fit && (kind === 'cloth' || kind === 'gear' || kind === 'shell')) fitWaist(node.geometry)
       // The diver's straps and the clear rain covers leave with the skates.
       const covers = kind === 'cloth' && base === 'wetwild'
@@ -192,6 +200,7 @@ export class Skater {
       height = Math.max(height, node.geometry.boundingBox!.max.y)
     })
     this.height = height
+    this.gloved = gloved
     if (!face) throw new Error('The skater model has no head mesh')
     this.face = face
     fitBust(scene)

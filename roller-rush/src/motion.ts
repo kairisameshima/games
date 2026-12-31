@@ -30,6 +30,21 @@ const ROOM = { skate: [-0.88, -0.36], shoe: [0.35, 0.7] } as const
 /** From a surface up to the wrist of a hand that lies flat on it, and from the wrist to the middle of the palm. */
 const WRIST = 0.035
 const PALM = 0.06
+/** At full reach the cuff would get there before the palm. Keep a little bend in the elbow. */
+const BRACE_REACH = 0.373
+const BRACE_WRIST = { x: 0.327, z: 0.136, bare: 0.0225, glove: 0.03 }
+const BRACE_ARC = { lift: 36, roll: 18, sweep: 32 }
+
+// Splay the fingers forward, then tip the hand so the heel and pads touch together.
+function palmFrame(sign: number): { normal: T.Vector3; along: T.Vector3 } {
+  const along = new T.Vector3(sign, 0, 0).applyAxisAngle(Y, sign * 24 * DEGREES)
+  const across = along.clone().cross(Y)
+  along.applyAxisAngle(across, 4.2 * DEGREES)
+  const normal = Y.clone().applyAxisAngle(across, 4.2 * DEGREES).applyAxisAngle(along, sign * 15 * DEGREES)
+  return { normal, along }
+}
+
+const BRACE = { L: palmFrame(-1), R: palmFrame(1) }
 /** Extra swivel about the hip-to-ankle line, only when folding against the ribs. */
 const TUCK_GIVE = 12 * DEGREES
 const RIB_CLEARANCE = 0.21
@@ -89,6 +104,7 @@ export class Body {
   readonly rig: Rig
   /** She stands on her own soles, and so much lower than on wheels. */
   private readonly shod: boolean
+  private readonly gloved: boolean
   private readonly lower: number
   private readonly hips: T.Vector3
   private readonly torso = new T.Quaternion()
@@ -107,10 +123,13 @@ export class Body {
   readonly clearance: Record<Side, number> = { L: 0, R: 0 }
   readonly ankles: Record<Side, T.Vector3> = { L: new T.Vector3(), R: new T.Vector3() }
   wheelSpin = 0
+  braced = 0
+  palmRise = 0
 
-  constructor(rig: Rig, shod = false) {
+  constructor(rig: Rig, shod = false, gloved = false) {
     this.rig = rig
     this.shod = shod
+    this.gloved = gloved
     this.lower = shod ? DECK_HEIGHT : 0
     this.hips = rig.rest('hips').clone()
     this.ankleHeight = rig.rest('footL').y - (shod ? DECK_HEIGHT : WHEEL_RADIUS)
@@ -132,10 +151,16 @@ export class Body {
   /** `lean` tips the whole body into a turn while the skates stay flat. Positive leans left. */
   solve(p: Pose, lean: number, bounce: number, deck?: Deck, stepped = 0, free = 0): void {
     const { rig } = this
+    const weight = Math.min(1, Math.abs(p.brace)), support = p.brace < 0 ? 'L' : 'R'
+    // Pass above the knee on the way in and out. Once loaded, a turn must not pull the shoulder off the hand.
+    const pass = 4 * weight * (1 - weight)
+    this.braced = T.MathUtils.smoothstep(weight, 0.1, 0.9)
+    lean *= 1 - this.braced
     const tilt = lean * DEGREES
     const height = this.hips.y + p.hipY + bounce - this.lower
     const hips = new T.Vector3(p.hipX * Math.cos(tilt) - height * Math.sin(tilt), p.hipX * Math.sin(tilt) + height * Math.cos(tilt), this.hips.z + p.hipZ)
-    const pelvis = new T.Quaternion().setFromAxisAngle(Z, tilt).multiply(turn(q2, p.hipPitch, p.hipYaw, p.hipRoll))
+    const pitch = p.hipPitch - BRACE_ARC.lift * pass, roll = p.hipRoll + BRACE_ARC.roll * sideSign(support) * pass
+    const pelvis = new T.Quaternion().setFromAxisAngle(Z, tilt).multiply(turn(q2, pitch, p.hipYaw, roll))
     rig.begin(hips, pelvis)
     rig.bend('spine', turn(q2, p.spinePitch * 0.42, p.spineYaw * 0.4, p.spineRoll * 0.45))
     rig.bend('chest', turn(q2, p.spinePitch * 0.58, p.spineYaw * 0.6, p.spineRoll * 0.55))
@@ -162,7 +187,15 @@ export class Body {
     }
     // Cross-body grabs need both planted legs, even when the left arm reaches first.
     const [from, until] = ROOM[this.shod ? 'shoe' : 'skate'], room = T.MathUtils.smoothstep(rise, from, until)
-    for (const side of SIDES) this.arm(p, side, room)
+    for (const side of SIDES) this.arm(p, side, room, side === support ? pass : 0)
+    if (this.braced > 0) {
+      const { normal, along } = BRACE[support]
+      const { x, z, bare, glove } = BRACE_WRIST
+      const wrist = v2.set(sideSign(support) * x, (this.gloved ? glove : bare) + this.palmRise, z)
+      const distance = rig.position(`arm${support}`).distanceTo(wrist)
+      wrist.y += Math.max(0, distance - BRACE_REACH) * 1.07
+      this.placeHand(p, support, wrist, normal, along, this.braced, true)
+    }
   }
 
   /** How far she reaches in a direction of her own space, measured from its origin. The least of it is where she touches a floor that `up` points away from. */
@@ -347,15 +380,16 @@ export class Body {
     }
   }
 
-  private arm(p: Pose, side: Side, room: number): void {
+  private arm(p: Pose, side: Side, room: number, pass: number): void {
     const { rig } = this
     const sign = sideSign(side)
     const parts = this.arms[side]
-    const out = p[`out${side}`]
+    const out = p[`out${side}`] + BRACE_ARC.sweep * pass
     // The shoulder girdle travels with the arm, otherwise raised arms look dislocated.
     const lift = Math.max(0, out - 30) * 0.2 + Math.max(0, p[`swing${side}`] - 60) * 0.14 + p[`shrug${side}`]
     const forward = p[`swing${side}`] * 0.13
     rig.bend(`clav${side}`, turn(q2, 0, -sign * -forward, sign * lift))
+    if (this.braced === 1 && p.brace * sign > 0) return
     parts.upper.copy(this.torso)
       .multiply(q1.setFromAxisAngle(X, p[`swing${side}`] * DEGREES))
       .multiply(q1.setFromAxisAngle(Z, sign * out * DEGREES))
@@ -379,17 +413,29 @@ export class Body {
    */
   press(p: Pose, side: Side, at: T.Vector3, normal: T.Vector3, along: T.Vector3, share: number): void {
     if (share <= 0) return
+    const wrist = v2.copy(this.rig.position(`hand${side}`)).lerp(v1.copy(at).addScaledVector(normal, WRIST).addScaledVector(along, -PALM), share)
+    this.placeHand(p, side, wrist, normal, along, share, false)
+  }
+
+  private placeHand(p: Pose, side: Side, target: T.Vector3, normal: T.Vector3, along: T.Vector3, share: number, brace: boolean): void {
     const { rig } = this, sign = sideSign(side), [arm, fore, hand] = [`arm${side}`, `fore${side}`, `hand${side}`]
-    const target = v2.copy(rig.position(hand)).lerp(v1.copy(at).addScaledVector(normal, WRIST).addScaledVector(along, -PALM), share)
-    // The elbow stays in the plane that the pose has it in, and points out and back where that plane is not clear.
-    const pole = v3.subVectors(rig.position(fore), rig.position(arm)).add(v1.set(sign * 0.05, 0, 0.05))
+    const { upper, fore: lower } = this.arms[side]
+    // Interpolating the wrist across the knee flips the elbow through straight. Blend the two arm rotations instead.
+    const moving = brace && share < 1
+    if (moving) {
+      upper.copy(rig.turn(arm))
+      lower.copy(rig.turn(fore))
+    }
+    const pole = brace ? v3.set(sign * 0.1, 0, 1) : v3.subVectors(rig.position(fore), rig.position(arm)).add(v1.set(sign * 0.05, 0, 0.05))
     held.copy(rig.turn(hand))
     rig.release(arm)
     const { axis, first, second } = rig.bow(arm, fore, hand, target, pole)
     // An elbow bends the other way than a knee.
     const hinge = v3.copy(axis).negate(), reach = v1.copy(second)
     rig.aim(arm, fore, v2.copy(first), hinge)
+    if (moving) rig.turn(arm).slerp(upper, 1 - share)
     rig.aim(fore, hand, reach, hinge)
+    if (moving) rig.turn(fore).slerp(lower, 1 - share)
     v1.copy(along).addScaledVector(normal, -normal.dot(along)).normalize().negate()
     v2.copy(normal).multiplyScalar(sign)
     rig.orient(hand, held.slerp(q1.setFromRotationMatrix(matrix.makeBasis(v2, v1, v3.crossVectors(v2, v1))).multiply(this.arms[side].alignHand), share))
@@ -397,18 +443,18 @@ export class Body {
     const turned = q1.copy(rig.turn(fore)).invert().multiply(held), length = v1.subVectors(rig.rest(fore), rig.rest(hand)).normalize()
     const twist = 2 * Math.atan2(turned.x * length.x + turned.y * length.y + turned.z * length.z, turned.w)
     rig.orient(`foreTwist${side}`, held.copy(rig.turn(fore)).multiply(q2.setFromAxisAngle(length, Math.atan2(Math.sin(twist), Math.cos(twist)) / 2)))
-    this.fingers(side, p[`fist${side}`] * (1 - share))
+    this.fingers(side, p[`fist${side}`] * (1 - share), brace && !this.gloved ? share : 0)
   }
 
   private point(upper: string, lower: string, frame: T.Quaternion): void {
     this.rig.aim(upper, lower, v1.copy(DOWN).applyQuaternion(frame), arc.copy(X).applyQuaternion(frame))
   }
 
-  private fingers(side: Side, curl: number): void {
+  private fingers(side: Side, curl: number, flat = 0): void {
     const sign = sideSign(side)
     for (const [i, finger] of FINGERS.entries()) {
       // Little finger leads the curl, which reads as a relaxed hand rather than a mitten.
-      const amount = curl * (0.8 + i * 0.12) + 5
+      const amount = curl * (0.8 + i * 0.12) + 5 * (1 - flat)
       this.rig.bend(`${finger}${side}`, q2.setFromAxisAngle(Z, -sign * amount * DEGREES))
       this.rig.bend(`${finger}Tip${side}`, q2.setFromAxisAngle(Z, -sign * amount * 1.15 * DEGREES))
     }

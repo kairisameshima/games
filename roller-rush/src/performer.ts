@@ -13,7 +13,7 @@ import { center, curvature, heading } from './path.ts'
 import { type Mood, reaction } from './reactions.ts'
 import { ROUTINES } from './routines.ts'
 import { SIDES, type Rig } from './rig.ts'
-import { clamp, groundAt, HALF_TRACK, HEIGHT, LANE_WIDTH, loopAt, METER, rampLength } from './course.ts'
+import { clamp, type Deck, groundAt, HALF_TRACK, HEIGHT, LANE_WIDTH, loopAt, METER, rampLength } from './course.ts'
 import type { Run, Stage } from './run.ts'
 import type { Skater } from './skater.ts'
 import type { Clothing } from './underlayer.ts'
@@ -69,6 +69,8 @@ const RAIL_ANGLE = 1.2
 /** Degrees by which she leans on foot from one lane to the next, and radians by which she turns to where she goes. */
 const RUN_LEAN = 13
 const RUN_YAW = 0.42
+const LUNGE_TIME = 0.15
+const LUNGE_CONTACT = { toeX: 0.122, toeZ: 0.56, heelZ: -0.65, palmX: 0.417, palmZ: 0.13 }
 /** Angle by which she leans off a wall that she rides. Almost flat, so that it looks as if she fell the other way. */
 const RIDE_ANGLE = 64 * Math.PI / 180
 
@@ -92,6 +94,12 @@ LOOSE.headRoll = [3.6, 0.6]
 
 const CARVE_LEFT = mirror(CARVE_RIGHT)
 const RIDE_LEFT = mirror(RIDE_RIGHT)
+
+/** Height left over at a contact after tilting the whole pose to the tangent under the hips. */
+function riseAt(run: Run, deck: Deck, along: number, cosine: number, sine: number): number {
+  const y = groundAt(deck, run.x + along * cosine * METER)
+  return ((run.y - y) / HEIGHT + along * sine) * cosine
+}
 
 /** Whether a trick with the board needs more than the shortest jump. */
 function slow({ boardSpin, hold }: Style): boolean {
@@ -160,6 +168,7 @@ export class Performer {
   private hold: Hold | null = null
   private readonly holder = new T.Vector3()
   private state: State = 'idle'
+  private previousTarget: Pose = STAND
   private shown: Pose = { ...STAND }
   private readonly offset: Pose = { ...STAND }
   private readonly offsetRate: Pose = { ...STAND }
@@ -233,7 +242,7 @@ export class Performer {
     this.root.add(skater.root)
     this.skater = skater
     this.rig = skater.rig
-    this.body = new Body(this.rig, skater.ride === 'parkour')
+    this.body = new Body(this.rig, skater.ride === 'parkour', skater.gloved)
     this.strands = new Strands(this.rig)
     this.equip()
   }
@@ -275,7 +284,7 @@ export class Performer {
     this.next = null
     this.rig = this.skater.rig
     const { wheelSpin } = this.body
-    this.body = new Body(this.rig, this.ride === 'parkour')
+    this.body = new Body(this.rig, this.ride === 'parkour', this.skater.gloved)
     this.body.wheelSpin = wheelSpin
     this.strands = new Strands(this.rig)
     this.discarded?.dispose()
@@ -303,6 +312,7 @@ export class Performer {
     }
     if (this.ride === 'board' && !this.board) this.equip()
     this.state = title ? 'idle' : 'stride'
+    this.previousTarget = STAND
     this.facing = title ? Math.PI : 0
     this.started = title ? 0 : 1
     this.bounce = this.bounceRate = this.joy = 0
@@ -637,8 +647,12 @@ export class Performer {
       free = Math.max(this.held, smooth(0, 0.2, Math.min(this.flipped, 1 - this.flipped)))
     }
     const bounce = Math.min(0, this.bounce) * give + 0.4 * Math.max(0, this.bounce)
+    this.courseYaw = heading(s)
+    const yaw = this.courseYaw + this.facing - run.lean * (running ? RUN_YAW : 0.2) * (run.grounded ? 1 : 0.4)
+    const slope = Math.atan(Math.tan(run.angle) * METER / HEIGHT)
+    this.body.palmRise = run.grounded && Math.abs(this.shown.brace) > 0.002 ? this.lungeFloor(run, yaw, slope) : 0
     this.body.solve(this.shown, this.lean, bounce, this.board?.group, this.stepped, free)
-    this.place(run, s, dt)
+    this.place(run, s, dt, yaw, slope)
     this.face(run, ready, dt, time)
     if (this.board) this.placeBoard()
     if (running && !ready) this.runner.hold(run, this.shown, this.body, this.position, this.inward.copy(this.root.matrixWorld).invert())
@@ -840,6 +854,11 @@ export class Performer {
 
   /** Carries the old pose into the new state as an offset that dies away with its momentum intact. */
   private blend(state: State, target: Pose, dt: number): void {
+    // Limit the change between targets. Starting from the displayed pose would add the
+    // same spring offset on every frame while a tutorial brings the clock to a stop.
+    const change = Math.abs(target.brace - this.previousTarget.brace), step = dt / LUNGE_TIME
+    if (change > step) target = mix(this.previousTarget, target, step / change)
+    this.previousTarget = target
     if (state !== this.state || this.struck) {
       this.state = state
       this.struck = false
@@ -889,20 +908,42 @@ export class Performer {
       root.quaternion.multiply(turn)
     }
     root.position.y -= sinks
-    if (floored === 0) return
+    // Once she is on her hand and soles, the roll's bounding spheres would move them off the road.
+    const settle = body.braced ? floored * (1 - smooth(0.7, 0.95, body.braced)) : floored
+    if (!settle) return
     const up = this.point.set(0, 1, 0).applyQuaternion(spin), above = up.dot(this.point2.subVectors(root.position, position))
-    const lies = above + body.lowest(this.point2.copy(up).applyQuaternion(this.turned2.copy(root.quaternion).invert()))
-    root.position.addScaledVector(up, -lies * floored)
+    const lies = body.braced && !runner.rolls ? Math.min(body.clearance.L, body.clearance.R)
+      : above + body.lowest(this.point2.copy(up).applyQuaternion(this.turned2.copy(root.quaternion).invert()))
+    root.position.addScaledVector(up, -lies * settle)
   }
 
-  private place(run: Run, s: number, dt: number): void {
+  private lungeFloor(run: Run, yaw: number, slope: number): number {
+    const p = this.shown, load = smooth(0.68, 0.97, Math.abs(p.brace))
+    p.footYL = Math.max(0.001, p.footYL)
+    p.footYR = Math.max(0.001, p.footYR)
+    if (!load || run.loop) return 0
+    const deck = run.course.decks.find(d => d.start <= run.x && d.end >= run.x)
+    if (!deck || !(deck.ramp || deck.slopes.length)) return 0
+    // The rear toe, front heel and palm span more than a metre, enough to straddle a ramp crest.
+    const across = Math.sign(p.brace) * Math.sin(yaw), ahead = Math.cos(yaw), cosine = Math.cos(slope), sine = Math.sin(slope)
+    const back = p.brace < 0 ? 'footYL' : 'footYR', front = p.brace < 0 ? 'footYR' : 'footYL'
+    const { toeX, toeZ, heelZ, palmX, palmZ } = LUNGE_CONTACT
+    p[back] += load * riseAt(run, deck, toeX * across - toeZ * ahead, cosine, sine)
+    p[front] += load * riseAt(run, deck, -heelZ * ahead, cosine, sine)
+    return riseAt(run, deck, palmX * across - palmZ * ahead, cosine, sine)
+  }
+
+  private place(run: Run, s: number, dt: number, yaw: number, slope: number): void {
     const height = -run.y / HEIGHT
     this.position.set(center(s) + run.lane * LANE_WIDTH, height, -s)
-    this.courseYaw = heading(s)
-    const running = this.ride === 'parkour', yaw = this.courseYaw + this.facing - run.lean * (running ? RUN_YAW : 0.2) * (run.grounded ? 1 : 0.4)
+    const running = this.ride === 'parkour'
     const spin = new T.Quaternion().setFromAxisAngle(Y, yaw)
-    const slope = Math.atan(Math.tan(run.angle) * METER / HEIGHT)
-    if (slope !== 0) spin.multiply(new T.Quaternion().setFromAxisAngle(X, -slope))
+    if (slope !== 0) {
+      // The grade under a planted hand is along the road, even when she turns across it.
+      const { braced } = this.body
+      spin.multiply(this.turned2.setFromAxisAngle(X, -slope * (1 - braced)))
+      if (braced) spin.premultiply(this.turned2.setFromAxisAngle(X, -slope * braced))
+    }
     if (run.loop) {
       const spot = spotAt(run.loop, run.around, this.spot), { y, lane } = loopAt(run.loop, run.around)
       facing(spot, spin)
