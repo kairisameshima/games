@@ -1,6 +1,5 @@
 import * as T from 'three'
 import type { Rig } from './rig.ts'
-import type { Clothing } from './underlayer.ts'
 
 // art/skater/holds.py: two hip-relative thigh matrices, six handles per side,
 // six points across the return of the briefs, then the left and right thigh lifts.
@@ -53,12 +52,8 @@ export class HoldShape {
 export class HoldFit extends HoldShape {
   private readonly frames = JOINTS.map(() => new T.Matrix4())
   private readonly origin = new T.Vector3()
-  private readonly briefs = { value: false }
-  readonly tBack = { value: false }
 
-  update(rig: Rig, cut: Clothing, keys: Float32Array): void {
-    this.briefs.value = cut === 'briefs'
-    this.tBack.value = cut === 't-back'
+  update(rig: Rig, keys: Float32Array): void {
     for (let i = 0; i < JOINTS.length; i++) {
       const name = JOINTS[i], frame = this.frames[i], turn = rig.turn(name)
       this.origin.copy(rig.rest(name)).applyQuaternion(turn).negate().add(rig.position(name))
@@ -76,8 +71,6 @@ export class HoldFit extends HoldShape {
       shader.uniforms.uShape = { value: this.handles.subarray(0, SHAPE) }
       shader.uniforms.uThigh = { value: this.handles.subarray(SHAPE) }
       if (surface === 'inset') {
-        shader.uniforms.uBriefs = this.briefs
-        shader.uniforms.uTBack = this.tBack
         shader.vertexShader = shader.vertexShader.replace('#include <skinning_vertex>', `${inlay}\n#include <skinning_vertex>`)
       }
       shader.vertexShader = `#define HOLD_${surface.toUpperCase()}\n` + cage + shader.vertexShader
@@ -93,7 +86,7 @@ const cage = /* glsl */`
   uniform vec3 uShape[10];
   uniform vec2 uThigh;
   #ifdef HOLD_INSET
-    uniform bool uBriefs, uTBack;
+    uniform bool uBriefs;
     varying float vSeatShade;
     float cutDistance, upright;
 
@@ -132,7 +125,7 @@ const cage = /* glsl */`
   }
 
   #ifdef HOLD_INSET
-    // The narrow cuts have no panel spanning the two sides. Keep the upper
+    // The inlaid cuts have no panel spanning the two sides. Keep the upper
     // arc on the hip, but turn the underside with the leg as it lifts.
     vec2 insetVolume(vec3 p, float stance, float extension, inout vec3 shift) {
       float x = abs(p.x);

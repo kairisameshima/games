@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { SIDES, type Rig } from './rig.ts'
 import type { Outfit } from './outfits.ts'
-import { Underlayer } from './underlayer.ts'
+import { Underlayer, type Inset } from './underlayer.ts'
 import { HoldFit, loadHolds, readFit } from './hold-fit.ts'
 
 // The fitted surface has a common set of points across outfits. Each panel point and
@@ -146,13 +146,13 @@ export class HipFit {
   private readonly garment: Uint16Array
   private bent = false
 
-  static async create(scene: T.Object3D, outfit: Outfit, inset: (skin: T.Data3DTexture, tBack: T.IUniform<boolean>) => T.Material): Promise<HipFit> {
+  static async create(scene: T.Object3D, outfit: Outfit, inset: (skin: T.Data3DTexture) => Inset): Promise<HipFit> {
     shared ??= load().catch(error => { shared = undefined; throw error })
     const holds = new HoldFit()
     const [data, underlayer] = await Promise.all([shared, Underlayer.create(scene, outfit, skin => {
-      const material = inset(skin, holds.tBack)
-      holds.shade(material, 'inset')
-      return material
+      const fitted = inset(skin)
+      holds.shade(fitted.material, 'inset')
+      return fitted
     })])
     return new HipFit(data, scene, underlayer, holds)
   }
@@ -234,7 +234,7 @@ export class HipFit {
       this.relative.copy(thigh).invert().multiply(rig.turn(`shin${side}`))
       straight = Math.max(straight, this.axis.set(0, 1, 0).applyQuaternion(this.relative).y)
     }
-    this.holds.update(rig, cut, data.keys)
+    this.holds.update(rig, data.keys)
     // The straighter knee limits the underlying bend at the leg overlap.
     const bend = 1 - T.MathUtils.smoothstep(straight, -0.10, 0.82)
     // Only the original briefs use the elastic panel and its bindings.

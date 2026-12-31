@@ -3,7 +3,7 @@ import { weather } from './atmosphere.ts'
 import { fitBust } from './bust-fit.ts'
 import { addLightSurface, castLightly, detailReady } from './detail.ts'
 import { handheld } from './device.ts'
-import { fabric, piping, printSurface, printVertex } from './fabric.ts'
+import { fabric, piping, printSurface, printVertex, type Fabric } from './fabric.ts'
 import { HipFit } from './hip-fit.ts'
 import { loadHolds } from './hold-fit.ts'
 import { loadModel, loadTexture } from './library.ts'
@@ -13,6 +13,7 @@ import { SeatFit, seatCuts } from './seat-fit.ts'
 import type * as SkateShop from './skate-shop.ts'
 import type { Ride, RideModel } from './skateboard.ts'
 import { fitWaist, SkirtFit } from './skirt-fit.ts'
+import type { Inset } from './underlayer.ts'
 
 const WEAVE_TILE = 0.06
 const SEQUIN = 0.008
@@ -252,8 +253,8 @@ export class Skater {
     const metres = { value: scene.getObjectByName('rig')!.userData.metres as number }
     const sparkles = { uGlitter: { value: outfit.glitters ? 1 : 0 }, uMetres: metres }
     const wear = { uColor: { value: wearColor }, uRelief: { value: wearRelief }, uMasks: { value: wearMasks }, uWeave: { value: weave }, ...sparkles }
-    const print = scene.getObjectByName('briefL') ? fabric(outfit) : undefined
-    const fit = print && await HipFit.create(scene, outfit, (skin, tBack) => insetMaterial(skin, weave, print, tBack))
+    const print = scene.getObjectByName('briefL') ? fabric(outfit, handheld) : undefined
+    const fit = print && await HipFit.create(scene, outfit, skin => insetMaterial(skin, weave, print))
     const gear = { uColor: { value: gearColor }, uRelief: { value: gearRelief }, uMasks: { value: gearMasks }, uWheels: { value: new T.Color(outfit.wheels) }, ...sparkles }
     await detailReady
     const eye = scene.getObjectByName('eyeL')!
@@ -280,13 +281,11 @@ type Textures = Record<string, T.IUniform>
 /** Leaves out every other pixel of sheer cloth, so that what lies behind it shows without any sorting. */
 const thin = 'if (vSheer > 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 0.5) discard;'
 
-type Fabric = ReturnType<typeof fabric>
-
 function clothMaterial(uniforms: Textures, outfit: Outfit, print?: Fabric): T.Material {
   const material = new T.MeshStandardMaterial({ side: T.DoubleSide })
   const sheer = outfit.sheer === true
   return weather(material, {
-    key: `skater-cloth-${sheer}-${!!print}`, uniforms: { ...uniforms, ...heroFill, ...print?.briefs },
+    key: `skater-cloth-${sheer}-${!!print}`, uniforms: { ...uniforms, ...heroFill, ...print?.uniforms },
     vertexPars: `${atlasVertex}
       ${print ? printVertex + 'varying vec3 vPrint;' : ''}
       attribute vec4 color;
@@ -311,7 +310,7 @@ function clothMaterial(uniforms: Textures, outfit: Outfit, print?: Fabric): T.Ma
       vec4 footprint = vec4(dFdx(vPrint.xy), dFdy(vPrint.xy));
       if (vPrint.z > 0.5) {
         // The first tagged tile is fabric, the other two are its rolled bindings.
-        Textile panel = textile(vPrint.xy, footprint, 0.0, vec4(0.0, 1.0, 0.0, step(1.5, vPrint.z)));
+        Textile panel = textile(vPrint.xy, footprint, vec4(0.0, 1.0, 0.0, step(1.5, vPrint.z)));
         diffuseColor.rgb = panel.color;
         slope = panel.slope;
         slopeUv = vPrint.xy;
@@ -390,15 +389,43 @@ function skinMaterial(uniforms: Textures, head: boolean, fit?: HipFit): T.Materi
   })
 }
 
-// Evaluate the narrow straps per fragment too. On the phone mesh a triangle
+const inlays = { cheeky: 1, brazilian: 2, thong: 3, 't-back': 4 }
+
+// Evaluate the openings per fragment too. On the phone mesh a triangle
 // can span both edges, leaving no vertex inside the fabric.
 const insetCut = /* glsl */`
+  uniform int uInlay;
   float roundedJoin(float a, float b, float radius) {
     float overlap = max(0.0, 1.0 - abs(a - b) / radius);
     return max(a, b) + 0.25 * radius * overlap * overlap;
   }
-  float insetDistance(vec3 p, bool tBack) {
+  float waistHeight(vec3 p, float turn) {
+    float hip = smoothstep(0.0, 0.150, abs(p.x));
+    if (uInlay == ${inlays.cheeky}) return 1.086 + 0.006 * hip - 0.010 * turn;
+    return 1.079 + 0.017 * hip - 0.007 * turn;
+  }
+
+  // Rise is measured along the pattern, before the legs bend. The scoop
+  // widens early on Cheeky, while Brazilian flares just below the hip.
+  float panelDistance(vec3 p, float turn) {
+    bool scoop = uInlay == ${inlays.cheeky};
+    float rise = clamp((p.y - 0.940) / 0.120, 0.0, 1.0);
+    float back = scoop ? 0.020 + rise * (0.129 - 0.025 * rise)
+                       : 0.016 + rise * (0.048 + 0.056 * rise);
+    float front = scoop ? 0.032 + rise * (0.081 + 0.034 * rise)
+                        : 0.029 + rise * (0.073 + 0.041 * rise);
+    float x = abs(p.x);
+    float side = (mix(back, front, turn) - x) / (1.0 + 0.56 * rise);
+    float bottom = p.y - 0.933 - 0.39 * x;
+    float opening = -roundedJoin(-side, -bottom, 0.023);
+    float band = p.y - (scoop ? 1.052 : 1.054) + 0.014 * turn;
+    return min(waistHeight(p, turn) - p.y, roundedJoin(opening, band, scoop ? 0.031 : 0.026));
+  }
+
+  float insetDistance(vec3 p) {
     float turn = 1.0 - smoothstep(-0.088, 0.005, p.z);
+    if (uInlay == ${inlays.cheeky} || uInlay == ${inlays.brazilian}) return panelDistance(p, turn);
+    bool tBack = uInlay == ${inlays['t-back']};
     float waist = (tBack ? 1.078 : 1.075) - 0.021 * (1.0 - smoothstep(-0.110, -0.030, p.z));
     float rise = clamp((p.y - 0.943) / (waist - 0.943), 0.0, 1.0);
     float rise2 = rise * rise;
@@ -415,16 +442,22 @@ const insetCut = /* glsl */`
     return min(0.005 - band, roundedJoin(panel, band + 0.005, mix(0.003, 0.021, turn)));
   }
 `
-function insetMaterial(skin: T.Data3DTexture, weave: T.Texture, print: Fabric, tBack: T.IUniform<boolean>): T.Material {
+function insetMaterial(skin: T.Data3DTexture, weave: T.Texture, print: Fabric): Inset {
   const material = new T.MeshPhysicalMaterial({ ior: 1.42, side: T.DoubleSide })
-  return weather(material, {
-    key: 'skater-inset', uniforms: { ...heroFill, uSkin: { value: skin }, uWeave: { value: weave }, ...print.inset(material, handheld, tBack) },
+  const uBriefs = { value: false }, uInlay = { value: 0 }
+  material.addEventListener('dispose', print.dispose)
+  weather(material, {
+    key: 'skater-inset', uniforms: { ...heroFill, uSkin: { value: skin }, uWeave: { value: weave }, ...print.uniforms, uBriefs, uInlay },
     vertexPars: `${printVertex} ${insetCut} varying vec3 vSkinPoint; varying vec2 vPrint;`,
     displace: `
-      cutDistance = uBriefs ? 0.0 : insetDistance(position, uTBack);
+      cutDistance = uBriefs ? 0.0 : insetDistance(position);
       vSkinPoint = position;
-      vPrint = printPoint(position);`,
-    fragmentPars: `${skinVolume} ${fillPars} ${insetCut} uniform bool uBriefs, uTBack; uniform sampler2D uWeave;
+      vPrint = printPoint(position);
+      if (uInlay == ${inlays.cheeky} || uInlay == ${inlays.brazilian}) {
+        float turn = 1.0 - smoothstep(-0.088, 0.005, position.z);
+        vPrint.y += (waistHeight(position, turn) - 1.097) * 1000.0;
+      }`,
+    fragmentPars: `${skinVolume} ${fillPars} ${insetCut} uniform bool uBriefs; uniform sampler2D uWeave;
       varying vec2 vPrint;
       varying float vSeatShade;
       ${printSurface} ${piping}`,
@@ -434,7 +467,7 @@ function insetMaterial(skin: T.Data3DTexture, weave: T.Texture, print: Fabric, t
       occlusion = skin.a;
       surfaceRoughness = 0.50;
       if (!uBriefs) {
-        float distanceMM = 1000.0 * insetDistance(vSkinPoint, uTBack);
+        float distanceMM = 1000.0 * insetDistance(vSkinPoint);
         vec2 edge = vec2(dFdx(distanceMM), dFdy(distanceMM));
         vec4 footprint = vec4(dFdx(vPrint), dFdy(vPrint));
         // Across the centerline the signed distance can be identical on
@@ -450,7 +483,7 @@ function insetMaterial(skin: T.Data3DTexture, weave: T.Texture, print: Fabric, t
         vec4 tape = edging(vPrint, 0.5 * (nearEdge + farEdge), max(0.35, 0.5 * (farEdge - nearEdge)));
         slopeUv = vPrint;
         if (cloth > 0.0) {
-          Textile panel = textile(vPrint, footprint, 0.5, tape);
+          Textile panel = textile(vPrint, footprint, tape);
           diffuseColor.rgb = mix(skin.rgb, panel.color, cloth);
           occlusion = mix(skin.a, min(0.89, skin.a), cloth);
           surfaceRoughness = mix(0.50, panel.rough, cloth);
@@ -471,6 +504,14 @@ function insetMaterial(skin: T.Data3DTexture, weave: T.Texture, print: Fabric, t
     lighting: skinLighting,
     finish: fill,
   })
+  return {
+    material,
+    select(choice): void {
+      print.select(choice)
+      uBriefs.value = choice === 'briefs'
+      uInlay.value = choice === 'briefs' ? 0 : inlays[choice]
+    },
+  }
 }
 
 function gearMaterial(uniforms: Textures): T.Material {

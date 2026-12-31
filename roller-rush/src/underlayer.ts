@@ -4,15 +4,19 @@ import { addLightSurface, castLightly, detailReady, type Detail } from './detail
 import { loadModel } from './library.ts'
 import type { Outfit } from './outfits.ts'
 
-export const CLOTHING = ['shorts', 'briefs', 'thong', 't-back'] as const
-export type Clothing = typeof CLOTHING[number]
+/** The selector reads these from most to least coverage. Keys are saved preferences. */
+export const CLOTHING = {
+  shorts: 'Shorts', briefs: 'Briefs', cheeky: 'Cheeky', brazilian: 'Brazilian', thong: 'V-Cut', 't-back': 'T-Back',
+}
+export type Clothing = keyof typeof CLOTHING
+export type FittedCut = Exclude<Clothing, 'shorts'>
 
 type Pattern = { geometry: T.BufferGeometry; joints: string[]; detail: Detail }
 type Patterns = { shorts: Pattern; inset: Pattern }
 let patterns: Promise<Patterns> | undefined
 const skins = new Map<string, Promise<T.Data3DTexture>>()
 
-/** Linear colour and ambient occlusion, shared across both cuts and colourways. */
+/** Linear colour and ambient occlusion, shared across cuts and colourways. */
 async function loadSkin(url: URL): Promise<T.Data3DTexture> {
   const response = await fetch(url)
   if (!response.ok) throw new Error(`Cannot load ${url.pathname}: ${response.status}`)
@@ -80,10 +84,12 @@ function partition(index: T.TypedArray, start: number, length: number, covered: 
   return end - start
 }
 
-type Inset = (skin: T.Data3DTexture) => T.Material
+export type Inset = { material: T.Material; select: (cut: FittedCut) => void }
+type FittedMesh = T.SkinnedMesh<T.BufferGeometry, T.Material>
+type BoundInset = { mesh: FittedMesh; select: Inset['select'] }
 
 /** Accessories change bone order, so bind the shared cut to this skater's skeleton. */
-function bind(source: Pattern, cloth: T.SkinnedMesh, name: string, material: T.Material) {
+function bind(source: Pattern, cloth: T.SkinnedMesh, name: string, material: T.Material): FittedMesh {
   const geometry = source.geometry.clone()
   const { skinIndex, skinWeight } = geometry.attributes
   const joints = source.joints.map(joint => cloth.skeleton.bones.findIndex(bone => bone.name === joint))
@@ -103,23 +109,26 @@ function bind(source: Pattern, cloth: T.SkinnedMesh, name: string, material: T.M
 }
 
 export class Underlayer {
-  readonly shorts: ReturnType<typeof bind>
+  readonly shorts: FittedMesh
   readonly skin: T.Data3DTexture
-  private readonly bindInset: () => ReturnType<typeof bind>
-  private inset?: ReturnType<typeof bind>
+  private readonly bindInset: () => BoundInset
+  private inset?: BoundInset
   private panel!: { geometry: T.BufferGeometry; active: Detail; original: Detail; hidden: Detail }
   private choice: Clothing = 'shorts'
 
-  static async create(scene: T.Object3D, outfit: Outfit, inset: Inset): Promise<Underlayer> {
+  static async create(scene: T.Object3D, outfit: Outfit, inset: (skin: T.Data3DTexture) => Inset): Promise<Underlayer> {
     patterns ??= load().catch(error => { patterns = undefined; throw error })
     const [source, skin] = await Promise.all([patterns, sharedSkin(outfit)])
     return new Underlayer(source, scene.getObjectByName('cloth') as T.SkinnedMesh, outfit, skin, inset)
   }
 
-  private constructor(source: Patterns, cloth: T.SkinnedMesh, outfit: Outfit, skin: T.Data3DTexture, inset: Inset) {
+  private constructor(source: Patterns, cloth: T.SkinnedMesh, outfit: Outfit, skin: T.Data3DTexture, inset: (skin: T.Data3DTexture) => Inset) {
     this.skin = skin
     this.shorts = bind(source.shorts, cloth, 'spats', knit(outfit, source.shorts.geometry.boundingBox!.min.y))
-    this.bindInset = () => bind(source.inset, cloth, 'inset', inset(skin))
+    this.bindInset = () => {
+      const { material, select } = inset(skin)
+      return { mesh: bind(source.inset, cloth, 'inset', material), select }
+    }
   }
 
   get clothing(): Clothing {
@@ -148,10 +157,13 @@ export class Underlayer {
 
   setClothing(choice: Clothing): void {
     if (choice === this.choice) return
+    if (choice !== 'shorts') {
+      this.inset ??= this.bindInset()
+      this.inset.select(choice)
+    }
     this.choice = choice
     this.shorts.visible = choice === 'shorts'
-    if (choice !== 'shorts') this.inset ??= this.bindInset()
-    if (this.inset) this.inset.visible = choice !== 'shorts'
+    if (this.inset) this.inset.mesh.visible = choice !== 'shorts'
     const { geometry, active, original, hidden } = this.panel
     Object.assign(active, choice === 'briefs' ? original : hidden)
     geometry.setDrawRange(0, active.full)
