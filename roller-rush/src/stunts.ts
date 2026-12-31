@@ -1,5 +1,5 @@
 import { SLIDES } from './feet.ts'
-import { BUTTERFLY, GAINER, GRAB, mix, pose, SPIRE, SPLIT, SPREAD, STRADDLE, TUCK, type Style } from './moves.ts'
+import { BUTTERFLY, GAINER, GRAB, LAYOUT, mix, pose, SPIRE, SPLIT, SPREAD, STRADDLE, TUCK, type Style } from './moves.ts'
 import type { Stage } from './run.ts'
 
 // What she shows on foot for a well-timed tap. To add a trick, add it to the list for where she does it.
@@ -103,7 +103,7 @@ export const STUNTS: Readonly<Record<Stage, readonly Style[]>> = {
     { name: 'meteor', pose: METEOR },
     { name: 'front tuck', trick: 'front', pose: TUCK },
     { name: '360 leap', turn: 'spin', pose: SPIRE },
-    { name: 'flash kick', trick: 'back', pose: GAINER },
+    { name: 'layout', trick: 'layout', pose: LAYOUT },
   ],
   rail: [
     { name: 'soul slide', pose: SOUL_SLIDE },
