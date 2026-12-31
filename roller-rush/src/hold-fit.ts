@@ -154,6 +154,9 @@ const cage = /* glsl */`
       return vec2(lift, depth);
     }
 
+    // 1 for a thigh that swings no further than in a sprint, 0 in a deep bend and between the legs.
+    float striding(float alignment, float x) { return smoothstep(-0.25, 0.20, alignment) * smoothstep(0.020, 0.060, x); }
+
     vec3 insetFill(vec3 p, float side, float pivot, vec3 thigh, vec3 hinge, inout vec3 shift) {
       mat3 hip = mat3(uJoints[0]);
       float alignment = dot(hip[1], thigh);
@@ -169,7 +172,8 @@ const cage = /* glsl */`
       float squeeze = 0.25 * (pressure + sqrt(squareFit(pressure) + squareFit(0.040)));
       float highKnee = smoothstep(0.0, 1.0, -alignment) * smoothstep(0.045, 0.110, abs(p.x));
       shift.y -= 0.009 * highKnee * smoothstep(0.950, 1.072, p.y);
-      squeeze *= smoothstep(0.0, 0.38, pivot) * (1.0 + 0.24 * highKnee);
+      // Only a deep bend needs room as far down as the thigh. In a stride that would dent it.
+      squeeze *= mix(smoothstep(0.0, 0.38, pivot), smoothstep(0.22, 0.65, pivot), striding(alignment, abs(p.x))) * (1.0 + 0.24 * highKnee);
       return vec3(bend.x * squeeze, arc.x, arc.y + bend.y * squeeze);
     }
   #endif
@@ -184,7 +188,9 @@ const cage = /* glsl */`
         float height = p.y - mix(0.027, 0.018, upright) * back;
         float share = smoothstep(mix(0.876, 0.884, upright), mix(0.957, 0.999, upright), height);
         side = 0.5 + 0.5 * tanh(1.58 * p.x / mix(0.018, 0.130, share));
-        t = 1.0 - smoothstep(0.838 + 0.038 * back, 1.186 - 0.070 * back, p.y);
+        // In a stride the front starts to turn above the leg, or it would sink in behind it.
+        float stride = striding(dot(uJoints[0][1].xyz, mix(uJoints[1][1].xyz, uJoints[2][1].xyz, side)), x);
+        t = 1.0 - smoothstep(mix(0.838 + 0.038 * back, 0.876, stride), 1.186 - 0.070 * back, p.y);
       } else
     #endif
     {
@@ -271,14 +277,16 @@ const inlay = /* glsl */`
 `
 
 const sculpt = /* glsl */`
-  float start = 0.892, blendHeight = 0.948 - 0.892, fade = 1.072;
+  float start = 0.892, top = 0.948, fade = 1.072;
   #ifdef HOLD_INSET
     if (!uBriefs) {
-      start = mix(0.872, 0.892, smoothstep(0.045, 0.098, abs(position.x)));
-      blendHeight = 0.032;
+      // Bare skin shows every step in its outline, so the thigh uses all the room above the overlap with the leg.
+      start = 0.872;
+      top = mix(0.904, 0.948, smoothstep(0.045, 0.098, abs(position.x)));
       fade = 1.075;
     }
   #endif
+  float blendHeight = top - start;
   float rise = clamp((position.y - start) / blendHeight, 0.0, 1.0);
   float fit = smoothstep(0.0, 1.0, rise);
   #ifdef HOLD_BRIEFS
