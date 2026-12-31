@@ -630,7 +630,8 @@ function drawNow(seconds = 0): void {
   stale = false
 }
 
-let last = performance.now()
+// The first frame can carry an earlier time than this script, and she must not move backwards.
+let last = 0
 function frame(now: number): void {
   const elapsed = Math.min(0.05, (now - last) / 1000)
   last = now
