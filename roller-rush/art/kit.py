@@ -32,6 +32,8 @@ PLAIN = {
     'neon': (0.4, 0.0, 6.0), 'lamp': (0.4, 0.0, 5.0), 'window': (0.3, 0.0, 1.6),
     'jelly': (0.08, 0.0, 0.3), 'scales': (0.24, 0.35, 0.0), 'hide': (0.4, 0.0, 0.0), 'spotted': (0.4, 0.0, 0.0),
 }
+# Untextured finishes that read UVs all the same: the game draws the dots of the whale shark along them.
+MAPPED = {'spotted'}
 
 Color = tuple[float, float, float]
 Point = Sequence[float]
@@ -313,12 +315,26 @@ def pack(raw: Path, path: Path, position_bits: int = 14, normal_bits: int = 8) -
     subprocess.run([PACKER, '-i', raw, '-o', path.with_stem(f'{path.stem}_lite'), *settings, '-sp', '-sv', '-si', str(LITE_SHARE), '-se', str(LITE_ERROR[path.stem.split('_')[0]])], check=True)
 
 
+def drop_unread_uvs(mesh: bpy.types.Mesh) -> None:
+    """Empties the UVs of finishes without a texture. Nothing reads them, and they would take a seventh of the file."""
+    unread = [slot is not None and slot.name in PLAIN and slot.name not in MAPPED for slot in mesh.materials]
+    if not mesh.uv_layers.active or not any(unread):
+        return
+    uvs = mesh.uv_layers.active.uv
+    for polygon in mesh.polygons:
+        if unread[polygon.material_index]:
+            for loop in polygon.loop_indices:
+                uvs[loop].vector = (0, 0)
+
+
 def export(path: Path, objects: Sequence[bpy.types.Object]) -> None:
     """Writes a packed GLB. Materials keep their names only."""
     bpy.ops.object.select_all(action='DESELECT')
     for obj in objects:
         for item in (obj, *obj.children_recursive):
             item.select_set(True)
+            if item.type == 'MESH':
+                drop_unread_uvs(item.data)
             if item.type == 'MESH' and 'Col' in item.data.color_attributes:
                 # The exporter reads the render index, which baking leaves unset.
                 item.data.color_attributes.render_color_index = item.data.color_attributes.find('Col')

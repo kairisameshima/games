@@ -1,5 +1,7 @@
 <!doctype html>
-<!-- Ray-marches the cloud panorama once, offline. Red: sunlight reaching the cloud. Green: sky light. Blue: high cirrus. Alpha: cover. -->
+<!-- Ray-marches the cloud panorama once, offline. Red: sunlight reaching the cloud. Green: sky light. Blue: high cirrus. Alpha: cover.
+     The game reads it as `clouds.avif`, stored with: avifenc -q 50 --qalpha 85 -s 3 -y 444 --range full
+     and half as large as `clouds_first.avif` for the start: -q 45 --qalpha 80. Shrink every channel by itself, because the cover is not a transparency. -->
 <meta charset="utf-8">
 <canvas></canvas>
 <script type="module">
