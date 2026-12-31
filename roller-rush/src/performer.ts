@@ -307,7 +307,7 @@ export class Performer {
 
   /** Picks the next trick. Each one comes round before any repeats. In a row of tricks it is one more turn on the way to the next one. */
   startTrick(): void {
-    this.absorbed = this.chain.active
+    this.absorbed = this.chain.passage !== null
     if (this.absorbed) return this.chain.add()
     if (this.ride === 'board') {
       this.grab = BOARD_GRABS[this.tricks++ % BOARD_GRABS.length]
@@ -354,20 +354,20 @@ export class Performer {
     if (this.style.turn === 'switch' && this.flair === 1) this.switchUp()
   }
 
-  /** Seconds that she has until a flight or curved track is over, and she has to be on her feet. */
+  /** Seconds that she has until a flight or curved track is over, and she should be on her feet. */
   private untilOver(run: Run): number {
-    return (run.flight ? (run.flight.end - run.x) / run.speed : run.loop ? run.holdsFor : 0) - BACK_ON_FEET
+    return (run.flight ? (run.flight.end - run.x) / run.speed : run.holdsFor) - BACK_ON_FEET
   }
 
   /** Goes on with a row of tricks, and ends it where a beat was missed. */
   private goOn(run: Run, dt: number): void {
     const { chain } = this
     if (!chain.active) return
-    const beat = run.opening?.left ?? null
-    // The next chance is already a later one.
-    if (!(run.flight ?? run.loop) || (chain.awaits && (beat === null || beat > chain.left + MISSED))) {
+    const beat = run.opening?.left ?? null, over = !(run.flight ?? run.loop)
+    // The next chance is already a later one, or she still turns at the end. A last figure may go on past it.
+    if ((chain.awaits && (beat === null || beat > chain.left + MISSED)) || (over && chain.passage)) {
       this.struck = true
-      chain.leave(run.flight ?? run.loop ? undefined : LANDING_TIME / 2)
+      chain.leave(over ? LANDING_TIME / 2 : undefined)
     }
     chain.update(dt, chain.awaits && beat !== null ? beat : this.untilOver(run))
     if (chain.figure?.hold) this.hold = chain.figure.hold
@@ -560,7 +560,8 @@ export class Performer {
     this.wasSpinning = run.spin > 0
 
     if (run.riding) this.wall = run.riding.side
-    this.styled = Math.min(1, this.styled + dt / this.lasting)
+    // A single trick waits for the end of a row.
+    if (!this.chain.active) this.styled = Math.min(1, this.styled + dt / this.lasting)
     this.goOn(run, dt)
 
     // A trick in a slide ends with the ground. Only a turn goes on, or she would snap around.

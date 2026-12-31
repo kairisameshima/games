@@ -40,8 +40,9 @@ const DRIFT = 0.035
 const PACE: Readonly<Record<Axis, number>> = { roll: 0.4, spin: 0.24, flip: 0.4, twist: 0.24 }
 /** Most whole turns that a long way adds. Only a perfect tap earns any. */
 const MOST_EXTRA = 3
-/** Seconds in which she is back on her feet after a missed beat, and the least that a last passage needs. */
+/** Seconds in which she is back on her feet after a missed beat. */
 const LEAVE = 0.42
+/** The least seconds for the last figure and a way out of it. Where there are fewer she shows only the figure, for this long. */
 export const FINISH = 0.5
 /** Seconds for what is left of another turn to halve. */
 const SETTLE = 0.05
@@ -185,7 +186,7 @@ export class Chain {
     this.from = each(axis => before[axis] + wayTo(before[axis], lies[axis]))
     this.next = beat === null ? null : following.figure
     this.passage = beat !== null ? following.by : end >= FINISH ? out : null
-    this.begin(beat ?? Math.max(end, 0.2), this.lying(this.next))
+    this.begin(beat ?? Math.max(end, FINISH), this.lying(this.next))
   }
 
   /** One more turn, for a flip that the player adds. It comes into this whirl if that has only just begun, and otherwise into the next one. */
@@ -217,7 +218,8 @@ export class Chain {
     if (!this.figure || dt <= 0) return
     this.clock += dt
     // The time that is left changes with her pace. It is known only in steps, which must not show.
-    if (!this.leaving) this.lasts += (Math.max(this.clock + left, 0.05) - this.lasts) * Math.min(1, dt * 12)
+    // Without a way out it does not matter, or a leg would whip up and down where the end is near.
+    if (this.passage) this.lasts += (Math.max(this.clock + left, 0.05) - this.lasts) * Math.min(1, dt * 12)
     if (this.clock >= this.lasts && (this.leaving || !this.next)) {
       this.reset()
       return

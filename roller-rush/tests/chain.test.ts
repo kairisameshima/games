@@ -44,7 +44,7 @@ for (const [name, routine] of ALL) test(`${name}: she is in every figure on its 
       const last = i === beats - 1, beat = SHORTEST + random() * (LONGEST - SHORTEST), end = random() * 1.4
       chain.hit(last ? null : beat, end, side, random() < 0.7, () => routine)
       assert.equal(chain.length, i + 1)
-      const largest = skate(chain, last ? Math.max(end, 0.2) : beat)
+      const largest = skate(chain, last ? Math.max(end, FINISH) : beat)
       assert.ok(largest < 0.13, `${chain.name}: turns by ${largest.toFixed(2)} between two pictures`)
       if (last) break
       const { links, round: goesRound } = routine, next = links.find(({ figure }) => chain.name && figure === links[(links.findIndex(link => link.figure === chain.figure) + 1) % links.length].figure)!
@@ -89,6 +89,22 @@ test('a flip that she adds is one more turn of the same row', () => {
   skate(plain, 0.8)
   assert.ok(skate(more, 0.8) < 0.16)
   assert.equal(Math.round((more.turns.flip - plain.turns.flip) * 100), 100)
+})
+
+test('she shows her last figure in full, however soon the end comes', () => {
+  const [routine] = ROUTINES.skates.helix, highest = (end: number): number => {
+    const chain = new Chain()
+    chain.hit(null, end, 1, true, () => routine)
+    let top = 0
+    for (let t = DT; t < FINISH - DT; t += DT) {
+      chain.update(DT, end - t)
+      assert.ok(chain.active, `over ${t.toFixed(2)} s after the beat`)
+      top = Math.max(top, chain.shape(STAND).footYL)
+    }
+    return top
+  }
+  assert.ok(highest(0.1) > 0.5, 'her leg is up')
+  assert.equal(highest(0.1), highest(-0.1))
 })
 
 test('there is a way back to her feet only where there is time for one', () => {
