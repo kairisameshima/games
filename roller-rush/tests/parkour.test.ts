@@ -13,7 +13,7 @@ import { VENUES } from '../src/route.ts'
 import { ROUTINES } from '../src/routines.ts'
 import { ABOVE_HOLD, halfway } from '../src/runner.ts'
 import { DECK_HEIGHT } from '../src/skateboard.ts'
-import { cadence, contact, sprint } from '../src/sprint.ts'
+import { cadence, contact, sprint, trail } from '../src/sprint.ts'
 import { fitting, HIGHEST, VAULTS } from '../src/vaults.ts'
 import { skeleton } from './skeleton.ts'
 
@@ -91,6 +91,26 @@ test('a foot that is on the ground stays where it is, at any speed', () => {
       places.push(ball.z - phase * seconds * speed)
     }
     assert.ok(Math.max(...places) - Math.min(...places) < 0.03, `it slides ${((Math.max(...places) - Math.min(...places)) * 100).toFixed(1)} cm at ${speed} m/s`)
+  }
+})
+
+test('running, her knees stay inside her shoulders and her legs move like those of a sprinter', () => {
+  const body = new Body(skeleton(), true), { rig } = body, high = 180 / Math.PI
+  for (const speed of [5, 11, 17, 26, 45]) {
+    let lifted = -180, pushed = 180, folded = 0
+    for (let phase = 0; phase < 1; phase += 1 / 120) {
+      body.solve(trail(sprint(phase, speed, 1), speed, 0), 0, 0)
+      const middle = rig.position('hips').x, shoulders = Math.abs(rig.position('armR').x - rig.position('armL').x) / 2
+      const [hip, knee, ankle] = ['thighR', 'shinR', 'footR'].map(joint => rig.position(joint).clone()), at = `at ${speed} m/s, ${phase.toFixed(2)} of the stride`
+      assert.ok(Math.abs(knee.x - middle) < shoulders + 0.01, `her knee is ${((Math.abs(knee.x - middle) - shoulders) * 100).toFixed(0)} cm outside of her shoulders ${at}`)
+      const thigh = Math.atan2(hip.z - knee.z, hip.y - knee.y) * high, shin = Math.atan2(knee.z - ankle.z, knee.y - ankle.y) * high
+      lifted = Math.max(lifted, thigh)
+      pushed = Math.min(pushed, thigh)
+      folded = Math.max(folded, thigh - shin)
+    }
+    assert.ok(lifted > 60 && lifted < 90, `her thigh lifts to ${lifted.toFixed(0)} degrees at ${speed} m/s`)
+    assert.ok(pushed < -20 && pushed > -40, `her thigh goes back to ${pushed.toFixed(0)} degrees at ${speed} m/s`)
+    assert.ok(folded > 110 && folded < 145, `her knee folds to ${folded.toFixed(0)} degrees at ${speed} m/s`)
   }
 })
 
