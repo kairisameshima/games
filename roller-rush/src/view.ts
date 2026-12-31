@@ -103,8 +103,8 @@ export class ChaseView {
   /** Whether everything has been drawn once. */
   private warm = false
   private splashed = false
-  /** Whether a foot or a hand of hers came down in this frame, when she is on foot. */
-  footfall = false
+  /** What of her came down in this frame, when she is on foot. */
+  footfall: 'foot' | 'hands' | null = null
   private steps = 0
   /** Streaks of wind that are still to come. */
   private gusts = 0
@@ -553,9 +553,9 @@ export class ChaseView {
     performer.soles(atmosphere.uFeet.value)
     performer.palms(this.palms)
     const { runner } = performer, rolls = performer.ride !== 'parkour'
-    this.footfall = !rolls && !this.replaying && runner.steps !== this.steps
+    this.footfall = rolls || this.replaying || runner.steps === this.steps ? null : runner.handed ? 'hands' : 'foot'
     this.steps = runner.steps
-    if (this.footfall && !(run.grinding && !run.loop)) effects.dust(atmosphere.uFeet.value[runner.foot], performer.travel(run.speed / METER), 2, 0.5)
+    if (this.footfall && !(run.grinding && !run.loop)) effects.dust(this.footfall === 'hands' ? this.palms[0] : atmosphere.uFeet.value[runner.foot], performer.travel(run.speed / METER), 2, 0.5)
     this.glow.update(run, dt, performer.travel(run.speed / METER), atmosphere.uFeet.value, this.palms, performer.outfit.trail)
     this.track.update(run, time)
     this.gadgets.update(run, time, dt, leg => this.placeAt(leg))

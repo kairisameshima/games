@@ -72,7 +72,7 @@ export function sprint(phase: number, speed: number, effort: number): Pose {
 }
 
 /** Much faster than anybody can run she leaves the arms behind her, as in the old ninja films. */
-const TRAILING = { spinePitch: 26, headPitch: -40, swing: -74, out: 26, elbow: 12, twist: -10, wrist: -24, fist: 6, shrug: 6 }
+const TRAILING = { spinePitch: 24, headPitch: -44, swing: -38, out: 11, elbow: 5, twist: -10, wrist: -8, fist: 4, shrug: 4 }
 const TRAILS = { from: 22, until: 28 }
 
 /** Her arms at a speed: they drive her on, or trail behind her. `flutter` is any time in seconds. */

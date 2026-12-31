@@ -36,12 +36,12 @@ const TONE_TIME = 0.23
 const SHIELD_TIME = 0.58
 /** A step on foot: the pitch and level of the thump, and how loud and bright the sole is on it. */
 const STEPS = {
-  road: { thump: 128, level: 0.16, grain: 0.1, bright: 900 },
+  road: { thump: 128, level: 0.08, grain: 0.09, bright: 900 },
   // Hollow below.
-  boards: { thump: 164, level: 0.2, grain: 0.07, bright: 620 },
-  tiles: { thump: 150, level: 0.11, grain: 0.11, bright: 2000 },
-  wall: { thump: 190, level: 0.17, grain: 0.09, bright: 1300 },
-  rail: { thump: 240, level: 0.08, grain: 0.06, bright: 2600 },
+  boards: { thump: 164, level: 0.1, grain: 0.07, bright: 620 },
+  tiles: { thump: 150, level: 0.065, grain: 0.09, bright: 2000 },
+  wall: { thump: 190, level: 0.09, grain: 0.08, bright: 1300 },
+  rail: { thump: 240, level: 0.05, grain: 0.05, bright: 2600 },
 } as const
 /** What the track is made of. */
 const FLOORS: Readonly<Record<Venue, keyof typeof STEPS>> = { pier: 'road', school: 'boards', aquarium: 'tiles', brooklyn: 'road' }

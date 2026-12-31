@@ -50,6 +50,8 @@ type Vaulting = {
   /** Falls to 0 once something else comes up. */
   share: number
   dropped: boolean
+  /** Her hands have been on it. */
+  touched: boolean
   /** How far she was on the way down when she began to turn once more, if she does. */
   turns: number | null
 }
@@ -63,9 +65,10 @@ export function halfway(point: T.Vector3, { turn }: Vault): T.Vector3 {
 
 /** What she does on foot, wherever that takes more than a pose: steps that grip, vaults and rolls that leave the path of the run, and hands that hold on to things. */
 export class Runner {
-  /** Steps so far, and the foot that made the last one: 0 for the left. */
+  /** Steps so far, the foot that made the last one, 0 for the left, and whether it was not a foot but her hands on something. */
   steps = 0
   foot = 0
+  handed = false
   /** Where her body is turned besides the way she runs, about a point above her feet. */
   readonly turn = new T.Quaternion()
   pivot = CENTRE
@@ -135,7 +138,7 @@ export class Runner {
   /** Between two tricks in the air she comes down on her hands or on a foot, which counts as a step. */
   private touch(touching: number): void {
     const touches = touching > 0.5
-    if (touches && !this.touched) this.steps++
+    if (touches && !this.touched) this.count(this.foot)
     this.touched = touches
   }
 
@@ -144,8 +147,13 @@ export class Runner {
     this.phase += dt * cadence(pace) / 2
     const now = Math.floor(this.phase * 2)
     if (now === before || run.sliding || this.scrapes || this.rolled < 1) return
+    this.count(now % 2 ? 0 : 1)
+  }
+
+  private count(foot: number, handed = false): void {
     this.steps++
-    this.foot = now % 2 ? 0 : 1
+    this.foot = foot
+    this.handed = handed
   }
 
   /** Off the foot that is on the ground, or comes down next. The other one leads. */
@@ -159,8 +167,7 @@ export class Runner {
   /** Down onto the foot that leads, or over a shoulder if it was a long way down. */
   private land(run: Run): void {
     this.phase = Math.ceil(this.phase) + (this.side > 0 ? 0 : 0.5)
-    this.steps++
-    this.foot = this.side > 0 ? 1 : 0
+    this.count(this.side > 0 ? 1 : 0)
     this.vaulted = null
     if (run.grounded && !run.grinding && !run.loop && !run.sliding && (run.y - this.peak) / HEIGHT > ROLLS_FROM) this.rolled = 0
   }
@@ -190,7 +197,7 @@ export class Runner {
     }
     const at = hazard.x - deep / hands * METER, time = (at - x) / speed
     const flies = -(y + vy * time + run.gravity / 2 * time * time) / HEIGHT, passes = -hazard.y / HEIGHT + height / hands
-    return { vault, side, from: x, at, until: end, sinks: flies - passes, holds, share: 1, dropped: false, turns: null }
+    return { vault, side, from: x, at, until: end, sinks: flies - passes, holds, share: 1, dropped: false, touched: false, turns: null }
   }
 
   /** A well-timed tap makes the vault that she is in the trick, and after a perfect one she turns once more on the way down. */
@@ -234,6 +241,10 @@ export class Runner {
     if (vaulted.dropped) vaulted.share = Math.max(0, vaulted.share - dt / LETS_GO)
     if (vaulted.share === 0) this.vaulted = null
     const { before, behind } = this.progress(run, vaulted), away = behind > 0 ? behind : 1 - before
+    if (behind > 0 && !vaulted.touched) {
+      vaulted.touched = true
+      if (!vaulted.dropped) this.count(this.foot, true)
+    }
     const tent = 1 - (Math.hypot(away, PUSH_ROUND) - PUSH_ROUND) / (Math.hypot(1, PUSH_ROUND) - PUSH_ROUND)
     return vaulted.sinks * tent * vaulted.share
   }
@@ -287,8 +298,8 @@ export class Runner {
     const aside = smooth(0.12, 0.7, Math.abs(run.lean))
     if (aside > 0) out = mix(out, run.lean > 0 ? SIDE_LEAP : mirror(SIDE_LEAP), aside)
     if (sunk > 0) {
-      out.hipY -= 0.17 * sunk
-      out.hipPitch += 14 * sunk
+      out.hipY -= 0.11 * sunk
+      out.hipPitch += 12 * sunk
       out.outL += 26 * sunk
       out.outR += 26 * sunk
     }
