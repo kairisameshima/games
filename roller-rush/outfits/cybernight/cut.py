@@ -8,7 +8,7 @@ from dressing import Clothes, handwear, legwear, sewn_to, without_jacket_and_sho
 from outfits.shared.rave import shades
 from outfits.shared.rave_hair import braids
 from outfits.shared.suits import strap
-from sew import join_thighs
+from sew import join_thighs, remove_skin
 
 # A high, close neckline; cut only near the spine, so it never reaches into either sleeve.
 NECK_Z = 1.288
@@ -98,4 +98,6 @@ def build() -> Clothes:
     clothes = Clothes([suit, *edges, *accents, belt, buckle, collar, *glasses], [*handwear(guards=False), *legwear(suit, socks=False)])
     clothes.bones.update(bones)
     clothes.braids = braid_meshes
+    # Leave skin behind the rib window and its piping, not behind the solid belt.
+    remove_skin(lambda co: np.minimum(co[:, 2] - 0.75, RIB_Z0 - 0.040 - co[:, 2]))
     return clothes

@@ -8,6 +8,13 @@ export function sideSign(side: Side): number {
   return side === 'L' ? -1 : 1
 }
 
+/** Bisect a hip-relative thigh turn in place. Favour the forward arc even when
+ * a raised knee passes vertical, so the support doesn't flip behind the hip. */
+export function halfHipTurn(rotation: T.Quaternion): T.Quaternion {
+  rotation.w += rotation.w + 0.25 * rotation.x < 0 ? -1 : 1
+  return rotation.normalize()
+}
+
 type Joint = {
   bone: T.Bone
   parent: number

@@ -7,22 +7,34 @@ const FEATURES = 18, SHAPE = 30, HANDLES = SHAPE + 2, STRIDE = FEATURES + HANDLE
 const JOINTS = ['hips', 'thighL', 'thighR', 'briefL', 'briefR']
 type Surface = 'shorts' | 'briefs' | 'inset'
 
-export class HoldFit {
-  private readonly handles = new Float32Array(HANDLES)
-  private readonly frames = JOINTS.map(() => new T.Matrix4())
-  private readonly origin = new T.Vector3()
-  private readonly briefs = { value: false }
+let shared: Promise<Float32Array> | undefined
 
-  update(rig: Rig, pose: Float64Array, briefs: boolean, keys: Float32Array): void {
-    this.briefs.value = briefs
-    for (let i = 0; i < JOINTS.length; i++) {
-      const name = JOINTS[i], frame = this.frames[i], turn = rig.turn(name)
-      this.origin.copy(rig.rest(name)).applyQuaternion(turn).negate().add(rig.position(name))
-      frame.makeRotationFromQuaternion(turn).setPosition(this.origin)
-    }
+export async function readFit(url: URL): Promise<ArrayBuffer> {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`Cannot load ${url.pathname}: ${response.status}`)
+  return response.arrayBuffer()
+}
+
+export function loadHolds(): Promise<Float32Array> {
+  return shared ??= readFit(new URL('./assets/holds.bin', import.meta.url))
+    .then(buffer => new Float32Array(buffer))
+    .catch(error => { shared = undefined; throw error })
+}
+
+/** Both fitted panels and trousers use the artist's corrections in hip space. */
+export class HoldShape {
+  readonly pose = new Float64Array(FEATURES)
+  readonly handles = new Float32Array(HANDLES)
+
+  thigh(side: number, rotation: T.Matrix4): void {
+    let j = 9 * side
+    for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) this.pose[j++] = rotation.elements[4 * c + r]
+  }
+
+  sample(keys: Float32Array): void {
     // Compact smooth weights, not a nearest-pose switch. The neutral weight
     // fades the handles out beyond the library, without dropping the support.
-    const { handles } = this
+    const { handles, pose } = this
     handles.fill(0)
     let total = 0.03
     for (let i = 0; i < keys.length; i += STRIDE) {
@@ -34,6 +46,22 @@ export class HoldFit {
       for (let k = 0; k < HANDLES; k++) handles[k] += w * keys[i + FEATURES + k]
     }
     for (let k = 0; k < HANDLES; k++) handles[k] /= total
+  }
+}
+
+export class HoldFit extends HoldShape {
+  private readonly frames = JOINTS.map(() => new T.Matrix4())
+  private readonly origin = new T.Vector3()
+  private readonly briefs = { value: false }
+
+  update(rig: Rig, briefs: boolean, keys: Float32Array): void {
+    this.briefs.value = briefs
+    for (let i = 0; i < JOINTS.length; i++) {
+      const name = JOINTS[i], frame = this.frames[i], turn = rig.turn(name)
+      this.origin.copy(rig.rest(name)).applyQuaternion(turn).negate().add(rig.position(name))
+      frame.makeRotationFromQuaternion(turn).setPosition(this.origin)
+    }
+    this.sample(keys)
   }
 
   shade(material: T.Material, surface: Surface): void {

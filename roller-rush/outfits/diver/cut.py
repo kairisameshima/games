@@ -37,8 +37,10 @@ SIDE_WINDOW_RADIUS = 0.045
 
 def canvas_suit() -> bpy.types.Object:
     """Loose, heavy canvas suit: wide legs and sleeves with room to fold, cut well clear of the skin."""
-    return tailor.fitted('divesuit', 'suit', (*tailor.TORSO, *tailor.ARMS, *tailor.LEGS), [tailor.above(tailor.BOOT_TOP)], 0.030,
+    suit = tailor.fitted('divesuit', 'suit', (*tailor.TORSO, *tailor.ARMS, *tailor.LEGS), [tailor.above(tailor.BOOT_TOP)], 0.030,
                          opening=lambda co: tailor.sleeve_end(co, 0.99), hips=0.046, legs=0.040, slack=0.034, bending=6.5, frames=32)
+    tailor.press_inseam(suit, 150)
+    return suit
 
 
 def suit_collar(suit: bpy.types.Object) -> bpy.types.Object:

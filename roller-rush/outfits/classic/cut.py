@@ -9,6 +9,7 @@ import rig
 import trims
 from dressing import Clothes, handwear, jacket_and_shorts, jacket_details, legwear, sewn_to
 from outfits.shared.jewellery import star_charm
+from outfits.shared.uniform import remove_skin_under_shorts
 from sew import hang_hair
 
 
@@ -48,5 +49,8 @@ def build() -> Clothes:
     zip_tape = next(obj for obj in details if obj.name == 'zip')
     point, normal = tailor.front_of(zip_tape, 0, 1.284)
     charm = tailor.aim(star_charm(0.016, 0.003), point + [0, -0.005, 0], normal)
-    return Clothes([jacket, shorts, *details, *sewn_to(zip_tape, [charm]), *sewn_to(shorts, trims.shorts_trims(shorts), 1)],
-                   [*legwear(bpy.data.objects['body']), *handwear(), *helmet_wing()], bones=hair.bones(ponytail=True), braids=high_pony())
+    clothes = Clothes([jacket, shorts, *details, *sewn_to(zip_tape, [charm]), *sewn_to(shorts, trims.shorts_trims(shorts), 1)],
+                      [*legwear(bpy.data.objects['body']), *handwear(), *helmet_wing()], bones=hair.bones(ponytail=True), braids=high_pony())
+    # Keep the overlap inside the turned cuffs and the jacket's ribbed band.
+    remove_skin_under_shorts(0.995, 0.700)
+    return clothes

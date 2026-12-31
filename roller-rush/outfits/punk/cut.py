@@ -23,7 +23,8 @@ def build() -> Clothes:
     vest = tailor.fitted('vest', 'jacket', tailor.TORSO, [tailor.above(WAISTBAND + 0.027)], 0.0085, opening=lambda co: tailor.armhole(co, 0.113, 0.101), hips=0.015, slack=0.05, bending=9.0, frames=24)
     holes = [tailor.tape('armhole', 'collar', loop, np.array([np.sign(loop[:, 0].mean()) * 0.93, 0, 0.36]), 0.012) for loop in tailor.loops(vest) if abs(loop[:, 0].mean()) > 0.03]
     details = jacket_details(vest, shorts)
-    tights = tailor.fitted('tights', 'tights', (rig.BELLY, *tailor.LEGS), [tailor.below(0.86), tailor.above(tailor.BOOT_TOP)], 0.0018, frames=0)
+    # End the tights well inside the rolled cuffs, before the two legs meet.
+    tights = tailor.fitted('tights', 'tights', (rig.BELLY, *tailor.LEGS), [tailor.below(UNDER_TARTAN[0] + 0.065), tailor.above(tailor.BOOT_TOP)], 0.0018, frames=0)
     studs = []
     surface = parts.surface_tree(vest)
     for x in np.linspace(0.056, 0.094, 3):

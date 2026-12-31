@@ -5,9 +5,11 @@ import { addLightSurface, castLightly, detailReady } from './detail.ts'
 import { handheld } from './device.ts'
 import { fabric, piping, printSurface, printVertex } from './fabric.ts'
 import { HipFit } from './hip-fit.ts'
+import { loadHolds } from './hold-fit.ts'
 import { loadModel, loadTexture } from './library.ts'
 import type { Dye, Outfit } from './outfits.ts'
 import { Rig, SIDES } from './rig.ts'
+import { SeatFit, seatCuts } from './seat-fit.ts'
 import type * as SkateShop from './skate-shop.ts'
 import type { Ride, RideModel } from './skateboard.ts'
 
@@ -140,11 +142,14 @@ export class Skater {
   /** From the wheels to the top of whatever is on her helmet. */
   readonly height: number
   private readonly face: T.SkinnedMesh
+  private readonly seat: SeatFit | undefined
   private readonly shoes?: T.SkinnedMesh
   readonly board: RideModel | null
 
-  private constructor(outfit: Outfit, scene: T.Object3D, materials: Record<string, T.Material>, textures: T.Texture[], shop: typeof SkateShop | null, fit: HipFit | undefined) {
+  private constructor(outfit: Outfit, scene: T.Object3D, materials: Record<string, T.Material>, textures: T.Texture[], shop: typeof SkateShop | null,
+                      fit: HipFit | undefined, seat: SeatFit | undefined) {
     this.fit = fit
+    this.seat = seat
     if (fit) {
       fit.shade(materials.cloth, 'briefs')
       fit.shade(materials.limbs, 'limbs')
@@ -193,6 +198,13 @@ export class Skater {
     } else this.board = null
   }
 
+  /** The same final pose drives the clothes in play, falls and recorded frames. */
+  applyPose(): void {
+    this.rig.apply()
+    this.fit?.update(this.rig)
+    this.seat?.update(this.rig)
+  }
+
   /** Frees the graphics memory of an outfit that nobody wears. */
   dispose(): void {
     this.fit?.dispose()
@@ -220,14 +232,16 @@ export class Skater {
 
   static async load(outfit: Outfit, ride: Ride): Promise<Skater> {
     // An alternate colourway has no model, relief or mask files of its own; it wears its original's.
-    const name = `skater_${outfit.base ?? outfit.id}`
+    const base = outfit.base ?? outfit.id, cut = seatCuts[base]
+    const name = `skater_${base}`
     const paint = `skater_${outfit.id}`
-    const [model, wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks, weave, shop] = await Promise.all([
+    const [model, wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks, weave, shop, keys] = await Promise.all([
       loadModel(name), loadTexture(`${paint}_wear_c`, 'color'), loadTexture(`${name}_wear_n`, 'data'), loadTexture(`${name}_wear_m`, 'data'),
       loadTexture(`${paint}_gear_c`, 'color'), loadTexture(`${name}_gear_n`, 'data'), loadTexture(`${name}_gear_m`, 'data'), sharedWeave(),
-      ride === 'board' ? import('./skate-shop.ts') : null,
+      ride === 'board' ? import('./skate-shop.ts') : null, cut && loadHolds(),
     ])
     const { scene } = model
+    const seat = cut && keys ? new SeatFit(scene, cut, keys) : undefined
     // Size of the whole clothing atlas, for tiling fabric detail at its true size.
     const metres = { value: scene.getObjectByName('rig')!.userData.metres as number }
     const sparkles = { uGlitter: { value: outfit.glitters ? 1 : 0 }, uMetres: metres }
@@ -244,7 +258,7 @@ export class Skater {
       cloth: clothMaterial(wear, outfit, print), head: skinMaterial(wear, true), limbs: skinMaterial(wear, false, fit), gear: gearMaterial(gear), shell: shellMaterial(gear),
       get lens() { return shellMaterial(gear, true) },
       hair: hairMaterial(outfit.dye, outfit.split ?? outfit.dye), eyes: eyeMaterial(centre, (ball.max.y - ball.min.y) / 2, outfit.eyes),
-    }, [wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks], shop, fit)
+    }, [wearColor, wearRelief, wearMasks, gearColor, gearRelief, gearMasks], shop, fit, seat)
   }
 }
 

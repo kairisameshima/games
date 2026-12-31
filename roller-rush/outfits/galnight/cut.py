@@ -9,7 +9,8 @@ from dressing import Clothes, handwear, sewn_to, without_jacket_and_shorts
 from outfits.shared.headwear import helmet_normal
 from outfits.shared.jewellery import bangles, waist_chain
 from outfits.shared.suits import straps, top_edges
-from outfits.shared.uniform import fluff, leg_warmers, remove_skin_under_shorts, tight_shorts
+from outfits.shared.uniform import SHORTS_MARGIN, fluff, leg_warmers, tight_shorts
+from sew import remove_skin
 
 SHORTS_TOP, SHORTS_HEM = 0.952, 0.809
 WARMER_TOP, WARMER_EASE, WARMER_FLUFF = 0.460, 0.0130, 0.0190
@@ -66,5 +67,6 @@ def build() -> Clothes:
     necklace = [parts.rigid(obj, 'neck') for obj in (band, pendant)]
     clothes = Clothes([*top, *shorts, waist_chain(), *necklace, *heart_charm()],
                       [warmers, *cuffs, *bangles(), hoop_earring(), heart_clip(), *handwear(guards=False)])
-    remove_skin_under_shorts(SHORTS_TOP, SHORTS_HEM)
+    # Less overlap at this close-fitting low waist; keep the full margin at the leg tape.
+    remove_skin(lambda co: np.minimum(co[:, 2] - SHORTS_HEM - SHORTS_MARGIN, SHORTS_TOP - 0.018 - co[:, 2]))
     return clothes

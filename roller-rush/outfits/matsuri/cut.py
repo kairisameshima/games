@@ -8,6 +8,7 @@ import parts
 import rig
 import trims
 from dressing import Clothes, sewn_to, without_jacket_and_shorts
+from outfits.shared.uniform import remove_skin_under_shorts
 from sew import blend, borrow_weights, settle_waist
 
 Bones = dict[str, tuple[str, Vector, Vector]]
@@ -262,12 +263,15 @@ def build() -> Clothes:
     without_jacket_and_shorts()
     coat = upper_coat()
     top = tailor.fitted('innerTop', 'suit', tailor.TORSO, [tailor.above(0.965)], 0.0036, opening=neckline, frames=0)
-    shorts = tailor.fitted('workShorts', 'trousers', (rig.BELLY, rig.THIGH), [tailor.below(0.992), tailor.above(0.615)], 0.007, hips=0.012, legs=0.015, slack=0.012, bending=8.0, frames=10)
+    waist, cuff = 0.992, 0.615
+    shorts = tailor.fitted('workShorts', 'trousers', (rig.BELLY, rig.THIGH), [tailor.below(waist), tailor.above(cuff)], 0.007, hips=0.012, legs=0.015, slack=0.012, bending=8.0, frames=10)
     hems = [tailor.tape('shortsHem', 'trousers', loop, tailor.UP, 0.016) for loop in tailor.loops(shorts) if loop[:, 2].mean() < 0.7]
     hanging, _, bones, edges = tails([coat, shorts])
     band = lapel(coat, hanging[0], edges)
     borrow_weights(band, [coat, hanging[0]], 2)
     ropes, rope_bones = waist_rope(coat)
     head, head_bones = headband()
-    return Clothes([coat, *hanging, band, top, shorts, *sewn_to(shorts, hems), *ropes, *head, *paper_fan(coat)], [wristband()], {**bones, **rope_bones, **head_bones},
-                   swinging=[coat, *hanging, band], sealed=(rig.BELLY,))
+    clothes = Clothes([coat, *hanging, band, top, shorts, *sewn_to(shorts, hems), *ropes, *head, *paper_fan(coat)], [wristband()], {**bones, **rope_bones, **head_bones},
+                      swinging=[coat, *hanging, band], sealed=(rig.BELLY,))
+    remove_skin_under_shorts(waist, cuff)
+    return clothes

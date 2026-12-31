@@ -91,6 +91,7 @@ def boardshorts() -> bpy.types.Object:
     """Coral boardshorts to mid-thigh, roomy enough to skate in, with a hem that opens slightly."""
     shorts = tailor.fitted('boardshorts', 'trousers', (rig.BELLY, rig.THIGH), [tailor.below(SHORTS_TOP), tailor.above(SHORTS_HEM)], 0.0155,
                             reshape=widen_hem, hips=0.024, legs=0.02, frames=22)
+    tailor.press_inseam(shorts, 40)
     return shorts
 
 

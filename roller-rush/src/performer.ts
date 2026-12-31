@@ -447,8 +447,7 @@ export class Performer {
     root.updateMatrixWorld(true)
     this.middle.lerpVectors(from.middle, to.middle, between)
     this.courseYaw = heading(run.x / METER)
-    rig.apply()
-    skater.fit?.update(rig)
+    skater.applyPose()
   }
 
   /** World positions of both hands. */
@@ -546,8 +545,7 @@ export class Performer {
     this.face(run, ready, dt, time)
     if (this.board) this.placeBoard()
     this.sway(calm, dt)
-    this.rig.apply()
-    this.skater.fit?.update(this.rig)
+    this.skater.applyPose()
     return changed
   }
 
@@ -917,8 +915,7 @@ export class Performer {
     this.skater.express('shout', 0.42)
     this.skater.express('smile', 0)
     this.skater.express('blink', tumble.impacts.length ? 1 : 0.12)
-    this.rig.apply()
-    this.skater.fit?.update(this.rig)
+    this.skater.applyPose()
     this.flyaway?.update(dt)
   }
 }

@@ -2,7 +2,7 @@ import * as T from 'three'
 import { SIDES, type Rig } from './rig.ts'
 import type { Outfit } from './outfits.ts'
 import { Underlayer } from './underlayer.ts'
-import { HoldFit } from './hold-fit.ts'
+import { HoldFit, loadHolds, readFit } from './hold-fit.ts'
 
 // The fitted surface has a common set of points across outfits. Each panel point and
 // its binding share a correction, even where UV seams split them into several vertices.
@@ -122,16 +122,8 @@ let shared: Promise<Model> | undefined
 let drape: ReturnType<Surface['drape']> | undefined
 
 async function load(): Promise<Model> {
-  async function read(url: URL) {
-    const response = await fetch(url)
-    if (!response.ok) throw new Error(`Cannot load ${url.pathname}: ${response.status}`)
-    return response.arrayBuffer()
-  }
-  const [fit, keys] = await Promise.all([
-    read(new URL('./assets/hip-fit.bin', import.meta.url)),
-    read(new URL('./assets/holds.bin', import.meta.url)),
-  ])
-  return model(fit, new Float32Array(keys))
+  const [fit, keys] = await Promise.all([readFit(new URL('./assets/hip-fit.bin', import.meta.url)), loadHolds()])
+  return model(fit, keys)
 }
 
 // Two RGBA texels per point: displacement and normal change. Index zero is stationary.
@@ -144,7 +136,6 @@ export class HipFit {
   private readonly holds: HoldFit
   private readonly pixels: Float32Array
   private readonly texture: T.DataTexture
-  private readonly pose = new Float64Array(FEATURES)
   private readonly weights = new Float64Array(MODES)
   private readonly rotation = new T.Matrix4()
   private readonly inverse = new T.Quaternion()
@@ -229,20 +220,21 @@ export class HipFit {
   }
 
   update(rig: Rig): void {
-    const { pose, weights, rotation, data, pixels } = this
+    const { weights, rotation, data, pixels } = this
+    const { pose } = this.holds
     const cut = this.underlayer.clothing
     const briefs = cut === 'briefs'
     const hips = rig.turn('hips')
     this.inverse.copy(hips).invert()
-    let straight = -1, j = 0
-    for (const side of SIDES) {
-      const thigh = rig.turn(`thigh${side}`)
+    let straight = -1
+    for (let i = 0; i < SIDES.length; i++) {
+      const side = SIDES[i], thigh = rig.turn(`thigh${side}`)
       rotation.makeRotationFromQuaternion(this.relative.multiplyQuaternions(this.inverse, thigh))
-      for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) pose[j++] = rotation.elements[4 * c + r]
+      this.holds.thigh(i, rotation)
       this.relative.copy(thigh).invert().multiply(rig.turn(`shin${side}`))
       straight = Math.max(straight, this.axis.set(0, 1, 0).applyQuaternion(this.relative).y)
     }
-    this.holds.update(rig, pose, briefs, data.keys)
+    this.holds.update(rig, briefs, data.keys)
     // The straighter knee limits the underlying bend at the leg overlap.
     const bend = 1 - T.MathUtils.smoothstep(straight, -0.10, 0.82)
     // Only the original briefs use the elastic panel and its bindings.

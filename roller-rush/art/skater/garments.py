@@ -101,15 +101,29 @@ def bridge_hollows(obj: bpy.types.Object, ease: float, hips: float, legs: float)
             cloth.hull_out(obj, leg.astype(float), limbs[limbs[:, 0] * sign > 0.004], room)
 
 
-def iron_seat(co: np.ndarray, edges: np.ndarray, degree: np.ndarray) -> np.ndarray:
-    """The body mesh gathers to a point under the hips. Cloth does not."""
-    pull = rig.smoothstep(0.062, 0.03, np.abs(co[:, 0])) * rig.smoothstep(0.765, 0.79, co[:, 2]) * rig.smoothstep(0.94, 0.88, co[:, 2])
-    for _ in range(40):
+def _press(co: np.ndarray, edges: np.ndarray, degree: np.ndarray, pull: np.ndarray, rounds: int) -> np.ndarray:
+    for _ in range(rounds):
         total = np.zeros_like(co)
         np.add.at(total, edges[:, 0], co[edges[:, 1]])
         np.add.at(total, edges[:, 1], co[edges[:, 0]])
         co = co + (total / degree[:, None] - co) * (0.6 * pull)[:, None]
     return co
+
+
+def iron_seat(co: np.ndarray, edges: np.ndarray, degree: np.ndarray) -> np.ndarray:
+    """The body mesh gathers to a point under the hips. Cloth does not."""
+    pull = rig.smoothstep(0.062, 0.03, np.abs(co[:, 0])) * rig.smoothstep(0.765, 0.79, co[:, 2]) * rig.smoothstep(0.94, 0.88, co[:, 2])
+    return _press(co, edges, degree, pull, 40)
+
+
+def press_inseam(obj: bpy.types.Object, rounds: int) -> None:
+    """Extra ease on loose legs can push the two inner panels through one another
+    during simulation. Press just this fold after draping, keeping the cuffs fixed."""
+    co = rig.positions(obj.data)
+    edges, degree, border = cut.neighbours(obj.data)
+    pull = rig.smoothstep(0.085, 0.020, np.abs(co[:, 0])) * rig.smoothstep(0.662, 0.761, co[:, 2]) * rig.smoothstep(0.920, 0.865, co[:, 2])
+    pull[border] = 0
+    rig.place(obj.data, _press(co, edges, degree, pull, rounds))
 
 
 def mark_loose(obj: bpy.types.Object, amount: np.ndarray) -> None:

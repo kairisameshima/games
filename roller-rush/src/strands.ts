@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { SIDES, sideSign, type Rig } from './rig.ts'
+import { halfHipTurn, SIDES, sideSign, type Rig } from './rig.ts'
 import { DECK_LENGTH, DECK_WIDTH } from './skateboard.ts'
 
 /** Seconds of the longest substep. In slow motion they are shorter than that, or hair would hang still and jump. */
@@ -292,10 +292,7 @@ export class Strands {
     const { rig, rotation } = this
     for (const side of SIDES) {
       rotation.copy(rig.turn('hips')).invert().multiply(rig.turn(`thigh${side}`))
-      // Bisect the bend with the identity quaternion. Choose the forward arc even when the knee
-      // passes vertical in a grind, or the panel flips to the other side of the hip.
-      rotation.w += rotation.w + 0.25 * rotation.x < 0 ? -1 : 1
-      rig.bend(`brief${side}`, rotation.normalize())
+      rig.bend(`brief${side}`, halfHipTurn(rotation))
     }
   }
 
