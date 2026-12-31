@@ -50,7 +50,8 @@ export function measure(geometries: readonly T.BufferGeometry[], yaw = 0): Relie
   const half = Math.floor(Math.max(-box.min.x, box.max.x) / ACROSS), rows = 2 * ROWS + 1
   const heights = Array.from({ length: 2 * half + 1 }, () => new Float32Array(rows)), crests = new Float32Array(2 * half + 1)
   for (const geometry of geometries) {
-    const at = geometry.getAttribute('position'), { index } = geometry, total = index ? index.count : at.count
+    // Behind what is drawn the index may go on with a simplified surface.
+    const at = geometry.getAttribute('position'), { index, drawRange } = geometry, total = Math.min(index ? index.count : at.count, drawRange.count)
     for (let i = 0; i < total; i += 3) {
       for (const [k, corner] of corners.entries()) {
         corner.fromBufferAttribute(at, index ? index.getX(i + k) : i + k)

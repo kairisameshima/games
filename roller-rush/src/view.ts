@@ -4,6 +4,7 @@ import { atmosphere, keyColor, keyDirection } from './atmosphere.ts'
 import { Arrival } from './arrival.ts'
 import { Beat } from './beat.ts'
 import { type Angle, ChaseCamera } from './camera.ts'
+import { lightened } from './detail.ts'
 import { handheld } from './device.ts'
 import { Effects } from './effects.ts'
 import type { Room } from './framing.ts'
@@ -14,7 +15,7 @@ import { Guard } from './guard.ts'
 import { Hoop, type Timing } from './hoop.ts'
 import { Kit } from './kit.ts'
 import { Lettering } from './lettering.ts'
-import { loadTexture } from './library.ts'
+import { loadTexture, refine } from './library.ts'
 import type { Outfit, OutfitId } from './outfits.ts'
 import { gapsOf, liftAt, lookedBack, peaksOf } from './outline.ts'
 import { Pace } from './pace.ts'
@@ -125,7 +126,7 @@ export class ChaseView {
   /** Where runs begin. */
   private first: Venue
 
-  private constructor(renderer: T.WebGLRenderer, kit: Kit, scene: T.Scene, sky: Sky, world: World, track: Track, gadgets: Gadgets, water: Water, lettering: Lettering, skater: Skater, outfit: Outfit, ride: Ride, first: Venue) {
+  private constructor(renderer: T.WebGLRenderer, pipeline: Pipeline, kit: Kit, scene: T.Scene, sky: Sky, world: World, track: Track, gadgets: Gadgets, water: Water, lettering: Lettering, skater: Skater, outfit: Outfit, ride: Ride, first: Venue) {
     this.renderer = renderer
     this.kit = kit
     this.first = first
@@ -137,7 +138,7 @@ export class ChaseView {
     this.water = water
     // The renderer has nothing else since it dropped WebGL 1.
     this.arrival = new Arrival(renderer.getContext() as WebGL2RenderingContext)
-    this.pipeline = new Pipeline(renderer, water.waves)
+    this.pipeline = pipeline
     this.effects = new Effects(water.waves)
     this.glow = new Glow(this.effects)
     this.hoop = new Hoop(this.effects)
@@ -162,24 +163,44 @@ export class ChaseView {
   }
 
   static async load(canvas: HTMLCanvasElement, outfit: Outfit, venue: Venue, ride: Ride = 'skates'): Promise<ChaseView> {
+    // Everything that a start takes is asked for at once, before anything that keeps the processor busy.
+    const kit = new Kit(), files = Promise.all([
+      Skater.load(outfit, ride), Water.load(), Lettering.load(), loadTexture('clouds', 'data'),
+      loadTexture('court_c', 'color', true), loadTexture('court_n', 'data', true), loadTexture('planks_c', 'color', true), loadTexture('planks_n', 'data', true),
+    ])
     const renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' })
     renderer.shadowMap.enabled = true
     renderer.toneMapping = T.NoToneMapping
     renderer.info.autoReset = false
-    const [kit, skater, water, lettering, clouds, court, courtSurface, planks, planksSurface] = await Promise.all([
-      Kit.load(), Skater.load(outfit, ride), Water.load(), Lettering.load(), loadTexture('clouds', 'data'),
-      loadTexture('court_c', 'color', true), loadTexture('court_n', 'data', true), loadTexture('planks_c', 'color', true), loadTexture('planks_n', 'data', true),
-    ])
+    // Looking for mistakes in a shader waits until it is built, for each of them in turn.
+    renderer.debug.checkShaderErrors = import.meta.env.DEV
+    const later = (): T.IUniform<T.Texture | null> => ({ value: null })
+    const ground = { uCourt: later(), uCourtSurface: later(), uPlanks: later(), uPlanksSurface: later(), uGrunge: kit.layers.uGrunge }
+    const scene = new T.Scene(), sky = new Sky(renderer), gadgets = new Gadgets(kit), world = new World(scene, kit, sky, gadgets, ground)
+    const opening = world.open(venue, new T.PerspectiveCamera(), () => Promise.resolve())
+    // None of this needs a file, so it is done by the time they are here.
+    const pipeline = new Pipeline(renderer, LADDER[0])
+    pipeline.warmUp()
+    const [[skater, water, lettering, clouds, court, courtSurface, planks, planksSurface]] = await Promise.all([files, opening])
     // Drawn close to one texel per pixel, and its horizon mapping would confuse mip selection.
     clouds.generateMipmaps = false
     clouds.minFilter = T.LinearFilter
     clouds.wrapS = T.MirroredRepeatWrapping
-    const ground = { uCourt: { value: court }, uCourtSurface: { value: courtSurface }, uPlanks: { value: planks }, uPlanksSurface: { value: planksSurface }, uGrunge: kit.layers.uGrunge }
-    const scene = new T.Scene(), sky = new Sky(renderer, clouds), gadgets = new Gadgets(kit), world = new World(scene, kit, sky, gadgets, ground)
-    // The first picture compiles whatever it shows, behind the loading bar.
-    await world.open(venue, new T.PerspectiveCamera(), () => Promise.resolve())
+    sky.clouds.value = clouds
+    pipeline.waves.value = water.waves
+    ground.uCourt.value = court
+    ground.uCourtSurface.value = courtSurface
+    ground.uPlanks.value = planks
+    ground.uPlanksSurface.value = planksSurface
     world.reset(venue)
-    return new ChaseView(renderer, kit, scene, sky, world, new Track(kit, ground), gadgets, water, lettering, skater, outfit, ride, venue)
+    return new ChaseView(renderer, pipeline, kit, scene, sky, world, new Track(kit, ground), gadgets, water, lettering, skater, outfit, ride, venue)
+  }
+
+  /** Builds the shaders of everything that there is side by side. The first picture would build them one after the other. */
+  compile(run: Run): Promise<void> {
+    // The way ahead is only laid when it is about to be seen.
+    this.track.update(run, 0)
+    return this.pipeline.prepare(this.scene, this.camera.lens, this.scene)
   }
 
   /** Fetches an outfit ahead of time, in a ride if given, or in the one last worn. */
@@ -237,12 +258,21 @@ export class ChaseView {
 
   /** Fetches a place ahead of time and readies it, so that it can appear in the middle of a run without a pause. */
   open(venue: Venue): Promise<void> {
-    return this.world.open(venue, this.camera.lens, root => this.ready(root))
+    return this.world.open(venue, this.camera.lens, async root => {
+      // They would travel to the graphics chip all at once when the place appears.
+      await lightened()
+      await this.ready(root)
+    })
   }
 
   /** Readies what the first picture does not show, such as everything further down the course. Call it as soon as the title is up. */
   settle(): Promise<void> {
     return this.world.settle(root => this.ready(root))
+  }
+
+  /** Fetches the full versions of all pictures that a hasty start did without. */
+  refine(): Promise<void> {
+    return refine(texture => this.renderer.initTexture(texture))
   }
 
   private async ready(root: T.Object3D): Promise<void> {

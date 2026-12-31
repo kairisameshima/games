@@ -159,12 +159,13 @@ body[data-mode=over] #best span { display: none }
 .venue.loading img, .venue.failed img { filter: brightness(.55) }
 @media (prefers-reduced-motion: no-preference) { .venue.loading .spin { animation: spin 1s linear infinite } }
 @keyframes spin { to { rotate: 360deg } }
-body[data-mode=loading] #starts, body[data-mode=failed] #chill, body:not([data-mode=loading], [data-mode=failed]) #loading { display: none }
-#loading { width: 17rem; margin-top: 2.2rem; font-size: 1.2rem; letter-spacing: .1em; text-align: center }
-#loading .bar { height: 1rem; margin-bottom: .7rem; border: .22rem solid var(--ink); border-radius: .35rem; background: var(--ink) }
-#loading .bar::before { background: linear-gradient(90deg, #ff8a3d, var(--gold)); transition: width .25s }
-body[data-mode=failed] #loading { width: auto; max-width: 24rem; padding: .9rem 1.4rem; background: var(--ink); border-radius: .6rem; letter-spacing: .03em }
-body[data-mode=failed] #loading .bar { display: none }
+/* While the game loads, the button fills up. Whoever has pressed it by then starts right away. */
+body[data-mode=loading] #play { color: var(--paper); paint-order: stroke fill; -webkit-text-stroke: .15em var(--ink) }
+body[data-mode=loading] #play::before { background: linear-gradient(90deg, #ff8a3d, var(--gold)) 0 0 / calc(var(--share, 0) * 100%) 100% no-repeat, var(--hollow); box-shadow: 0 .17em 0 var(--night); transition: background-size .25s; animation: none }
+body[data-mode=loading] #play svg { overflow: visible; stroke: var(--ink); stroke-width: 4.5; stroke-linejoin: round; paint-order: stroke fill }
+body[data-mode=loading] #starts .eager::before { border-color: var(--gold) }
+body[data-mode=failed] #chill, body:not([data-mode=failed]) #failure { display: none }
+#failure { max-width: 24rem; margin-top: 2.2rem; padding: .9rem 1.4rem; background: var(--ink); border-radius: .6rem; font-size: 1.2rem; letter-spacing: .03em; text-align: center }
 
 /* The leaderboard. */
 #board h1 { font-size: 4rem }
@@ -480,7 +481,7 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   .logo { width: min(92vw, 43vh) }
   #starts { gap: .7rem; margin-top: 1.1rem; font-size: 2.05rem }
   #chill { padding: 0 1rem }
-  #loading { margin-top: 1.1rem }
+  #failure { margin-top: 1.1rem }
   /* A strip that the title stands on. */
   #legend { left: 0; right: 0; bottom: 0 }
   body[data-mode=paused] #legend { left: 0; right: 0 }
@@ -718,7 +719,8 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   .logo { transition: translate .22s cubic-bezier(.5, 0, .8, .5) }
   body[data-mode=playing] .logo { translate: -9rem 0 }
   body[data-mode=ready] .logo { animation: slam .5s cubic-bezier(.2, .9, .3, 1.2) }
-  body[data-mode=ready] #starts { animation: rise .4s .16s cubic-bezier(.2, .9, .3, 1.3) backwards }
+  #starts { animation: rise .4s .16s cubic-bezier(.2, .9, .3, 1.3) backwards }
+  body:not([data-mode=loading], [data-mode=failed], [data-mode=ready]) #starts { animation: none }
   .go:not(:disabled)::before { animation: sheen 4.6s 1.4s infinite }
   nav > .chip { animation: drop .32s .1s cubic-bezier(.2, .9, .3, 1.2) backwards }
   body:is([data-mode=ready], [data-mode=wardrobe], [data-mode=paused]) #legend ul { --from: 5rem; animation: drop .32s .1s cubic-bezier(.2, .9, .3, 1.2) backwards }

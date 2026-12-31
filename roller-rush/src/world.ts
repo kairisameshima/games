@@ -77,14 +77,16 @@ export class World {
   }
 
   private async build(venue: Venue, camera: T.Camera, prepare: (root: T.Object3D) => Promise<void>): Promise<void> {
-    const [scenery] = await Promise.all([SCENERIES[venue](this.kit, this.ground), this.gadgets.equip(venue)])
+    const arriving = Promise.all([SCENERIES[venue](this.kit, this.ground), this.gadgets.equip(venue)])
+    // The light needs none of the files.
+    const light = this.sky.capture(CLIMATES[venue]), [scenery] = await arriving
     // Some of it is only made when it comes into view, and nothing may be new to the graphics chip by then.
     scenery.update({ s: 0, anchor: 0, time: 0, dt: 0, camera, stretch: legStretch(0), lift: () => 0, gaps: () => [], peaks: () => [] })
     scenery.root.visible = false
     this.tunnel.furnish(venue, this.kit)
     this.root.add(scenery.root)
     await this.polish(scenery, prepare)
-    this.places.set(venue, { scenery, light: this.sky.capture(CLIMATES[venue]) })
+    this.places.set(venue, { scenery, light })
   }
 
   /** Readies the place that the game opened in, once its first picture is up. */

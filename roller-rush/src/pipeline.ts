@@ -487,7 +487,9 @@ export type Extras = {
 }
 
 export class Pipeline {
-  extras: Extras = { depth: true, mirror: true }
+  extras: Extras
+  /** What the sea is made of. */
+  readonly waves: T.IUniform<T.Texture | null> = { value: null }
   readonly scene = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: SAMPLES, depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType) })
   private readonly renderer: T.WebGLRenderer
   private readonly occlusion = [buffer(T.HalfFloatType, T.RGFormat), buffer(T.HalfFloatType, T.RGFormat)]
@@ -516,7 +518,7 @@ export class Pipeline {
   private readonly half = new T.Vector2()
   private readonly occlusionPass = pass(occlusionShader, { ...this.common, uTexel: { value: this.half }, uFocal: { value: 1 } })
   private readonly occlusionBlurPass = pass(occlusionBlur, { uSource: { value: null }, uStep: { value: new T.Vector2() } })
-  private readonly mirrorPass = pass(mirrorShader, { ...atmosphere, ...this.common, uScene: { value: this.scene.texture }, uWaves: { value: null } })
+  private readonly mirrorPass = pass(mirrorShader, { ...atmosphere, ...this.common, uScene: { value: this.scene.texture }, uWaves: this.waves })
   private readonly mirrorBlurPass = pass(mirrorBlur, { uSource: { value: null }, uStep: { value: new T.Vector2() } })
   private readonly resolvePass = pass(resolveShader, {
     ...this.common, uScene: { value: this.scene.texture }, uOcclusion: { value: this.occlusion[0].texture }, uMirror: { value: this.mirror[0].texture }, uHalfTexel: { value: this.half },
@@ -544,9 +546,17 @@ export class Pipeline {
   }, { defines: { COMPOSE: '' } })
   private readonly finishPass = pass(finishShader, { uSource: { value: this.graded.texture }, uTexel: { value: this.texel }, uSharpen: { value: 0.1 } })
 
-  constructor(renderer: T.WebGLRenderer, waves: T.Texture) {
+  constructor(renderer: T.WebGLRenderer, extras: Extras) {
     this.renderer = renderer
-    this.uniforms(this.mirrorPass).uWaves.value = waves
+    this.extras = extras
+  }
+
+  /** Draws nothing once, so that the graphics chip knows all passes before there is something to see. */
+  warmUp(): void {
+    this.render(new T.Scene(), new T.PerspectiveCamera(), {
+      exposure: 1, bloom: 0, speed: 0, shutter: 0, aperture: 1, focus: 1, rider: new T.Vector3(), reach: 1, words: new T.Vector4(), floor: 0, fade: 0, flash: new T.Color(0, 0, 0),
+    })
+    this.cut()
   }
 
   setSize(width: number, height: number): void {

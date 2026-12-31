@@ -3,48 +3,65 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { handheld } from './device.ts'
 
-const TEXTURES = import.meta.glob<string>(['./assets/tex/*', '../outfits/*/textures/*'], { eager: true, query: '?url', import: 'default' })
-const MODELS = import.meta.glob<string>(['./assets/*.glb', '../outfits/*/*.glb'], { eager: true, query: '?url', import: 'default' })
+const TEXTURES = byName(import.meta.glob<string>(['./assets/tex/*', '../outfits/*/textures/*'], { eager: true, query: '?url', import: 'default' }))
+const MODELS = byName(import.meta.glob<string>(['./assets/*.glb', '../outfits/*/*.glb'], { eager: true, query: '?url', import: 'default' }))
 
 const ANISOTROPY = handheld ? 4 : 8
 
 const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 const binary = new T.FileLoader().setResponseType('arraybuffer')
 
-/** Models, and textures above 1024 pixels, have a lighter copy for phones. */
-function locate(files: Record<string, string>, name: string): string {
-  const named = (wanted: string): string | undefined => Object.keys(files).find(path => path.includes(`/${wanted}.`))
-  const match = (handheld && named(`${name}_lite`)) || named(name)
-  if (!match) throw new Error(`Missing asset ${name}`)
-  return files[match]
+/** Addresses by the names of files, without their folder and ending. */
+function byName(files: Record<string, string>): ReadonlyMap<string, string> {
+  return new Map(Object.entries(files).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.')), url]))
 }
 
-/** About as many files as a start takes. Some are only asked for when others are here, and the bar would run back then. */
-const FIRST_FILES = 40
+/** Models, and textures above 1024 pixels, have a lighter copy for phones. */
+function locate(files: ReadonlyMap<string, string>, name: string): string {
+  const url = (handheld && files.get(`${name}_lite`)) || files.get(name)
+  if (!url) throw new Error(`Missing asset ${name}`)
+  return url
+}
 
-const arrived = new Map<string, number>()
+/** Something smaller to show at first: a version made for that, or on larger devices the one for phones. */
+function light(name: string): string {
+  return [`${name}_first`, ...handheld ? [] : [`${name}_lite`]].find(version => TEXTURES.has(version)) ?? name
+}
+
+/** Bytes that a file counts for until it says how large it is. */
+const USUAL = 100_000
+
+/** The files of a start: bytes that are here, and bytes that they have. */
+const arriving = new Map<string, { here: number; all: number }>()
 let shown = 0
 let report: (share: number) => void = () => {}
 
-/** Calls back with the share of the files for a start that has arrived. It never gets smaller. */
+/** Calls back with the share of the files for a start that has arrived. It never gets smaller, even if some are only asked for when others are here. */
 export function watchLoading(listener: (share: number) => void): void {
   report = listener
 }
 
-function receive(url: string, share: number): void {
-  arrived.set(url, share)
-  let total = 0
-  for (const part of arrived.values()) total += part
-  shown = Math.max(shown, total / Math.max(FIRST_FILES, arrived.size))
+function receive(url: string, here: number, all: number): void {
+  arriving.set(url, { here, all })
+  let arrived = 0, wanted = 0
+  for (const file of arriving.values()) {
+    arrived += file.here
+    wanted += file.all
+  }
+  shown = Math.max(shown, arrived / wanted)
   report(shown)
 }
 
 async function download<File>(url: string, loader: { loadAsync(url: string, onProgress: (event: ProgressEvent) => void): Promise<File> }): Promise<File> {
-  receive(url, 0)
+  let size = USUAL
+  receive(url, 0, size)
   const file = await loader.loadAsync(url, ({ loaded, total }) => {
-    if (total > 0) receive(url, Math.min(1, loaded / total))
+    if (!total) return
+    // The size is the one on the line, and what is packed there grows when it arrives.
+    size = total
+    receive(url, Math.min(loaded, size), size)
   })
-  receive(url, 1)
+  receive(url, size, size)
   return file
 }
 
@@ -59,8 +76,19 @@ export function loadModel(name: string): Promise<GLTF> {
 
 type TextureUse = 'color' | 'data'
 
+/** Textures that show their light version until `refine` is called, and what they are called. */
+const lights: { texture: T.Texture; name: string }[] = []
+let hasty = false
+
+/** From now on textures come in a light version first, so that the game can start sooner. Call `refine` as soon as it has. */
+export function hasten(): void {
+  hasty = true
+}
+
 export async function loadTexture(name: string, use: TextureUse, repeat = false): Promise<T.Texture> {
-  const texture = new T.Texture(await picture(name))
+  const shown = hasty ? light(name) : name
+  const texture = new T.Texture(await picture(shown))
+  if (shown !== name) lights.push({ texture, name })
   texture.colorSpace = use === 'color' ? T.SRGBColorSpace : T.NoColorSpace
   // glTF puts the first texel row at v = 0, and image bitmaps cannot be flipped on upload.
   texture.flipY = false
@@ -70,13 +98,33 @@ export async function loadTexture(name: string, use: TextureUse, repeat = false)
   return texture
 }
 
+/** Swaps the light versions that were good enough for the start for the full ones. `send` is called with each of them. */
+export async function refine(send: (texture: T.Texture) => void): Promise<void> {
+  hasty = false
+  for (const { texture, name } of lights.splice(0)) {
+    const full = await picture(name), shown = texture.image as ImageBitmap
+    // It is closed if the outfit that it belongs to is gone by now.
+    if (!shown.width) {
+      full.close()
+      continue
+    }
+    // Only a new texture on the graphics chip can have another size.
+    texture.dispose()
+    shown.close()
+    texture.image = full
+    texture.needsUpdate = true
+    send(texture)
+  }
+}
+
 /** Packs same-purpose tiling images into one array so a single draw call can use all of them. */
 export async function loadLayers(names: readonly (string | null)[], use: TextureUse, size: number, blank: readonly [number, number, number]): Promise<T.DataArrayTexture> {
   const pixels = new Uint8Array(size * size * 4 * names.length)
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
   const context = canvas.getContext('2d', { willReadFrequently: true })!
-  const images = await Promise.all(names.map(name => name ? picture(name) : null))
+  // The layers are no larger than the light versions.
+  const images = await Promise.all(names.map(name => name ? picture(light(name)) : null))
   for (const [layer, image] of images.entries()) {
     if (image) {
       context.drawImage(image, 0, 0, size, size)

@@ -46,7 +46,7 @@ function sweep(grid: Float64Array, start: number, stride: number, count: number,
 
 /** The letters of the words in the world. Their picture says how far every pixel is from an edge, which keeps them sharp however close the camera comes. */
 export class Lettering {
-  readonly picture: T.DataTexture
+  private drawn?: T.DataTexture
   private readonly pen: CanvasRenderingContext2D
   /** How wide each letter is alone, in em. */
   private readonly alone: readonly number[]
@@ -55,7 +55,11 @@ export class Lettering {
     this.pen = pen
     pen.font = FACE
     this.alone = [...LETTERS].map(letter => this.wide(letter))
-    this.picture = this.draw()
+  }
+
+  /** Drawing it takes a while, so nobody waits for it who never sees it. */
+  get picture(): T.DataTexture {
+    return this.drawn ??= this.draw()
   }
 
   static async load(): Promise<Lettering> {
