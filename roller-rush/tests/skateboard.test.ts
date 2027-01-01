@@ -3,7 +3,7 @@ import test from 'node:test'
 import { Line3, Quaternion, Vector3 } from 'three'
 import { Chain } from '../src/chain.ts'
 import { Body } from '../src/motion.ts'
-import { APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BIG_SPIN, BOARD_GRABS, BOARD_GRIND, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, REACH, STYLES, TRICKS, ULTIMATES, balancing, boardGrabShape, boardPush, mix, pushing, type Hold, type Pose } from '../src/moves.ts'
+import { APEX, BOARD_APEX, BOARD_APEX_FAR, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BIG_SPIN, BOARD_GRABS, BOARD_GRIND, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_RIDE_LEFT, BOARD_RIDE_LEFT_LOW, BOARD_RIDE_RIGHT, BOARD_RIDE_RIGHT_LOW, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, REACH, STYLES, TRICKS, ULTIMATES, balancing, boardGrabShape, boardPush, mix, pushing, type Hold, type Pose } from '../src/moves.ts'
 import { SIDES } from '../src/rig.ts'
 import { ROUTINES } from '../src/routines.ts'
 import { Run, STEP } from '../src/run.ts'
@@ -248,6 +248,20 @@ test('above a turning board her feet hang from the legs as they can', () => {
   for (const { name, boardSpin } of [...BOARD_STYLES.air, ...BOARD_STYLES.wall, { name: 'big spin', boardSpin: BIG_SPIN }]) for (let t = 0.2; boardSpin && t < 0.82; t += 0.05) {
     body.solve(boardSpin.act(t), 0, 0, { position: new Vector3(), quaternion: new Quaternion() }, 0, 1)
     bendsLikeOne(`${name} at ${t.toFixed(2)}`)
+  }
+})
+
+test('standing low on the board she shares the bend between hips, knees and ankles', () => {
+  const at = [0.15, 0.3, 0.45, 0.6, 0.7]
+  const shapes: (readonly [string, readonly Pose[]])[] = [
+    ['tuck', BOARD_APEX], ['later in the air', BOARD_APEX_FAR], ['landing', [BOARD_LAND]], ['crouch', [BOARD_CROUCH]], ['loop', [BOARD_LOOPING]], ['wall', [BOARD_RIDE_LEFT, BOARD_RIDE_LEFT_LOW, BOARD_RIDE_RIGHT, BOARD_RIDE_RIGHT_LOW]],
+    ...BOARD_GRINDS.map(({ name, pose: shape }) => [name, [shape]] as const),
+    ...[...BOARD_GRINDS.map(({ tap }) => tap), ...BOARD_STYLES.slide, ...BOARD_STYLES.wall].filter(({ hold, boardSpin }) => !hold && !boardSpin)
+      .map(({ name, pose: shape, far = shape, act }) => [`${name} tapped`, at.map(t => act?.(t) ?? mix(shape, far, t))] as const),
+  ]
+  for (const [name, poses] of shapes) for (const held of poses) {
+    stand(held, 0)
+    bendsLikeOne(name)
   }
 })
 

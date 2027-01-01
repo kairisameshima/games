@@ -103,10 +103,6 @@ function boarded(name: string): Figure {
 function grabbed(name: string, pose: Pose, lies?: Partial<Turns>): Figure {
   return { name, pose, lies, hold: 'feet' }
 }
-/** A grab with all wheels on the ground, squatting. */
-function low(name: string, grab: Pose): Figure {
-  return { name, pose: pose({ hipY: grab.hipY - grab.footYR, both: { footY: 0 } }, grab) }
-}
 const BOARD_BACK: Passage = { ...BACK, through: BOARD_TUCK }
 const BOARD_FRONT: Passage = { ...FRONT, through: BOARD_TUCK }
 const BOARD_CORK: Passage = { ...CORK, through: BOARD_TUCK }
@@ -141,14 +137,14 @@ const HANDPLANT: Passage = { ...WALKOVER, name: 'handplant', through: BOARD_TUCK
 const BOARD_CURVES: readonly Routine[] = [
   {
     links: [
-      { figure: figure('manual', MANUAL), by: PIVOT }, { figure: low('indy', INDY_LOW), by: POP_TRE_FLIP }, { figure: figure('nose manual', NOSE_MANUAL), by: POP_BACK }, { figure: figure('bert', BERT), by: PIVOT },
-      { figure: low('stalefish', STALEFISH_LOW), by: POP_CORK }, { figure: low('melon', MELON_LOW), by: POP_KICKFLIP }, { figure: figure('layback', LAYBACK), by: PIVOT },
+      { figure: figure('manual', MANUAL), by: PIVOT }, { figure: figure('indy', INDY_LOW), by: POP_TRE_FLIP }, { figure: figure('nose manual', NOSE_MANUAL), by: POP_BACK }, { figure: figure('bert', BERT), by: PIVOT },
+      { figure: figure('stalefish', STALEFISH_LOW), by: POP_CORK }, { figure: figure('melon', MELON_LOW), by: POP_KICKFLIP }, { figure: figure('layback', LAYBACK), by: PIVOT },
     ], out: POP_KICKFLIP, round: true,
   },
   {
     links: [
-      { figure: low('indy', INDY_LOW), by: POP_KICKFLIP }, { figure: { ...grabbed('invert', INVERT, INVERTED), plant: true }, by: HANDPLANT }, { figure: figure('manual', MANUAL), by: HANDPLANT },
-      { figure: low('stalefish', STALEFISH_LOW), by: POP_TRE_FLIP }, { figure: figure('bert', BERT), by: PIVOT }, { figure: low('melon', MELON_LOW), by: POP_CORK }, { figure: figure('nose manual', NOSE_MANUAL), by: POP_BACK },
+      { figure: figure('indy', INDY_LOW), by: POP_KICKFLIP }, { figure: { ...grabbed('invert', INVERT, INVERTED), plant: true }, by: HANDPLANT }, { figure: figure('manual', MANUAL), by: HANDPLANT },
+      { figure: figure('stalefish', STALEFISH_LOW), by: POP_TRE_FLIP }, { figure: figure('bert', BERT), by: PIVOT }, { figure: figure('melon', MELON_LOW), by: POP_CORK }, { figure: figure('nose manual', NOSE_MANUAL), by: POP_BACK },
     ], out: PIVOT, round: true,
   },
 ]

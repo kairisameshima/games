@@ -983,19 +983,19 @@ export const BOARD_GRIND = pose({
 
 /** On a wall to her right she faces it: crouched, one hand skimming the boards. */
 export const BOARD_RIDE_RIGHT = pose({
-  hipY: -0.34, hipX: -0.03, hipPitch: 30, spinePitch: 24, headPitch: -22, headRoll: -14,
-  L: { swing: 62, out: 44, elbow: 16 }, R: { swing: -20, out: 62, elbow: 14 },
+  hipX: -0.06, hipY: -0.317, hipZ: -0.012, hipPitch: 38, hipYaw: -69, hipRoll: -1, spinePitch: 20, spineYaw: 24, spineRoll: 9, headPitch: -22, headRoll: -14,
+  L: { swing: 62, out: 44, elbow: 16, knee: 43 }, R: { swing: -20, out: 62, elbow: 14, knee: -27 },
 }, BOARD_STANCE)
 
 /** On a wall to her left she leans her back toward it, arms wide. */
 export const BOARD_RIDE_LEFT = pose({
-  hipY: -0.36, hipX: -0.09, hipPitch: 18, spinePitch: 12, headPitch: -12, headRoll: 14,
-  L: { swing: 14, out: 86, elbow: 10 }, R: { swing: -30, out: 74, elbow: 12 },
+  hipX: -0.112, hipY: -0.35, hipZ: -0.004, hipPitch: 23, hipYaw: -66, hipRoll: -1, spinePitch: 10, spineYaw: 23, spineRoll: 5, headPitch: -12, headRoll: 14,
+  L: { swing: 14, out: 86, elbow: 10, knee: 40 }, R: { swing: -30, out: 74, elbow: 12, knee: -29 },
 }, BOARD_STANCE)
 
 /** Lowest in the pump with which she keeps her pace along a wall: sunk over the board, and her arms have swung through. */
-export const BOARD_RIDE_RIGHT_LOW = pose({ hipY: -0.47, hipPitch: 36, L: { swing: 26, out: 74 }, R: { swing: 18, out: 80 } }, BOARD_RIDE_RIGHT)
-export const BOARD_RIDE_LEFT_LOW = pose({ hipY: -0.49, hipPitch: 26, L: { swing: 48, out: 64 }, R: { swing: 8, out: 96 } }, BOARD_RIDE_LEFT)
+export const BOARD_RIDE_RIGHT_LOW = pose({ hipX: -0.076, hipY: -0.435, hipZ: -0.022, hipPitch: 48, hipYaw: -75, spinePitch: 19, spineYaw: 25, spineRoll: 16, L: { swing: 26, out: 74, knee: 44 }, R: { swing: 18, out: 80, knee: -19 } }, BOARD_RIDE_RIGHT)
+export const BOARD_RIDE_LEFT_LOW = pose({ hipX: -0.127, hipY: -0.469, hipZ: -0.011, hipPitch: 34, hipYaw: -71, hipRoll: -2, spineYaw: 26, spineRoll: 10, L: { swing: 48, out: 64, knee: 43 }, R: { swing: 8, out: 96, knee: -24 } }, BOARD_RIDE_LEFT)
 
 /** Pressed into her knees all the way around a loop. */
 export const BOARD_LOOPING = pose({
@@ -1127,21 +1127,21 @@ const ROASTBEEF = pose({
   R: { swing: 46, out: 44, twist: 14, elbow: 2, wrist: 19, fist: 56, shrug: 18, footX: -0.035, footY: 0.318, footZ: 0.215, footPitch: 31, footYaw: 102, footRoll: -10, knee: -4, kneel: 0.067 },
 }, BOARD_STANCE)
 
-// Three of them with all wheels on the ground or a wall, where the board cannot tilt with her feet.
+// Three of them squatting with all wheels on the ground or a wall, where the board cannot tilt with her feet.
 export const INDY_LOW = pose({
-  hipX: -0.048, hipY: -0.166, hipZ: -0.035, hipPitch: 36, hipYaw: -78, hipRoll: -3, spinePitch: 52, spineYaw: 53, spineRoll: -20, headPitch: -26,
-  L: { swing: 24, out: 112, elbow: 10, shrug: 8, footY: 0.37, footZ: -0.2, knee: 74 },
-  R: { swing: 54, out: 36, twist: -2, elbow: 0, shrug: 19, wrist: -3, fist: 56, footY: 0.36, footZ: 0.2, knee: 8 },
+  hipX: -0.048, hipY: -0.515, hipZ: -0.03, hipPitch: 36, hipYaw: -76, hipRoll: -5, spinePitch: 56, spineYaw: 53, spineRoll: -20, headPitch: -26,
+  L: { swing: 24, out: 112, elbow: 10, shrug: 8, footZ: -0.2, footYaw: -45, knee: 71, kneel: -0.033 },
+  R: { swing: 56, out: 38, twist: -2, elbow: 1, palm: -1, wrist: -3, fist: 56, shrug: 21, footZ: 0.191, footYaw: 95, knee: 10, kneel: 0.086 },
 }, BOARD_STANCE)
 export const MELON_LOW = pose({
-  hipX: -0.051, hipY: -0.164, hipZ: 0.002, hipPitch: -4, hipYaw: -75, hipRoll: 55, spinePitch: 43, spineYaw: 12, spineRoll: 38, headPitch: -20,
-  L: { swing: 7, out: 62, twist: 23, elbow: 38, shrug: 13, wrist: 5, fist: 56, footY: 0.37, footZ: -0.2, knee: 32 },
-  R: { swing: -30, out: 126, elbow: 10, shrug: 10, footY: 0.38, footZ: 0.2, knee: -21 },
+  hipX: -0.065, hipY: -0.532, hipZ: -0.002, hipPitch: -8, hipYaw: -78, hipRoll: 57, spinePitch: 43, spineYaw: 15, spineRoll: 39, headPitch: -20,
+  L: { swing: 11, out: 62, twist: 25, elbow: 34, palm: -1, wrist: 8, fist: 56, shrug: 15, footZ: -0.2, footYaw: -49, knee: 32, kneel: -0.216 },
+  R: { swing: -30, out: 126, elbow: 10, shrug: 10, footZ: 0.2, knee: -8, kneel: 0.12 },
 }, BOARD_STANCE)
 export const STALEFISH_LOW = pose({
-  hipX: 0.05, hipY: -0.271, hipZ: -0.016, hipPitch: -17, hipYaw: -64, hipRoll: -27, spinePitch: -14, spineYaw: -47, spineRoll: -31, headPitch: -26,
-  L: { swing: 40, out: 104, elbow: 14, shrug: 8, footY: 0.37, footZ: -0.2, knee: 42 },
-  R: { swing: -47, out: 54, twist: 10, elbow: 30, shrug: 17, wrist: 18, fist: 56, footY: 0.36, footZ: 0.22, knee: -27 },
+  hipX: -0.001, hipY: -0.597, hipZ: -0.016, hipPitch: -2, hipYaw: -67, hipRoll: -30, spinePitch: -22, spineYaw: -35, spineRoll: -40, headPitch: -26,
+  L: { swing: 40, out: 104, elbow: 14, shrug: 8, footX: 0.015, footZ: -0.191, footYaw: -18, knee: 37, kneel: 0.136 },
+  R: { swing: -45, out: 57, twist: 4, elbow: 28, palm: 5, wrist: 20, fist: 56, shrug: 11, footX: -0.033, footZ: 0.187, footYaw: 130, knee: 0, kneel: -0.301 },
 }, BOARD_STANCE)
 
 /** A turn of her whole body in a double jump, with the grab that holds the board to her feet. */
@@ -1412,21 +1412,19 @@ const COLEMAN_FROM = pose({
 /** Pushing the board further out ahead of the hand. */
 const COLEMAN_FAR = pose({ hipX: 0.011, hipY: -0.648, hipZ: 0.144, hipPitch: -12, hipYaw: 21, hipRoll: -37, spinePitch: -10, spineYaw: -18, headYaw: 4, L: { swing: 14, out: 40, footZ: -0.02, footYaw: 18, knee: 17, kneel: 0.052 }, R: { swing: -73, out: 64, twist: -12, elbow: 8, palm: -28, wrist: -66, footYaw: 9 } }, COLEMAN)
 /** The free arm goes on up, and her shoulders turn open around the hand on the wall. */
-const BERT_FAR = pose({ hipX: -0.168, hipY: -0.663, hipZ: 0.016, hipPitch: -24, hipYaw: -50, hipRoll: 28, spinePitch: 8, spineYaw: -7, spineRoll: 34, headPitch: -12, L: { swing: -26, out: 52, twist: 8, elbow: 3, wrist: -48 }, R: { swing: -14, out: 136, elbow: 4, knee: -32 } }, BERT)
+const BERT_FAR = pose({ hipX: -0.177, hipY: -0.665, hipZ: 0.019, hipPitch: -25, hipYaw: -54, hipRoll: 28, spinePitch: 8, spineYaw: -7, headPitch: -12, L: { swing: -29, out: 50, twist: 6, elbow: 3, palm: -4, wrist: -46, shrug: 3, footYaw: -49, knee: 39 }, R: { swing: -14, out: 136, elbow: 4, footZ: 0.204, footYaw: 94, kneel: 0.032 } }, BERT)
 /** The legs change places above her while she stands on the hand. */
 const INVERT_FAR = pose({
   hipX: 0.086, hipY: 0.23, hipZ: 0.077, hipPitch: 5, hipYaw: -60, hipRoll: 32, spinePitch: -7, spineYaw: -13, spineRoll: 27, headPitch: 0,
   L: { out: 32, twist: 23, elbow: 34, wrist: 10, shrug: 15, footY: 0.808, knee: 43, footX: 0.08, footZ: -0.201, footPitch: 26, footYaw: -42, footRoll: -8, kneel: 0.091, palm: 9 },
   R: { swing: 164, twist: -11, footY: 0.66, footX: -0.044, footZ: 0.207, footPitch: 28, footYaw: 77, footRoll: -1, knee: -9, kneel: 0.157, out: 7, elbow: 1, shrug: 4, palm: -7 },
 }, INVERT)
-const WALL_STALEFISH = pose({ hipY: STALEFISH_LOW.hipY - STALEFISH_LOW.footYR, both: { footY: 0 } }, STALEFISH_LOW)
 /** She sits back from the wall on her grip, and the front arm rises. */
-const WALL_STALEFISH_FAR = pose({ hipX: 0.056, hipY: -0.623, hipZ: -0.021, hipPitch: -13, hipYaw: -52, hipRoll: -29, spinePitch: -22, spineYaw: -53, spineRoll: -36, headPitch: -12, L: { swing: 0, out: 138, knee: 54 }, R: { swing: -50, out: 58, twist: 12, elbow: 28, wrist: 16, shrug: 18 } }, WALL_STALEFISH)
+const WALL_STALEFISH_FAR = pose({ hipX: 0.006, hipY: -0.587, hipPitch: -5, hipYaw: -60, hipRoll: -35, spineYaw: -43, headPitch: -12, L: { swing: 0, out: 138, footX: 0.007, footZ: -0.183, footYaw: -7, kneel: 0.01 }, R: { swing: -42, out: 64, twist: 13, elbow: 33, palm: 3, wrist: 6, shrug: 12, footZ: 0.18, footYaw: 132, knee: 11, kneel: -0.373 } }, STALEFISH_LOW)
 const SLIDE_360 = pose({ hipY: -0.54, hipPitch: 15, hipRoll: -6, spinePitch: 29, L: { swing: 30, out: 104, elbow: 6 }, R: { swing: -20, out: 104, elbow: 6 } }, BOARD_SLIDE)
-const WALL_GRAB = pose({ hipY: INDY_LOW.hipY - INDY_LOW.footYR, L: { footY: 0 }, R: { footY: 0 } }, INDY_LOW)
 /** Standing up tall on the wall before she drops onto the board. */
-const WALL_GRAB_FROM = pose({ hipY: WALL_GRAB.hipY + 0.24, spinePitch: 4, spineYaw: -20, L: { swing: 20, out: 60, elbow: 30 }, R: { swing: -30, out: 88, elbow: 14 } }, WALL_GRAB)
-const WALL_GRAB_FAR = pose({ headPitch: WALL_GRAB.headPitch - 8, L: { swing: WALL_GRAB.swingL - 18, out: WALL_GRAB.outL + 14 } }, WALL_GRAB)
+const WALL_GRAB_FROM = pose({ hipY: -0.286, hipZ: -0.035, hipYaw: -78, hipRoll: -3, spinePitch: 4, spineYaw: -20, L: { swing: 20, out: 60, elbow: 30, footYaw: -46, knee: 72 }, R: { swing: -30, out: 88, elbow: 14, footZ: 0.194, footYaw: 90 } }, INDY_LOW)
+const WALL_GRAB_FAR = pose({ hipX: -0.05, hipY: -0.526, hipZ: -0.034, hipYaw: -78, hipRoll: -3, spinePitch: 52, headPitch: INDY_LOW.headPitch - 8, L: { swing: INDY_LOW.swingL - 18, out: INDY_LOW.outL + 14, footYaw: -46, knee: 72 }, R: { swing: 54, out: 36, elbow: 0, palm: 0, wrist: -2, shrug: 19, footYaw: 97, knee: 8 } }, INDY_LOW)
 
 // Shapes above a turning board. Both feet stay at least as high as in the first one, or it would hit them.
 /** Knees apart like a frog, hands low between them. */
@@ -1552,10 +1550,10 @@ export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Styl
     { name: 'benihana', pose: BENIHANA, act: acted([0.1, BENIHANA_FROM], [0.3, BENIHANA], [0.64, BENIHANA_FAR]), hold: { hand: 'R', at: [0, 0, 0.38], pitch: -40, yaw: 0, roll: 0 } },
   ],
   wall: [
-    { name: 'wall grab', pose: WALL_GRAB, act: acted([0.1, WALL_GRAB_FROM], [0.3, WALL_GRAB], [0.64, WALL_GRAB_FAR]) }, { name: 'wall 360', turn: 'spin', pose: INDY, far: INDY_FAR, hold: 'feet' }, { name: 'bert slide', pose: BERT, far: BERT_FAR },
+    { name: 'wall grab', pose: INDY_LOW, act: acted([0.1, WALL_GRAB_FROM], [0.3, INDY_LOW], [0.64, WALL_GRAB_FAR]) }, { name: 'wall 360', turn: 'spin', pose: INDY, far: INDY_FAR, hold: 'feet' }, { name: 'bert slide', pose: BERT, far: BERT_FAR },
     { name: 'invert', turn: 'plant', pose: INVERT, far: INVERT_FAR, hold: 'feet' },
     flipping('wall kickflip', { roll: 1, yaw: 0 }, BOARD_FLIP_POSE, KICKFLIP_FAR),
-    { name: 'wall stalefish', pose: WALL_STALEFISH, far: WALL_STALEFISH_FAR },
+    { name: 'wall stalefish', pose: STALEFISH_LOW, far: WALL_STALEFISH_FAR },
   ],
   slide: [
     { name: 'layback', pose: LAYBACK, down: 'R', act: acted([0.09, LAYBACK_FROM], [0.28, LAYBACK], [0.62, LAYBACK_FAR]) },
