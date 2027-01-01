@@ -93,13 +93,14 @@ def suit_piping(suit: bpy.types.Object) -> list[bpy.types.Object]:
 # --- Collar and bow tie. ---
 
 
-def dress_collar() -> bpy.types.Object:
+def dress_collar(height: float = 1.0) -> bpy.types.Object:
+    """A lower one keeps its foot on the shoulders and ends sooner."""
     bones = rig.joints()
     low, high = np.array(bones['neck'][1]), np.array(bones['neck'][2])
     skin = parts.surface_tree(bpy.data.objects['body'])
     axis = (high - low) / np.linalg.norm(high - low)
     ring = trims.around(skin, low * 0.90 + high * 0.10, np.array([1.0, 0, 0]), np.cross(axis, [1.0, 0, 0]), 72, 0.05)
-    collar = trims.stand_collar(ring, 'collar', [(a * 1.05, b * 1.05) for a, b in trims.COLLAR])
+    collar = trims.stand_collar(ring, 'collar', [(a * 1.05, b * 1.05 * (height if b > 0 else 1)) for a, b in trims.COLLAR])
     parts.rigid(collar, 'neck')
     return stamp_id(collar, 11.0)
 
