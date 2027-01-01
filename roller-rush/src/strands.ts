@@ -709,7 +709,7 @@ export class Strands {
     normal.addScaledVector(up, -slope).normalize()
     wall.constant = -normal.dot(root)
     // In her lap the thigh comes up to the belt. At the corner of her hip it hardly does.
-    this.liftWaist(root, normal, 1 - 0.9 * T.MathUtils.smoothstep(Math.abs(covers.x), 0.5, 0.85))
+    this.liftWaist(root, normal, 1 - 0.9 * T.MathUtils.smoothstep(Math.abs(covers.x), 0.85, 1))
     // Sample each panel halfway out from the belt, where a rolled-up fold meets the sleeve.
     spot.copy(covers).multiplyScalar(0.23).setY(0.15)
     let lift = 0, press = 0, innermost = -Math.PI, run = Infinity
