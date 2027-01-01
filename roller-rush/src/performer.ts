@@ -70,7 +70,7 @@ const RAIL_ANGLE = 1.2
 const RUN_LEAN = 13
 const RUN_YAW = 0.42
 /** Heights of a palm above the road at which she begins to put it down, and at which it lies there. */
-const PALM_DOWN = { from: 0.16, until: 0.04 }
+const PALM_DOWN = { from: 0.42, until: 0.1 }
 const LUNGE_TIME = 0.15
 const LUNGE_CONTACT = { toeX: 0.122, toeZ: 0.56, heelZ: -0.65, palmX: 0.417, palmZ: 0.13 }
 /** Angle by which she leans off a wall that she rides. Almost flat, so that it looks as if she fell the other way. */
@@ -478,8 +478,9 @@ export class Performer {
   private touchDown(): void {
     const { down } = this.style
     if (!down || !this.propped) return
-    const side = this.hand > 0 ? down : down === 'L' ? 'R' : 'L', palm = this.point.copy(this.rig.position(`middle${side}`)), share = smooth(PALM_DOWN.from, PALM_DOWN.until, palm.y)
-    palm.y = 0
+    const side = this.hand > 0 ? down : down === 'L' ? 'R' : 'L', palm = this.point.copy(this.rig.position(`middle${side}`))
+    const road = this.point2.copy(this.position).applyMatrix4(this.inward.copy(this.root.matrixWorld).invert()).y, share = smooth(PALM_DOWN.from, PALM_DOWN.until, palm.y - road)
+    palm.y = road
     // Her fingers point away from the shoulder, or back and out where that is right above them.
     const along = this.point2.subVectors(palm, this.rig.position(`arm${side}`)).setY(0).add(this.holder.set(0.05 * sideSign(side), 0, 0.086)).normalize()
     this.body.press(this.shown, side, palm, Y, along, share)
@@ -944,7 +945,8 @@ export class Performer {
     const up = this.point.set(0, 1, 0).applyQuaternion(spin), above = up.dot(this.point2.subVectors(root.position, position))
     const lies = body.braced && !runner.rolls ? Math.min(body.clearance.L, body.clearance.R)
       : above + body.lowest(this.point2.copy(up).applyQuaternion(this.turned2.copy(root.quaternion).invert()))
-    root.position.addScaledVector(up, -lies * settle)
+    // She never leaves the floor on her way into a roll or out of it.
+    root.position.addScaledVector(up, -lies * (runner.tumbles && lies > 0 ? 1 : settle))
   }
 
   private lungeFloor(run: Run, yaw: number, slope: number): number {

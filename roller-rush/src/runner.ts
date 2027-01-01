@@ -82,6 +82,8 @@ export class Runner {
   sinks = 0
   /** How much of her weight lies on the floor instead of on her feet, from 0 to 1. */
   floored = 0
+  /** In a roll on the ground. */
+  tumbles = false
   /** Finds the holds of what stands in her way, where she passes it so many metres to the right of its middle. */
   gripOf: (hazard: Hazard, x: number) => Grip | null = () => null
   private phase = 0.1
@@ -297,6 +299,7 @@ export class Runner {
     const { turn, vaulted, rolled } = this
     turn.identity()
     this.pivot = CENTRE
+    this.tumbles = rolled < 1 && run.grounded && !run.grinding && !run.loop
     this.floored = run.grounded && !run.grinding && !run.loop ? smooth(0.1, 0.8, run.crouch) : touching
     if (rolled < 1) {
       this.pivot = BALL_CENTRE

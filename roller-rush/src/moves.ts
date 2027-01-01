@@ -398,7 +398,7 @@ export type Turn = 'spin' | 'plant' | 'wheel' | 'switch'
 export type BoardSpin = { roll: number; yaw: number; wrap?: number }
 /** A board away from her feet. The point `at` on it is in her `hand`, or on the ground below her without one. The angles are its own, in her space. */
 export type Hold = { hand?: 'L' | 'R'; at: readonly [x: number, y: number, z: number]; pitch: number; yaw: number; roll: number }
-/** What she shows for a well-timed tap. One with a trick turns like that trick of a double jump, only faster. `hop` is how many metres she leaves curved track for it, and `down` is the hand that she puts on the road. In an act, `legs` is the share of it after which her legs have joined in. They draw light into the air, so they go there in one sweep. */
+/** What she shows for a well-timed tap. One with a trick turns like that trick of a double jump, only faster. `hop` is how many metres she leaves curved track for it, and `down` is the hand that she puts on the road. `legs` is the share of the trick after which her legs have joined in, if that is later than the rest of her. They have the longest way, and they draw light into the air. */
 export type Style = { name: string; pose: Pose; turn?: Turn; trick?: Trick; hop?: number; boardSpin?: BoardSpin; hold?: Hold; act?: Act; down?: 'L' | 'R'; legs?: number }
 /** Her shape at every share of a trick, for one in which she winds up for the `pose` and moves on in it. Without it she holds the pose still. */
 export type Act = (t: number) => Pose
@@ -415,11 +415,11 @@ export function acted(...keys: readonly (readonly [at: number, pose: Pose])[]): 
 export function showing({ act }: Style, t: number): number {
   return act ? smooth(0, 0.09, t) * (1 - smooth(0.6, 1, t)) : smooth(0, 0.2, t) * (1 - smooth(0.68, 1, t))
 }
-/** Her shape `t` of the way through an act that begins and ends in `base`. */
+/** Her shape `t` of the way through a trick that begins and ends in `base`, with `share` of it on show. */
 export function acting(base: Pose, shape: Pose, { act, legs = 0 }: Style, t: number, share: number): Pose {
   const out = mix(base, shape, share)
-  if (!act || t >= legs) return out
-  const late = share * smooth(0, legs, t) / smooth(0, 0.09, t)
+  if (t >= legs) return out
+  const late = share * smooth(0, legs, t) / smooth(0, act ? 0.09 : 0.2, t)
   for (const channel of LEGS) out[channel] = base[channel] + (shape[channel] - base[channel]) * late
   return out
 }
@@ -455,6 +455,19 @@ const SWAYED = pose({
 }, TWEAKED)
 /** The same hold, a little wider still, with the free arm swept back. */
 const TWEAKED_FAR = pose({ L: { swing: -16, out: 150, wrist: -26 } }, TWEAKED)
+
+/** On both knees, chest up, arms flung open. */
+const KNEELING = pose({
+  hipY: -0.62, hipZ: 0.02, hipPitch: -14, spinePitch: -16, headPitch: -4,
+  both: { footX: 0.16, footY: 0.05, footZ: 0.48, footPitch: 76, knee: 4, swing: -10, out: 74, elbow: 12, fist: 8 },
+})
+/** Bending back further, with the arms trailing. */
+const KNEELING_FAR = pose({ hipPitch: -24, spinePitch: -30, headPitch: -18, both: { swing: -34, out: 92, elbow: 6, fist: 0, wrist: -20 } }, KNEELING)
+/** Low over both skates with open knees and crossed arms, on the way down to them and up again. Straight from one to the other, a knee would swing through under her. */
+const KNEES_OPEN = pose({
+  hipY: -0.6, hipPitch: 14, spinePitch: 26, headPitch: -20,
+  both: { footX: 0.4, footY: 0, footZ: 0.24, footPitch: -2, knee: 29, swing: 58, out: 4, elbow: 66, fist: 30 },
+}, KNEELING)
 
 /** Each list comes round before anything in it repeats, but tricks wait until there is room for them. Those for a slide stay as low as the slide itself, because of the signs. Those for the wall have it to her right, and those for the rail look down it to her left. */
 export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
@@ -495,14 +508,14 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
     }) },
     { name: 'misty flip', trick: 'misty', pose: mix(TUCK, GRAB, 0.35) },
     // Back arched until one skate meets the hand behind her head.
-    { name: 'scorpion', pose: pose({
+    { name: 'scorpion', legs: 0.42, pose: pose({
       hipY: 0.03, hipPitch: 25, spinePitch: -37, headPitch: -34,
       L: { footX: 0.079, footY: 1.505, footZ: 0.362, footPitch: 150, hoist: 1, swing: 150, out: 40, elbow: 8, fist: 6, shrug: 8 },
       R: { footX: 0.05, footY: 0.1, footZ: 0.1, footPitch: 56, swing: 158, out: -29, elbow: 110, twist: 40, fist: 40 },
     }) },
     { name: 'gainer', trick: 'gainer', pose: GAINER },
     // Folded forward between wide straight legs, a hand on each skate.
-    { name: 'russian split', pose: pose({
+    { name: 'russian split', legs: 0.42, pose: pose({
       hipY: 0.04, hipPitch: 34, spinePitch: 62, headPitch: -50,
       both: { footX: 0.633, footY: 0.826, footZ: -0.67, footPitch: -39, footYaw: 44, knee: 40, hoist: -1, swing: 153, out: 63, elbow: 0, twist: 15, fist: 14 },
     }) },
@@ -510,7 +523,7 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
   ],
   rail: [
     // The leading leg held high along the rail.
-    { name: 'one foot', pose: pose({
+    { name: 'one foot', legs: 0.34, pose: pose({
       hipX: -0.05, hipY: -0.06, hipPitch: 2, hipRoll: -10, spinePitch: 4, spineRoll: 18, spineYaw: 20, headYaw: 40, headRoll: -8, headPitch: -6,
       L: { footX: 0.8, footY: 0.72, footZ: -0.12, footPitch: 20, footYaw: 40, knee: 30, hoist: -1, swing: 10, out: 104, elbow: 10, fist: 8, wrist: -12 },
       R: { footX: 0.02, footZ: 0.06, footYaw: 10, knee: 12, swing: 4, out: 118, elbow: 16, fist: 8, wrist: -14, shrug: 8 },
@@ -520,18 +533,18 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
     { name: 'low rider', pose: pose({
       hipX: 0.06, hipY: -0.52, hipZ: 0.1, hipPitch: 10, hipRoll: 8, spinePitch: 35, spineRoll: -15, spineYaw: 20, headYaw: 40, headPitch: -20,
       L: { footX: 0.36, footZ: -0.13, footYaw: 14, knee: 40, swing: 26, out: 150, elbow: 8, fist: 6, shrug: 12 },
-      R: { footX: 0.22, footZ: 0.1, footYaw: 14, knee: 44, swing: -28, out: 40, elbow: 82, twist: -61, palm: 5, wrist: 5, fist: 30 },
+      R: { footX: 0.22, footZ: 0.1, footYaw: 14, knee: 44, swing: -33, out: 83, elbow: 50, twist: -1, palm: 20, wrist: 44, fist: 30 },
     }) },
     // The skate she stands on stays over the rail while she turns.
     { ...SUPERSTAR, pose: pose({ R: { footX: 0.02, footY: 0, footZ: 0, footPitch: 0 } }, SUPERSTAR.pose) },
     // Balancing on one skate, the other leg level behind her.
-    { name: 'arabesque', pose: pose({
+    { name: 'arabesque', legs: 0.4, pose: pose({
       hipX: 0.03, hipY: -0.03, hipPitch: 52, spinePitch: -8, spineYaw: 10, headPitch: -44, headYaw: 20,
       L: { footX: 0.07, footY: 0.94, footZ: 0.94, footPitch: 104, footYaw: 6, knee: 6, swing: 60, out: 92, elbow: 6, fist: 6, wrist: -14 },
       R: { footX: 0.03, footZ: -0.02, footYaw: 8, knee: 6, swing: 30, out: 96, elbow: 6, fist: 6, wrist: -14 },
     }) },
     // Deep on one skate, the other out to the side in her hand.
-    { name: 'fishbrain', pose: pose({
+    { name: 'fishbrain', legs: 0.34, pose: pose({
       hipX: 0.004, hipY: -0.506, hipZ: 0.123, hipPitch: 1, hipRoll: 8, spinePitch: 50, headPitch: -40, headYaw: 30,
       L: { footX: 0.647, footY: 0.392, footZ: -0.29, footPitch: -59, footYaw: 50, knee: -28, hoist: -1, swing: 77, out: 55, elbow: 25, twist: -41, wrist: -8, fist: 40 },
       R: { footX: 0, footZ: 0, footYaw: 10, knee: 17, swing: -20, out: 130, elbow: 10, fist: 6, shrug: 10 },
@@ -541,13 +554,13 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
       both: { footX: 0.12, footY: 0.3, footPitch: 26, knee: 18, swing: 24, out: 70, elbow: 40, fist: 20 },
     }) },
     // One leg pulled up behind her head with both hands, as figure skaters do it.
-    { name: 'biellmann', pose: pose({
+    { name: 'biellmann', legs: 0.42, pose: pose({
       hipY: -0.03, hipPitch: 34, spinePitch: -40, headPitch: -20,
       L: { footX: 0.048, footY: 1.745, footZ: 0.347, footPitch: 170, hoist: 1, swing: 179, out: 0, elbow: 71, twist: 3, fist: 50 },
       R: { footX: 0, footZ: 0, footYaw: 8, knee: 6, swing: 185, out: 1, elbow: 67, twist: 25, fist: 50 },
     }) },
     // Sitting on one heel, the other leg and both arms straight ahead.
-    { name: 'shoot the duck', pose: pose({
+    { name: 'shoot the duck', legs: 0.34, pose: pose({
       hipX: -0.008, hipY: -0.55, hipZ: 0.173, hipPitch: 9, hipRoll: -2, spinePitch: 29, spineRoll: -1, headPitch: -34, headYaw: 20,
       L: { footX: 0.07, footY: 0.194, footZ: -0.708, footPitch: -28, footYaw: 5, knee: 9, hoist: -1, swing: 82, out: 29, elbow: 0, shrug: 2, fist: 6 },
       R: { footX: 0, footZ: 0, footYaw: 4, knee: 18, swing: 79, out: 38, elbow: 0, shrug: 2, fist: 6 },
@@ -596,22 +609,19 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
   ],
   slide: [
     // Lying low over one skate, one hand on the ground beside her, the free leg long behind.
-    { name: 'hydroblade', pose: pose({
-      hipX: 0.102, hipY: -0.559, hipZ: 0.092, hipRoll: -46, spinePitch: 38, spineRoll: -38, headPitch: -40, headRoll: 34,
+    { name: 'hydroblade', down: 'R', pose: pose({
+      hipX: 0.102, hipY: -0.611, hipZ: 0.092, hipRoll: -40, spinePitch: 38, spineRoll: -43, headPitch: -40, headRoll: 34,
       L: { footX: 0.62, footY: 0.05, footZ: 0.5, footPitch: 40, footYaw: 30, knee: 30, swing: -30, out: 86, elbow: 8, fist: 6 },
-      R: { footX: 0.04, footZ: -0.02, footYaw: 4, knee: 3, swing: 130, out: 44, elbow: 0, twist: 90, palm: 79, wrist: 1, fist: 6 },
+      R: { footX: 0.04, footZ: -0.02, footYaw: 4, knee: 3, swing: 103, out: 59, elbow: 10, twist: 69, palm: 81, wrist: -81, fist: 6, shrug: 1 },
     }) },
     // Folded over the leg in front, both hands on that skate.
-    { name: 'sit spin', turn: 'spin', pose: pose({
+    { name: 'sit spin', legs: 0.34, turn: 'spin', pose: pose({
       hipX: -0.03, hipY: -0.567, hipZ: 0.115, hipPitch: 13, hipRoll: 11, spinePitch: 59, spineRoll: -4, spineYaw: -10, headPitch: -30,
       L: { footX: 0.055, footZ: 0.02, knee: 34, swing: 104, out: -1, elbow: 56, twist: 32, shrug: 3, palm: 11, wrist: 0, fist: 40 },
       R: { footX: 0.023, footY: 0.267, footZ: -0.593, footPitch: -23, footYaw: 5, knee: 42, hoist: -1, swing: 126, out: 0, elbow: 42, twist: 56, palm: 2, wrist: -31, fist: 40 },
     }) },
     // On both knee pads, leaning back, arms wide.
-    { name: 'knee slide', pose: pose({
-      hipY: -0.62, hipZ: 0.02, hipPitch: -14, spinePitch: -16, headPitch: -4,
-      both: { footX: 0.16, footY: 0.05, footZ: 0.48, footPitch: 76, knee: 4, swing: -10, out: 74, elbow: 12, fist: 8 },
-    }) },
+    { name: 'knee slide', legs: 0.45, pose: KNEELING, act: acted([0.18, KNEES_OPEN], [0.37, KNEELING], [0.6, KNEELING_FAR], [0.8, KNEES_OPEN]) },
     // Laid back until she is almost flat, arms crossed over her chest.
     { name: 'coffin', pose: pose({
       hipY: -0.7, hipZ: 0.2, hipPitch: -66, spinePitch: -12, headPitch: 30,
@@ -1108,9 +1118,9 @@ const LAYBACK_FROM = pose({
 const LAYBACK_FAR = pose({ hipZ: 0.375, hipYaw: -16, headYaw: 6, headRoll: 16, L: { swing: 56, out: 126, elbow: 12, knee: 18 }, R: { knee: 14 } }, LAYBACK)
 /** A powerslide with the back hand planted behind the board. */
 const COLEMAN = pose({
-  hipX: 0, hipY: -0.66, hipZ: 0.17, hipPitch: -12, hipYaw: 14, hipRoll: -32, spinePitch: -7, spineYaw: -11, spineRoll: -32, headPitch: -34, headYaw: -14,
+  hipX: 0, hipY: -0.69, hipZ: 0.17, hipPitch: -12, hipYaw: 14, hipRoll: -35, spinePitch: -7, spineYaw: -11, spineRoll: -33, headPitch: -34, headYaw: -14,
   L: { swing: 80, out: 88, elbow: 22, wrist: -14, fist: 8, footX: 0.215, footZ: 0, footYaw: 14, knee: 14 },
-  R: { swing: -63, out: 59, elbow: 12, wrist: -50, fist: 0, footX: 0.215, footZ: 0, footYaw: 8, knee: 16 },
+  R: { swing: -69, out: 59, elbow: 11, wrist: -69, fist: 0, footX: 0.215, footZ: 0, footYaw: 8, knee: 16, twist: -10, palm: -28 },
 }, BOARD_STANCE)
 const [FLICKED, WALL_GRAB] = [{ roll: 1, yaw: 0 }, pose({ hipY: INDY.hipY - INDY.footYR, L: { footY: 0 }, R: { footY: 0 } }, INDY)]
 
@@ -1184,7 +1194,7 @@ export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Styl
   ],
   slide: [
     { name: 'layback', pose: LAYBACK, down: 'R', act: acted([0.09, LAYBACK_FROM], [0.28, LAYBACK], [0.62, LAYBACK_FAR]) },
-    { name: 'coleman slide', pose: COLEMAN },
+    { name: 'coleman slide', pose: COLEMAN, down: 'R' },
     { name: 'slide 360', turn: 'spin', pose: pose({ hipY: -0.54, hipPitch: 15, hipRoll: -6, spinePitch: 29, L: { swing: 30, out: 104, elbow: 6 }, R: { swing: -20, out: 104, elbow: 6 } }, BOARD_SLIDE) },
     { name: 'coffin', pose: COFFIN, hold: { at: [0, -0.103, 0], pitch: 0, yaw: 0, roll: 0 } },
   ],
