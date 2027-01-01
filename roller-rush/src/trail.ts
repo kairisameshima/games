@@ -3,6 +3,8 @@ import { atmosphere } from './atmosphere.ts'
 
 /** Seconds until the light has faded. */
 const LIFE = 0.55
+/** How much faster it fades in the air, where a loop that her feet drew in a trick would still hang beside her after the landing. */
+const FLEETING = 2.6
 /** Samples per ribbon, enough for `LIFE` on a display that shows 120 frames per second. */
 const LENGTH = 68
 /** Seconds between two samples at least. In slow motion there are many more frames than that, and one for each would use them all up on the spot. */
@@ -65,7 +67,8 @@ void main() {
   color = mix(color, vec3(1.0), 0.32 * smoothstep(0.78, 1.0, across) * fade * clamp(uBrightness - 1.0, 0.0, 1.0));
   // After dark every light looks stronger, so the extra brightness hardly counts there.
   color *= mix(1.3 * uBrightness, 3.5 * (0.88 + 0.12 * uBrightness), uDusk) * (1.0 + 1.8 * smoothstep(0.5, 1.0, across));
-  gl_FragColor = vec4(color, smoothstep(0.0, 0.75, across) * fade * fade * vNear);
+  // What her feet draw in the air must not outshine her.
+  gl_FragColor = vec4(color, smoothstep(0.0, 0.75, across) * fade * fade * vNear * (1.0 - 0.55 * vEdge.z));
 }
 `
 
@@ -144,7 +147,7 @@ export class Trail {
         const corner = (source * LENGTH + i) * 2
         for (const side of [0, 1]) {
           position.setXYZ(corner + side, at.x, at.y, at.z)
-          edge.setXYZ(corner + side, side * 2 - 1, Math.min(1, age / (LIFE * look.length)), air)
+          edge.setXYZ(corner + side, side * 2 - 1, Math.min(1, age * (1 + (FLEETING - 1) * air) / (LIFE * look.length)), air)
         }
       }
     }

@@ -4,7 +4,7 @@ import { BALL, LEAPS, MEETING, RAIL_SLIDES, READY, SIDE_LEAP, SLIDES, SPRING, ST
 import { holdAt, type Grip } from './grip.ts'
 import type { Chain } from './chain.ts'
 import type { Body } from './motion.ts'
-import { mirror, mix, smooth, waver, type Pose, type Style } from './moves.ts'
+import { mirror, mix, slideInto, smooth, waver, type Pose, type Style } from './moves.ts'
 import { center, heading } from './path.ts'
 import { SIDES, sideSign, type Side } from './rig.ts'
 import { STEP, type Run } from './run.ts'
@@ -30,8 +30,12 @@ const WAYS: Readonly<Record<Hazard['kind'], 'over' | 'under' | 'through' | 'besi
 const SLIDE_SIGHT = 0.8
 /** Seconds in which she leaves the path of a vault that comes to nothing. */
 const LETS_GO = 0.12
-/** Metres from a shoulder at which a hand begins to reach for its hold, and at which it is there. */
-const REACHES = { from: 0.72, there: 0.46 }
+/** Metres from a shoulder within which a hand is on its hold, and the seconds in which it gets there before and comes away after. */
+const REACHES = { there: 0.46, seconds: 0.075 }
+/** Radians as far as a wrist bends back. Once her arm is past that, the heel of the hand comes up. */
+const WRIST_BENDS = 1.65
+/** Seconds in which a hand gets to the floor in a slide. */
+const REACHES_FLOOR = 0.13
 /** Metres from a hold up to her shoulder when she is right above it. */
 export const ABOVE_HOLD = 0.32
 /** Least seconds for one more turn on the way down, and the share of that way after which it is over. */
@@ -80,11 +84,13 @@ export class Runner {
   sinks = 0
   /** How much of her weight lies on the floor instead of on her feet, from 0 to 1. */
   floored = 0
+  /** In a roll on the ground. */
+  tumbles = false
   /** Finds the holds of what stands in her way, where she passes it so many metres to the right of its middle. */
   gripOf: (hazard: Hazard, x: number) => Grip | null = () => null
   private phase = 0.1
   /** The leg that goes first: 1 is the right one. */
-  private side: 1 | -1 = 1
+  side: 1 | -1 = 1
   private leaps = 0
   private slides = 0
   /** Rails so far, and whether she slides along this one on her soles. */
@@ -92,6 +98,8 @@ export class Runner {
   private railed = false
   scrapes = false
   private slid = false
+  /** Seconds since she began to crouch. */
+  private ducked = 0
   private touched = false
   private ran = true
   private vaulted: Vaulting | null = null
@@ -123,6 +131,7 @@ export class Runner {
     if (!runs && this.ran) this.leap(run, left, body)
     else if (runs && !this.ran) this.land(run)
     this.ran = runs
+    this.ducked = run.crouch > 0 ? this.ducked + dt : 0
     const slides = run.crouch > 0 && run.grounded && !run.grinding
     if (slides && !this.slid) this.slideOn(run)
     this.slid = slides
@@ -140,9 +149,9 @@ export class Runner {
   private slideOn({ course, x, speed, targetLane }: Run): void {
     const boxes = course.hazards.some(h => WAYS[h.kind] === 'through' && h.x > x && h.x < x + speed * SLIDE_SIGHT && Math.abs(h.lane - targetLane) < (h.span + 1) / 2)
     do this.slides++
-    while (boxes && !SLIDES[this.slides % SLIDES.length].kicks)
+    while (boxes && !this.slide.kicks)
     if (this.rolls) this.hurry()
-    else if (SLIDES[this.slides % SLIDES.length].rolls) this.roll()
+    else if (this.slide.rolls) this.roll()
   }
 
   private roll(): void {
@@ -292,6 +301,7 @@ export class Runner {
     const { turn, vaulted, rolled } = this
     turn.identity()
     this.pivot = CENTRE
+    this.tumbles = rolled < 1 && run.grounded && !run.grinding && !run.loop
     this.floored = run.grounded && !run.grinding && !run.loop ? smooth(0.1, 0.8, run.crouch) : touching
     if (rolled < 1) {
       this.pivot = BALL_CENTRE
@@ -353,16 +363,19 @@ export class Runner {
       out.outL += 26 * sunk
       out.outR += 26 * sunk
     }
-    if (run.crouch > 0) out = mix(out, this.low, smooth(0.05, 0.9, run.crouch))
+    if (run.crouch > 0) {
+      const { pose, far } = this.slide
+      out = slideInto(out, this.side > 0 ? pose : mirror(pose), this.side > 0 ? far : mirror(far), run.crouch, this.ducked)
+    }
     return this.rolls ? mix(out, BALL, this.curled) : out
   }
 
-  private get low(): Pose {
-    const { pose } = SLIDES[this.slides % SLIDES.length]
-    return this.side > 0 ? pose : mirror(pose)
+  private get slide(): (typeof SLIDES)[number] {
+    return SLIDES[this.slides % SLIDES.length]
   }
 
-  air(run: Run, left: number, time: number): Pose {
+  /** In the air. `held` is how much of her leap she shows, which comes and goes after the turn of a double jump. */
+  air(run: Run, left: number, time: number, held = 1): Pose {
     const { vaulted, side } = this
     let out: Pose
     if (vaulted) {
@@ -371,7 +384,7 @@ export class Runner {
       out = vaultShape(vault, before, behind, side)
       if (t > 0) out = mix(out, side > 0 ? pose : mirror(pose), smooth(0, 0.28, t) * (1 - smooth(0.7, 1, t)))
     } else {
-      const leap = LEAPS[this.leaps % LEAPS.length](run.airborne), opened = smooth(0.06, 0.24, run.airborne), meets = smooth(0.28, 0.07, left)
+      const leap = LEAPS[this.leaps % LEAPS.length](run.airborne), opened = smooth(0.06, 0.24, run.airborne), meets = Math.max(1 - held, smooth(0.28, 0.07, left))
       out = mix(mix(SPRING, leap, opened), MEETING, meets)
       if (side < 0) out = mirror(out)
       waver(out, time, 0.6 * opened * (1 - meets))
@@ -380,7 +393,7 @@ export class Runner {
       const { curl, opensAt } = this.jumpRoll
       if (run.airborne < opensAt + OPEN_TUCK) out = mix(out, BALL, curl * (1 - smooth(opensAt, opensAt + OPEN_TUCK, run.airborne)))
     } else if (this.rolls) out = mix(out, BALL, this.curled)
-    return run.crouch > 0 ? mix(out, this.low, 0.7 * smooth(0, 1, run.crouch)) : out
+    return run.crouch > 0 ? mix(out, side > 0 ? this.slide.pose : mirror(this.slide.pose), 0.7 * smooth(0, 1, run.crouch)) : out
   }
 
   /** Along a rail: one foot in front of the other and her arms out like wings, or on both soles without a step. */
@@ -415,18 +428,25 @@ export class Runner {
   hold(run: Run, pose: Pose, body: Body, ground: T.Vector3, into: T.Matrix4): void {
     const { vaulted } = this
     if (vaulted) {
+      const away = REACHES.there + run.speed / METER * REACHES.seconds
       const up = normal.set(0, 1, 0).transformDirection(into), ahead = along.set(0, 0, vaulted.vault.turn === 'around' ? 1 : -1).transformDirection(into)
       for (const side of SIDES) {
         const hold = vaulted.holds[side]
         if (!hold) continue
-        const at = spot.copy(hold).applyMatrix4(into), far = at.distanceTo(body.rig.position(`arm${side}`))
-        body.press(pose, side, at, up, ahead, vaulted.share * (1 - smooth(REACHES.there, REACHES.from, far)))
+        const shoulder = body.rig.position(`arm${side}`), at = spot.copy(hold).applyMatrix4(into), far = at.distanceTo(shoulder)
+        const palm = facing.copy(up), fingers = pointing.copy(ahead), reach = floor.subVectors(at, shoulder), past = fingers.angleTo(reach) - WRIST_BENDS
+        if (past > 0) {
+          const hinge = reach.crossVectors(fingers, reach).normalize()
+          palm.applyAxisAngle(hinge, past)
+          fingers.applyAxisAngle(hinge, past)
+        }
+        body.press(pose, side, at, palm, fingers, vaulted.share * (1 - smooth(REACHES.there, away, far)), true)
       }
-    } else if (run.crouch > 0 && this.floored > 0 && !this.rolls && SLIDES[this.slides % SLIDES.length].handed) {
+    } else if (run.crouch > 0 && this.floored > 0 && !this.rolls && this.slide.handed) {
       // On the ground beside her, wherever the slide has that hand.
       const side = this.side > 0 ? 'L' : 'R', up = normal.set(0, 1, 0).transformDirection(into)
       const palm = spot.copy(body.rig.position(`middle${side}`)), high = up.dot(palm) - up.dot(floor.copy(ground).applyMatrix4(into))
-      body.press(pose, side, palm.addScaledVector(up, -high), up, along.set(this.side > 0 ? -0.5 : 0.5, 0, 0.86), this.floored)
+      body.press(pose, side, palm.addScaledVector(up, -high), up, along.set(this.side > 0 ? -0.5 : 0.5, 0, 0.86), this.floored * smooth(0, REACHES_FLOOR, this.ducked))
     }
   }
 }
@@ -447,3 +467,5 @@ const normal = new T.Vector3()
 const along = new T.Vector3()
 const spot = new T.Vector3()
 const floor = new T.Vector3()
+const facing = new T.Vector3()
+const pointing = new T.Vector3()

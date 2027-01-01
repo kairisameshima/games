@@ -39,10 +39,13 @@ const titled = (name: string): string => name[0].toUpperCase() + name.slice(1)
 
 const TAP_GROUPS: Record<Stage, string> = { air: 'Tap tricks', rail: 'Rail tricks', wall: 'Wall tricks', slide: 'Slide tricks', loop: 'Loop tricks' }
 
-/** The trick of a tap. She holds the pose, and for one with a turn the bar below runs through it. The floor stands in for the wall. */
+/** The trick of a tap. She holds the pose, and for one with a turn or with an act the bar below runs through it. The floor stands in for the wall. */
 function tapped(stage: Stage, style: Style): Move {
-  const id = `${stage === 'air' ? '' : `${stage}-`}${slug(style.name)}`, name = titled(style.name)
-  return { ...held(id, name, TAP_GROUPS[stage], style.pose, { style }), ...(style.turn || style.trick ? { seconds: TRICK_SECONDS } : {}) }
+  const id = `${stage === 'air' ? '' : `${stage}-`}${slug(style.name)}`, name = titled(style.name), { act, turn, trick } = style
+  return {
+    ...held(id, name, TAP_GROUPS[stage], style.pose, { style }), ...(turn || trick || act ? { seconds: TRICK_SECONDS } : {}),
+    ...(act ? { shape: (time: number) => act(time / TRICK_SECONDS) } : {}),
+  }
 }
 
 function flip(trick: Trick): Move {

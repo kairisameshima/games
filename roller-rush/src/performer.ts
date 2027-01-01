@@ -4,15 +4,15 @@ import { facing, newSpot, spotAt } from './coils.ts'
 import { Body } from './motion.ts'
 import { Chain } from './chain.ts'
 import {
-  APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRABS, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_POP, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_THROW, BOARD_ULTIMATES, BOARD_WIND_UP,
-  balancing, boardFlipShape, boardGrabShape, boardPush, boardPushTime, pushing, CARVE_RIGHT, CHANNELS, DUCK, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, strideTime, STYLES, THROW, TRICK_NAMES, TRICKS, trickShape, trickTurn, TWIRL, quick, ULTIMATES, waver, WIND_UP,
+  acting, APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRABS, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_POP, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_SLIDE_FAR, BOARD_STANCE, BOARD_STYLES, BOARD_THROW, BOARD_ULTIMATES, BOARD_WIND_UP,
+  balancing, boardFlipShape, boardGrabShape, boardPush, boardPushTime, pushing, CARVE_RIGHT, CHANNELS, DUCK, DUCK_FAR, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, SAILING, showing, slideInto, smooth, STAND, stride, strideTime, STYLES, THROW, TRICK_NAMES, TRICKS, trickShape, trickTurn, TWIRL, quick, ULTIMATES, waver, WIND_UP,
   type Channel, type Grab, type Hold, type Pose, type Style, type Trick,
 } from './moves.ts'
 import type { Outfit } from './outfits.ts'
 import { center, curvature, heading } from './path.ts'
 import { type Mood, reaction } from './reactions.ts'
 import { ROUTINES } from './routines.ts'
-import { SIDES, type Rig } from './rig.ts'
+import { SIDES, sideSign, type Rig } from './rig.ts'
 import { clamp, type Deck, groundAt, HALF_TRACK, HEIGHT, LANE_WIDTH, loopAt, METER, rampLength } from './course.ts'
 import type { Run, Stage } from './run.ts'
 import type { Skater } from './skater.ts'
@@ -48,6 +48,8 @@ const DOUBLE_FLIP_TIME = 0.3
 /** Seconds that she holds a pose for a well-timed tap, and how much of it she shows if the tap was only good. */
 const STYLE_TIMES: Readonly<Record<Stage, number>> = { air: 0.4, rail: 0.4, wall: 0.4, slide: 0.42, loop: 0.66 }
 const HALF_STYLE = 0.6
+/** Radians by which a superman lies across her way. */
+const ACROSS = 0.95
 /** Seconds for one with which she leaves a rail or a wall for a whole turn. */
 const LEAVING_TIME = 0.54
 /** Seconds of the run that an ultimate trick takes. The camera goes around her while hardly any of them pass. */
@@ -69,6 +71,8 @@ const RAIL_ANGLE = 1.2
 /** Degrees by which she leans on foot from one lane to the next, and radians by which she turns to where she goes. */
 const RUN_LEAN = 13
 const RUN_YAW = 0.42
+/** Heights of a palm above the road at which she begins to put it down, and at which it lies there. */
+const PALM_DOWN = { from: 0.42, until: 0.1 }
 const LUNGE_TIME = 0.15
 const LUNGE_CONTACT = { toeX: 0.122, toeZ: 0.56, heelZ: -0.65, palmX: 0.417, palmZ: 0.13 }
 /** Angle by which she leans off a wall that she rides. Almost flat, so that it looks as if she fell the other way. */
@@ -189,6 +193,10 @@ export class Performer {
   /** Rails that she has landed on, and seconds since she landed on the last one. */
   private grinds = 0
   private railTime = 0
+  /** Seconds since she began to crouch. */
+  private ducked = 0
+  /** Seconds since the turn of her double jump was over. */
+  private sailed = 0
   /** She rides the rail with her back to where it leads. */
   private backward = false
   private facing = Math.PI
@@ -379,7 +387,9 @@ export class Performer {
     const styles = SHOWN[this.ride][stage]
     const hasty = stage === 'air' && flipTime(this.remaining(run)) < DOUBLE_FLIP_TIME
     this.style = !styles ? this.boardGrind.tap : this.following(styles, style => (roomy || !style.trick) && !(hasty && this.ride === 'board' && slow(style)))
-    this.hand = run.riding?.side ?? (run.grinding ? this.grindSide : this.jump % 2 ? 1 : -1)
+    // A kick comes from the leg that already leads.
+    const leads = stage === 'air' && this.ride === 'parkour' && this.style.act ? this.runner.side : this.jump % 2 ? 1 : -1
+    this.hand = run.riding?.side ?? (run.grinding ? this.grindSide : leads)
     this.styled = 0
     this.lasting = held && this.style.trick ? LEAVING_TIME : STYLE_TIMES[stage]
     this.flair = perfect ? 1 : HALF_STYLE
@@ -461,6 +471,23 @@ export class Performer {
     if (this.flipped < 1 && this.style.boardSpin) flipOver(this.style.boardSpin, this.flipped, position, quaternion)
     if (this.hold && this.held > 0.001) carry(this.hold, this.hold.hand ? this.rig.position(`middle${this.hold.hand}`) : this.holder.set(0, 0, 0), this.held, position, quaternion)
     if (this.reversed) board.group.rotateY(Math.PI)
+  }
+
+  /** How much of her weight is on the hand that she puts on the road, from 0 to 1. A bend must not lean her off it or press her into the road. */
+  private get propped(): number {
+    return this.style.down && !this.chain.active ? smooth(0, 0.28, this.styled) * (1 - smooth(0.6, 1, this.styled)) * this.flair : 0
+  }
+
+  /** Puts that hand flat onto the road once it gets close. */
+  private touchDown(): void {
+    const { down } = this.style
+    if (!down || !this.propped) return
+    const side = this.hand > 0 ? down : down === 'L' ? 'R' : 'L', palm = this.point.copy(this.rig.position(`middle${side}`))
+    const road = this.point2.copy(this.position).applyMatrix4(this.inward.copy(this.root.matrixWorld).invert()).y, share = smooth(PALM_DOWN.from, PALM_DOWN.until, palm.y - road)
+    palm.y = road
+    // Her fingers point away from the shoulder, or back and out where that is right above them.
+    const along = this.point2.subVectors(palm, this.rig.position(`arm${side}`)).setY(0).add(this.holder.set(0.05 * sideSign(side), 0, 0.086)).normalize()
+    this.body.press(this.shown, side, palm, Y, along, share)
   }
 
   /** How far the trick on show takes the board from her feet. They are back on it well before it ends. */
@@ -606,9 +633,11 @@ export class Performer {
       }
     }
     this.railTime += dt
+    this.ducked = run.crouch > 0 ? this.ducked + dt : 0
     this.over = clamp(this.over + (this.upended(run) ? dt : -dt) / UPEND_TIME)
     if (run.grounded) this.spent = false
     else if (run.spin > 0) this.spent = true
+    this.sailed = run.spin > 0 || run.grounded ? 0 : this.sailed + dt
     this.wasGrounded = run.grounded
     this.wasSpinning = run.spin > 0
 
@@ -627,7 +656,7 @@ export class Performer {
     const boarding = this.ride === 'board', resting = boarding ? this.boardIdle(time) : running ? this.runner.standing(time) : this.idle(time)
     this.felt += dt
     const idling = this.mood ? reaction(this.mood, this.felt, resting, boarding) : resting
-    const grounding = boarding ? this.boardGround(run, drive) : running ? this.runner.ground(run, pace, this.sunk, time) : this.ground(run, drive)
+    const grounding = boarding ? this.boardGround(run, drive, time) : running ? this.runner.ground(run, pace, this.sunk, time) : this.ground(run, drive)
     const target = ready || rolling < 1 ? mix(mix(idling, TWIRL, pulledIn), grounding, rolling) : running ? this.styling(this.onFoot(run, state, pace, time)) : this.shape(run, state, drive, time)
     this.blend(state, target, dt)
 
@@ -656,10 +685,11 @@ export class Performer {
     const yaw = this.courseYaw + this.facing - run.lean * (running ? RUN_YAW : 0.2) * (run.grounded ? 1 : 0.4)
     const slope = Math.atan(Math.tan(run.angle) * METER / HEIGHT)
     this.body.palmRise = run.grounded && Math.abs(this.shown.brace) > 0.002 ? this.lungeFloor(run, yaw, slope) : 0
-    this.body.solve(this.shown, this.lean, bounce, this.board?.group, this.stepped, free)
+    this.body.solve(this.shown, this.lean * (1 - this.propped), bounce, this.board?.group, this.stepped, free)
     this.place(run, s, dt, yaw, slope)
     this.face(run, ready, dt, time)
     if (this.board) this.placeBoard()
+    this.touchDown()
     if (running && !ready) this.runner.hold(run, this.shown, this.body, this.position, this.inward.copy(this.root.matrixWorld).invert())
     this.sway(calm, dt)
     this.skater.applyPose()
@@ -683,7 +713,7 @@ export class Performer {
   private onFoot(run: Run, state: State, pace: number, time: number): Pose {
     const { runner } = this
     if (state === 'trick') return trickShape(this.trick, 1 - run.spin)
-    if (state === 'air') return runner.air(run, this.remaining(run), time)
+    if (state === 'air') return runner.air(run, this.remaining(run), time, this.spent ? this.sailing(this.remaining(run)) : 1)
     if (state === 'grind') return runner.balance(pace, time)
     if (state === 'ride') return runner.round(pace, run.riding?.side ?? 0, time)
     return runner.ground(run, pace, this.sunk, time)
@@ -709,11 +739,11 @@ export class Performer {
 
   private boardRide(run: Run, state: State, drive: number, time: number): Pose {
     if (state === 'trick') return boardGrabShape(this.grab.pose, 1 - run.spin)
-    if (state === 'air') return this.styling(this.boardAir(run))
+    if (state === 'air') return this.styling(this.boardAir(run, time))
     if (state === 'grind') return this.styling(waver({ ...this.boardGrind.pose }, time, 0.8))
     if (run.loop) return this.styling(waver({ ...BOARD_LOOPING }, time, 0.4))
     if (state === 'ride') return this.styling(waver({ ...(run.riding!.side > 0 ? BOARD_RIDE_RIGHT : BOARD_RIDE_LEFT) }, time, 0.35))
-    const out = this.styling(this.boardGround(run, drive))
+    const out = this.styling(this.boardGround(run, drive, time))
     return state === 'duck' ? waver(out, time, 0.2) : out
   }
 
@@ -722,17 +752,27 @@ export class Performer {
     return smooth(0.12, 0.75, Math.abs(run.lean))
   }
 
-  private boardGround(run: Run, drive: number): Pose {
+  private boardGround(run: Run, drive: number, time: number): Pose {
     // The faster she goes, the lower she stays between two pushes.
     let out = mix(boardPush(this.phase, drive), BOARD_CROUCH, 0.75 * drive * (1 - Math.max(pushing(this.phase, drive), balancing(this.phase, drive))))
+    // On two wheels she has to keep finding her balance.
+    waver(out, time, balancing(this.phase, drive))
     out = mix(out, run.lean > 0 ? BOARD_CARVE_RIGHT : BOARD_CARVE_LEFT, this.turning(run))
     if (this.landing < LANDING_TIME) out = mix(out, BOARD_LAND, smooth(-0.03, 0.07, this.landing) * (1 - smooth(0.13, LANDING_TIME, this.landing)) * clamp(0.35 + this.impact * 0.75))
-    return mix(mix(out, BOARD_WIND_UP, this.climbing(run)), BOARD_SLIDE, smooth(0.05, 0.9, run.crouch))
+    out = mix(out, BOARD_WIND_UP, this.climbing(run))
+    return run.crouch > 0 ? slideInto(out, BOARD_SLIDE, BOARD_SLIDE_FAR, run.crouch, this.ducked) : out
   }
 
-  private boardAir(run: Run): Pose {
-    const up = mix(mix(BOARD_POP, BOARD_APEX[this.jump % BOARD_APEX.length], smooth(0.06, 0.2, run.airborne)), BOARD_THROW, this.soaring(run))
-    return mix(up, BOARD_EXTEND, smooth(0.24, 0.05, this.remaining(run)))
+  /** How far she is in the shape that she takes on the way down from a double jump, `left` seconds before she lands. It comes and goes without a stop. */
+  private sailing(left: number): number {
+    return Math.sin(Math.PI * clamp(this.sailed / Math.max(this.sailed + left, 0.01)))
+  }
+
+  private boardAir(run: Run, time: number): Pose {
+    const left = this.remaining(run), apex = BOARD_APEX[this.jump % BOARD_APEX.length]
+    if (this.spent) return mix(mix(BOARD_EXTEND, apex, this.sailing(left)), BOARD_THROW, this.soaring(run))
+    const up = mix(mix(BOARD_POP, apex, smooth(0.06, 0.2, run.airborne)), BOARD_THROW, this.soaring(run))
+    return waver(mix(up, BOARD_EXTEND, smooth(0.24, 0.05, left)), time, 0.7 * smooth(0.06, 0.2, run.airborne) * smooth(0.05, 0.24, left))
   }
 
   private boardIdle(time: number): Pose {
@@ -747,13 +787,13 @@ export class Performer {
     return out
   }
 
-  /** Adds the pose of a well-timed tap. It snaps in and melts away, or flows into the next one. */
+  /** Adds what she shows for a well-timed tap, or the row of tricks that it belongs to. */
   private styling(base: Pose): Pose {
     if (this.chain.active) return this.chain.shape(base)
-    const share = smooth(0, 0.2, this.styled) * (1 - smooth(0.68, 1, this.styled)) * this.flair
+    const share = showing(this.style, this.styled) * this.flair
     if (share === 0) return base
-    const { boardSpin } = this.style, pose = boardSpin ? boardFlipShape(this.style.pose, boardSpin, this.flipped) : this.style.pose
-    return mix(base, this.hand > 0 ? pose : mirror(pose), share)
+    const { boardSpin, act } = this.style, pose = act ? act(this.styled) : boardSpin ? boardFlipShape(this.style.pose, boardSpin, this.flipped) : this.style.pose
+    return acting(base, this.hand > 0 ? pose : mirror(pose), this.style, this.styled, share, this.flair === 1)
   }
 
   private ground(run: Run, drive: number): Pose {
@@ -766,16 +806,16 @@ export class Performer {
       out = mix(out, this.jump % 2 ? LAND : mirror(LAND), sunk * clamp(0.35 + this.impact * 0.75))
     }
     out = mix(out, WIND_UP, this.climbing(run))
-    if (run.crouch > 0) out = mix(out, this.jump % 2 ? DUCK : mirror(DUCK), smooth(0.05, 0.9, run.crouch))
+    if (run.crouch > 0) out = this.jump % 2 ? slideInto(out, DUCK, DUCK_FAR, run.crouch, this.ducked) : slideInto(out, mirror(DUCK), mirror(DUCK_FAR), run.crouch, this.ducked)
     return out
   }
 
   private air(run: Run, time: number): Pose {
     const shape = APEX[this.jump % APEX.length]
-    const apex = mix(this.jump % 2 ? shape : mirror(shape), REACH, this.spent ? 0.7 : 0)
-    const sinking = this.remaining(run)
+    const sinking = this.remaining(run), sails = SAILING[this.jump % SAILING.length]
+    const apex = this.spent ? mix(REACH, this.jump % 2 ? sails : mirror(sails), this.sailing(sinking)) : this.jump % 2 ? shape : mirror(shape)
     const opened = smooth(0.03, 0.2, run.airborne)
-    const reaching = smooth(0.3, 0.08, sinking)
+    const reaching = this.spent ? smooth(0.16, 0.05, sinking) : smooth(0.3, 0.08, sinking)
     const crouched = run.crouch > 0 ? smooth(0, 1, run.crouch) : 0
     const out = mix(mix(LAUNCH, apex, opened), REACH, reaching)
     // Hanging in the air, the knees keep rising and the skates drift until it is time to reach for the ground.
@@ -919,7 +959,8 @@ export class Performer {
     const up = this.point.set(0, 1, 0).applyQuaternion(spin), above = up.dot(this.point2.subVectors(root.position, position))
     const lies = body.braced && !runner.rolls ? Math.min(body.clearance.L, body.clearance.R)
       : above + body.lowest(this.point2.copy(up).applyQuaternion(this.turned2.copy(root.quaternion).invert()))
-    root.position.addScaledVector(up, -lies * settle)
+    // She never leaves the floor on her way into a roll or out of it.
+    root.position.addScaledVector(up, -lies * (runner.tumbles && lies > 0 ? 1 : settle))
   }
 
   private lungeFloor(run: Run, yaw: number, slope: number): number {
@@ -1010,8 +1051,11 @@ export class Performer {
     if (trick === 'flat') return twist.multiply(new T.Quaternion().setFromAxisAngle(X, FLAT * smooth(0, 0.25, t) * (1 - smooth(0.72, 0.98, t))))
     // Chest to the ground, she turns like a plate and once around herself.
     if (trick === 'butterfly') return twist.multiply(new T.Quaternion().setFromAxisAngle(X, -FLAT * smooth(0, 0.22, t) * (1 - smooth(0.74, 0.98, t)))).multiply(new T.Quaternion().setFromAxisAngle(Y, side * turned))
-    // Lies down in the air and rolls over.
-    if (trick === 'superman') return new T.Quaternion().setFromAxisAngle(X, -FLAT * smooth(0, 0.25, t) * (1 - smooth(0.72, 0.98, t))).multiply(twist)
+    // Lies down in the air and rolls over, a little across her way, or the camera behind her would only see her skates.
+    if (trick === 'superman') {
+      const lies = smooth(0, 0.25, t) * (1 - smooth(0.72, 0.98, t))
+      return new T.Quaternion().setFromAxisAngle(Y, side * ACROSS * lies).multiply(new T.Quaternion().setFromAxisAngle(X, -FLAT * lies)).multiply(twist)
+    }
     const tilt = Math.sin(Math.PI * clamp(t)) * 1.05
     return new T.Quaternion().setFromAxisAngle(Z, side * tilt).multiply(new T.Quaternion().setFromAxisAngle(Y, side * turned * 2)).multiply(new T.Quaternion().setFromAxisAngle(X, -0.35 * Math.sin(Math.PI * t)))
   }

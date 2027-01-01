@@ -409,24 +409,25 @@ export class Body {
 
   /**
    * Puts a hand flat onto something after the rest of her is posed. All in her own space: `at` is the place below her palm, `normal` points away from the surface, and
-   * `along` is where her fingers point. `share` is how much of that she does already.
+   * `along` is where her fingers point. `share` is how much of that she does already. In `passing` her arm swings past the place from ahead to behind: then the elbow stays out to
+   * the side, as one that bends the way the arm points would flip over on the way.
    */
-  press(p: Pose, side: Side, at: T.Vector3, normal: T.Vector3, along: T.Vector3, share: number): void {
+  press(p: Pose, side: Side, at: T.Vector3, normal: T.Vector3, along: T.Vector3, share: number, passing = false): void {
     if (share <= 0) return
     const wrist = v2.copy(this.rig.position(`hand${side}`)).lerp(v1.copy(at).addScaledVector(normal, WRIST).addScaledVector(along, -PALM), share)
-    this.placeHand(p, side, wrist, normal, along, share, false)
+    this.placeHand(p, side, wrist, normal, along, share, false, passing)
   }
 
-  private placeHand(p: Pose, side: Side, target: T.Vector3, normal: T.Vector3, along: T.Vector3, share: number, brace: boolean): void {
+  private placeHand(p: Pose, side: Side, target: T.Vector3, normal: T.Vector3, along: T.Vector3, share: number, brace: boolean, passing = false): void {
     const { rig } = this, sign = sideSign(side), [arm, fore, hand] = [`arm${side}`, `fore${side}`, `hand${side}`]
     const { upper, fore: lower } = this.arms[side]
     // Interpolating the wrist across the knee flips the elbow through straight. Blend the two arm rotations instead.
-    const moving = brace && share < 1
+    const moving = (brace || passing) && share < 1
     if (moving) {
       upper.copy(rig.turn(arm))
       lower.copy(rig.turn(fore))
     }
-    const pole = brace ? v3.set(sign * 0.1, 0, 1) : v3.subVectors(rig.position(fore), rig.position(arm)).add(v1.set(sign * 0.05, 0, 0.05))
+    const pole = brace ? v3.set(sign * 0.1, 0, 1) : passing ? v3.set(sign, 0, 0.2) : v3.subVectors(rig.position(fore), rig.position(arm)).add(v1.set(sign * 0.05, 0, 0.05))
     held.copy(rig.turn(hand))
     rig.release(arm)
     const { axis, first, second } = rig.bow(arm, fore, hand, target, pole)

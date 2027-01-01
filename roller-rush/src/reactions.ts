@@ -17,12 +17,18 @@ const CHEER = pose({
 /** One fist pulled down in front of her, the other hand on the hip. */
 const PUMP = pose({
   hipX: 0.035, hipY: -0.03, hipYaw: 6, hipRoll: 5, spinePitch: 2, spineRoll: -5, headPitch: -2, headRoll: 4,
-  L: { footX: 0.16, footZ: -0.1, footYaw: 20, knee: 12, swing: 46, out: 26, elbow: 118, twist: 10, fist: 96, shrug: 6 },
+  L: { footX: 0.16, footZ: -0.1, footYaw: 20, knee: 12, swing: 36, out: 58, elbow: 112, twist: -6, fist: 96, shrug: 6 },
   R: { footX: 0.07, footZ: 0.03, footYaw: 8, knee: 6, swing: -14, out: 46, elbow: 78, twist: 74, wrist: -30, palm: -30, fist: 22 },
 })
+/** The same with a board under her feet, where she stands side on and bent: the fist goes up beside her head instead of in front of her face, and the other arm down behind her. */
+const PUMP_ON_BOARD = pose({
+  spinePitch: -4, spineRoll: -6, headPitch: -8, headRoll: 6,
+  L: { swing: 30, out: 108, elbow: 96, twist: -30, fist: 100, shrug: 8 },
+  R: { swing: -22, out: 42, elbow: 12, wrist: -8, fist: 40 },
+}, PUMP)
 /** A hand on the helmet, shoulders up, knees together. */
 const SORE = pose({
-  hipX: 0.03, hipY: -0.05, hipPitch: 6, hipYaw: -5, hipRoll: 3, spinePitch: 13, spineRoll: -7, headPitch: 12, headRoll: 13,
+  hipX: 0.03, hipY: -0.05, hipPitch: 6, hipYaw: -5, hipRoll: 3, spinePitch: 11, spineRoll: -7, headPitch: -5, headRoll: 13,
   L: { footX: 0.1, footZ: -0.05, footYaw: 4, knee: 0, swing: 104, out: 40, elbow: 140, twist: -14, fist: 6, shrug: 20 },
   R: { footX: 0.08, footZ: 0.05, footYaw: 4, knee: 0, swing: 6, out: 14, elbow: 28, twist: 12, fist: 30, shrug: 10 },
 })
@@ -56,8 +62,9 @@ export function reaction(mood: Mood, time: number, idle: Pose, boarding: boolean
     cheer.swingL += 7 * sway
     cheer.swingR -= 7 * sway
     out = mix(out, cheer, held(time, [0.16, 0.3, 1.5, 1.75]))
-    const pump = { ...PUMP }, pull = Math.max(0, Math.sin((time - 1.75) * 10.5))
-    pump.swingL += 52 * (1 - pull)
+    const pump = { ...(boarding ? PUMP_ON_BOARD : PUMP) }, pull = Math.max(0, Math.sin((time - 1.75) * 10.5))
+    if (boarding) pump.outL += 44 * (1 - pull)
+    else pump.swingL += 52 * (1 - pull)
     pump.elbowL -= 40 * (1 - pull)
     pump.hipY -= 0.03 * pull
     out = mix(out, pump, held(time, [1.5, 1.8, 3, 3.5]))
@@ -80,12 +87,12 @@ export function reaction(mood: Mood, time: number, idle: Pose, boarding: boolean
   if (!boarding) return out
   const above = { ...idle }
   for (const channel of ABOVE) above[channel] = out[channel]
-  // Bent over the board she has to come up first, or her arms would be in front of her face.
+  // Bent over the board she has to come up first, and raise the far fist higher, or her arms would be in front of her face.
   const up = mood === 'proud' ? held(time, [0.1, 0.3, 1.5, 1.75]) : 0
   above.spinePitch -= 20 * up
   above.outL += 26 * up
   above.outR += 26 * up
   above.swingL += 12 * up
-  above.swingR += 12 * up
+  above.swingR += 34 * up
   return above
 }

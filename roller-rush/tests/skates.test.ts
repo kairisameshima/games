@@ -7,6 +7,7 @@ import { APEX, BOARD_GRINDS, mirror, mix, pose, REACH, stride, STYLES, TUCK } fr
 import { SIDES, sideSign } from '../src/rig.ts'
 import { LegSupport } from '../src/skirt-fit.ts'
 import { Strands } from '../src/strands.ts'
+import { STUNTS } from '../src/stunts.ts'
 import { skeleton } from './skeleton.ts'
 
 const WHEEL_RADIUS = 0.031
@@ -159,7 +160,44 @@ test('lifting either skate behind the head carries the knee and hip support arou
       lastKnee.copy(knee)
       lastTurn.copy(turn)
     }
-    assert.ok(lastKnee.z > rig.position(`thigh${side}`).z + 0.2, `${style.name} knee must finish behind the hip`)
+    // Behind where her hips face, as some of these are turned to the side.
+    const faces = style.pose.hipYaw * (side === 'L' ? 1 : -1) / DEGREES, behind = lastKnee.sub(rig.position(`thigh${side}`)).dot(new Vector3(Math.sin(faces), 0, Math.cos(faces)))
+    assert.ok(behind > 0.2, `${style.name} knee must finish behind the hip`)
+  }
+})
+
+test('no thigh spins around its own length on the way into the trick of a tap', () => {
+  // A straight leg has two ways to bend its knee, and half a turn lies between them.
+  const across = new Vector3()
+  for (const [body, styles] of [[new Body(skeleton()), STYLES], [new Body(skeleton(), true), STUNTS]] as const) for (const { name, pose } of Object.values(styles).flat()) for (const base of [REACH, ...APEX]) {
+    const last = { L: new Vector3(), R: new Vector3() }
+    for (let step = 0; step <= 200; step++) {
+      body.solve(mix(base, pose, step / 200), 0, 0)
+      for (const side of SIDES) {
+        across.set(1, 0, 0).applyQuaternion(body.rig.turn(`thigh${side}`))
+        if (step) assert.ok(across.angleTo(last[side]) * DEGREES < 30, `${side} thigh turns ${(across.angleTo(last[side]) * DEGREES).toFixed(0)} degrees at once in the ${name}, ${step / 2}% into it`)
+        last[side].copy(across)
+      }
+    }
+  }
+})
+
+test('both hands are on the ankles in a toe touch', () => {
+  const body = new Body(skeleton()), { rig } = body
+  body.solve(STYLES.air.find(s => s.name === 'toe touch')!.pose, 0, 0)
+  for (const side of SIDES) {
+    const gap = new Line3(rig.position(`shin${side}`), rig.position(`foot${side}`)).closestPointToPoint(rig.position(`middle${side}`), true, new Vector3()).distanceTo(rig.position(`middle${side}`))
+    assert.ok(gap < 0.075, `the ${side} palm is ${Math.round(gap * 1000)} mm from the middle of the leg`)
+  }
+})
+
+test('the hand holds on to the skates for as long as she shows the method', () => {
+  const body = new Body(skeleton()), { rig } = body, { act } = STYLES.air.find(s => s.name === 'method')!
+  for (let t = 0.32; t <= 0.64; t += 0.02) {
+    body.solve(act!(t), 0, 0)
+    const heel = new Line3(rig.position('footR'), rig.position('shinR').clone().lerp(rig.position('footR'), 0.78)), palm = rig.position('middleR')
+    const gap = heel.closestPointToPoint(palm, true, new Vector3()).distanceTo(palm)
+    assert.ok(gap > 0.06 && gap < 0.09, `the palm is ${Math.round(gap * 1000)} mm from the middle of the boot at ${t.toFixed(2)}`)
   }
 })
 
