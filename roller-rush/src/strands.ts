@@ -380,8 +380,12 @@ export class Strands {
     this.all = [...this.hair, ...this.cape.chains, ...this.veil.chains, ...skirt, ...this.loose]
   }
 
+  /** Starts anew, with nothing left of what she did before. */
   reset(): void {
     this.fresh = true
+    this.accumulated = 0
+    this.last = SUBSTEP
+    this.time = 0
   }
 
   /**

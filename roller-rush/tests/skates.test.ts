@@ -145,6 +145,22 @@ test('a skirt slides off a raised thigh over several pictures instead of jumping
   }
 })
 
+test('after a reset cloth falls the same way, whatever she did before', () => {
+  const rig = skeleton('egirl'), body = new Body(rig), strands = new Strands(rig), facing = new Quaternion(), still = new Vector3(), wind = new Vector3(0, 0, 8)
+  const cloth = rig.names.filter(name => /^(skirt|hair)/.test(name))
+  const fall = (to: typeof TUCK, frames: number, dt: number): Vector3[] => {
+    strands.reset()
+    for (let frame = 0; frame <= frames; frame++) {
+      body.solve(mix(REACH, to, Math.min(1, frame / 9)), 0, 0)
+      strands.update(frame ? dt : 0, facing, wind, still)
+    }
+    return cloth.map(name => rig.position(name).clone())
+  }
+  const alone = fall(TUCK, 20, 1 / 60)
+  fall(LAND, 37, 1 / 143)
+  for (const [i, place] of fall(TUCK, 20, 1 / 60).entries()) assert.ok(place.distanceTo(alone[i]) < 0.0005, `${cloth[i]} hangs ${(place.distanceTo(alone[i]) * 1000).toFixed(1)} mm elsewhere`)
+})
+
 test('a raised skate sweeps clear of the ribs on the way into a split or a one-foot grind', () => {
   const rig = skeleton(), body = new Body(rig)
   const entries = [
