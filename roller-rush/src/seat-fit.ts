@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { HoldShape } from './hold-fit.ts'
+import { FRONT, HoldShape } from './hold-fit.ts'
 import type { OutfitId } from './outfits.ts'
 import { halfHipTurn, SIDES, sideSign, type Rig } from './rig.ts'
 
@@ -28,6 +28,11 @@ export const seatCuts: Partial<Record<OutfitId, Cut>> = {
 // Two curves, sampled with the four influences already available to skinning.
 // This also works for shadow meshes and picking, without a CPU pass over vertices per frame.
 const STEPS = 8
+/** How far the front of the hip stands out, in metres. */
+const FRONT_DEPTH = 0.105
+/** Stretched cloth spans a bent hip in one curve from the waistband to the thigh, and cuts the corner by a share. It does as long as the
+ * thigh points down, which these cosines of its angle say. Above that, in a deep squat or a split, the cloth folds between thigh and stomach. */
+const SPAN = { cuts: 0.25, all: 0.32, none: -0.16 }
 const smooth = T.MathUtils.smoothstep
 type Attribute = T.BufferAttribute | T.InterleavedBufferAttribute
 
@@ -48,9 +53,25 @@ function overlap(joints: Attribute, weights: Attribute, i: number, target: numbe
   weights.setComponent(i, slot, remaining / 255)
 }
 
+/** The bones from the hips to one thigh. Those for its front also fill it out, and agree with the others where it `starts`. */
+type Rails = { back: number[]; front: number[] }
+
+/** How far a point has gone over from the hips to the thigh, in steps along the bones between them. */
+function rowAt({ waist, leg }: Cut, x: number, y: number, z: number): number {
+  // Carry the centre seam closer to the pelvis. Slow down the turn at the
+  // front of the fold, where the rising leg would pinch the panel shut.
+  const front = smooth(-z, 0.005, 0.090), centre = 1 - smooth(Math.abs(x), 0, 0.085)
+  const t = (waist - y) / (waist - leg)
+  const bend = t + t * (1 - t) * ((0.18 - 0.90 * front) * (2 * t - 1) + 0.51 * front - 0.28 * centre)
+  // Ease into the thigh tangentially. A hard stop here puts a dent above the
+  // knee on Tightrope and 50-50. Keep the outside free to fold on high kicks.
+  const quad = smooth(-z, -0.030, 0.086) * (1 - smooth(Math.abs(x), 0.093, 0.150))
+  return STEPS * T.MathUtils.lerp(bend, 1, quad * (1 - smooth(y, 0.880, 1.040)))
+}
+
 /** Use one field across the skin, cloth, seams, pockets and trim. Don't pull in
  * hands, hanging panels, or any other independently animated attachments. */
-function bind(geometry: T.BufferGeometry, cut: Cut, chain: number[], left: number[], right: number[]): void {
+function bind(geometry: T.BufferGeometry, cut: Cut, chain: number[], left: Rails, right: Rails): void {
   const { position, skinIndex: joints, skinWeight: weights } = geometry.attributes
   const { waist, leg, spread } = cut
   vertices: for (let i = 0; i < position.count; i++) {
@@ -58,44 +79,36 @@ function bind(geometry: T.BufferGeometry, cut: Cut, chain: number[], left: numbe
     if (y <= leg - 0.080 || y >= waist + 0.090) continue
     const x = position.getX(i), z = position.getZ(i)
     if (Math.abs(x) > 0.220 || Math.abs(z) > 0.200) continue
-    let l = 0, r = 0
+    let ownLeft = 0, ownRight = 0
     for (let k = 0; k < 4; k++) {
       const w = weights.getComponent(i, k)
       if (!w) continue
       switch (chain[joints.getComponent(i, k)]) {
-        case -1: l += w; break
-        case 1: r += w; break
+        case -1: ownLeft += w; break
+        case 1: ownRight += w; break
         case 0: break
         default: continue vertices
       }
     }
     if (y >= waist) {
-      overlap(joints, weights, i, left[0], smooth(y, waist, waist + 0.090))
+      overlap(joints, weights, i, left.back[0], smooth(y, waist, waist + 0.090))
       continue
     }
     // The inner edges of loose trouser legs can cross the centre line even at rest.
-    const own = l + r ? r / (l + r) : Number(x > 0)
+    const own = ownLeft + ownRight ? ownRight / (ownLeft + ownRight) : Number(x > 0)
     if (y <= leg) {
-      overlap(joints, weights, i, own > 0.5 ? right[STEPS] : left[STEPS], smooth(leg - y, 0, 0.080))
+      overlap(joints, weights, i, (own > 0.5 ? right : left).back[STEPS], smooth(leg - y, 0, 0.080))
       continue
     }
     // Finish sharing the load before the legs meet at the bottom of the seat.
     const side = T.MathUtils.lerp(own, smooth(x, -spread, spread), smooth(y, 0.865, 0.925))
-    // Carry the centre seam closer to the pelvis. Slow down the turn at the
-    // front of the fold, where the rising leg would pinch the panel shut.
-    const front = smooth(-z, 0.005, 0.090), centre = 1 - smooth(Math.abs(x), 0, 0.085)
-    const t = (waist - y) / (waist - leg)
-    const bend = t + t * (1 - t) * ((0.18 - 1.82 * front) * (2 * t - 1) + 0.51 * front - 0.28 * centre)
-    // Ease into the thigh tangentially. A hard stop here puts a dent above the
-    // knee on Tightrope and 50-50. Keep the outside free to fold on high kicks.
-    const quad = smooth(-z, -0.030, 0.086) * (1 - smooth(Math.abs(x), 0.093, 0.150))
-    const row = STEPS * T.MathUtils.lerp(bend, 1, quad * (1 - smooth(y, 0.845, 0.996)))
-    const a = Math.min(STEPS - 1, Math.floor(row)), b = a + 1, mix = row - a
+    const row = rowAt(cut, x, y, z), a = Math.min(STEPS - 1, Math.floor(row)), b = a + 1, mix = row - a
     // The exported weights are normalized bytes. Split integer totals so every
     // copy of a seam gets exactly unit weight after quantization.
     const rw = Math.round(255 * side), lw = 255 - rw
     const rb = Math.round(rw * mix), lb = Math.round(lw * mix)
-    joints.setXYZW(i, left[a], left[b], right[a], right[b])
+    const part = z < FRONT.starts ? 'front' : 'back', l = left[part], r = right[part]
+    joints.setXYZW(i, l[a], l[b], r[a], r[b])
     weights.setXYZW(i, (lw - lb) / 255, lb / 255, (rw - rb) / 255, rb / 255)
   }
 }
@@ -109,11 +122,29 @@ export class SeatFit {
   private readonly relative = new T.Quaternion()
   private readonly origin = new T.Vector3()
   private readonly legs = SIDES.map(side => ({
-    name: `thigh${side}`, sign: sideSign(side), turn: new T.Matrix4(), half: new T.Matrix4(), bones: [] as T.Bone[],
+    name: `thigh${side}`, sign: sideSign(side), turn: new T.Matrix4(), half: new T.Matrix4(), bones: [] as T.Bone[], front: [] as T.Bone[],
   }))
+
+  /** Heights at the front of the thigh where each bone holds the cloth alone. */
+  private readonly heights: number[]
+  private readonly waist = new T.Vector3()
+  private readonly thigh = new T.Vector3()
+  private readonly corner = new T.Vector3()
+  private readonly held = new T.Vector3()
+  private readonly spot = new T.Vector3()
+  private readonly along = new T.Vector3()
 
   constructor(scene: T.Object3D, cut: Cut, keys: Float32Array) {
     this.cut = cut
+    this.heights = Array.from({ length: STEPS + 1 }, (_, row) => {
+      let low = cut.leg, high = cut.waist
+      for (let i = 0; i < 20; i++) {
+        const middle = (low + high) / 2
+        if (rowAt(cut, FRONT.leg, middle, -FRONT_DEPTH) > Math.min(row, STEPS - 0.02)) low = middle
+        else high = middle
+      }
+      return (low + high) / 2
+    })
     this.keys = keys
     const { skeleton } = scene.getObjectByName('cloth') as T.SkinnedMesh
     const { bones, boneInverses } = skeleton
@@ -127,19 +158,22 @@ export class SeatFit {
     // Siblings of the hips, not descendants: replay still records just the
     // actual rig. Each support matrix maps a rest point into skater space.
     const rails = this.legs.map(leg => {
-      const rail = [hips]
-      for (let j = 1; j < STEPS; j++) {
-        const bone = new T.Bone()
-        bone.name = `${leg.name}Seat${j}`
-        bone.matrixAutoUpdate = false
-        bones[hips].parent!.add(bone)
-        rail.push(bones.length)
-        bones.push(bone)
-        boneInverses.push(new T.Matrix4())
-        leg.bones.push(bone)
+      const thigh = bones.findIndex(bone => bone.name === leg.name)
+      const line = (part: string, own: T.Bone[]): number[] => {
+        const slots = [hips]
+        for (let j = 1; j < STEPS; j++) {
+          const bone = new T.Bone()
+          bone.name = `${leg.name}${part}${j}`
+          bone.matrixAutoUpdate = false
+          bones[hips].parent!.add(bone)
+          slots.push(bones.length)
+          bones.push(bone)
+          boneInverses.push(new T.Matrix4())
+          own.push(bone)
+        }
+        return [...slots, thigh]
       }
-      rail.push(bones.findIndex(bone => bone.name === leg.name))
-      return rail
+      return { back: line('Seat', leg.bones), front: line('Front', leg.front) }
     })
     skeleton.init()
     for (const part of ['cloth', 'limbs', 'gear', 'shell']) {
@@ -164,10 +198,19 @@ export class SeatFit {
     shape.sample(this.keys)
     const h = shape.handles
     for (let i = 0; i < legs.length; i++) {
-      const { name, sign, turn, half, bones } = legs[i]
+      const { name, sign, turn, half, bones, front } = legs[i]
       const pivot = rig.rest(name), a = turn.elements, b = half.elements, k = 6 * i
       const arc = cut.arc - 0.12 * smooth(1 - a[5], 0.85, 1.55)
       const spread = 0.003 * Math.abs(a[4])
+      const forward = Math.max(0, b[6]), down = a[5], full = FRONT.fill * forward ** 2 * (1 - FRONT.folded * smooth((1 - down) / 2, FRONT.from, FRONT.to))
+      // Her front and the raised thigh meet at an angle. The cloth leaves one and arrives on the other along it, and rounds the corner.
+      const { waist, thigh, corner, held, spot, along, heights } = this, x = sign * FRONT.leg, [top, bottom] = [heights[0], heights[STEPS]]
+      const spans = smooth(forward, 0, 0.15) * smooth(down, SPAN.none, SPAN.all), rise = (FRONT_DEPTH + pivot.z) * forward / Math.max(b[5], 0.5)
+      const meets = Math.min(pivot.y + rise, top), onThigh = Math.max(2 * pivot.y - meets, bottom)
+      waist.set(x, top, -FRONT_DEPTH)
+      thigh.set(x, bottom, -FRONT_DEPTH).sub(pivot).applyMatrix4(turn).add(pivot)
+      corner.set(x, onThigh, -FRONT_DEPTH).sub(pivot).applyMatrix4(turn).add(pivot).add(spot.set(x, meets, -FRONT_DEPTH)).multiplyScalar(0.5)
+      corner.lerp(spot.addVectors(waist, thigh).multiplyScalar(0.5), SPAN.cuts)
       for (let j = 0; j < bones.length; j++) {
         const bone = bones[j], matrix = bone.matrix, m = matrix.elements
         const t = (j + 1) / STEPS, bend = 4 * t * (1 - t), bow = arc * bend
@@ -185,8 +228,24 @@ export class SeatFit {
         // Lift the front of the thigh, not the entire band, on low grinds.
         m[9] -= lift / 0.17
         m[10] += 0.32 * lift / 0.17
+        const ahead = front[j], f = ahead.matrix.copy(matrix).elements
+        // The shortest way out to the curve for the point that this bone holds alone. Along the curve it stays where the bone takes it.
+        held.set(x, heights[j + 1], -FRONT_DEPTH).applyMatrix4(matrix)
+        let u = (top - heights[j + 1]) / (top - bottom)
+        for (let step = 0; step < 4; step++) {
+          const v = 1 - u
+          spot.copy(waist).multiplyScalar(v * v).addScaledVector(corner, 2 * u * v).addScaledVector(thigh, u * u).sub(held)
+          along.copy(corner).multiplyScalar(2 * (v - u)).addScaledVector(waist, -2 * v).addScaledVector(thigh, 2 * u)
+          u = T.MathUtils.clamp(u - spot.dot(along) / along.lengthSq(), 0, 1)
+        }
+        for (let r = 0; r < 3; r++) {
+          const out = T.MathUtils.lerp(-b[8 + r] * full * bend, spot.getComponent(r) / (FRONT.starts + FRONT_DEPTH), spans)
+          f[8 + r] -= out
+          f[12 + r] += out * FRONT.starts
+        }
         matrix.premultiply(pelvis)
-        bone.matrixWorldNeedsUpdate = true
+        ahead.matrix.premultiply(pelvis)
+        bone.matrixWorldNeedsUpdate = ahead.matrixWorldNeedsUpdate = true
       }
     }
   }

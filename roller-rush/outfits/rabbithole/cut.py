@@ -1,5 +1,7 @@
 import bpy
 import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 import garments as tailor
 import parts
@@ -11,6 +13,15 @@ from outfits.shared.grease import shop_braid
 from outfits.shared.suits import sweetheart
 from outfits.shared.uniform import covered_briefs
 from outfits.shared.velvet import FRONT, cuffs, hip_frill, lined_top, transparent
+from sew import follow
+
+# How far the shrug goes on under the upper edge of the top.
+TUCKED = 0.009
+
+
+def below_edge(co: np.ndarray) -> np.ndarray:
+    """How far down from the upper edge of the top."""
+    return sweetheart(co) - 0.011 - 0.030 * (1 - rig.smoothstep(0.02, -0.055, co[:, 1]))
 
 
 def heart_line(co: np.ndarray) -> np.ndarray:
@@ -18,14 +29,39 @@ def heart_line(co: np.ndarray) -> np.ndarray:
     front = rig.smoothstep(0.02, -0.055, y)
     arch = np.abs(np.abs(x) - 0.057)
     lower = 1.140 + 0.035 * rig.smoothstep(0.01, 0.059, arch) * front
-    high = sweetheart(co) - 0.011 - 0.030 * (1 - front)
-    return np.minimum(high, z - lower)
+    return np.minimum(below_edge(co), z - lower)
 
 
 def bolero(co: np.ndarray) -> np.ndarray:
     x, y, z = co.T
-    shoulder = np.maximum(z - 1.197 - 0.091 * rig.smoothstep(0.083, 0.035, np.abs(x)), np.abs(x) - 0.121)
-    return np.minimum(tailor.sleeve_end(co, 0.845), shoulder)
+    # It ends just under the edge of the top, and only the sleeves go on below that. Her hips are as wide as the armholes.
+    keyhole = z - 1.197 - 0.091 * rig.smoothstep(0.083, 0.035, np.abs(x))
+    return np.minimum(tailor.sleeve_end(co, 0.845), np.maximum(np.minimum(keyhole, TUCKED - below_edge(co)), -tailor.armhole(co)))
+
+
+def skin_gap(points: np.ndarray, skin: BVHTree) -> np.ndarray:
+    return np.array([skin.find_nearest(Vector(p))[3] for p in points])
+
+
+def shrug_under(top: bpy.types.Object, collar: bpy.types.Object) -> bpy.types.Object:
+    """Sheer from the neck to the cuffs. The edges of the top and of the collar lie over its own."""
+    # So thin a cloth bends like the skin, or that would come through at her shoulders when she lifts her arms.
+    shrug = tailor.fitted('bolero', 'coat', (*tailor.TORSO, *tailor.ARMS), [], 0.0056, opening=bolero, frames=0, evens=0)
+    cups, skin = parts.surface_tree(top), parts.surface_tree(bpy.data.objects['body'])
+    p, ring = rig.positions(shrug.data), rig.positions(collar.data)
+    under_top = rig.smoothstep(-0.008, -0.001, below_edge(p)) * rig.smoothstep(-0.008, -0.002, tailor.armhole(p))
+    for i in np.nonzero(under_top)[0]:
+        hit, normal, _, _ = cups.find_nearest(Vector(p[i]))
+        p[i] -= np.array(normal) * max((Vector(p[i]) - hit).dot(normal) + 0.0018, 0) * under_top[i]
+    covered = rig.smoothstep(0.012, 0.005, np.array([np.linalg.norm(ring - at, axis=1).min() for at in p]))
+    for i in np.nonzero(covered)[0]:
+        hit, normal, _, _ = skin.find_nearest(Vector(p[i]))
+        p[i] -= np.array(normal) * max((Vector(p[i]) - hit).dot(normal) - 0.0028, 0) * covered[i]
+    rig.place(shrug.data, p)
+    # Raised arms pull on the top and lift the shrug at the shoulders. What lies together has to move together.
+    follow(shrug, top, under_top)
+    follow(collar, shrug, rig.smoothstep(0.022, 0.0, skin_gap(ring, skin)))
+    return shrug
 
 
 def satin_ears() -> tuple[list[bpy.types.Object], tailor.Bones]:
@@ -58,9 +94,9 @@ def lace_waist() -> list[bpy.types.Object]:
 def build() -> Clothes:
     without_jacket_and_shorts()
     top, *binding = lined_top(heart_line, ties=False)
-    shrug = tailor.fitted('bolero', 'coat', (*tailor.TORSO, *tailor.ARMS), [], 0.0056, opening=bolero, frames=0)
+    collar, tie = dress_collar(0.55), bow_tie()
+    shrug = shrug_under(top, collar)
     trim = cuffs(shrug, 'collar', 0.079)
-    collar, tie = dress_collar(), bow_tie()
     parts.label(tie, 'ribbon')
     for edge in binding:
         parts.label(edge, 'suit')

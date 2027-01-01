@@ -4,6 +4,10 @@ import type { Rig } from './rig.ts'
 // art/skater/holds.py: two hip-relative thigh matrices, six handles per side,
 // six points across the return of the briefs, then the left and right thigh lifts.
 const FEATURES = 18, SHAPE = 30, HANDLES = SHAPE + 2, STRIDE = FEATURES + HANDLES
+/** Cloth and skin that turn half as far as a raised thigh sink in behind both the hip and the thigh. In front they move out again, by a
+ * share of their distance to a plane through the leg, and less where the thigh already lies against her stomach. The plane `starts` a little
+ * ahead of the middle of the thigh, in metres. `tilt` turns it, so that the outside of the thigh fills out more than the centre seam. */
+export const FRONT = { fill: 0.70, folded: 0.6, from: 0.30, to: 0.75, starts: -0.012, tilt: 0.35, leg: 0.080 }
 const JOINTS = ['hips', 'thighL', 'thighR', 'briefL', 'briefR']
 type Surface = 'shorts' | 'briefs' | 'inset'
 
@@ -218,6 +222,16 @@ const cage = /* glsl */`
     mat4 thigh = (1.0 - side) * uJoints[1] + side * uJoints[2];
     mat4 carry = uJoints[0] * (1.0 - leg - pivot) + thigh * leg + hinge * pivot;
     vec3 result = (carry * vec4(p, 1.0)).xyz;
+    float raised = squareFit(max(0.0, dot(uJoints[0][2].xyz, hinge[1].xyz)));
+    float full = ${FRONT.fill.toFixed(3)} * raised * (1.0 - ${FRONT.folded.toFixed(3)} * smoothstep(${FRONT.from.toFixed(3)}, ${FRONT.to.toFixed(3)}, raised));
+    float ahead = max(0.0, ${FRONT.starts.toFixed(4)} - p.z + ${FRONT.tilt.toFixed(3)} * (x - ${FRONT.leg.toFixed(3)}));
+    // Belts and the hems of suits lie close to the top.
+    #ifdef HOLD_SHORTS
+      ahead *= 1.0 - smoothstep(1.020, 1.060, p.y);
+    #else
+      ahead *= 1.0 - smoothstep(1.050, 1.085, p.y);
+    #endif
+    result -= hinge[2].xyz * (full * 4.0 * t * (1.0 - t) * ahead);
     float upper = back * exp(-squareFit((x - 0.071) / 0.077) - squareFit((p.y - 1.017) / 0.061));
     float lower = back * exp(-squareFit((x - 0.077) / 0.074) - squareFit((p.y - 0.961) / 0.033));
     float edge = 0.0, ease = 0.0;

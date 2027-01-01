@@ -4,6 +4,7 @@ import type { Outfit } from './outfits.ts'
 import { Underlayer, type Inset } from './underlayer.ts'
 import { roundSeat } from './skirt-fit.ts'
 import { HoldFit, loadHolds, readFit } from './hold-fit.ts'
+import { layOnThighs, MOST } from './thigh-fit.ts'
 
 // The fitted surface has a common set of points across outfits. Each panel point and
 // its binding share a correction, even where UV seams split them into several vertices.
@@ -195,6 +196,7 @@ export class HipFit {
       }
       mesh.geometry.setAttribute('fitIndex', new T.BufferAttribute(indices, 1))
     }
+    layOnThighs(scene.getObjectByName('cloth') as T.SkinnedMesh, underlayer.bare)
     // Skip points discarded by phone simplification.
     const active = (length: number, first: number) => Uint16Array.from({ length }, (_, i) => i).filter(i => used[first + i])
     this.panel = active(data.panel, 1)
@@ -219,7 +221,19 @@ export class HipFit {
         .replace('#include <skinning_vertex>', '#include <skinning_vertex>\nif (fitIndex > 0.0) transformed += correction(0);')
     }
     if (surface !== 'briefs' && this.underlayer.thighEnd !== undefined) this.recede(material, surface)
+    if (surface === 'briefs') this.lay(material)
     if (surface !== 'limbs') this.holds.shade(material, surface)
+  }
+
+  /** What she wears on her thighs makes room for the skin of the low cuts. */
+  private lay(material: T.Material): void {
+    const compile = material.onBeforeCompile, key = material.customProgramCacheKey(), { underlayer } = this
+    material.customProgramCacheKey = () => `${key}-laid`
+    material.onBeforeCompile = (shader, renderer) => {
+      compile.call(material, shader, renderer)
+      shader.uniforms.uLaid = { get value() { return underlayer.clothing === 'shorts' ? 0 : MOST } }
+      shader.vertexShader = 'attribute vec4 lying; uniform float uLaid;\n' + shader.vertexShader.replace('#include <skinning_vertex>', 'transformed += uLaid * lying.xyz;\n#include <skinning_vertex>')
+    }
   }
 
   /** A lifted thigh comes up through the top of the skirt beside her waist. Light shorts would show there, so they and
