@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { halfHipTurn, SIDES, sideSign, type Rig } from './rig.ts'
 import { DECK_LENGTH, DECK_WIDTH } from './skateboard.ts'
-import { legRoom, placeSleeves, sleeves } from './skirt-fit.ts'
+import { legRoom, placeSleeves, seatRoom, sleeves } from './skirt-fit.ts'
 
 /** Seconds of the longest substep. In slow motion they are shorter than that, or hair would hang still and jump. */
 const SUBSTEP = 1 / 120
@@ -122,7 +122,7 @@ const THIGHS: readonly Obstacle[] = SIDES.map(side => ({
 const LEGS: readonly Obstacle[] = SIDES.flatMap(side => {
   const sign = sideSign(side), calf = new T.Vector3(0.007 * sign, -0.159, 0.028)
   return [
-    { joint: 'hips', offset: new T.Vector3(0.07 * sign, -0.03, 0.002), radius: 0.078, slim: 0.065 },
+    { joint: 'hips', offset: new T.Vector3(0.07 * sign, -0.03, 0.002), radius: 0.090, slim: 0.065 },
     { joint: `thigh${side}`, offset: new T.Vector3(0.006 * sign, -0.18, -0.018), to: new T.Vector3(0.003 * sign, -0.381, -0.012), radius: 0.092, slim: 0.072 },
     { joint: `shin${side}`, offset: new T.Vector3(0, 0, -0.004), to: calf, radius: 0.077 },
     { joint: `shin${side}`, offset: calf, to: new T.Vector3(0.008 * sign, -0.422, 0.022), radius: 0.077 },
@@ -410,8 +410,8 @@ export class Strands {
       const { side, thigh, elbow } = support
       thigh.copy(DOWN).applyQuaternion(rig.turn(`thigh${side}`)).applyQuaternion(upright)
       support.angle = DOWN.angleTo(thigh)
-      const room = legRoom(support.angle)
-      for (const leg of legs) if (leg.slim && Math.sign(leg.offset.x) === support.sign) leg.radius = T.MathUtils.lerp(leg.slim, leg.full, room)
+      const room = legRoom(support.angle), seat = seatRoom(support.angle)
+      for (const leg of legs) if (leg.slim && Math.sign(leg.offset.x) === support.sign) leg.radius = T.MathUtils.lerp(leg.slim, leg.full, leg.joint === 'hips' ? seat : room)
       // A knee pointing straight up has no preferred side.
       thigh.setY(0).divideScalar(Math.max(thigh.length(), 0.25))
       elbow.subVectors(rig.position(`fore${side}`), rig.position('hips')).applyQuaternion(upright)

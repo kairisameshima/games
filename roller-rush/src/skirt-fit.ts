@@ -371,6 +371,11 @@ export function legRoom(angle: number): number {
   return T.MathUtils.smoothstep(angle, 0.2, 0.8)
 }
 
+/** The same for the seat, which only fills out once the thigh is well up. */
+export function seatRoom(angle: number): number {
+  return T.MathUtils.smoothstep(angle, 0.6, 1.3)
+}
+
 export class SkirtFit {
   private readonly parts = sleeves()
   private readonly legs = SIDES.map(side => ({
