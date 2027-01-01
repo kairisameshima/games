@@ -105,8 +105,7 @@ test('a pleat crossing a returning shin folds toward the waist without sliding a
     body.solve(side === 'L' ? pose : mirror(pose), 0, 0)
     const waist = rig.position('hips'), knee = rig.position(`shin${side}`), ankle = rig.position(`foot${side}`)
     const up = new Vector3(0, 1, 0).applyQuaternion(rig.turn('hips'))
-    const back = new Vector3(0, 0, 1).applyQuaternion(rig.turn('hips'))
-    support.place(waist, up, back, rig.position(`thigh${side}`), knee, ankle)
+    support.place(waist, up, rig.position(`thigh${side}`), knee, ankle)
     const { shin, across } = support
     const fold = new Vector3(shin.x, shin.y, shin.z)
     const centre = knee.clone().lerp(ankle, 0.3)
@@ -117,22 +116,6 @@ test('a pleat crossing a returning shin folds toward the waist without sliding a
       const end = centre.clone().addScaledVector(fold, width)
       assert.ok(Math.abs(end.sub(knee).dot(across) - 0.3) < 0.001, `${name}: fold slipped along ${side} shin`)
     }
-  }
-})
-
-test('the trailing hem rides over either folding knee before the thigh lifts into Scorpion', () => {
-  const rig = skeleton('idol'), body = new Body(rig), support = new LegSupport()
-  const scorpion = STYLES.air.find(style => style.name === 'scorpion')!
-  for (const side of SIDES) for (const progress of [0.7, 0.74]) {
-    const entry = mix(REACH, scorpion.pose, progress)
-    body.solve(side === 'L' ? entry : mirror(entry), 0, 0)
-    const up = new Vector3(0, 1, 0).applyQuaternion(rig.turn('hips'))
-    const back = new Vector3(0, 0, 1).applyQuaternion(rig.turn('hips'))
-    const hip = rig.position(`thigh${side}`), knee = rig.position(`shin${side}`)
-    support.place(rig.position('hips'), up, back, hip, knee, rig.position(`foot${side}`))
-    const { train } = support
-    const carry = new Vector3(train.x, train.y, train.z).multiplyScalar(train.w)
-    assert.ok(carry.dot(back) > 0.5 && carry.dot(up) > 0.5, `${side} hem would fold under the knee`)
   }
 })
 
