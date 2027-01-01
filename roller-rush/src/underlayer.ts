@@ -181,6 +181,8 @@ export class Underlayer {
   readonly skin: T.Data3DTexture
   /** The skin of the low cuts, as it was modelled. */
   readonly bare: T.BufferGeometry
+  /** Where stockings cover that skin, by point, 255 for all of it. */
+  stockings?: Uint8Array
   private readonly bindInset: () => BoundInset
   private inset?: BoundInset
   private panel!: { geometry: T.BufferGeometry; active: Detail; original: Counts; hidden: Counts }
@@ -211,6 +213,7 @@ export class Underlayer {
       const { material, select } = inset(skin)
       const mesh = bind(source.inset, cloth, 'inset', material)
       roundSeat(mesh.geometry, 'fitted')
+      mesh.geometry.setAttribute('stocking', new T.BufferAttribute(this.stockings!, 1, true))
       return { mesh, select }
     }
   }

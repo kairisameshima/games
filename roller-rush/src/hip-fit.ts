@@ -137,8 +137,8 @@ const SKIRT_LEAD = 0.06, SHORTS_LEAD = 0.012
 /** Metres by which a skirt wins over her seat. */
 const SEAT_LEAD = 0.012
 
-/** Metres by which shorts and low cuts win over her belly and sides above them. */
-const WAIST_LEAD = 0.040
+/** Metres by which shorts and low cuts win over her belly and sides above them, and stockings over the thigh that the low cuts bring. */
+const WAIST_LEAD = 0.040, STOCKING_LEAD = 0.022
 
 /** In a deep bend or in the wind a skirt sinks a few millimetres into her seat, between two of the chains that it hangs on. */
 function coverSeat(material: T.Material): void {
@@ -155,6 +155,16 @@ function behindWaist(material: T.Material): void {
   addRecession(material, {
     name: 'waist',
     metres: `${WAIST_LEAD.toFixed(4)} * smoothstep(1.02, 1.05, position.y) * (1.0 - smoothstep(1.14, 1.19, position.y)) * step(abs(position.x), 0.20)`,
+  })
+}
+
+/** The front of a raised thigh fills out further than stockings on it do. Behind, her seat is so thin in some poses that the front of the
+ * briefs would win over it. */
+function coverThigh(material: T.Material): void {
+  addRecession(material, {
+    name: 'stocking',
+    pars: 'attribute float stocking;',
+    metres: `${STOCKING_LEAD.toFixed(4)} * stocking * (1.0 - smoothstep(-0.020, 0.020, position.z)) * (1.0 - smoothstep(0.878, 0.908, position.y))`,
   })
 }
 
@@ -182,6 +192,7 @@ export class HipFit {
       const fitted = inset(skin)
       holds.shade(fitted.material, 'inset')
       if (hasSkirt(scene)) coverSeat(fitted.material)
+      coverThigh(fitted.material)
       return fitted
     })])
     return new HipFit(data, scene, underlayer, holds)
@@ -222,7 +233,7 @@ export class HipFit {
       }
       mesh.geometry.setAttribute('fitIndex', new T.BufferAttribute(indices, 1))
     }
-    layOnThighs(scene.getObjectByName('cloth') as T.SkinnedMesh, underlayer.bare)
+    underlayer.stockings = layOnThighs(scene.getObjectByName('cloth') as T.SkinnedMesh, underlayer.bare)
     // Skip points discarded by phone simplification.
     const active = (length: number, first: number) => Uint16Array.from({ length }, (_, i) => i).filter(i => used[first + i])
     this.panel = active(data.panel, 1)
