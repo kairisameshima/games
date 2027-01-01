@@ -209,9 +209,9 @@ test('both hands are on the ankles in a toe touch', () => {
 
 test('the hand holds on to the skates for as long as she shows the method', () => {
   const body = new Body(skeleton()), { rig } = body, { act } = STYLES.air.find(s => s.name === 'method')!
-  for (let t = 0.3; t <= 0.6; t += 0.02) {
+  for (let t = 0.32; t <= 0.64; t += 0.02) {
     body.solve(act!(t), 0, 0)
-    const heel = new Line3(rig.position('footL'), rig.position('shinL').clone().lerp(rig.position('footL'), 0.78)), palm = rig.position('middleR')
+    const heel = new Line3(rig.position('footR'), rig.position('shinR').clone().lerp(rig.position('footR'), 0.78)), palm = rig.position('middleR')
     const gap = heel.closestPointToPoint(palm, true, new Vector3()).distanceTo(palm)
     assert.ok(gap > 0.06 && gap < 0.09, `the palm is ${Math.round(gap * 1000)} mm from the middle of the boot at ${t.toFixed(2)}`)
   }

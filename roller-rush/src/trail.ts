@@ -65,7 +65,8 @@ void main() {
   color = mix(color, vec3(1.0), 0.32 * smoothstep(0.78, 1.0, across) * fade * clamp(uBrightness - 1.0, 0.0, 1.0));
   // After dark every light looks stronger, so the extra brightness hardly counts there.
   color *= mix(1.3 * uBrightness, 3.5 * (0.88 + 0.12 * uBrightness), uDusk) * (1.0 + 1.8 * smoothstep(0.5, 1.0, across));
-  gl_FragColor = vec4(color, smoothstep(0.0, 0.75, across) * fade * fade * vNear);
+  // What her feet draw in the air must not outshine her.
+  gl_FragColor = vec4(color, smoothstep(0.0, 0.75, across) * fade * fade * vNear * (1.0 - 0.55 * vEdge.z));
 }
 `
 

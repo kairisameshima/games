@@ -441,23 +441,20 @@ const SUPERSTAR: Style = {
   }),
 }
 
-/** Bent forward with her heels drawn up behind her and her arms low, before her back snaps open. */
-const DRAWN_UP = pose({
-  hipY: 0.02, hipPitch: 26, hipYaw: 8, hipRoll: -4, spinePitch: 26, spineYaw: 8, spineRoll: 6, headPitch: -20, headYaw: 6,
-  L: { footX: 0.04, footY: 0.36, footZ: 0.46, footPitch: 66, knee: 2, swing: 44, out: 20, elbow: 46, fist: 30 },
-  R: { footX: 0.16, footY: 0.39, footZ: 0.48, footPitch: 68, knee: 4, swing: 20, out: 26, elbow: 40, fist: 40 },
-})
-/** A method: back arched, both skates kicked up to one side behind her and held there by the heel, the other arm far out on the other side. From behind she is one long bow. The arm and the skates are solved like those of the grabs on the board. */
+/** A method: back arched into a bow that is open to one side, both skates kicked up and out there, the arm on that side stretched to them like the string, and the other one thrown up. The arm and the skates are solved like those of the grabs on the board. */
 const TWEAKED = pose({
-  hipY: 0.04, hipPitch: -2, hipYaw: -24, hipRoll: 21, spinePitch: -30, spineYaw: -5, spineRoll: -15, headPitch: -6, headYaw: 34,
-  L: { footX: -0.328, footY: 1.01, footZ: 0.361, footPitch: 92, knee: -23, swing: 16, out: 166, elbow: 6, fist: 6, wrist: -14, shrug: 16 },
-  R: { footX: 0.487, footY: 1.034, footZ: 0.383, footPitch: 92, footYaw: 8, knee: 8, swing: -38, out: 43, twist: 1, elbow: 23, fist: 62 },
+  hipY: 0.04, hipPitch: -1, hipYaw: -9, hipRoll: -29, spinePitch: -40, spineYaw: 1, spineRoll: 21, headPitch: -8, headYaw: 24, headRoll: 6,
+  L: { footX: -0.273, footY: 0.488, footZ: 0.527, footPitch: 88, knee: -15, swing: 10, out: 138, elbow: 8, fist: 4, wrist: -14, shrug: 14 },
+  R: { footX: 0.558, footY: 0.856, footZ: 0.457, footPitch: 90, footYaw: 8, knee: 7, swing: -30, out: 60, twist: -24, elbow: 4, fist: 62 },
 })
-/** The same hold, with her hips turned further under her and the free arm swept back overhead. */
-const TWEAKED_FAR = pose({
-  hipPitch: -10, hipYaw: -36, hipRoll: 19, headPitch: -12, headYaw: 20,
-  L: { footX: -0.319, footY: 0.998, footZ: 0.395, knee: -30, swing: -14, out: 172, wrist: -26 }, R: { footX: 0.465, footY: 1.013, footZ: 0.425, knee: 2 },
+/** Leaning over to the side of the grab with both arms swung the other way around. Her skates are already on their way up. */
+const SWAYED = pose({
+  hipY: 0.02, hipPitch: 10, hipYaw: 10, hipRoll: 16, spinePitch: 8, spineYaw: 10, spineRoll: -30, headPitch: -12, headYaw: -6, headRoll: -6,
+  L: { swing: 20, out: 52, elbow: 30, fist: 20 },
+  R: { swing: -20, out: 94, twist: -16, elbow: 10, fist: 14, shrug: 8 },
 }, TWEAKED)
+/** The same hold, a little wider still, with the free arm swept back. */
+const TWEAKED_FAR = pose({ L: { swing: -16, out: 150, wrist: -26 } }, TWEAKED)
 
 /** Each list comes round before anything in it repeats, but tricks wait until there is room for them. Those for a slide stay as low as the slide itself, because of the signs. Those for the wall have it to her right, and those for the rail look down it to her left. */
 export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
@@ -481,7 +478,7 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
       hipY: 0.043, hipZ: -0.024, hipPitch: 0, spinePitch: 43, headPitch: 6,
       both: { footX: 0.086, footY: 0.585, footZ: -0.094, footPitch: 19, footYaw: 1, knee: 2, swing: 59, out: 55, elbow: 75, twist: 53, shrug: 5, palm: 19, wrist: 36, fist: 50 },
     }) },
-    { name: 'method', pose: TWEAKED, act: acted([0.09, DRAWN_UP], [0.3, TWEAKED], [0.6, TWEAKED_FAR]) },
+    { name: 'method', pose: TWEAKED, legs: 0.42, act: acted([0.09, SWAYED], [0.31, TWEAKED], [0.64, TWEAKED_FAR]) },
     { name: 'webster', trick: 'webster', pose: SPLIT },
     SUPERSTAR,
     // Ankles crossed, arms straight out.

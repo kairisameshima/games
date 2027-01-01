@@ -4,11 +4,11 @@ import type { Stage } from './run.ts'
 
 // What she shows on foot for a well-timed tap. To add a trick, add it to the list for where she does it.
 
-/** Leaning away from it, one leg driven straight out ahead and to the side with the fist above it, the other leg tucked below her. */
+/** Leaning away from it, one leg driven straight out ahead and to the side. Nothing else reaches out there: that fist is at her chin, the other elbow is drawn back, and the other leg is tucked below her. */
 export const FLYING_KICK = pose({
-  hipY: 0.03, hipPitch: -14, hipYaw: 14, hipRoll: 30, spinePitch: 2, spineYaw: -14, spineRoll: -2, headPitch: 2, headYaw: -18, headRoll: -14,
-  L: { footX: 0, footY: 0.52, footZ: 0.22, footPitch: 58, knee: 30, swing: -34, out: 62, twist: 20, elbow: 118, fist: 100 },
-  R: { footX: 0.7, footY: 1.04, footZ: -0.5, footPitch: -24, footYaw: 44, knee: 24, swing: 6, out: 100, elbow: 6, fist: 100, shrug: 6 },
+  hipY: 0.03, hipPitch: -14, hipYaw: 14, hipRoll: 30, spinePitch: 2, spineYaw: -6, spineRoll: 4, headPitch: 2, headYaw: -22, headRoll: -14,
+  L: { footX: 0, footY: 0.52, footZ: 0.22, footPitch: 58, knee: 30, swing: -58, out: 44, twist: 10, elbow: 84, fist: 100, shrug: 4 },
+  R: { footX: 0.7, footY: 1.0, footZ: -0.5, footPitch: -24, footYaw: 44, knee: 24, swing: 40, out: 26, twist: 30, elbow: 132, fist: 100, shrug: 6 },
 })
 /** The knee at her chest and the fist at her ribs, before both shoot out and after they are drawn back. */
 const CHAMBERED = pose({
@@ -16,10 +16,10 @@ const CHAMBERED = pose({
   L: { footX: 0.06, footY: 0.24, footZ: 0.4, footPitch: 62, knee: 6, swing: 62, out: 16, elbow: 84, fist: 90 },
   R: { footX: 0.14, footY: 0.64, footZ: -0.2, footPitch: 12, footYaw: 10, knee: 20, swing: -34, out: 30, elbow: 108, fist: 100 },
 })
-/** Leaning further back behind the kick. */
+/** The kick still climbs while she sinks back behind it. */
 const KICKED_THROUGH = pose({
-  hipPitch: -20, hipYaw: 8, hipRoll: 36, spineYaw: -20, spineRoll: -8, headRoll: -16,
-  L: { footY: 0.5, footZ: 0.17, footPitch: 54, knee: 34, swing: -48, out: 70 }, R: { footX: 0.68, footY: 1.1, footZ: -0.53, swing: -10, out: 108 },
+  hipPitch: -22, hipYaw: 4, hipRoll: 40, spineYaw: 2, spineRoll: -4, headRoll: -18,
+  L: { footY: 0.47, footZ: 0.14, footPitch: 50, knee: 36, swing: -66, out: 54 }, R: { footX: 0.69, footY: 1.17, footZ: -0.5, footPitch: -32 },
 }, FLYING_KICK)
 const KICKING = acted([0.09, CHAMBERED], [0.26, FLYING_KICK], [0.66, KICKED_THROUGH], [0.96, CHAMBERED])
 
