@@ -129,8 +129,8 @@ async function load(): Promise<Model> {
 // Two RGBA texels per point: displacement and normal change. Index zero is stationary.
 const PER_ROW = 64
 
-/** Metres by which the skirt wins over what is below it, and the shorts over the thigh. */
-const SKIRT_LEAD = 0.045, SHORTS_LEAD = 0.012
+/** Metres by which the skirt wins over the front of what is below it, and the shorts over the thigh all around. */
+const SKIRT_LEAD = 0.06, SHORTS_LEAD = 0.012
 
 export class HipFit {
   readonly underlayer: Underlayer
@@ -220,17 +220,19 @@ export class HipFit {
   }
 
   /** A lifted thigh comes up through the top of the skirt beside her waist. Light shorts would show there, so they and
-   * the thigh count as further away than they are, and the skirt covers them. The shorts cover the thigh in the same way. */
+   * the thigh count as further away than they are, and the skirt covers them. The shorts cover the thigh in the same way.
+   * Only the front of the thigh comes up there. Behind it, the bow and the other leg are close enough to show through. */
   private recede(material: T.Material, surface: 'limbs' | 'shorts'): void {
     const compile = material.onBeforeCompile, key = material.customProgramCacheKey(), { underlayer } = this
-    const depth = surface === 'limbs' ? SKIRT_LEAD + SHORTS_LEAD : SKIRT_LEAD
+    const below = surface === 'limbs' ? SHORTS_LEAD : 0
     material.customProgramCacheKey = () => `${key}-recede-${surface}`
     material.onBeforeCompile = (shader, renderer) => {
       compile.call(material, shader, renderer)
       // The other cuts share an edge with the thigh, so nothing may move then.
-      shader.uniforms.uRecede = { get value() { return underlayer.clothing === 'shorts' ? depth : 0 } }
+      shader.uniforms.uRecede = { get value() { return underlayer.clothing === 'shorts' ? 1 : 0 } }
       shader.vertexShader = 'uniform float uRecede;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-        float receding = uRecede * smoothstep(0.76, 0.84, position.y) * (1.0 - smoothstep(1.12, 1.16, position.y)) * step(abs(position.x), 0.20);
+        float front = smoothstep(-0.02, 0.03, -position.z);
+        float receding = uRecede * (${below.toFixed(4)} + ${SKIRT_LEAD.toFixed(4)} * front) * smoothstep(0.76, 0.84, position.y) * (1.0 - smoothstep(1.12, 1.16, position.y)) * step(abs(position.x), 0.20);
         vec4 further = projectionMatrix * (mvPosition - vec4(0.0, 0.0, receding, 0.0));
         gl_Position.z = further.z / further.w * gl_Position.w;`)
     }
