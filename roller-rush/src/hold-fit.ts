@@ -86,7 +86,7 @@ export class HoldFit extends HoldShape {
         shader.vertexShader = shader.vertexShader.replace('#include <skinning_vertex>', `${inlay}\n#include <skinning_vertex>`)
       }
       shader.vertexShader = `#define HOLD_${surface.toUpperCase()}\n` + cage + shader.vertexShader
-        .replace('#include <project_vertex>', `${sculpt}\n#include <project_vertex>`)
+        .replace('#include <project_vertex>', `${sculpt}\n#include <project_vertex>${surface === 'inset' ? behindPanel : ''}`)
     }
   }
 }
@@ -113,6 +113,9 @@ const cage = /* glsl */`
   #endif
 
   float squareFit(float x) { return x * x; }
+
+  /** Height of the leg opening of the briefs. */
+  float briefsOpening(float x) { return 0.938 + 0.115 * smoothstep(0.019, 0.131, x); }
 
   float sideArc(float x) {
     return smoothstep(0.072, 0.145, x) * (1.0 - smoothstep(0.162, 0.186, x));
@@ -236,8 +239,7 @@ const cage = /* glsl */`
     float lower = back * exp(-squareFit((x - 0.077) / 0.074) - squareFit((p.y - 0.961) / 0.033));
     float edge = 0.0, ease = 0.0;
     #if defined(HOLD_BRIEFS)
-      float opening = 0.938 + 0.115 * smoothstep(0.019, 0.131, x);
-      edge = exp(-squareFit((p.y - opening) / 0.019));
+      edge = exp(-squareFit((p.y - briefsOpening(x)) / 0.019));
       ease = back * exp(-squareFit((p.y - 1.014) / 0.072));
     #elif defined(HOLD_SHORTS)
       edge = 0.52 * exp(-squareFit((p.y - 0.939) / 0.038));
@@ -301,6 +303,19 @@ const inlay = /* glsl */`
     transformed += normal * (lip + 0.011 * upright * waist + lap * (1.0 - smoothstep(0.874, 0.920, position.y)));
   }
   vec3 insetRest = transformed;
+`
+
+/** Metres by which the briefs win over the skin below them. */
+const PANEL_LEAD = 0.025
+// One leg far forward and the other far back turn the seam between them both ways at once, and the blend of the two flattens everything
+// there. The skin then lies level with the briefs or in front of them, so it counts as further away wherever they cover it.
+const behindPanel = /* glsl */`
+  if (uBriefs) {
+    float inside = position.y - briefsOpening(abs(position.x));
+    float covered = smoothstep(-0.003, 0.004, inside) * (1.0 - smoothstep(1.060, 1.085, position.y));
+    vec4 further = projectionMatrix * (mvPosition - vec4(0.0, 0.0, ${PANEL_LEAD.toFixed(4)} * covered, 0.0));
+    gl_Position.z = further.z / further.w * gl_Position.w;
+  }
 `
 
 const sculpt = /* glsl */`
