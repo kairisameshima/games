@@ -273,6 +273,7 @@ const contact = /* glsl */`
   attribute float clothContact;
   attribute float clothLayer;
   uniform vec3 uFront;
+  uniform vec3 uSide;
   uniform vec2 uLegRoom; // left and right, 0 for a leg that hangs straight down
   uniform vec3 uWaist;
   uniform vec4 uSleeveStart[6]; // origin and radius
@@ -324,11 +325,14 @@ const contact = /* glsl */`
       vec4 offset = legOffset(p, hip, knee);
       // While the leg hangs the cloth may lie on it. Her thigh is flat on the outside and full in front, and behind its top is her seat.
       float ahead = dot(offset.xyz, uFront) * inversesqrt(max(dot(offset.xyz, offset.xyz), 1e-8));
-      float slim = 0.086 + 0.018 * smoothstep(0.0, 0.8, ahead) + 0.019 * smoothstep(0.0, 0.6, -ahead) * (1.0 - smoothstep(0.0, 0.22, offset.w));
+      float slim = 0.086 + 0.018 * smoothstep(0.0, 0.8, ahead) + 0.019 * smoothstep(0.6, 1.0, -ahead) * (1.0 - smoothstep(0.0, 0.22, offset.w));
       slim -= 0.026 * smoothstep(0.2, 0.75, offset.w);
       // Under her hand it lies on the shorts, all the way down.
       slim = max(slim, mix(slim, 0.098, pressed));
       float radius = mix(slim, mix(0.11, 0.096, smoothstep(0.18, 0.92, offset.w)), uLegRoom[i]);
+      // Beside the top of her thigh it is the hip that holds the cloth, and a skirt is cut to lie on that.
+      float side = abs(dot(offset.xyz, uSide)) * inversesqrt(max(dot(offset.xyz, offset.xyz), 1e-8));
+      radius *= 1.0 - 0.27 * smoothstep(0.4, 0.9, side) * (1.0 - smoothstep(0.0, 0.25, offset.w));
       radius += clothLayer;
       p = clearLeg(p, offset.xyz, radius);
     }
@@ -434,6 +438,7 @@ export class SkirtFit {
   private readonly waist = new T.Vector3()
   private readonly room = new T.Vector2()
   private readonly front = new T.Vector3()
+  private readonly side = new T.Vector3()
   private readonly leg = new T.Vector3()
   private readonly depth = new T.MeshDepthMaterial()
 
@@ -465,6 +470,7 @@ export class SkirtFit {
       compile.call(material, shader, renderer)
       shader.uniforms.uWaist = { value: this.waist }
       shader.uniforms.uFront = { value: this.front }
+      shader.uniforms.uSide = { value: this.side }
       shader.uniforms.uLegRoom = { value: this.room }
       shader.uniforms.uSleeveStart = { value: this.starts }
       shader.uniforms.uSleeveSpan = { value: this.spans }
@@ -493,6 +499,7 @@ export class SkirtFit {
     const turn = rig.turn('hips')
     this.up.set(0, 1, 0).applyQuaternion(turn)
     this.front.set(0, 0, -1).applyQuaternion(turn)
+    this.side.set(1, 0, 0).applyQuaternion(turn)
     for (let i = 0; i < this.legs.length; i++) {
       const leg = this.legs[i]
       const hip = rig.position(leg.hip), knee = rig.position(leg.knee), ankle = rig.position(leg.ankle)
