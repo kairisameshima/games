@@ -26,6 +26,7 @@ import { RIDES, WORDS, type Ride } from './ride.ts'
 import { CLOTHING, type Clothing } from './underlayer.ts'
 import { Swipes, type Way } from './swipes.ts'
 import { Venues } from './venues.ts'
+import { Vibration } from './vibration.ts'
 import { ChaseView, STAND_IN } from './view.ts'
 import { Ultimate } from './ultimate.ts'
 import { Wardrobe } from './wardrobe.ts'
@@ -112,6 +113,7 @@ const timing = new Selector(element('#timing'), TIMING_NAMES, chooseTiming)
 const cut = new Selector(clothingRow, CLOTHING, chooseClothing)
 const wrap = element('#wrap')
 const tunes = element('#tunes')
+const buzz = element('#buzz')
 const marvels = element('#marvels')
 const afloat = element('#afloat')
 const audio = element('#audio')
@@ -212,6 +214,8 @@ let musical = recall('music') !== 'off'
 let awed = recall('ultimates') !== 'off'
 /** Whether names of tricks and news float in the world, instead of lying flat on the screen. */
 let floating = recall('floating') !== 'off'
+/** Browsers on computers offer it as well, but have nothing that could vibrate. iPhones do not offer it. */
+const vibration = handheld && 'vibrate' in navigator ? new Vibration(recall('vibration') !== 'off') : null
 let angle: Angle = ANGLES.find(name => name === recall('camera')) ?? 'wide'
 /** The initials she had last time, kept as the default. */
 let lastInitials = recall('initials') ?? 'YOU'
@@ -283,6 +287,14 @@ function switchMusic(): void {
   save('music', musical ? 'on' : 'off')
   tunes.setAttribute('aria-checked', String(musical))
   updateSound()
+}
+
+/** There is no vibration where the row is hidden. */
+function switchVibration(): void {
+  if (!vibration) return
+  vibration.on = !vibration.on
+  save('vibration', vibration.on ? 'on' : 'off')
+  buzz.setAttribute('aria-checked', String(vibration.on))
 }
 
 function switchUltimates(): void {
@@ -575,6 +587,7 @@ function begin(title: boolean, chill = false): void {
   fresh = []
   slow.reset()
   ultimate.reset()
+  vibration?.reset()
 }
 
 /** Keeps the run at its start until the world is on screen. */
@@ -663,10 +676,11 @@ function halt(next: 'paused' | 'crashed'): void {
   if (next === 'paused') quiet()
 }
 
-/** Silences the place around her and its music. */
+/** Silences the place around her and its music, and keeps the phone still. */
 function quiet(): void {
   sounds.surround(null, false)
   music.hush()
+  vibration?.stop()
 }
 
 function pause(): void {
@@ -972,6 +986,7 @@ function step(): void {
   // In slow motion a step gets shorter instead of rarer. What moves with the steps, like the camera in a loop, would stand still and jump otherwise.
   run.step(STEP * rate)
   const stage = comboStage(run.combo), says = commentary()
+  vibration?.feel(run, awed)
   for (const cue of run.events) {
     // A mistake in a chill ride passes without a sound or a flash.
     if (run.chill && cue === 'save') continue
@@ -1187,6 +1202,9 @@ element('#back').addEventListener('click', back)
 bestChip.addEventListener('click', () => openBoard(mode === 'over' ? 'over' : 'ready'))
 tunes.setAttribute('aria-checked', String(musical))
 tunes.addEventListener('click', switchMusic)
+buzz.hidden = !vibration
+buzz.setAttribute('aria-checked', String(!!vibration?.on))
+buzz.addEventListener('click', switchVibration)
 marvels.setAttribute('aria-checked', String(awed))
 marvels.addEventListener('click', switchUltimates)
 afloat.setAttribute('aria-checked', String(floating))

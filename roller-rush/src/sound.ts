@@ -29,6 +29,10 @@ const TONES: Partial<Record<Cue, readonly [from: number, to: number]>> = {
   pop: [190, 470], flip: [380, 850], hop: [330, 990], launch: [160, 850], mega: [90, 1180], loop: [140, 720], helix: [520, 210], corkscrew: [240, 640],
 }
 const ECHO = { level: 0.42, delay: 0.085, again: 0.46 }
+/** How loud a note is that the game makes itself. */
+const NOTE = 0.085
+/** How loud a star is, as a share of its full sound. In a row each one has `fade` of the one before, down to `least`, and a pause of this many seconds ends the row. */
+const STAR = { first: 0.6, fade: 0.9, least: 0.3, pause: 0.5 }
 /** Steps of the scale that well-timed tricks climb, in semitones. It never sounds wrong, wherever a row of them stops. */
 const SCALE = [0, 2, 4, 7, 9]
 /** The note for a trick at the right moment, one step up the scale for every one in a `row`. The row is 0 if she hit something in the same instant, and the trick counts as its first. */
@@ -50,6 +54,9 @@ export class Sounds {
   private requested = false
   private air?: Loop
   private rolling?: Loop
+  /** How many stars came before the last one in its row, and when that one was. */
+  private starRow = 0
+  private starAt = -Infinity
 
   constructor() {
     if (!window.AudioContext) return
@@ -93,13 +100,14 @@ export class Sounds {
   }
 
   /** A hit belongs to this instant. Never replay one later when the download finishes. */
-  private hit(name: Hit, pitch = 1, delay = 0): boolean {
+  private hit(name: Hit, pitch = 1, delay = 0, level = 1): boolean {
     if (!this.bank || !this.audible) return false
-    const audio = this.context!, source = audio.createBufferSource()
+    const audio = this.context!, source = audio.createBufferSource(), gain = audio.createGain()
     const [offset, duration] = HITS[name]
     source.buffer = this.bank
     source.playbackRate.value = pitch
-    source.connect(this.out!)
+    gain.gain.value = level
+    source.connect(gain).connect(this.out!)
     source.start(audio.currentTime + delay, offset, duration)
     return true
   }
@@ -162,13 +170,11 @@ export class Sounds {
     const contact = cue === 'land' ? LANDING[this.ride] : CONTACT[cue]
     const struck = contact && this.hit(contact, 0.96 + Math.random() * 0.08)
     const tone = TONES[cue]
-    if (tone) this.note(tone[0], tone[1], 0, 0.23, struck ? 0.04 : 0.085)
+    if (tone) this.note(tone[0], tone[1], 0, 0.23, struck ? 0.04 : NOTE)
     // Keep the timing of impacts and pickups audible even on a slow first download.
     else if (contact && !struck) this.drum(190, 65, cue === 'crash' ? 0.43 : 0.14)
-    else if (cue === 'star') {
-      const pitch = 955 + (count % 5) * 105
-      if (!this.hit('star', pitch / 1165)) this.note(pitch, pitch * 1.35, 0, 0.23)
-    } else if (cue === 'combo') {
+    else if (cue === 'star') this.star(count)
+    else if (cue === 'combo') {
       this.hit('combo')
       this.sparkle(count)
     } else if (cue === 'faster') {
@@ -181,6 +187,15 @@ export class Sounds {
       this.hit('arrival')
       this.arrive()
     }
+  }
+
+  /** There are more than a hundred a minute, so they stay behind everything else. */
+  private star(count: number): void {
+    const now = this.context!.currentTime, pitch = 955 + (count % 5) * 105
+    this.starRow = now - this.starAt > STAR.pause ? 0 : this.starRow + 1
+    this.starAt = now
+    const level = Math.max(STAR.least, STAR.first * STAR.fade ** this.starRow)
+    if (!this.hit('star', pitch / 1165, 0, level)) this.note(pitch, pitch * 1.35, 0, 0.23, NOTE * level)
   }
 
   private drum(struck: number, rings: number, duration: number, delay = 0, level = 0.5): void {
@@ -267,7 +282,7 @@ export class Sounds {
     if (!this.hit('swatch', 1, 0.08)) this.note(320, 1250, 0.18, 0.26)
   }
 
-  private note(from: number, to: number, delay: number, duration: number, level = 0.085): void {
+  private note(from: number, to: number, delay: number, duration: number, level = NOTE): void {
     const audio = this.context
     if (!audio || !this.audible) return
     const start = audio.currentTime + delay
