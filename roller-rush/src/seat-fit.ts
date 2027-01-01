@@ -30,9 +30,9 @@ export const seatCuts: Partial<Record<OutfitId, Cut>> = {
 const STEPS = 8
 /** How far the front of the hip stands out, in metres. */
 const FRONT_DEPTH = 0.105
-/** Stretched cloth spans a bent hip in one curve from the waistband to the thigh, and cuts the corner by a share. That holds up to a bend
- * with this squared sine of its half. In a deeper one the thigh meets her stomach, and the cloth folds between them. */
-const SPAN = { cuts: 0.25, all: 0.34, none: 0.58 }
+/** Stretched cloth spans a bent hip in one curve from the waistband to the thigh, and cuts the corner by a share. It does as long as the
+ * thigh points down, which these cosines of its angle say. Above that, in a deep squat or a split, the cloth folds between thigh and stomach. */
+const SPAN = { cuts: 0.25, all: 0.32, none: -0.16 }
 const smooth = T.MathUtils.smoothstep
 type Attribute = T.BufferAttribute | T.InterleavedBufferAttribute
 
@@ -202,10 +202,10 @@ export class SeatFit {
       const pivot = rig.rest(name), a = turn.elements, b = half.elements, k = 6 * i
       const arc = cut.arc - 0.12 * smooth(1 - a[5], 0.85, 1.55)
       const spread = 0.003 * Math.abs(a[4])
-      const forward = Math.max(0, b[6]), raised = forward ** 2, full = FRONT.fill * raised * (1 - FRONT.folded * smooth(raised, FRONT.from, FRONT.to))
+      const forward = Math.max(0, b[6]), down = a[5], full = FRONT.fill * forward ** 2 * (1 - FRONT.folded * smooth((1 - down) / 2, FRONT.from, FRONT.to))
       // Her front and the raised thigh meet at an angle. The cloth leaves one and arrives on the other along it, and rounds the corner.
       const { waist, thigh, corner, held, spot, along, heights } = this, x = sign * FRONT.leg, [top, bottom] = [heights[0], heights[STEPS]]
-      const spans = smooth(forward, 0, 0.15) * (1 - smooth(raised, SPAN.all, SPAN.none)), rise = (FRONT_DEPTH + pivot.z) * forward / Math.max(b[5], 0.5)
+      const spans = smooth(forward, 0, 0.15) * smooth(down, SPAN.none, SPAN.all), rise = (FRONT_DEPTH + pivot.z) * forward / Math.max(b[5], 0.5)
       const meets = Math.min(pivot.y + rise, top), onThigh = Math.max(2 * pivot.y - meets, bottom)
       waist.set(x, top, -FRONT_DEPTH)
       thigh.set(x, bottom, -FRONT_DEPTH).sub(pivot).applyMatrix4(turn).add(pivot)
