@@ -1387,30 +1387,30 @@ export const BERT = pose({
 }, BOARD_STANCE)
 /** Laid out to one side of the sliding board, her weight on the back hand, the other arm thrown up. */
 export const LAYBACK = pose({
-  hipX: 0.296, hipY: -0.716, hipZ: 0.345, hipPitch: -24, hipYaw: -12, hipRoll: -46, spinePitch: 0, spineYaw: -8, spineRoll: -8, headPitch: 16, headYaw: 21, headRoll: 22,
-  L: { swing: 11, out: 144, twist: 0, elbow: 8, wrist: -14, fist: 8, shrug: 12, footX: 0.215, footZ: 0, footYaw: 14, knee: 10 },
-  R: { swing: -41, out: 52, twist: 4, elbow: 14, wrist: -89, fist: 0, shrug: -3, footX: 0.215, footZ: 0, footYaw: 8, knee: 10 },
+  hipX: 0.297, hipY: -0.701, hipZ: 0.334, hipPitch: -26, hipYaw: -18, hipRoll: -52, spinePitch: 3, spineYaw: -10, spineRoll: -4, headPitch: 16, headYaw: 21, headRoll: 22,
+  L: { swing: 11, out: 144, twist: 0, elbow: 8, wrist: -14, fist: 8, shrug: 12, footX: 0.193, footZ: -0.017, footYaw: 54, knee: 7 },
+  R: { swing: -40, out: 55, twist: 1, elbow: 18, palm: 7, wrist: -92, fist: 0, shrug: -4, footX: 0.233, footZ: -0.001, footYaw: -11, knee: -6, kneel: 0.114 },
 }, BOARD_STANCE)
 /** Over her toes first, with the hand lifted that she is about to put down. */
 const LAYBACK_FROM = pose({
-  hipX: -0.07, hipY: -0.44, hipZ: 0.1, hipPitch: 30, hipYaw: 24, hipRoll: 8, spinePitch: 20, spineYaw: 20, spineRoll: 10, headPitch: -26, headYaw: -20,
-  L: { swing: 20, out: 40, elbow: 40 }, R: { swing: 40, out: 84, elbow: 24, wrist: -20, fist: 10, shrug: 8 },
+  hipX: -0.07, hipY: -0.434, hipZ: 0.11, hipPitch: 31, hipYaw: 16, hipRoll: 11, spinePitch: 19, spineYaw: 25, spineRoll: 13, headPitch: -26, headYaw: -20,
+  L: { swing: 20, out: 40, elbow: 40, footX: 0.199, footZ: -0.01, footYaw: 41, knee: 11 }, R: { swing: 40, out: 84, elbow: 24, wrist: -20, fist: 10, shrug: 8, footX: 0.22, footYaw: 5, knee: 9 },
 }, BOARD_SLIDE)
 /** Around the hand on the road, the free arm sweeping over her. */
-const LAYBACK_FAR = pose({ hipZ: 0.375, hipYaw: -16, headYaw: 6, headRoll: 16, L: { swing: 56, out: 126, elbow: 12, knee: 18 }, R: { knee: 14 } }, LAYBACK)
+const LAYBACK_FAR = pose({ hipX: 0.303, hipY: -0.728, hipZ: 0.386, hipPitch: -24, hipYaw: -16, hipRoll: -43, spinePitch: 2, spineYaw: -7, spineRoll: -11, headYaw: 6, headRoll: 16, L: { swing: 56, out: 126, elbow: 12, footX: 0.212, footYaw: 52, knee: 13, kneel: 0.092 }, R: { out: 52, twist: 6, elbow: 19, palm: -7, wrist: -91, shrug: 0, footX: 0.262, footZ: -0.004, footYaw: -26, knee: -4, kneel: 0.326 } }, LAYBACK)
 /** A powerslide with the back hand planted behind the board and the other one stretched out the other way, as low as the rest of her. */
 const COLEMAN = pose({
-  hipX: 0, hipY: -0.69, hipZ: 0.17, hipPitch: -12, hipYaw: 14, hipRoll: -35, spinePitch: -7, spineYaw: -11, spineRoll: -33, headPitch: -34, headYaw: -14,
-  L: { swing: 29, out: 23, elbow: 4, wrist: -14, fist: 8, footX: 0.215, footZ: 0, footYaw: 14, knee: 14, twist: -49 },
-  R: { swing: -69, out: 59, elbow: 11, wrist: -69, fist: 0, footX: 0.215, footZ: 0, footYaw: 8, knee: 16, twist: -10, palm: -28 },
+  hipX: 0.008, hipY: -0.664, hipZ: 0.171, hipPitch: -14, hipYaw: 14, hipRoll: -35, spinePitch: -6, spineYaw: -11, spineRoll: -36, headPitch: -34, headYaw: -14,
+  L: { swing: 29, out: 23, twist: -49, elbow: 4, wrist: -14, fist: 8, footX: 0.202, footZ: 0, footYaw: 13, knee: 14 },
+  R: { swing: -68, out: 59, twist: -11, elbow: 5, palm: -26, wrist: -61, fist: 0, shrug: 1, footX: 0.203, footZ: 0, footYaw: 4, knee: 15, kneel: -0.311 },
 }, BOARD_STANCE)
 /** Reaching over the nose, before she throws herself back onto the hand. */
 const COLEMAN_FROM = pose({
-  hipX: -0.04, hipY: -0.5, hipZ: -0.06, hipPitch: 30, hipYaw: -16, spinePitch: 34, spineYaw: -30, spineRoll: 8, headPitch: -34, headYaw: 10,
-  L: { swing: 66, out: 58, elbow: 12 }, R: { swing: 40, out: 46, elbow: 34, wrist: -20 },
+  hipY: -0.463, hipZ: -0.002, hipPitch: 48, hipYaw: -2, hipRoll: 2, spinePitch: 23, spineYaw: -33, spineRoll: -13, headPitch: -34, headYaw: 10,
+  L: { swing: 66, out: 58, elbow: 12, footX: 0.203, footZ: -0.009, footYaw: 38, knee: 11, kneel: 0.111 }, R: { swing: 40, out: 46, elbow: 34, wrist: -20, footX: 0.221, footYaw: 4, knee: 26, kneel: -0.301 },
 }, BOARD_SLIDE)
 /** Pushing the board further out ahead of the hand. */
-const COLEMAN_FAR = pose({ hipYaw: 24, hipZ: 0.14, spineYaw: -18, headYaw: 4, L: { swing: 14, out: 40, footZ: -0.02, knee: 20 }, R: { knee: 10 } }, COLEMAN)
+const COLEMAN_FAR = pose({ hipX: 0.011, hipY: -0.648, hipZ: 0.144, hipPitch: -12, hipYaw: 21, hipRoll: -37, spinePitch: -10, spineYaw: -18, headYaw: 4, L: { swing: 14, out: 40, footZ: -0.02, footYaw: 18, knee: 17, kneel: 0.052 }, R: { swing: -73, out: 64, twist: -12, elbow: 8, palm: -28, wrist: -66, footYaw: 9 } }, COLEMAN)
 /** The free arm goes on up, and her shoulders turn open around the hand on the wall. */
 const BERT_FAR = pose({ hipX: -0.168, hipY: -0.663, hipZ: 0.016, hipPitch: -24, hipYaw: -50, hipRoll: 28, spinePitch: 8, spineYaw: -7, spineRoll: 34, headPitch: -12, L: { swing: -26, out: 52, twist: 8, elbow: 3, wrist: -48 }, R: { swing: -14, out: 136, elbow: 4, knee: -32 } }, BERT)
 /** The legs change places above her while she stands on the hand. */
@@ -1466,12 +1466,12 @@ const WRAPPING = pose({
 /** On her back along the board while that slides sideways, so that all of her is seen: one arm behind her head, one knee up. */
 const COFFIN = pose({
   hipY: -0.83, hipPitch: -78, hipYaw: 78, spinePitch: -6, headPitch: 24,
-  L: { footX: 0.734, footY: 0.1, footZ: -0.105, footPitch: -72, footYaw: 78, knee: 6, swing: 150, out: 34, elbow: 120, twist: 30, fist: 20 },
+  L: { swing: 150, out: 34, twist: 30, elbow: 120, fist: 20, footX: 0.762, footY: 0.085, footZ: -0.126, footPitch: -40, footYaw: 94, footRoll: 13, knee: -5 },
   R: { footX: -0.377, footY: 0.04, footZ: -0.152, footPitch: -20, footYaw: -78, knee: -78, swing: 10, out: 20, elbow: 60, twist: 50, fist: 10 },
 })
 /** Sitting down onto it. */
-const COFFIN_FROM = pose({ hipX: 0.04, hipY: -0.62, hipZ: 0.1, hipPitch: 6, hipYaw: 40, spinePitch: 34, headPitch: -16, L: { footX: 0.26, footY: 0.03, footZ: -0.02, footPitch: 0, swing: 40, out: 50, elbow: 40 }, R: { footX: 0.2, footY: 0.03, footZ: 0, footPitch: 0, footYaw: 0, knee: 0, swing: -40, out: 40, elbow: 20 } }, COFFIN)
-const COFFIN_FAR = pose({ headPitch: 12, L: { footY: 0.18 }, R: { footX: -0.33, swing: 24, out: 30 } }, COFFIN)
+const COFFIN_FROM = pose({ hipX: 0.04, hipY: -0.58, hipZ: 0.1, hipPitch: 6, hipYaw: 40, spinePitch: 34, headPitch: -16, L: { swing: 40, out: 50, elbow: 40, footX: 0.26, footY: 0.03, footZ: -0.02, footPitch: 0, footYaw: 78, footRoll: 0 }, R: { swing: -40, out: 40, elbow: 20, footX: 0.16, footY: 0.03, footZ: -0.1, footPitch: 0, footYaw: -34, knee: -20 } }, COFFIN)
+const COFFIN_FAR = pose({ headPitch: 12, L: { footY: 0.165 }, R: { footX: -0.33, swing: 24, out: 30 } }, COFFIN)
 
 /** The knees come up below her while she stays at the height she has, and the front arm is already back beside the knee that it has to go around. */
 const JAPAN_FROM = pose({
