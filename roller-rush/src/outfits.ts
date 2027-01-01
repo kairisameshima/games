@@ -20,7 +20,7 @@ export type BaseId =
   | 'flamenco' | 'bride' | 'goth' | 'strawberry' | 'diner' | 'ice' | 'jazz' | 'tennis' | 'player' | 'panda' | 'ballet' | 'boba' | 'rocka'
   | 'poodle' | 'harajuku' | 'army' | 'fire' | 'aerobics' | 'sailor' | 'alice' | 'wonder' | 'dirndl' | 'campus' | 'serafuku' | 'bloom' | 'mainstage'
   | 'overtime' | 'heatwave' | 'grease' | 'apres' | 'pilates' | 'lowbattery' | 'redeye' | 'inkrush' | 'medusa'
-  | 'ninetails' | 'primeval' | 'potion' | 'jackpot' | 'solarflare' | 'blackout' | 'sugarcircuit' | 'mirage' | 'acidrain'
+  | 'ninetails' | 'primeval' | 'potion' | 'jackpot' | 'solarflare' | 'blackout' | 'sugarcircuit' | 'mirage' | 'acidrain' | 'blackbox'
   | 'disconight' | 'bloomnight' | 'midnight' | 'cowgirlnight' | 'cybernight' | 'bridenight' | 'kitsunenight' | 'idolnight' | 'gothnight'
   | 'racenight' | 'flamenconight' | 'angelnight' | 'balletnight' | 'dragonnight' | 'piratenight' | 'witchnight' | 'spynight' | 'galnight'
   | 'campusnight' | 'serafukunight' | 'velvetthorn' | 'pearldiver' | 'deconoir' | 'silkmoth'
@@ -158,6 +158,7 @@ const BASES: readonly Original[] = [
   { id: 'sugarcircuit', name: 'Sugar Circuit', goal: { tally: 'bounces', target: 64, task: 'Bounce 64 times' }, dye: [0x1850a4, 0x25dce7, 0xd1ffff], split: [0x5636b0, 0xba86fa, 0xffd8ff], eyes: 0x37dbff, wheels: 0xff87ec, hearts: true, glitters: true, trail: [0x8affff, 0xff83f1] },
   { id: 'mirage', name: 'Desert Mirage', goal: { tally: 'metres', target: 25_000, task: 'Skate 25 km in all' }, dye: [0x210f18, 0x5a2b23, 0xae5933], eyes: 0x77ddd3, wheels: 0x68dfd4, trail: [0x97ffeb, 0xe99047] },
   { id: 'acidrain', name: 'Acid Rain Rave', goal: { tally: 'grinds', target: 60, task: 'Land 60 rail grinds' }, dye: [0x0c1537, 0x194c83, 0x35f4eb], eyes: 0x6aeaf1, wheels: 0xd3fe31, sheer: true, trail: [0xdfff31, 0x34edff] },
+  { id: 'blackbox', name: 'Black Box', goal: { tally: 'rides', target: 45, task: 'Ride 45 walls' }, dye: [0x8b8f99, 0xd6d9e0, 0xffffff], wheels: 0xfff1d6, sheer: true, trail: [0xffffff, 0x8f8a9c] },
 ]
 
 const NIGHT: readonly Original[] = [

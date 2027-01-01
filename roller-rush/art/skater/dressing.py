@@ -27,6 +27,8 @@ class Clothes:
     sealed: tuple[int, ...] = ()
     # Hair attached to the outfit's own chains instead of the usual ponytail.
     braids: list[bpy.types.Object] = field(default_factory=list)
+    # Without it `braids` hold the whole haircut down from the crown, bangs included.
+    helmet: bool = True
 
 
 SUITED = (rig.BELLY, rig.THIGH, rig.UPPER_ARM)

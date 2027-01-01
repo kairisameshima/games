@@ -99,6 +99,7 @@ export const COLORWAYS: Record<BaseId, Colorway> = {
   sugarcircuit: { name: 'Peach Pixel', goal: { tally: 'bounces', target: 280, task: 'Bounce 280 times' }, dye: [0x5d2890, 0xac73f7, 0xf8baff], split: [0xbe4560, 0xff9660, 0xffeb85], eyes: 0xbbff72, wheels: 0xb5ff70, trail: [0xc1ff78, 0xb377fc] },
   mirage: { name: 'Twilight Dunes', goal: { tally: 'metres', target: 90_000, task: 'Skate 90 km in all' }, dye: [0x261e46, 0x5f3b89, 0xc26d9d], eyes: 0xfdaa5e, wheels: 0xffa35d, trail: [0xffb957, 0x7456d8] },
   acidrain: { name: 'Hot Front', goal: { tally: 'grinds', target: 210, task: 'Land 210 rail grinds' }, dye: [0x32144e, 0xba2972, 0xff939d], eyes: 0xffb939, wheels: 0xffaf38, trail: [0xffd437, 0xff269f] },
+  blackbox: { name: 'White Box', goal: { tally: 'rides', target: 160, task: 'Ride 160 walls' }, dye: [0x050507, 0x121117, 0x2c2a33], wheels: 0xdfe6ff, trail: [0x2c2a33, 0xffffff] },
   midnight: { name: 'Redline', goal: { tally: 'streak', target: 24, task: 'Time 24 tricks in a row' }, dye: [0x250f26, 0xa40e38, 0xff5845], wheels: 0xff5834, trail: [0xff9034, 0xf21645] },
   disconight: { name: 'Liquid Gold', goal: { tally: 'stars', target: 2_500, task: 'Collect 2,500 stars' }, dye: [0x4b1b15, 0xb06729, 0xffde79], wheels: 0xffba34, trail: [0xffe878, 0xff7a2d] },
   cowgirlnight: { name: 'Rose Rodeo', goal: { tally: 'smashes', target: 550, task: 'Smash 550 stacks' }, dye: [0x753345, 0xe0758b, 0xffe7b0], wheels: 0xff92b1, trail: [0xffafcb, 0xffd252] },

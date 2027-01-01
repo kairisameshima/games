@@ -70,11 +70,11 @@ def mirror_image(obj: bpy.types.Object) -> bpy.types.Object:
     return twin
 
 
-def head_of_hair(body: bpy.types.Object, braids: list[bpy.types.Object]) -> list[bpy.types.Object]:
+def head_of_hair(body: bpy.types.Object, braids: list[bpy.types.Object], *, helmet: bool) -> list[bpy.types.Object]:
     locks = braids or hair.ponytail()
     if not braids:
         hang_hair(locks)
-    fringe = hair.fringe(body)
+    fringe = hair.fringe(body) if helmet else []
     for obj in fringe:
         if obj.name.startswith('sidelock'):
             side = 'L' if rig.positions(obj.data)[:, 0].mean() > 0 else 'R'
@@ -104,8 +104,8 @@ def main() -> None:
     body.modifiers.remove(collision)
 
     left = [*clothes.left, *clothes.boots]
-    worn = [*clothes.whole, *left, *(mirror_image(obj) for obj in left), *gear.helmet()]
-    loose = [*head_of_hair(body, clothes.braids), *(parts.rigid(bpy.data.objects['eye' + side], 'eye' + side) for side in 'LR')]
+    worn = [*clothes.whole, *left, *(mirror_image(obj) for obj in left), *(gear.helmet() if clothes.helmet else [])]
+    loose = [*head_of_hair(body, clothes.braids, helmet=clothes.helmet), *(parts.rigid(bpy.data.objects['eye' + side], 'eye' + side) for side in 'LR')]
     for obj in (*worn, *loose):
         parts.face_outward(obj)
     add_bones(armature, {**hair.bones(ponytail=not clothes.braids), **clothes.bones})

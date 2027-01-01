@@ -1,0 +1,178 @@
+from collections.abc import Callable
+
+import numpy as np
+
+from atlas import SKIN, Atlas, bell, blend, fractal, noise, rgb, step, stitches
+from designs import Figure, creases, flat, line
+from outfits.shared import blackbox_pattern as pattern
+from outfits.shared.embroidery import scrolls
+from outfits.shared.uniform_paint import feathers, plain
+from recipes import SkatePaint, paint_gloves, paint_skate, paint_skin
+
+CLOTH, FOLD = rgb(0x1B1A1F), rgb(0x0D0C10)
+THREAD, EMBROIDERY = rgb(0xB4B0AA), rgb(0xEFEBE2)
+SATIN, SATIN_LIGHT = rgb(0x121115), rgb(0x34323A)
+LACE, NET = rgb(0x0E0D11), rgb(0x211E23)
+SHEER, STOCKING_BAND = rgb(0x1A171B), rgb(0x0F0E12)
+LEATHER, CREASE, LACES = rgb(0x151418), rgb(0x070709), rgb(0x2A292E)
+QUILL, BARB = rgb(0x0A0A0C), rgb(0x2D2B31)
+GAUNTLET, GLOVE, CONTOUR = rgb(0xF0ECE4), rgb(0x141317), rgb(0xF4F0E9)
+WHEEL, TREAD = rgb(0xEAE3D3), rgb(0x9A9486)
+SOLE, STEEL = rgb(0x0C0C0F), rgb(0xC9CCD2)
+
+# One fleur on the skirt, and how tall the embroidery is as a share of it.
+REPEAT = 0.104
+BORDER = 0.021
+
+
+def metres(field: Callable[[np.ndarray, np.ndarray], np.ndarray], x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """Distance from the line where `field` is zero, with its sign."""
+    small = 0.0005
+    slope = np.hypot(field(x + small, z) - field(x - small, z), field(x, z + small) - field(x, z - small)) / (2 * small)
+    return field(x, z) / np.maximum(slope, 0.25)
+
+
+def weave(wear: Atlas, coat: str, tint: np.ndarray, seams: np.ndarray, along: np.ndarray, folds: np.ndarray | float = 0.0) -> None:
+    """Matt woven cloth with one row of light stitching on each seam."""
+    at, p, _, _ = wear.select(coat)
+    thread = stitches(seams, along, 0.0046, 0.0011)
+    groove = bell(seams, 0.0016)
+    color = blend(flat(tint, p, 0.10, 70), FOLD, 0.55 * groove)
+    wear.fill(at, blend(color, THREAD, thread), 0.0004 * thread - 0.0004 * groove + folds, 0.86, extra=0.9)
+
+
+def bodice(wear: Atlas) -> None:
+    _, p, n, _ = wear.select('suit')
+    x, y, z = p.T
+    ax, f = np.abs(x), Figure(p, n)
+    torso = ax < 0.121 - (z - 1.2) * 0.387
+    front = torso & (y < -0.02)
+    window = np.where(y < -0.02, metres(pattern.front_opening, x, z), metres(pattern.back_opening, x, z)) + 0.0062
+    princess = ax - 0.054 - 0.10 * (z - 1.10)
+    raglan = ((ax - 0.046) * 0.090 + (z - 1.338) * 0.044) / 0.1002
+    spine = np.where(ax > 0.05, ax - 0.088 + 0.25 * np.clip(z - 1.19, 0, 1), 1.0)
+    seams = np.where(torso, np.where(np.abs(window) < 0.0022, window, 1.0), 1.0)
+    seams = np.where(front & (z < pattern.FRONT_CORNER[1] - 0.02) & (np.abs(princess) < 0.003), princess, seams)
+    seams = np.where(front & (z > pattern.FRONT_CORNER[1]) & (np.abs(raglan) < 0.003), raglan, seams)
+    seams = np.where(torso & (y > 0) & (z < 1.20) & (np.abs(spine) < 0.003), spine, seams)
+    # Gathers run down from the shoulder and out of both bands.
+    arm = ~torso
+    rays = np.abs(noise(np.column_stack([f.seam * 70, f.arm * 6, x * 0]), 1.0, 5) * 2 - 1) ** 1.5
+    near = np.maximum(bell(f.arm - 0.02, 0.05), np.maximum(bell(f.arm - 0.188, 0.040), bell(f.arm - 0.288, 0.030)))
+    weave(wear, 'suit', CLOTH, seams, x + z, arm * 0.0022 * rays * near + creases(p, f, 0.0004))
+
+
+def embroidered_skirt(wear: Atlas) -> None:
+    at, p, _, c = wear.select('skirt')
+    u, v, wide = c.T
+    rise = v.max() - v
+    # The cloth is cut wider toward the hem, and `u` is its average width.
+    reach = np.hypot(p[:, 0], p[:, 1] + 0.015)
+    grow = reach / np.median(reach)
+    side = np.minimum(u, wide - u) * grow
+    count = np.round(wide * 1.18 / REPEAT)
+    along = u / wide * count * REPEAT
+    hem = scrolls(along, rise - BORDER, REPEAT) * (side > 0.060)
+    # A narrower row climbs both edges of the slit and runs out below the bow.
+    climb = scrolls(rise + 0.012, side - BORDER * 0.86, REPEAT * 0.56, 0.021) * step(0.212, 0.196, rise) * (side < 0.066)
+    near = np.minimum(rise, np.where(rise < 0.222, side, 1.0))
+    border = np.maximum(line(near - 0.0052, 0.0017), line(near - 0.0135, 0.0015))
+    pattern_mask = np.maximum.reduce([hem, climb * (rise > BORDER), border])
+    color = blend(flat(CLOTH, p, 0.10, 70), EMBROIDERY, pattern_mask)
+    ribs = pattern_mask * (0.75 + 0.25 * np.sin((u + v) * 5200))
+    wear.fill(at, color, 0.0009 * ribs, 0.86 - 0.24 * pattern_mask, extra=0.9 - 0.45 * pattern_mask)
+
+
+def satin(wear: Atlas) -> None:
+    at, p, _, _ = wear.select('ribbon')
+    fold = fractal(p * [1, 1, 2.2], 46, 2, 3)
+    wear.fill(at, blend(flat(SATIN, p, 0.03), SATIN_LIGHT, 0.75 * step(0.50, 0.74, fold)), 0.0009 * fold, 0.30, 0.10, 0.10)
+
+
+def leather(gear: Atlas, coat: str, wrinkles: float) -> tuple[tuple, np.ndarray, np.ndarray]:
+    at, p, _, c = gear.select(coat)
+    grain = fractal(p, 620, 2, 3)
+    worn = 1 - np.abs(noise(p * [1, 1, 2.6], 52, 9) * 2 - 1)
+    color = blend(flat(LEATHER, p, 0.08, 60), CREASE, wrinkles * 0.5 * worn ** 6)
+    gear.fill(at, color, 0.00022 * grain - wrinkles * 0.0008 * worn ** 6, 0.31 + 0.10 * grain)
+    return at, p, c
+
+
+def knee_pads(gear: Atlas) -> None:
+    at, p, _ = leather(gear, 'cap', 0.0)
+    _, _, _, c = gear.select('cap')
+    u, v, wide = c.T
+    across, up = np.abs(u - wide / 2), v - v.max() / 2
+    # One fleur with curls to both sides, and a seam around the pad.
+    motif = scrolls(u - wide / 2, up + 0.052, 0.084, 0.019) * (across < 0.038) * (np.abs(up) < 0.040)
+    rim = (across / (wide / 2)) ** 3.4 + (np.abs(up) / (v.max() / 2)) ** 3.4
+    thread = stitches((rim - 0.56) * 0.012, u + v, 0.0040, 0.0008)
+    mask = np.maximum(motif, 0.8 * thread)
+    gear.fill(at, blend(gear.color[at], EMBROIDERY, mask), 0.0009 * mask, 0.34 + 0.3 * mask)
+
+
+def gauntlets(wear: Atlas) -> None:
+    at, p, n, _ = wear.select('lining')
+    f = Figure(p, n)
+    wrinkle = 1 - np.abs(noise(p * [1, 1, 1.6], 70, 4) * 2 - 1)
+    wear.fill(at, flat(GAUNTLET, p, 0.05, 60), 0.0009 * wrinkle ** 4 + creases(p, f, 0.0003), 0.42, extra=0.15)
+    paint_gloves(wear, GLOVE, GLOVE)
+    at, p, _, _ = wear.select('glove')
+    away = pattern.glove_opening(p)
+    contour = np.maximum(line(away - 0.0052, 0.0016), line(away - 0.0108, 0.0008))
+    wear.color[at] = blend(wear.color[at], CONTOUR, contour)
+    wear.height[at] += 0.0006 * contour
+
+
+def paint(wear: Atlas, gear: Atlas) -> None:
+    paint_skin(wear)
+    bodice(wear)
+    embroidered_skirt(wear)
+    satin(wear)
+
+    _, p, _, c = wear.select('collar')
+    high = p[:, 2] > 1.325
+    opening = np.where(high & (p[:, 1] < -0.02), np.abs(p[:, 0]), 1.0)
+    rows = np.where(high, np.minimum(np.abs(c[:, 1] - 0.016), np.abs(c[:, 1] - 0.047)), 1.0)
+    weave(wear, 'collar', CLOTH, np.minimum(opening, rows), c[:, 0] + p[:, 2])
+
+    _, p, _, _ = wear.select('belt')
+    x, y, z = p.T
+    placket = np.where(y < 0, np.abs(np.abs(x - pattern.LACING_X) - 0.0215), 1.0)
+    weave(wear, 'belt', CLOTH, np.minimum.reduce([np.abs(z - pattern.WAIST_HIGH + 0.006), np.abs(z - pattern.WAIST_LOW - 0.006), placket]), x + y + z)
+    at, p, _, _ = wear.select('belt')
+    slot = line(p[:, 0] - pattern.LACING_X, 0.0030) * (p[:, 1] < 0)
+    wear.color[at] = blend(wear.color[at], FOLD, slot)
+    wear.height[at] -= 0.0012 * slot
+
+    at, p, _, _ = wear.select('cape')
+    x, y, z = p.T
+    cords = np.where(y < 0, pattern.front_lace(x, z), pattern.back_lace(x, z))
+    thread = step(-0.0016, 0.0002, cords)
+    wear.fill(at, blend(flat(NET, p), LACE, thread), 0.0012 * thread * (0.8 + 0.2 * np.sin((x + z) * 4200)), 0.72, extra=0.4)
+
+    at, p, n, _ = wear.select('tights')
+    sheer = np.broadcast_to(SKIN, p.shape) * (0.95 + 0.10 * fractal(p, 30, 2))[:, None]
+    wear.fill(at, blend(sheer, SHEER, np.full(len(p), 0.70)), 0.0, 0.46, extra=0.25)
+    plain(wear, 'sock', STOCKING_BAND, 0.60, extra=0.5)
+
+    plain(wear, 'trousers', CLOTH, 0.84, extra=0.8)
+    at, p, _, c = wear.select('rib')
+    trim = np.maximum(scrolls(c[:, 0], c[:, 1] - 0.0002, 0.0120, 0.050), line(c[:, 1] - 0.0012, 0.0006))
+    wear.fill(at, blend(flat(CLOTH, p), EMBROIDERY, trim), 0.0004 * trim, 0.8, extra=0.7)
+
+    gauntlets(wear)
+    plain(wear, 'frill', CLOTH, 0.84, extra=0.8)
+    plain(wear, 'rope', THREAD, 0.55, extra=0.2)
+    feathers(wear, QUILL, BARB)
+
+    leather(gear, 'sheath', 1.0)
+    at, p, c = leather(gear, 'hose', 0.0)
+    thread = stitches(np.minimum(np.abs(c[:, 1] - 0.0045), np.abs(c[:, 1] - c[:, 1].max() + 0.0045)), c[:, 0], 0.0040, 0.0007)
+    gear.color[at] = blend(gear.color[at], THREAD, thread)
+    knee_pads(gear)
+    plain(gear, 'mask', STEEL, 0.26, 1.0)
+    plain(gear, 'stud', STEEL, 0.30, 1.0)
+    paint_skate(gear, SkatePaint(leather=LEATHER, crease=CREASE, counter=LEATHER, stay=LEATHER, thread=THREAD, badge=LEATHER, badge_rim=LEATHER, scuff=CREASE,
+                                 tongue=LEATHER, label=LEATHER, sole=SOLE, welt=SOLE, heel=SOLE, lace=LACES, lace_shade=LACES * 0.6, metal=STEEL,
+                                 wheel=WHEEL, tread=TREAD, ring=WHEEL, hub=STEEL, stopper=WHEEL, gloss=0.08))

@@ -828,6 +828,27 @@ export const SHIFT = {
       glint(p, pop, 0, 190, 1.2)
     },
   },
+  blackbox: {
+    original: ['#121115', '#efebe2', '#26242b', '#b4b0aa', '#ffffff'],
+    alternate: ['#f3efe7', '#141317', '#dcd5c9', '#2b292d', '#0c0c0f'],
+    panel: 'petal',
+    mark(p, [, light, , trim, pop]) {
+      p.stroke(pop, 2.6, 'M0 -34Q12 -22 0 -8Q-12 -22 0 -34Z')
+      p.stroke(pop, 2.6, 'M0 -8Q8 8 0 34Q-8 8 0 -8Z')
+      for (const side of [-1, 1]) p.ctx.save(), p.ctx.scale(side, 1),
+        p.stroke(light, 2.4, 'M4 -6Q20 -22 28 -8Q30 4 18 2Q14 -6 20 -8'),
+        p.stroke(light, 2.2, 'M4 6Q16 4 22 14Q20 24 12 20Q12 14 16 14'),
+        p.dot(trim, 30, -20, 2), p.ctx.restore()
+    },
+    print(p, [ink, light, main, trim], mark) {
+      deck(p, ink, main)
+      p.stroke(light, 2.4, 'M-42 -190H42V190H-42Z')
+      p.stroke(trim, 1.2, 'M-36 -184H36V184H-36Z')
+      p.at(0, -112, 1, mark)
+      p.at(0, 0, 1.15, mark)
+      p.at(0, 112, 1, mark)
+    },
+  },
   acidrainnight: {
     original: ['#141a38', '#d8f5ff', '#1c2a6a', '#4ad8e8', '#c8f23a'],
     alternate: ['#021010', '#dcfffb', '#0e4e4e', '#ff6fb8', '#ffdb6a'],
