@@ -150,6 +150,17 @@ function coverSeat(material: T.Material): void {
   })
 }
 
+/** Metres by which a skirt wins over the front of a raised thigh, close to the belt. */
+const LAP_LEAD = 0.090
+
+/** In a deep crouch her thighs come up past the belt and would cut through the strip of a skirt that is sewn to it. */
+function coverLap(material: T.Material): void {
+  addRecession(material, {
+    name: 'lap',
+    metres: `${LAP_LEAD.toFixed(4)} * (1.0 - smoothstep(-0.02, 0.03, position.z)) * smoothstep(0.79, 0.84, position.y) * (1.0 - smoothstep(1.035, 1.060, position.y))`,
+  })
+}
+
 /** When she bends to one side, her belly and her side come down over the top of the shorts or the low cuts.
  * Less at her back, where the front of the shorts on a raised thigh comes close from inside and would show. */
 function behindWaist(material: T.Material): void {
@@ -174,6 +185,7 @@ export class HipFit {
   private readonly shorts: ReturnType<Surface['drape']>
   private readonly data: Model
   private readonly holds: HoldFit
+  private readonly skirted: boolean
   private readonly pixels: Float32Array
   private readonly texture: T.DataTexture
   private readonly weights = new Float64Array(MODES)
@@ -192,7 +204,10 @@ export class HipFit {
     const [data, underlayer] = await Promise.all([shared, Underlayer.create(scene, outfit, skin => {
       const fitted = inset(skin)
       holds.shade(fitted.material, 'inset')
-      if (hasSkirt(scene)) coverSeat(fitted.material)
+      if (hasSkirt(scene)) {
+        coverSeat(fitted.material)
+        coverLap(fitted.material)
+      }
       coverThigh(fitted.material)
       return fitted
     })])
@@ -212,7 +227,11 @@ export class HipFit {
     this.texture = new T.DataTexture(this.pixels, PER_ROW * 2, rows, T.RGBAFormat, T.FloatType)
     this.texture.needsUpdate = true
     this.shade(underlayer.shorts.material, 'shorts')
-    if (hasSkirt(scene)) coverSeat(underlayer.shorts.material)
+    this.skirted = hasSkirt(scene)
+    if (this.skirted) {
+      coverSeat(underlayer.shorts.material)
+      coverLap(underlayer.shorts.material)
+    }
     const used = new Uint8Array(1 + data.panel + data.skin)
     for (const name of ['limbs', 'cloth']) {
       const mesh = scene.getObjectByName(name) as T.SkinnedMesh
@@ -259,7 +278,10 @@ export class HipFit {
         .replace('#include <skinning_vertex>', '#include <skinning_vertex>\nif (fitIndex > 0.0) transformed += correction(0);')
     }
     if (surface !== 'briefs' && this.underlayer.thighEnd !== undefined) this.yieldFront(material, surface)
-    if (surface === 'limbs') behindWaist(material)
+    if (surface === 'limbs') {
+      behindWaist(material)
+      if (this.skirted) coverLap(material)
+    }
     if (surface === 'briefs') this.lay(material)
     if (surface !== 'limbs') this.holds.shade(material, surface)
   }
