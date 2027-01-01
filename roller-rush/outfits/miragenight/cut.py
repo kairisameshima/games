@@ -22,8 +22,8 @@ FOLDS, SWAGS, SWAG_HALF = 24, 11, np.radians(18.0)
 CLOTH_END = 0.86
 # Where a row of lace is sewn on and how far its points reach, as a share of the skirt. The cloth shows above them and between them.
 UPPER, LOWER = (0.50, 0.83), (0.62, 0.985)
-# Where the gauze is sewn in, as a share of the skirt, and its length in metres.
-GAUZE_SEAM, GAUZE_LENGTH = 0.58, 0.340
+# Where the veils are sewn in, as a share of the skirt, and its length in metres.
+VEIL_SEAM, VEIL_LENGTH = 0.58, 0.330
 
 
 def laced_back(co: np.ndarray) -> np.ndarray:
@@ -52,11 +52,6 @@ def lace_cords(top: bpy.types.Object) -> bpy.types.Object:
             cords.append(parts.tube(f'lace{i}{int(sign)}', 'metal', path, 0.0018, 0.0012, np.array([0, -1.0, 0]), 6))
     cord = parts.join('laceCords', cords)
     return sewn_to(top, [cord], 2)[0]
-
-
-def sheer(cloth: bpy.types.Object) -> bpy.types.Object:
-    cloth.data.attributes.new('sheer', 'FLOAT', 'POINT').data.foreach_set('value', np.ones(len(cloth.data.vertices), dtype=np.float32))
-    return cloth
 
 
 def outward(turn: np.ndarray) -> np.ndarray:
@@ -116,7 +111,7 @@ def swag(cone: tailor.Cone, middle: float, start: float, tip: float, lift: float
 
     across, fall = np.linspace(-1, 1, 15), np.array([0, 0.2, 0.4, 0.58, 0.74, 0.87, 1.0])
     rows, turn, down = place(across, fall)
-    lace = parts.grid('swag', 'frill', rows, flip=True)
+    lace = parts.grid('swag', 'towel', rows, flip=True)
     tailor.swing(lace, cone, np.tile(turn, len(fall)), down.ravel())
     rim = (down[-1:] - down) * (cone.z[0] - cone.z[-1])
     chart(lace, np.stack([np.broadcast_to(across * SWAG_HALF * 0.24, rim.shape), rim, down * (cone.z[0] - cone.z[-1])], -1))
@@ -192,29 +187,27 @@ def stones(belt: bpy.types.Object) -> list[bpy.types.Object]:
     return pieces
 
 
-def gauze_falls(cone: tailor.Cone) -> list[bpy.types.Object]:
-    """Sheer gauze sewn inside the cloth at both hips. It comes out below the lace and falls to the knee in one long point."""
+def veils(cone: tailor.Cone) -> list[bpy.types.Object]:
+    """One soft fall of muslin at either hip, sewn in below the lace. It is cut like a kerchief and ends in a single point at the knee."""
     falls, reach, heights = [], cone.z[0] - cone.z[-1], np.linspace(0, 1, len(cone.z))
-    for middle, sign in ((np.radians(8), 1), (np.radians(172), -1)):
-        across, fall = np.linspace(-1, 1, 37), np.linspace(0, 1, 18)
-        # Cut like a kerchief: one corner hangs down a little behind the middle.
-        side = (across * sign - 0.2) / np.where(across * sign > 0.2, 0.8, 1.2)
-        length = GAUZE_LENGTH * (1 - 0.56 * np.abs(side) ** 0.85)
-        below = GAUZE_SEAM * reach + fall[:, None] * length[None, :]
-        turn, down = middle + across * np.radians(23), below / reach
+    for middle, sign in ((np.radians(4), 1), (np.radians(176), -1)):
+        across, fall = np.linspace(-1, 1, 41), np.linspace(0, 1, 18)
+        side = (across * sign - 0.15) / np.where(across * sign > 0.15, 0.85, 1.15)
+        below = VEIL_SEAM * reach + fall[:, None] * (VEIL_LENGTH * (1 - 0.62 * np.abs(side)))[None, :]
+        turn, down = middle + across * np.radians(25), below / reach
         ring = cone.at(turn)
         girth = np.hypot(ring[..., 0] - tailor.SKIRT_AXIS[0], ring[..., 1] - tailor.SKIRT_AXIS[1])
-        # Below the cloth nothing holds it out any more.
+        # Below the lace nothing holds it out any more.
         held = np.minimum(down, CLOTH_END)
-        radius = np.stack([np.interp(held[:, j], heights, girth[:, j]) for j in range(len(across))], 1) - 0.016 + 0.07 * np.maximum(down - CLOTH_END, 0) * reach
-        radius += np.cos(4 * np.pi * across[None, :] + 0.7 * fall[:, None]) * (0.002 + 0.013 * fall[:, None] ** 0.8)
+        radius = np.stack([np.interp(held[:, j], heights, girth[:, j]) for j in range(len(across))], 1) - 0.016 + 0.04 * np.maximum(down - CLOTH_END, 0) * reach
+        # Three soft folds, which run out into the point.
+        fold = np.cos(3 * np.pi * (across - 0.15 * sign))[None, :]
+        radius += fold * (0.002 + 0.007 * np.sin(np.pi * np.minimum(fall, 0.8))[:, None])
         rows = np.stack([tailor.SKIRT_AXIS[0] + radius * np.cos(turn), tailor.SKIRT_AXIS[1] + radius * np.sin(turn), cone.z[0] - below], -1)
-        gauze = parts.grid('gauze', 'ribbon', rows, flip=True)
-        tailor.swing(gauze, cone, np.tile(turn, len(fall)), np.minimum(down, 1).ravel())
-        # A fine cord along the cut edge gives something so sheer a clear shape.
-        hem = parts.tube('gauzeHem', 'rope', rows[-1], 0.0017, 0.0013, outward(turn), 5, caps=False)
-        tailor.swing(hem, cone, np.repeat(turn, len(hem.data.vertices) // len(turn)), np.full(len(hem.data.vertices), 1.0))
-        falls += [sheer(gauze), hem]
+        veil = parts.grid('veil', 'ribbon', rows, flip=True)
+        chart(veil, np.stack([np.broadcast_to(fold, down.shape), np.broadcast_to(fall[:, None], down.shape), down], -1))
+        tailor.swing(veil, cone, np.tile(turn, len(fall)), np.minimum(down, 1).ravel())
+        falls.append(veil)
     return falls
 
 
@@ -235,7 +228,7 @@ def build() -> Clothes:
     cords = lace_cords(top)
     briefs = covered_briefs('trousers')
     skirt, skirt_bones, cone = lace_skirt(briefs[0])
-    coins, gauze = coin_belt(cone), gauze_falls(cone)
+    coins, falls = coin_belt(cone), veils(cone)
     locks, hair_bones = braids(False)
     bones = {**skirt_bones, **hair_bones}
     belt = tailor.belt(body, width=0.032, ease=0.0060)
@@ -245,8 +238,8 @@ def build() -> Clothes:
         sewn_to(body, [obj], 3)
         settle_waist(obj)
     kneepads = legwear(body, socks=False)
-    clothes = Clothes([top, *top_edges, cords, *skirt, *coins, *gauze, belt, medallion, *settings, *briefs,
+    clothes = Clothes([top, *top_edges, cords, *skirt, *coins, *falls, belt, medallion, *settings, *briefs,
                        *sun_necklace(), *sand_scarf(), *aviator_goggles()],
                       [arm_cuff(), *bangles(), *kneepads, *handwear(guards=False)],
-                      bones, swinging=[*skirt, *coins, *gauze], braids=locks)
+                      bones, swinging=[*skirt, *coins, *falls], braids=locks)
     return clothes
