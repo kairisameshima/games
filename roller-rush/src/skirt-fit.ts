@@ -23,9 +23,9 @@ function reshape(geometry: T.BufferGeometry, bottom: number, top: number, move: 
     if (moved.equals(at)) continue
     position.setXYZ(i, moved.x, moved.y, moved.z)
     // Preserve the authored normal splits at pleats and trim.
-    for (const [k, step] of steps.entries()) {
-      move(ahead.copy(at).add(step))
-      move(behind.copy(at).sub(step))
+    for (let k = 0; k < 3; k++) {
+      move(ahead.copy(at).add(steps[k]))
+      move(behind.copy(at).sub(steps[k]))
       ahead.sub(behind).divideScalar(2 * h).toArray(jacobian.elements, 3 * k)
     }
     n.fromBufferAttribute(normal, i).applyNormalMatrix(jacobian.invert().transpose())
@@ -55,26 +55,41 @@ const FIT_BOTTOM = 0.79, FIT_ROW = 0.02, FIT_ROWS = 16, FIT_WAYS = 24
 /** The least that it gets wider below the hips. */
 const LEAST_SLOPE = 0.12
 
+/** Whether any of the `chosen` bones moves a point by more than `least`. */
+function movedBy({ geometry: { attributes: { skinIndex, skinWeight } } }: T.SkinnedMesh, chosen: readonly boolean[], i: number, least: number): boolean {
+  for (let k = 0; k < 4; k++) if (chosen[skinIndex.getComponent(i, k)] && skinWeight.getComponent(i, k) > least) return true
+  return false
+}
+
 /** How far the lowest layer of a skirt has to move, by height and then by direction from her front over her right. */
-function skirtMoves({ geometry: { index, attributes: { position, skinIndex, skinWeight } } }: T.SkinnedMesh, hangs: boolean[]): Float32Array {
+function skirtMoves(cloth: T.SkinnedMesh): Float32Array {
   const { smoothstep, clamp, lerp } = T.MathUtils
+  const { index, attributes: { position } } = cloth.geometry, corners = index!.array
+  const hangs = cloth.skeleton.bones.map(({ name }) => HANGING.test(name))
   const lowest = new Float32Array(FIT_ROWS * FIT_WAYS).fill(Infinity)
-  const loose = Uint8Array.from({ length: position.count }, (_, i) => +[0, 1, 2, 3].some(k => hangs[skinIndex.getComponent(i, k)] && skinWeight.getComponent(i, k) > 0.02))
+  const loose = new Uint8Array(position.count), rows = new Float64Array(position.count)
+  for (let i = 0; i < position.count; i++) {
+    loose[i] = +movedBy(cloth, hangs, i, 0.02)
+    rows[i] = (position.getY(i) - FIT_BOTTOM) / FIT_ROW
+  }
+  const x = [0, 0, 0], z = [0, 0, 0]
   for (let t = 0; t < index!.count; t += 3) {
-    const corners = [index!.getX(t), index!.getX(t + 1), index!.getX(t + 2)]
-    if (!corners.some(i => loose[i])) continue
-    const heights = corners.map(i => (position.getY(i) - FIT_BOTTOM) / FIT_ROW)
+    const a = corners[t], b = corners[t + 1], c = corners[t + 2]
+    if (!loose[a] && !loose[b] && !loose[c]) continue
+    const top = Math.min(FIT_ROWS - 1, Math.floor(Math.max(rows[a], rows[b], rows[c])))
     // Where the cloth crosses a height, not where it has a point: layers have their rows at different heights.
-    for (let r = Math.max(0, Math.ceil(Math.min(...heights))); r <= Math.min(FIT_ROWS - 1, Math.floor(Math.max(...heights))); r++) {
-      const cut: number[] = []
-      for (let k = 0; k < 3 && cut.length < 4; k++) {
-        const a = corners[k], b = corners[(k + 1) % 3], along = (r - heights[k]) / (heights[(k + 1) % 3] - heights[k])
-        if (along >= 0 && along <= 1) cut.push(lerp(position.getX(a), position.getX(b), along), lerp(position.getZ(a), position.getZ(b), along) - HIPS_Z)
+    for (let r = Math.max(0, Math.ceil(Math.min(rows[a], rows[b], rows[c]))); r <= top; r++) {
+      let found = 0
+      for (let k = 0; k < 3 && found < 2; k++) {
+        const from = corners[t + k], to = corners[t + (k + 1) % 3], along = (r - rows[from]) / (rows[to] - rows[from])
+        if (!(along >= 0 && along <= 1)) continue
+        x[found] = lerp(position.getX(from), position.getX(to), along)
+        z[found++] = lerp(position.getZ(from), position.getZ(to), along) - HIPS_Z
       }
-      if (cut.length < 4) continue
-      for (const share of [0, 0.5, 1]) {
-        const x = lerp(cut[0], cut[2], share), z = lerp(cut[1], cut[3], share), i = r * FIT_WAYS + Math.round(turnOf(x, z)) % FIT_WAYS
-        lowest[i] = Math.min(lowest[i], Math.hypot(x, z))
+      if (found < 2) continue
+      for (let share = 0; share <= 1; share += 0.5) {
+        const across = lerp(x[0], x[1], share), back = lerp(z[0], z[1], share), i = r * FIT_WAYS + Math.round(turnOf(across, back)) % FIT_WAYS
+        lowest[i] = Math.min(lowest[i], Math.hypot(across, back))
       }
     }
   }
@@ -116,7 +131,7 @@ function turnOf(x: number, z: number): number {
  * Draw the cloth in until its lowest layer lies on her hips and falls from their widest point, and let it out where it is too narrow.
  * All layers and what hangs on them move together. `SkirtFit` and `Strands` make the room when a thigh comes up. */
 export function tailorSkirt(cloth: T.SkinnedMesh, others: readonly T.SkinnedMesh[]): void {
-  const { smoothstep, lerp } = T.MathUtils, moves = skirtMoves(cloth, cloth.skeleton.bones.map(({ name }) => HANGING.test(name)))
+  const { smoothstep, lerp } = T.MathUtils, moves = skirtMoves(cloth)
   const fit = (at: T.Vector3): void => {
     const { x, y } = at, z = at.z - HIPS_Z, radius = Math.hypot(x, z)
     const row = T.MathUtils.clamp((y - FIT_BOTTOM) / FIT_ROW, 0, FIT_ROWS - 1.001), r = Math.floor(row) * FIT_WAYS
@@ -128,10 +143,9 @@ export function tailorSkirt(cloth: T.SkinnedMesh, others: readonly T.SkinnedMesh
     at.x += x * move / radius
     at.z += z * move / radius
   }
-  for (const { geometry, skeleton: { bones } } of [cloth, ...others]) {
-    const { skinIndex, skinWeight } = geometry.attributes
-    const limbs = bones.map(({ name }) => LIMBS.test(name))
-    reshape(geometry, FIT_BOTTOM, SKIRT_TOP, fit, i => [0, 1, 2, 3].some(k => limbs[skinIndex.getComponent(i, k)] && skinWeight.getComponent(i, k) > 0.3))
+  for (const mesh of [cloth, ...others]) {
+    const limbs = mesh.skeleton.bones.map(({ name }) => LIMBS.test(name))
+    reshape(mesh.geometry, FIT_BOTTOM, SKIRT_TOP, fit, i => movedBy(mesh, limbs, i, 0.3))
   }
 }
 
