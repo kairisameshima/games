@@ -30,17 +30,17 @@ export const VAULTS: readonly Vault[] = [
     finish: { name: 'speed vault 360', turn: 'twist', pose: SPIRE },
     reach: pose({
       hipY: 0, hipPitch: 26, hipYaw: -8, hipRoll: 16, spinePitch: 14, spineRoll: 12, spineYaw: -12, headPitch: -22, headRoll: -14,
-      L: { footX: -0.02, footY: 0.32, footZ: 0.42, footPitch: 60, footYaw: -30, footRoll: 10, knee: 6, swing: 84, out: 22, elbow: 16, wrist: 34, fist: 4 },
+      L: { footX: -0.02, footY: 0.32, footZ: 0.42, footPitch: 54, footYaw: -28, footRoll: 19, knee: 6, swing: 84, out: 22, elbow: 16, wrist: 34, fist: 4 },
       R: { footX: 0.32, footY: 0.42, footZ: -0.1, footPitch: 20, knee: 10, swing: 26, out: 70, elbow: 40, fist: 12, wrist: -12 },
     }),
     over: pose({
       hipX: 0.1, hipY: 0.03, hipPitch: 12, hipYaw: -12, hipRoll: 58, spinePitch: 4, spineRoll: 14, spineYaw: -8, headPitch: -10, headRoll: -44,
-      L: { footX: -0.674, footY: 0.871, footZ: 0.17, footPitch: -10, footYaw: -30, footRoll: 36, knee: -21, swing: 4, out: 12, elbow: 10, wrist: 50, fist: 0, shrug: 10 },
+      L: { footX: -0.674, footY: 0.871, footZ: 0.17, footPitch: -18, footYaw: -38, footRoll: 47, knee: -21, swing: 4, out: 12, elbow: 10, wrist: 50, fist: 0, shrug: 10 },
       R: { footX: 0.864, footY: 1.08, footZ: -0.242, footPitch: -6, footYaw: -12, footRoll: -44, knee: 20, swing: 14, out: 116, elbow: 18, fist: 8, wrist: -14, shrug: 8 },
     }),
     leave: pose({
       hipX: 0.04, hipY: 0.02, hipPitch: 6, hipRoll: 20, spinePitch: 6, spineRoll: 6, headPitch: -8, headRoll: -16,
-      L: { footX: -0.02, footY: 0.34, footZ: 0.26, footPitch: 54, footYaw: -30, knee: 0, swing: -40, out: 34, elbow: 20, wrist: 20, fist: 6 },
+      L: { footX: -0.02, footY: 0.34, footZ: 0.26, footPitch: 50, footYaw: -36, footRoll: 6, knee: 0, swing: -40, out: 34, elbow: 20, wrist: 20, fist: 6 },
       R: { footX: 0.26, footY: 0.3, footZ: -0.4, footPitch: 0, knee: 8, swing: 30, out: 84, elbow: 34, fist: 10, wrist: -12 },
     }),
   },
@@ -136,7 +136,7 @@ export const VAULTS: readonly Vault[] = [
     leave: pose({
       hipY: 0.03, hipPitch: 8, spinePitch: 8, spineYaw: 16, headPitch: -10, headYaw: 20,
       L: { footX: 0.1, footY: 0.42, footZ: 0.16, footPitch: 56, knee: 14, swing: -10, out: 70, elbow: 24, fist: 6, wrist: -12 },
-      R: { footX: 0.1, footY: 0.4, footZ: -0.22, footPitch: 34, knee: 12, swing: 10, out: 70, elbow: 24, fist: 6, wrist: -12 },
+      R: { footX: 0.1, footY: 0.4, footZ: -0.22, footPitch: 40, knee: 12, swing: 10, out: 70, elbow: 24, fist: 6, wrist: -12 },
     }),
   },
   {
@@ -150,7 +150,7 @@ export const VAULTS: readonly Vault[] = [
     }),
     over: pose({
       hipY: -0.17, hipPitch: 18, hipYaw: 2, spinePitch: 12, spineYaw: -4, headPitch: -22,
-      L: { footX: 0.1, footY: 0.42, footZ: 0.2, footPitch: 62, knee: 8, swing: 6, out: 44, elbow: 64, fist: 24 },
+      L: { footX: 0.1, footY: 0.371, footZ: 0.22, footPitch: 53, knee: 8, swing: 6, out: 44, elbow: 64, fist: 24 },
       R: { footX: 0.04, footY: 0, footZ: -0.04, footPitch: 4, knee: 8, swing: 10, out: 44, elbow: 64, fist: 24 },
     }),
     leave: pose({
@@ -165,11 +165,11 @@ export const VAULTS: readonly Vault[] = [
     finish: { name: 'leapfrog flip', turn: 'front', pose: TUCK },
     reach: pose({
       hipY: 0.05, hipPitch: 44, spinePitch: 16, headPitch: -44,
-      both: { footX: 0.3, footY: 0.42, footZ: 0.42, footPitch: 62, footYaw: 42, knee: 24, swing: 104, out: 4, elbow: 14, wrist: 30, fist: 4, shrug: 6 },
+      both: { footX: 0.3, footY: 0.42, footZ: 0.42, footPitch: 54, footYaw: 58, footRoll: -4, knee: 24, swing: 104, out: 4, elbow: 14, wrist: 30, fist: 4, shrug: 6 },
     }),
     over: pose({
       hipY: 0.06, hipPitch: 46, spinePitch: 26, headPitch: -50,
-      both: { footX: 0.705, footY: 0.837, footZ: -0.01, footPitch: 6, footYaw: 46, footRoll: -15, knee: 38, swing: 66, out: 0, elbow: 14, wrist: 60, fist: 0, shrug: 10 },
+      both: { footX: 0.705, footY: 0.837, footZ: -0.01, footPitch: 6, footYaw: 48, footRoll: -15, knee: 38, swing: 66, out: 0, elbow: 14, wrist: 60, fist: 0, shrug: 10 },
     }),
     leave: pose({
       hipY: 0.03, hipPitch: 12, spinePitch: 6, headPitch: -16,

@@ -236,9 +236,9 @@ test('in a kick and over a thing the foot goes on in line with the leg, no furth
     body.solve(pose, 0, 0)
     for (const side of SIDES) {
       const { up, over, twist } = ankle(body.rig, side), is = `${name}: foot ${side} is ${up.toFixed()}° up, ${over.toFixed()}° over and ${twist.toFixed()}° around`
-      assert.ok(up < 54 && up > -74, is)
+      assert.ok(up < 52 && up > -72, is)
       assert.ok(over < 37 && over > -37, is)
-      assert.ok(Math.abs(twist) < 60, is)
+      assert.ok(Math.abs(twist) < 48, is)
     }
   }
 })

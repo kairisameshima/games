@@ -135,7 +135,7 @@ const CRANE_FAR = pose({ spinePitch: -12, L: { footY: 0.697, footZ: -0.219, foot
 const METEOR_TAP = pose({ R: { hoist: 1 } }, METEOR)
 const STAG_TAP = pose({ R: { hoist: 1 } }, STAG)
 /** The fist drawn up behind her head. */
-const METEOR_FROM = pose({ hipPitch: 6, hipRoll: -10, spinePitch: -14, spineYaw: 30, headPitch: -6, L: { footX: -0.512, footY: 0.579, footZ: 0.212, footPitch: 9, footYaw: -54, footRoll: 10, knee: -30, swing: 50, out: 40, elbow: 30 }, R: { swing: 150, out: 30, elbow: 90 } }, METEOR_TAP)
+const METEOR_FROM = pose({ hipPitch: 6, hipRoll: -10, spinePitch: -14, spineYaw: 30, headPitch: -6, L: { footX: -0.512, footY: 0.579, footZ: 0.212, footPitch: 9, footYaw: -80, footRoll: 10, knee: -30, swing: 50, out: 40, elbow: 30 }, R: { swing: 150, out: 30, elbow: 90 } }, METEOR_TAP)
 const METEOR_FAR = pose({ hipPitch: 109, L: { footY: 0.578, footZ: 0.303 }, R: { footY: 1.603, footPitch: 149, footYaw: -34 } }, METEOR_TAP)
 /** Curled up over her knees. */
 const STAG_FROM = pose({ hipPitch: 30, hipYaw: 20, spinePitch: 30, spineYaw: -6, spineRoll: 0, headPitch: -20, L: { swing: 30, out: 20, elbow: 50 }, R: { swing: -20, out: 40, elbow: 40 } }, STAG_TAP)
