@@ -42,6 +42,8 @@ const TOUCHES = 0.09
 const LATEST = 0.3
 /** Share of the whirl after which the board leaves her feet. */
 const POPS = 0.12
+/** Share of the whirl in which it turns over. After that her feet have caught it. */
+export const CAUGHT = 0.66
 /** Turns by which she drifts on while she shows a figure, so that she never stands still in the air. */
 const DRIFT = 0.035
 /** Seconds that a whole turn takes at the least. */
@@ -263,7 +265,9 @@ export class Chain {
     if (this.leaving) return mix(this.last!, base, smooth(0, 1, this.clock / this.lasts))
     const turned = (pose: Pose): Pose => this.side > 0 ? pose : mirror(pose), shown = mix(base, turned(this.figure.pose), this.strength)
     if (!this.passage) return mix(shown, base, smooth(0.45, 1, this.clock / this.lasts))
-    const t = this.whirling, small = mix(shown, turned(this.passage.through), smooth(0, GATHERS, t)), opening = smooth(OPENS, 1, t)
+    const t = this.whirling, { through, boardSpin } = this.passage, opening = smooth(OPENS, 1, t)
+    // While the board turns below her she kicks it, draws up and reaches for it.
+    const small = mix(shown, turned(boardSpin ? boardSpin.act(clamp((t - POPS) / CAUGHT)) : through), smooth(0, GATHERS, t))
     return this.next ? mix(small, turned(this.next.pose), READY * opening) : mix(small, base, opening)
   }
 

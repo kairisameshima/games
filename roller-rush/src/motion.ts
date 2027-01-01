@@ -125,6 +125,8 @@ export class Body {
   wheelSpin = 0
   braced = 0
   palmRise = 0
+  /** From the middle of the board to the middle of each foot. */
+  spread = 0
 
   constructor(rig: Rig, shod = false, gloved = false) {
     this.rig = rig
@@ -324,6 +326,7 @@ export class Body {
       sole.set(0, -ankleHeight, FOOT_CENTRE).applyQuaternion(foot).add(ankles[side])
       sole.y -= WHEEL_RADIUS + Math.abs(v1.copy(Z).applyQuaternion(foot).y) * (AXLE_BACK - AXLE_FRONT) / 2
     }
+    this.spread = legs.L.sole.distanceTo(legs.R.sole) / 2
     plantedPose(legs.L.sole, legs.R.sole, stepped, deck.position, deck.quaternion)
     normal.copy(Y).applyQuaternion(deck.quaternion)
     const height = ankleHeight + WHEEL_RADIUS - DECK_HEIGHT

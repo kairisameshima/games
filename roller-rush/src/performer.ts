@@ -2,10 +2,10 @@ import * as T from 'three'
 import { GRINDS } from './clips.ts'
 import { facing, newSpot, spotAt } from './coils.ts'
 import { Body } from './motion.ts'
-import { Chain } from './chain.ts'
+import { CAUGHT, Chain } from './chain.ts'
 import {
   acting, APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRABS, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_POP, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_SLIDE_FAR, BOARD_STANCE, BOARD_STYLES, BOARD_THROW, BOARD_ULTIMATES, BOARD_WIND_UP,
-  balancing, boardFlipShape, boardGrabShape, boardPush, boardPushTime, pushing, CARVE_RIGHT, CHANNELS, DUCK, DUCK_FAR, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, SAILING, showing, slideInto, smooth, STAND, stride, strideTime, STYLES, THROW, TRICK_NAMES, TRICKS, trickShape, trickTurn, TWIRL, quick, ULTIMATES, waver, WIND_UP,
+  balancing, boardGrabShape, boardPush, boardPushTime, pushing, CARVE_RIGHT, CHANNELS, DUCK, DUCK_FAR, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, SAILING, showing, slideInto, smooth, STAND, stride, strideTime, STYLES, THROW, TRICK_NAMES, TRICKS, trickShape, trickTurn, TWIRL, quick, ULTIMATES, waver, WIND_UP,
   type Channel, type Grab, type Hold, type Pose, type Style, type Trick,
 } from './moves.ts'
 import type { Outfit } from './outfits.ts'
@@ -59,8 +59,6 @@ const TURNED = 0.74
 /** Seconds in which the board turns over on a rail, and how high her feet are above it halfway. */
 const UPEND_TIME = 0.22
 const UPEND_LIFT = 0.2
-/** Share of the whirl to the next trick in which the board turns over. After that her feet have caught it. */
-const CAUGHT = 0.66
 /** Seconds before the end of a flight or of curved track at which she is upright, and by how many the next beat moves away once one is missed. */
 const BACK_ON_FEET = 0.14
 const MISSED = 0.3
@@ -468,7 +466,7 @@ export class Performer {
     const direction = this.reversed ? -1 : 1
     steer(board, direction * this.lean / 21, direction * this.body.wheelSpin)
     if (this.over > 0) upend(smooth(0, 1, this.over), UPEND_LIFT * Math.sin(Math.PI * this.over), position, quaternion)
-    if (this.flipped < 1 && this.style.boardSpin) flipOver(this.style.boardSpin, this.flipped, position, quaternion)
+    if (this.flipped < 1 && this.style.boardSpin) flipOver(this.style.boardSpin, this.flipped, position, quaternion, this.body.spread)
     if (this.hold && this.held > 0.001) carry(this.hold, this.hold.hand ? this.rig.position(`middle${this.hold.hand}`) : this.holder.set(0, 0, 0), this.held, position, quaternion)
     if (this.reversed) board.group.rotateY(Math.PI)
   }
@@ -792,7 +790,7 @@ export class Performer {
     if (this.chain.active) return this.chain.shape(base)
     const share = showing(this.style, this.styled) * this.flair
     if (share === 0) return base
-    const { boardSpin, act } = this.style, pose = act ? act(this.styled) : boardSpin ? boardFlipShape(this.style.pose, boardSpin, this.flipped) : this.style.pose
+    const { boardSpin, act } = this.style, pose = act ? act(this.styled) : boardSpin ? boardSpin.act(this.flipped) : this.style.pose
     return acting(base, this.hand > 0 ? pose : mirror(pose), this.style, this.styled, share, this.flair === 1)
   }
 

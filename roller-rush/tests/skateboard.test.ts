@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Line3, Quaternion, Vector3 } from 'three'
+import { Chain } from '../src/chain.ts'
 import { Body } from '../src/motion.ts'
 import { APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_GRABS, BOARD_GRIND, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, REACH, STYLES, TRICKS, ULTIMATES, balancing, boardGrabShape, boardPush, mix, pushing, type Pose } from '../src/moves.ts'
 import { SIDES } from '../src/rig.ts'
+import { ROUTINES } from '../src/routines.ts'
 import { Run, STEP } from '../src/run.ts'
 import { carry, DECK_HEIGHT, DECK_LENGTH, DECK_WIDTH, flipOver, flipTime } from '../src/skateboard.ts'
 import { Strands } from '../src/strands.ts'
@@ -82,7 +84,46 @@ test('each flip of the board clears her soles and ends where it began, turned as
 })
 
 test('her feet are out of the way of a turning board', () => {
-  for (const { name, pose: shape, boardSpin } of BOARD_STYLES.air) if (boardSpin && !boardSpin.wrap) assert.ok(shape.footYL >= 0.44 && shape.footYR >= 0.44, name)
+  for (const { name, boardSpin } of BOARD_STYLES.air) if (boardSpin && !boardSpin.wrap) for (const t of [0.5, 0.6, 0.7, 0.8]) {
+    const shape = boardSpin.act(t)
+    assert.ok(shape.footYL >= 0.44 && shape.footYR >= 0.44, `${name} at ${t}`)
+  }
+})
+
+test('she never stands still while the board turns below her, in a single trick or in a row', () => {
+  const tips = ['head', 'middleL', 'middleR', 'shinL', 'shinR', 'footL', 'footR'], dt = 1 / 240
+  // The slow motion makes five pictures out of one, so this is a tenth of a second for the player.
+  const longest = 0.1 / 5
+  function check(name: string, shapes: readonly Pose[]): void {
+    let last: Vector3[] | null = null, still = 0
+    for (const [i, shape] of shapes.entries()) {
+      body.solve(shape, 0, 0, { position: new Vector3(), quaternion: new Quaternion() }, 0, 1)
+      const hips = body.rig.position('hips'), now = tips.map(tip => body.rig.position(tip).clone().sub(hips))
+      if (last) {
+        const fastest = Math.max(...now.map((tip, k) => tip.distanceTo(last![k]))) / dt
+        still = fastest < 0.5 ? still + dt : 0
+        assert.ok(still <= longest, `${name}: nothing of her moves ${Math.round(100 * i / shapes.length)} % of the way through the turn`)
+      }
+      last = now
+    }
+  }
+  const styles = [...BOARD_STYLES.air, ...BOARD_STYLES.wall].filter(style => style.boardSpin)
+  assert.equal(styles.length, 14)
+  // Before and after that she comes out of the jump and goes back into it. The longest turn takes 0.42 seconds.
+  for (const { name, boardSpin } of styles) check(name, Array.from({ length: 71 }, (_, i) => boardSpin!.act(0.2 + 0.7 * i / 70)))
+  const routines = Object.values(ROUTINES.board).flat(), passages = new Map(routines.flatMap(({ links, out }) => [...links.map(({ by }) => by), out]).filter(by => by.boardSpin).map(by => [by.name, by]))
+  assert.equal(passages.size, 3)
+  for (const [name, by] of passages) {
+    const chain = new Chain(), figure = { name: 'method', pose: BOARD_STYLES.air[0].pose }, shapes: Pose[] = []
+    chain.hit(0.7, 2, 1, true, () => ({ links: [{ figure, by }], out: by }))
+    for (let turns = false, time = 0; time < 0.7 && chain.whirling < 0.72; time += dt) {
+      chain.update(dt, 0.7 - time)
+      turns ||= chain.boardFlip() !== null
+      if (turns) shapes.push(chain.shape(BOARD_TUCK))
+    }
+    assert.ok(shapes.length > 40, name)
+    check(`${name} in a row`, shapes)
+  }
 })
 
 test('every grind has a truck or the belly of the board on the middle of the rail', () => {

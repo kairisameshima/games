@@ -1,7 +1,7 @@
 import { GRINDS } from '../src/clips.ts'
 import { BALL, LEAPS, RAIL_SLIDES, SIDE_LEAP, SLIDES } from '../src/feet.ts'
 import {
-  APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRABS, BOARD_GRINDS, BOARD_LAND, BOARD_POP, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, boardFlipShape, boardPush, boardPushTime, boardGrabShape,
+  APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRABS, BOARD_GRINDS, BOARD_LAND, BOARD_POP, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, boardPush, boardPushTime, boardGrabShape,
   CARVE_RIGHT, DUCK, LAND, LAUNCH, MANUAL, mix, NOSE_MANUAL, pose, pushing, RIDE_RIGHT, smooth, STYLES, stride, strideTime, TRICK_NAMES, TRICKS, trickShape, waver, type BoardSpin, type Pose, type Style, type Trick,
 } from '../src/moves.ts'
 import type { Stage } from '../src/run.ts'
@@ -68,7 +68,7 @@ function onBoard(id: string, name: string, shape: Pose, situation: Situation = {
 function jumped({ name, pose: top, boardSpin: spin, hold }: Style): Move {
   const shape = (time: number): Pose => {
     const t = time / TRICK_SECONDS, { top: up, down, landed } = JUMP
-    const highest = spin ? boardFlipShape(top, spin, turnedBoard(t)) : top
+    const highest = spin ? spin.act(turnedBoard(t)) : top
     const air = mix(mix(BOARD_POP, highest, smooth(0.08, up, t)), BOARD_EXTEND, smooth(down - 0.14, down, t))
     return mix(mix(BOARD_CROUCH, air, smooth(0, 0.08, t)), mix(BOARD_LAND, BOARD_CROUCH, smooth(landed, 1, t)), smooth(down, landed, t))
   }

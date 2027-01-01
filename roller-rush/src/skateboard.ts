@@ -7,6 +7,8 @@ export const DECK_HEIGHT = 0.103
 const FLIP_TIME = { least: 0.12, most: 0.42, spare: 0.05 }
 /** How far it drops away from her feet meanwhile. It is as wide as this on its edge, so it clears them. */
 const FLIP_GAP = 0.19
+/** How much further it stays behind when she draws her knees up over it in the second half of the turn. */
+const FLIP_ROOM = 0.07
 const DEG = Math.PI / 180
 /** Degrees the trucks turn under a hard lean. */
 const TRUCK_TURN = 20
@@ -66,20 +68,26 @@ export function flipTime(left: number): number {
   return T.MathUtils.clamp(left - FLIP_TIME.spare, FLIP_TIME.least, FLIP_TIME.most)
 }
 
-/** Middle of her back foot, which an impossible wraps the board around, and how far the board passes in front of her shin when it is above that foot. */
-const WRAPPED = new T.Vector3(0, 0.05, FOOT_SPREAD)
-const PAST_SHIN = 0.15
+/** Middle of her back foot, which an impossible wraps the board around, as it is in a stance, and how far the board passes in front of her shin when it is above that foot. */
+const WRAPPED = new T.Vector3(0, 0.06, FOOT_SPREAD)
+const PAST_SHIN = 0.23
+/** How much further the grip stays from that foot meanwhile, whose toes point down into it. */
+const TOE_ROOM = 0.035
 
-/** Moves a board that lies below her feet to where it is at the share `t` of a flip. At the end it lies there again, both of its ends being alike. */
-export function flipOver({ roll, yaw, wrap }: BoardSpin, t: number, position: T.Vector3, quaternion: T.Quaternion): void {
+/** Moves a board that lies below her feet to where it is at the share `t` of a flip. At the end it lies there again, both of its ends being alike. `spread` is how far each foot is from its middle right now. */
+export function flipOver({ roll, yaw, wrap }: Omit<BoardSpin, 'act'>, t: number, position: T.Vector3, quaternion: T.Quaternion, spread = FOOT_SPREAD): void {
   if (wrap) {
-    const around = 2 * Math.PI * wrap * T.MathUtils.smoothstep(t, 0, 1)
-    position.add(basisY.copy(WRAPPED).applyQuaternion(quaternion)).addScaledVector(basisX.copy(ACROSS).applyQuaternion(quaternion), PAST_SHIN * Math.sin(around / 2) ** 2)
+    const { smoothstep, lerp } = T.MathUtils
+    // Her front foot steps aside, so only the back one still says where the board is. The nose comes up once the other has left it.
+    const alone = smoothstep(t, 0, 0.14) * (1 - smoothstep(t, 0.78, 1)), around = 2 * Math.PI * wrap * smoothstep(t, 0.1, 1)
+    position.add(basisY.copy(WRAPPED).setZ(spread).applyQuaternion(quaternion))
+    quaternion.slerp(turned.identity(), alone)
+    position.addScaledVector(basisX.copy(ACROSS).applyQuaternion(quaternion), PAST_SHIN * Math.sin(around / 2) ** 2)
     quaternion.multiply(turned.setFromAxisAngle(ACROSS, around))
-    position.sub(basisY.copy(WRAPPED).applyQuaternion(quaternion))
+    position.sub(basisY.set(0, WRAPPED.y + TOE_ROOM * alone, lerp(spread, FOOT_SPREAD, alone)).applyQuaternion(quaternion))
     return
   }
-  position.addScaledVector(basisY.copy(UP).applyQuaternion(quaternion), -FLIP_GAP * Math.sin(Math.PI * t) ** 0.6)
+  position.addScaledVector(basisY.copy(UP).applyQuaternion(quaternion), -FLIP_GAP * Math.sin(Math.PI * t) ** 0.6 - FLIP_ROOM * T.MathUtils.smoothstep(t, 0.5, 0.78) * (1 - T.MathUtils.smoothstep(t, 0.78, 1)))
   const angle = 2 * Math.PI * T.MathUtils.smoothstep(t, 0, 1)
   quaternion.multiply(turned.setFromAxisAngle(UP, yaw * angle)).multiply(turned.setFromAxisAngle(ALONG, roll * angle))
 }

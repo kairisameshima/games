@@ -1,7 +1,7 @@
 import type { Figure, Passage, Routine, Turns } from './chain.ts'
 import type { Shape } from './course.ts'
 import {
-  BERT, BOARD_FLIP_POSE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, BUTTERFLY, DUCK, FLYING, FROG, GRAB, HIGH, INDY, INVERT, JAPAN, LAYBACK, MANUAL, MELON, METHOD, mix, NOSE_MANUAL, NOSEBONE, PENCIL, PIKE, pose, ROCKET, SPIRE, SPLIT, SPREAD, STALEFISH,
+  BERT, BIG_SPIN, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, BUTTERFLY, DUCK, FLYING, FROG, GRAB, INDY, INVERT, JAPAN, LAYBACK, MANUAL, MELON, METHOD, mix, NOSE_MANUAL, NOSEBONE, PENCIL, PIKE, pose, ROCKET, SPIRE, SPLIT, SPREAD, STALEFISH,
   STRADDLE, STYLES, TAILGRAB, TUCK, ULTIMATES, type Pose, type Style,
 } from './moves.ts'
 import type { Ride } from './ride.ts'
@@ -106,9 +106,14 @@ const BOARD_BACK: Passage = { ...BACK, through: BOARD_TUCK }
 const BOARD_FRONT: Passage = { ...FRONT, through: BOARD_TUCK }
 const BOARD_CORK: Passage = { ...CORK, through: BOARD_TUCK }
 const BOARD_SPIN: Passage = { ...SPIN, through: BOARD_TUCK }
-const KICKFLIP: Passage = { name: 'kickflip', through: BOARD_FLIP_POSE, least: {}, boardSpin: { roll: 1, yaw: 0 } }
-const TRE_FLIP: Passage = { name: '360 flip', through: HIGH, least: {}, boardSpin: { roll: 1, yaw: -1 } }
-const BODY_FLIP: Passage = { name: 'big spin', through: FROG, least: { spin: 1 }, boardSpin: { roll: 1, yaw: 0 } }
+/** Her feet let the board turn below her like in one of the single tricks. */
+function flipped(name: string): Passage {
+  const { pose: through, boardSpin } = BOARD_STYLES.air.find(style => style.name === name)!
+  return { name, through, least: {}, boardSpin }
+}
+const KICKFLIP = flipped('kickflip')
+const TRE_FLIP = flipped('360 flip')
+const BODY_FLIP: Passage = { name: 'big spin', through: FROG, least: { spin: 1 }, boardSpin: BIG_SPIN }
 
 const BOARD_FLIGHTS: readonly Routine[] = [
   { links: [{ figure: figure('method', METHOD), by: BOARD_SPIN }, { figure: figure('indy', INDY, INVERTED), by: BOARD_BACK }, { figure: figure('japan', JAPAN), by: BOARD_BACK }], out: BOARD_SPIN },

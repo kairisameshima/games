@@ -7,7 +7,7 @@ import { GRINDS } from '../src/clips.ts'
 import { Body } from '../src/motion.ts'
 import {
   APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRABS, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_POP, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_ULTIMATES,
-  boardFlipShape, CARVE_RIGHT, DUCK, IDLE, LAND, LAUNCH, LOOPING, MANUAL, mirror, NOSE_MANUAL, REACH, RIDE_RIGHT, STAND, STYLES, TRICKS, trickShape, TWIRL, ULTIMATES, type Pose,
+  CARVE_RIGHT, DUCK, IDLE, LAND, LAUNCH, LOOPING, MANUAL, mirror, NOSE_MANUAL, REACH, RIDE_RIGHT, STAND, STYLES, TRICKS, trickShape, turning, TWIRL, ULTIMATES, type Pose,
 } from '../src/moves.ts'
 import { Strands } from '../src/strands.ts'
 import { skeleton } from '../tests/skeleton.ts'
@@ -72,7 +72,7 @@ hold('board-pop', BOARD_POP)
 hold('board-extend', BOARD_EXTEND)
 hold('board-land', BOARD_LAND)
 for (const [name, roll, yaw] of [['flick', 1, 0], ['heel', -1, 0], ['scoop', 0, 1], ['flick scoop', 1, 1], ['heel scoop', -1, 1]] as const) {
-  hold(`board-${name}`, boardFlipShape(BOARD_STANCE, { roll, yaw }, 0))
+  hold(`board-${name}`, turning({ roll, yaw }, BOARD_STANCE, BOARD_STANCE).act(0))
 }
 BOARD_APEX.forEach((pose, i) => hold('board-' + ['ollie', 'boned ollie', 'shifty'][i], pose))
 for (const { name, pose, tap } of BOARD_GRINDS) {
