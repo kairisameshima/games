@@ -150,11 +150,12 @@ function coverSeat(material: T.Material): void {
   })
 }
 
-/** When she bends to one side, her belly and her side come down over the top of the shorts or the low cuts. */
+/** When she bends to one side, her belly and her side come down over the top of the shorts or the low cuts.
+ * Less at her back, where the front of the shorts on a raised thigh comes close from inside and would show. */
 function behindWaist(material: T.Material): void {
   addRecession(material, {
     name: 'waist',
-    metres: `${WAIST_LEAD.toFixed(4)} * smoothstep(1.02, 1.05, position.y) * (1.0 - smoothstep(1.14, 1.19, position.y)) * step(abs(position.x), 0.20)`,
+    metres: `${WAIST_LEAD.toFixed(4)} * (1.0 - 0.7 * smoothstep(0.0, 0.05, position.z)) * smoothstep(1.02, 1.05, position.y) * (1.0 - smoothstep(1.14, 1.19, position.y)) * step(abs(position.x), 0.20)`,
   })
 }
 
