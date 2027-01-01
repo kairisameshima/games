@@ -30,8 +30,10 @@ const WAYS: Readonly<Record<Hazard['kind'], 'over' | 'under' | 'through' | 'besi
 const SLIDE_SIGHT = 0.8
 /** Seconds in which she leaves the path of a vault that comes to nothing. */
 const LETS_GO = 0.12
-/** Metres from a shoulder at which a hand begins to reach for its hold, and at which it is there. */
-const REACHES = { from: 0.72, there: 0.46 }
+/** Metres from a shoulder within which a hand is on its hold, and the seconds in which it gets there before and comes away after. */
+const REACHES = { there: 0.46, seconds: 0.075 }
+/** Radians as far as a wrist bends back. Once her arm is past that, the heel of the hand comes up. */
+const WRIST_BENDS = 1.65
 /** Seconds in which a hand gets to the floor in a slide. */
 const REACHES_FLOOR = 0.13
 /** Metres from a hold up to her shoulder when she is right above it. */
@@ -426,12 +428,19 @@ export class Runner {
   hold(run: Run, pose: Pose, body: Body, ground: T.Vector3, into: T.Matrix4): void {
     const { vaulted } = this
     if (vaulted) {
+      const away = REACHES.there + run.speed / METER * REACHES.seconds
       const up = normal.set(0, 1, 0).transformDirection(into), ahead = along.set(0, 0, vaulted.vault.turn === 'around' ? 1 : -1).transformDirection(into)
       for (const side of SIDES) {
         const hold = vaulted.holds[side]
         if (!hold) continue
-        const at = spot.copy(hold).applyMatrix4(into), far = at.distanceTo(body.rig.position(`arm${side}`))
-        body.press(pose, side, at, up, ahead, vaulted.share * (1 - smooth(REACHES.there, REACHES.from, far)))
+        const shoulder = body.rig.position(`arm${side}`), at = spot.copy(hold).applyMatrix4(into), far = at.distanceTo(shoulder)
+        const palm = facing.copy(up), fingers = pointing.copy(ahead), reach = floor.subVectors(at, shoulder), past = fingers.angleTo(reach) - WRIST_BENDS
+        if (past > 0) {
+          const hinge = reach.crossVectors(fingers, reach).normalize()
+          palm.applyAxisAngle(hinge, past)
+          fingers.applyAxisAngle(hinge, past)
+        }
+        body.press(pose, side, at, palm, fingers, vaulted.share * (1 - smooth(REACHES.there, away, far)), true)
       }
     } else if (run.crouch > 0 && this.floored > 0 && !this.rolls && this.slide.handed) {
       // On the ground beside her, wherever the slide has that hand.
@@ -458,3 +467,5 @@ const normal = new T.Vector3()
 const along = new T.Vector3()
 const spot = new T.Vector3()
 const floor = new T.Vector3()
+const facing = new T.Vector3()
+const pointing = new T.Vector3()

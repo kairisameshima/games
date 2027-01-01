@@ -47,11 +47,11 @@ const DASHING = acted(
   [0.64, pose({ hipRoll: -24, spinePitch: 32, L: { footX: 0.84, footY: 0.62, swing: -66, out: 10 }, R: { swing: -54, out: 22 } }, SHINOBI)],
 )
 
-/** A dancer's leap bent into a ring: the rear foot comes up to her hand behind her head, and the other arm reaches ahead over the front knee. Turned aside, or the camera would not see it. */
+/** A dancer's leap bent into a ring: the rear leg comes up behind her until the foot is level with her head, and both arms reach ahead. Turned aside, or the camera would not see it. */
 export const STAG = pose({
-  hipY: 0.05, hipPitch: 10, hipYaw: 45, spinePitch: -40, spineYaw: -40, spineRoll: -32, headPitch: -20, headYaw: -20,
-  L: { footX: 0.479, footY: 0.554, footZ: -0.112, footPitch: 30, footYaw: 60, knee: 51, swing: 0, out: 44, twist: -28, elbow: 11, fist: 4 },
-  R: { footX: 0.496, footY: 1.359, footZ: 0.325, footPitch: 120, footYaw: -60, knee: 10, hoist: 1, swing: 17, out: 161, twist: 15, elbow: 11, fist: 20 },
+  hipY: 0.05, hipPitch: 6, hipYaw: 45, spinePitch: 1, spineYaw: -22, spineRoll: -8, hipRoll: 12, headRoll: 0, headPitch: -14, headYaw: -20,
+  L: { footX: 0.479, footY: 0.554, footZ: -0.112, footPitch: 30, footYaw: 60, knee: 51, swing: 125, out: 36, twist: 2, elbow: 4, fist: 4 },
+  R: { footX: 0.585, footY: 1.35, footZ: 0.436, footPitch: 120, footYaw: -34, knee: 10, hoist: 1, swing: 74, out: -42, twist: -6, elbow: 4, fist: 20 },
 })
 
 /** Arms up like wings and the back arched, one foot drawn up. */
@@ -61,11 +61,11 @@ export const PHOENIX = pose({
   R: { footX: 0.07, footY: 0.12, footZ: 0.24, footPitch: 66, knee: 4, swing: -18, out: 128, elbow: 14, fist: 2, wrist: -34, shrug: 14 },
 })
 
-/** Head first, one fist driven down to the side and both legs flying up behind it. */
+/** Head first behind one long fist that leads the way down, and both legs folded up behind her. */
 export const METEOR = pose({
-  hipY: 0.06, hipPitch: 63, hipYaw: -11, hipRoll: 46, spinePitch: 28, spineYaw: 21, spineRoll: 5, headPitch: -40,
-  L: { footX: -0.255, footY: 0.591, footZ: 0.208, footPitch: 50, knee: 36, swing: -50, out: 40, elbow: 100, fist: 110 },
-  R: { footX: 0.726, footY: 1.173, footZ: 0.667, footPitch: 90, knee: 60, swing: 108, out: -38, twist: -7, elbow: 6, fist: 110, shrug: 4 },
+  hipY: 0.06, hipPitch: 104, hipYaw: 1, hipRoll: 67, spinePitch: 4, spineYaw: 38, spineRoll: 34, headRoll: 41, headPitch: -68,
+  L: { footX: -0.481, footY: 0.508, footZ: 0.287, footPitch: 50, knee: -45, swing: -21, out: 17, elbow: 58, fist: 110, twist: -49 },
+  R: { footX: 0.572, footY: 1.37, footZ: 0.693, footPitch: 90, knee: 65, swing: 129, out: 59, twist: -34, elbow: 4, fist: 110, shrug: 4 },
 })
 
 /** Straight up over her hands, which are on the ground halfway through a turn. */
@@ -133,10 +133,10 @@ const CRANE_FROM = pose({ hipY: -0.24, hipPitch: 20, hipRoll: 8, spinePitch: 22,
 const CRANE_FAR = pose({ spinePitch: -12, L: { footY: 0.66, out: 130, wrist: 84 }, R: { out: 130, wrist: 84 } }, CRANE)
 /** The fist drawn up behind her head. */
 const METEOR_FROM = pose({ hipPitch: 6, hipRoll: -10, spinePitch: -14, spineYaw: 30, headPitch: -6, L: { swing: 50, out: 40, elbow: 30 }, R: { swing: 150, out: 30, elbow: 90 } }, METEOR)
-const METEOR_FAR = pose({ hipPitch: 70, L: { footY: 0.68 }, R: { footY: 1.26 } }, METEOR)
+const METEOR_FAR = pose({ hipPitch: 109, L: { footY: 0.58 }, R: { footY: 1.44 } }, METEOR)
 /** Curled up over her knees. */
 const STAG_FROM = pose({ hipPitch: 30, hipYaw: 20, spinePitch: 30, spineYaw: -6, spineRoll: 0, headPitch: -20, L: { swing: 30, out: 20, elbow: 50 }, R: { swing: -20, out: 40, elbow: 40 } }, STAG)
-const STAG_FAR = pose({ spinePitch: -46, headPitch: -28, L: { footY: 0.64, swing: 6, out: 54 }, R: { footY: 1.42 } }, STAG)
+const STAG_FAR = pose({ spinePitch: -8, headPitch: -22, L: { footY: 0.64, swing: 135, out: 42 }, R: { footY: 1.42, swing: 64 } }, STAG)
 /** Hunched forward over her knees, before she throws herself back. */
 const LIMBO_FROM = pose({ hipY: -0.5, hipPitch: 14, spinePitch: 34, headPitch: -20, both: { swing: 50, out: 20, elbow: 30 } }, LIMBO)
 const LIMBO_FAR = pose({ hipRoll: 6, spineRoll: 14, L: { swing: -74, out: 60 }, R: { swing: -44, out: 34 } }, LIMBO)
