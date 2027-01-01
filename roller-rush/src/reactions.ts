@@ -17,7 +17,7 @@ const CHEER = pose({
 /** One fist pulled down in front of her, the other hand on the hip. */
 const PUMP = pose({
   hipX: 0.035, hipY: -0.03, hipYaw: 6, hipRoll: 5, spinePitch: 2, spineRoll: -5, headPitch: -2, headRoll: 4,
-  L: { footX: 0.16, footZ: -0.1, footYaw: 20, knee: 12, swing: 46, out: 26, elbow: 118, twist: 10, fist: 96, shrug: 6 },
+  L: { footX: 0.16, footZ: -0.1, footYaw: 20, knee: 12, swing: 36, out: 58, elbow: 112, twist: -6, fist: 96, shrug: 6 },
   R: { footX: 0.07, footZ: 0.03, footYaw: 8, knee: 6, swing: -14, out: 46, elbow: 78, twist: 74, wrist: -30, palm: -30, fist: 22 },
 })
 /** The same with a board under her feet, where she stands side on and bent: the fist goes up beside her head instead of in front of her face, and the other arm down behind her. */
