@@ -992,8 +992,8 @@ export const BOARD_RIDE_LEFT = pose({
 }, BOARD_STANCE)
 
 /** Lowest in the pump with which she keeps her pace along a wall: sunk over the board, and her arms have swung through. */
-export const BOARD_RIDE_RIGHT_LOW = pose({ hipY: -0.43, hipPitch: 34, L: { swing: 30, out: 70 }, R: { swing: 14, out: 78 } }, BOARD_RIDE_RIGHT)
-export const BOARD_RIDE_LEFT_LOW = pose({ hipY: -0.45, hipPitch: 23, L: { swing: 44, out: 68 }, R: { swing: 4, out: 92 } }, BOARD_RIDE_LEFT)
+export const BOARD_RIDE_RIGHT_LOW = pose({ hipY: -0.47, hipPitch: 36, L: { swing: 26, out: 74 }, R: { swing: 18, out: 80 } }, BOARD_RIDE_RIGHT)
+export const BOARD_RIDE_LEFT_LOW = pose({ hipY: -0.49, hipPitch: 26, L: { swing: 48, out: 64 }, R: { swing: 8, out: 96 } }, BOARD_RIDE_LEFT)
 
 /** Pressed into her knees all the way around a loop. */
 export const BOARD_LOOPING = pose({
