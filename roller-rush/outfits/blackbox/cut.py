@@ -5,6 +5,7 @@ from mathutils import Vector
 
 import cloth_tools as cut
 import garments as tailor
+import gear
 import parts
 import rig
 import trims
@@ -12,7 +13,7 @@ from dressing import Clothes, sewn_to, without_jacket_and_shorts
 from outfits.shared import blackbox_pattern as pattern
 from outfits.shared.blackbox_hair import blindfold, haircut, headband
 from outfits.shared.bow import knot, puffed
-from outfits.shared.uniform import remove_skin_under_shorts, skirt_cone, tight_shorts
+from outfits.shared.uniform import covered_briefs, skirt_cone
 from outfits.shared.velvet import drape, transparent
 from sew import blend, borrow_weights, settle_waist
 
@@ -58,28 +59,29 @@ def smooth_bust(co: np.ndarray) -> np.ndarray:
 def gathered(name: str, start: np.ndarray, end: np.ndarray, full: float, peak: float, lift: float, pleats: int, under: np.ndarray) -> bpy.types.Object:
     """A puff between two rings of points. It is widest at the share `peak` of its length, and `lift` raises it above her shoulder.
     Rows of `under` come before the first ring, out of sight."""
-    share = np.array([0, 0.015, 0.04, 0.08, 0.13, 0.19, 0.26, 0.34, 0.42, 0.50, 0.58, 0.66, 0.74, 0.81, 0.87, 0.92, 0.96, 0.985, 1.0])
+    share = np.array([0, 0.012, 0.03, 0.06, 0.10, 0.15, 0.21, 0.28, 0.36, 0.44, 0.52, 0.60, 0.68, 0.76, 0.83, 0.89, 0.935, 0.97, 0.99, 1.0])
     turn = np.linspace(0, 2 * np.pi, len(start), endpoint=False)
     rows = []
     for t in share:
         ring = start + (end - start) * t
         away = ring - ring.mean(0)
         away /= np.linalg.norm(away, axis=1, keepdims=True)
-        swell = np.sin(np.pi * t ** (np.log(0.5) / np.log(peak))) ** 0.52
+        swell = np.sin(np.pi * t ** (np.log(0.5) / np.log(peak))) ** 0.46
         # Her ribs leave little room on the inside.
-        room = full * (1 - 0.66 * np.clip(-away[:, 0], 0, 1)) + lift * np.clip(away[:, 2], 0, 1) * (1 - t)
-        pull = 1 - swell ** 3
-        pleat = 0.0042 * np.cos(pleats * turn + 0.6 * np.sin(3 * turn)) * (0.22 + 0.78 * pull) * rig.smoothstep(0.0, 0.06, min(t, 1 - t))
-        row = ring + away * (room * swell + pleat + 0.0035 * np.cos(5 * turn + 1) * swell)[:, None]
-        row[:, 2] -= 0.016 * swell * rig.smoothstep(0.35, 0.9, t)
+        room = full * (1 - 0.66 * np.clip(-away[:, 0], 0, 1))
+        pleat = (0.0072 * np.exp(-t / 0.20) + 0.0062 * np.exp(-(1 - t) / 0.17)) * np.cos(pleats * turn + 0.7 * np.sin(3 * turn)) * rig.smoothstep(0.0, 0.05, min(t, 1 - t))
+        row = ring + away * (room * swell + pleat + 0.0045 * np.cos(5 * turn + 1) * swell)[:, None]
+        # The head of the sleeve stands up before it falls over, and the full cloth sags over the band below.
+        row[:, 2] += lift * np.clip(away[:, 2] + 0.25, 0, 1) * np.sin(np.pi * min(1.0, t / 0.62)) ** 0.7 * (t < 0.62)
+        row[:, 2] -= 0.020 * swell * rig.smoothstep(0.45, 0.92, t)
         rows.append(row)
     return parts.grid(name, 'suit', np.array([*under, *rows]), wrap=True, flip=True)
 
 
 def sleeves(top: bpy.types.Object) -> list[bpy.types.Object]:
-    """The left sleeve: a large puff down to her elbow, a second one below it, and a band at each gather."""
+    """The left sleeve: a large puff that stands up at her shoulder, a band above the elbow, a smaller puff, and a band at the cuff."""
     # Weights come from the arm alone. The inside of a wide sleeve is closer to her ribs than to her arm.
-    guide = tailor.fitted('sleeveGuide', 'suit', (rig.SHOULDER, rig.UPPER_ARM, rig.FOREARM), [], 0.0060, frames=0)
+    guide = tailor.fitted('sleeveGuide', 'suit', (rig.SHOULDER, rig.UPPER_ARM, rig.FOREARM), [], 0.0050, frames=0)
     if rig.positions(guide.data)[:, 0].mean() < 0:
         raise ValueError('The guide of the left sleeve is on the right')
     down, out = UPPER / np.linalg.norm(UPPER), LOWER / np.linalg.norm(LOWER)
@@ -91,14 +93,13 @@ def sleeves(top: bpy.types.Object) -> list[bpy.types.Object]:
         side /= np.linalg.norm(side)
         return parts.orient(parts.resample(trims.around(tree, at, side, np.cross(axis, side), 64, 0.036, 0.075), RING, 1), axis)
 
-    bend = (down + out) / np.linalg.norm(down + out)
     shoulder = parts.orient(parts.resample(hole, RING, 2), down)
     # A tuck below the edge of the bodice keeps the armhole closed when she reaches up.
     middle = shoulder.mean(0)
     tuck = np.array([middle + (shoulder - middle) * size + [-far, 0, 0.35 * far] for size, far in ((0.86, 0.016), (0.93, 0.005))])
-    elbow, wrist = ring(ELBOW - 0.05 * UPPER, bend), ring(ELBOW + LOWER * pattern.PUFF_END, out)
-    pieces = [gathered('upperPuff', shoulder, elbow, 0.040, 0.40, 0.020, 15, tuck), gathered('lowerPuff', elbow, wrist, 0.030, 0.50, 0.0, 13, np.empty((0, RING, 3))),
-              tailor.tape('elbowGather', 'frill', elbow, bend, 0.013, 0.0050), tailor.tape('cuffGather', 'frill', wrist, out, 0.012, 0.0046)]
+    above, below, wrist = ring(SHOULDER + 0.80 * UPPER, down), ring(SHOULDER + 0.90 * UPPER, down), ring(ELBOW + LOWER * pattern.PUFF_END, out)
+    pieces = [gathered('upperPuff', shoulder, above, 0.052, 0.50, 0.030, 17, tuck), gathered('lowerPuff', below, wrist, 0.033, 0.52, 0.0, 14, np.empty((0, RING, 3))),
+              tailor.tape('elbowGather', 'frill', (above + below) / 2, down, 0.024, 0.0042), tailor.tape('cuffGather', 'frill', wrist, out, 0.016, 0.0048)]
     sewn_to(guide, pieces, 3)
     bpy.data.objects.remove(guide)
     return pieces
@@ -141,14 +142,14 @@ def high_collar(neck: np.ndarray) -> bpy.types.Object:
 def lace_panel(name: str, half: float, way: float, edge: tailor.Reshape, cords: tailor.Reshape) -> bpy.types.Object:
     """A fine sheet on her skin. Its points say where the cords are, and between them the game shows what is behind."""
     tree = parts.surface_tree(bpy.data.objects['body'])
-    u, v = np.meshgrid(np.linspace(-half, half, 65), np.linspace(0, 1, 37))
+    u, v = np.meshgrid(np.linspace(-half, half, 85), np.linspace(0, 1, 56))
     z = edge(u) + v * (LACE_TOP - edge(u))
     depth = np.array([[tree.ray_cast(Vector((a, 0.5 * way, b)), Vector((0, -way, 0)))[0].y for a, b in zip(*row)] for row in zip(u, z)])
     # Lace spans the hollow between her breasts and along her spine.
     for _ in range(8):
         depth[:, 1:-1] = way * np.maximum(way * depth[:, 1:-1], way * (depth[:, 2:] + depth[:, :-2]) / 2)
     panel = parts.grid(name, 'cape', np.stack([u, depth + way * 0.0030, z], 2), flip=way > 0)
-    sheer = np.clip(0.5 - cords(u.ravel(), z.ravel()) * 110, 0, 1)
+    sheer = np.clip(0.5 - cords(u.ravel(), z.ravel()) * 180, 0, 1)
     transparent(panel).data.attributes['sheer'].data.foreach_set('value', sheer.astype(np.float32))
     borrow_weights(panel, [bpy.data.objects['body']])
     return panel
@@ -162,10 +163,11 @@ def lace() -> list[bpy.types.Object]:
 def waistband(top: bpy.types.Object) -> list[bpy.types.Object]:
     body = bpy.data.objects['body']
     half = (pattern.WAIST_HIGH - pattern.WAIST_LOW) / 2
+    # It stands off at its foot, where the waist of what she wears below lies inside it.
     levels = np.linspace(-half, half, 12)
     profile = [(0.0010, -half), *((0.0052, along) for along in levels), (0.0010, half)]
     band = tailor.wrap('waistband', 'belt', body, np.array([0, -0.035, (pattern.WAIST_HIGH + pattern.WAIST_LOW) / 2]), tailor.UP,
-                       [(out + 0.0045, along) for out, along in profile], 110, 0.10)
+                       [(out + 0.0045 + 0.0062 * rig.smoothstep(0.030 - half, 0.004 - half, np.array(along)), along) for out, along in profile], 110, 0.10)
     sewn_to(top, [band], 3)
     settle_waist(band)
     tree = parts.surface_tree(band)
@@ -188,8 +190,8 @@ def waistband(top: bpy.types.Object) -> list[bpy.types.Object]:
 
 def skirt(band: bpy.types.Object) -> tuple[bpy.types.Object, tailor.Bones]:
     """One sheet of cloth all around her, open from the hem to just below the waistband. Each side of the slit hangs on its own chain."""
-    cone = skirt_cone(band, pattern.SKIRT_HEM, 0.40)
-    down = np.append(np.linspace(0, 0.9, 19), [0.95, 1.0])
+    cone = skirt_cone(band, pattern.SKIRT_HEM, 0.40, 0.007)
+    down = np.append([0.0, 0.022], np.append(np.linspace(0.05, 0.9, 18), [0.95, 1.0]))
     share = np.linspace(0, 1, 181)
     open_by = np.clip((down - pattern.SLIT_START) / (1 - pattern.SLIT_START), 0, 1)
     behind, before = (pattern.SLIT_TOP + (edge - pattern.SLIT_TOP) * open_by for edge in pattern.SLIT_HEM)
@@ -204,6 +206,8 @@ def skirt(band: bpy.types.Object) -> tuple[bpy.types.Object, tailor.Bones]:
     fold = (0.0190 * np.cos(2 * np.pi * 10 * share) + 0.0060 * np.cos(2 * np.pi * 17 * share + 1)) * flat
     # Gathered cloth rounds out over the hips before it falls.
     bell = 0.003 * np.sin(np.pi * down ** 0.8)
+    # The upper edge tucks in below the waistband, or she could be seen through the gap from above.
+    bell -= 0.013 * rig.smoothstep(0.055, 0.015, down)
     ring[..., :2] += (bell[:, None] + down[:, None] * fold)[..., None] * np.stack([np.cos(turn), np.sin(turn)], 2)
     cloth = parts.grid('skirt', 'skirt', ring, flip=True)
     depth = np.repeat(down, len(share))
@@ -304,27 +308,52 @@ def pattern_edge(co: np.ndarray) -> np.ndarray:
     return pattern.glove_opening(co)
 
 
-def slouch(co: np.ndarray) -> np.ndarray:
-    """Leather gathers in slanting folds at her ankle and under her knee, and lies smooth over the calf."""
-    z = co[:, 2]
-    knee, ankle = np.array(rig.joints()['shinL'][1]), np.array(rig.joints()['footL'][1])
-    share = np.clip((knee[2] - z) / (knee[2] - ankle[2]), 0, 1)
-    middle = knee + np.outer(share, ankle - knee)
-    away = (co - middle) * [1, 1, 0]
-    reach = np.linalg.norm(away, axis=1)
-    turn = np.arctan2(away[:, 1], away[:, 0])
-    depth = 0.0052 * rig.smoothstep(0.345, 0.265, z) * rig.smoothstep(0.165, 0.200, z) + 0.0034 * np.exp(-((z - 0.455) / 0.038) ** 2)
-    fold = np.sin(z * 165 + 1.5 * np.sin(turn + 0.4)) + 0.55 * np.sin(z * 96 - 1.9 * np.sin(turn - 1.0) + 2)
-    return co + away / reach[:, None] * (depth * (0.8 + fold))[:, None]
+def leg_middle(z: float) -> np.ndarray:
+    """The middle of her left leg at that height."""
+    thigh, knee, ankle = (np.array(rig.joints()[name][1]) for name in ('thighTwistL', 'shinL', 'footL'))
+    low, high = (ankle, knee) if z < knee[2] else (knee, thigh)
+    return low + (high - low) * (z - low[2]) / (high[2] - low[2])
+
+
+def tall_leather() -> bpy.types.Object:
+    """Thigh-high leather from inside the laced boot to above her knee, in folds at the ankle and below the knee."""
+    body = bpy.data.objects['body']
+    tree = parts.surface_tree(body)
+    turn = np.linspace(0, 2 * np.pi, 48, endpoint=False)
+    rows = []
+    for z in np.linspace(0.150, pattern.LEATHER_TOP, 84):
+        ring = trims.around(tree, leg_middle(z), np.array([1.0, 0, 0]), np.array([0, 1.0, 0]), len(turn), 0.05, 0.11)
+        away = ring - ring.mean(0)
+        away /= np.linalg.norm(away, axis=1, keepdims=True)
+        ease = 0.0026 + 0.0030 * rig.smoothstep(0.196, 0.230, np.array(z))
+        rows.append(ring + away * (ease + pattern.leather_folds(np.full(len(turn), z), turn))[:, None])
+    leather = parts.grid('tallLeather', 'sheath', np.array(rows), wrap=True)
+    borrow_weights(leather, [body], 3)
+    return leather
+
+
+def slim_skates() -> list[bpy.types.Object]:
+    """The skates of the game with a narrower shaft. The boot keeps its foot, and the ankle stays as wide as her leg needs."""
+    ankle = np.array(rig.joints()['footL'][1])
+    boots = gear.skate()
+    for obj in boots:
+        if obj.name.split('.')[0] not in ('boot', 'tongue', 'facing', 'lace', 'eyelet'):
+            continue
+        co = rig.positions(obj.data)
+        share = rig.smoothstep(0.070, 0.145, co[:, 2])
+        co[:, 0] = ankle[0] + (co[:, 0] - ankle[0]) * (1 - 0.10 * share)
+        co[:, 1] = ankle[1] + (co[:, 1] - ankle[1]) * (1 - 0.20 * share)
+        rig.place(obj.data, co)
+    return boots
 
 
 def tall_boots() -> tuple[bpy.types.Object, list[bpy.types.Object]]:
-    """Sheer stockings with a solid band, and thigh-high leather that ends inside the laced boots."""
+    """Sheer stockings with a solid band, and the tall leather with its knee pads."""
     body = bpy.data.objects['body']
     stocking = tailor.fitted('stocking', 'tights', (rig.THIGH,), [tailor.below(pattern.STOCKING_TOP), tailor.above(0.565)], 0.0020, frames=0)
     top = max(tailor.loops(stocking), key=lambda loop: loop[:, 2].mean())
     band = tailor.tape('stockingBand', 'sock', top - tailor.UP * 0.010, tailor.UP, 0.024, 0.0026)
-    leather = tailor.fitted('tallLeather', 'sheath', tailor.LEGS, [tailor.below(pattern.LEATHER_TOP), tailor.above(0.140)], 0.0052, reshape=slouch, frames=0)
+    leather = tall_leather()
     rim = max(tailor.loops(leather), key=lambda loop: loop[:, 2].mean())
     edge = tailor.tape('leatherEdge', 'hose', rim, tailor.UP, 0.010, 0.0034, 64)
     return leather, [stocking, *sewn_to(body, [band]), leather, *sewn_to(leather, [edge]), *knee_pad(leather)]
@@ -333,32 +362,27 @@ def tall_boots() -> tuple[bpy.types.Object, list[bpy.types.Object]]:
 def knee_pad(leather: bpy.types.Object) -> list[bpy.types.Object]:
     """A slim stuffed pad of leather on the kneecap, held by one strap that is buckled behind."""
     tree = parts.surface_tree(leather)
-    thigh, knee = np.array(rig.joints()['thighTwistL'][1]), np.array(rig.joints()['shinL'][1])
-    ankle = np.array(rig.joints()['footL'][1])
-
-    def middle(z: float) -> np.ndarray:
-        low, high = (ankle, knee) if z < knee[2] else (knee, thigh)
-        return low + (high - low) * (z - low[2]) / (high[2] - low[2])
-
     rows = []
     for v in np.linspace(-1, 1, 21):
         z = KNEE_Z + 0.056 * v
-        centre, reach = middle(z), (1 - min(abs(v), 0.999) ** 3.4) ** (1 / 3.4)
+        # Straight along the strap, and round at its foot.
+        power = 3.8 if v > 0 else 2.3
+        centre, reach = leg_middle(z), (1 - min(abs(v), 0.999) ** power) ** (1 / power)
         row = []
         for u in np.linspace(-1, 1, 25):
             angle = -np.pi / 2 + u * max(reach, 0.10) * (1.06 + 0.06 * v)
             way = np.array([np.cos(angle), np.sin(angle), 0])
             hit = tree.ray_cast(Vector(centre), Vector(way), 0.2)[0]
-            rim = min(1.0, (abs(u * reach) ** 3.4 + abs(v) ** 3.4) ** (1 / 3.4))
+            rim = min(1.0, (abs(u * reach) ** power + abs(v) ** power) ** (1 / power))
             seam = 0.0026 * np.exp(-((rim - 0.84) / 0.035) ** 2)
             row.append(np.array(hit) + way * (0.0135 * (1 - rim ** 5) ** 0.5 - seam - 0.0006))
         rows.append(row)
     pad = parts.grid('kneePad', 'cap', np.array(rows))
     z = KNEE_Z + 0.036
-    strap = tailor.wrap('kneeStrap', 'hose', leather, middle(z), tailor.UP, [(-0.001, -0.0105), (0.0030, -0.0098), (0.0036, 0.0), (0.0030, 0.0098), (-0.001, 0.0105)], 56, 0.065, 0.11)
+    strap = tailor.wrap('kneeStrap', 'hose', leather, leg_middle(z), tailor.UP, [(-0.001, -0.0105), (0.0030, -0.0098), (0.0036, 0.0), (0.0030, 0.0098), (-0.001, 0.0105)], 56, 0.065, 0.11)
     angle = np.radians(72)
     way = np.array([np.cos(angle), np.sin(angle), 0.0])
-    hit = np.array(parts.surface_tree(strap).ray_cast(Vector(middle(z)), Vector(way), 0.2)[0])
+    hit = np.array(parts.surface_tree(strap).ray_cast(Vector(leg_middle(z)), Vector(way), 0.2)[0])
     side = np.cross(tailor.UP, way)
     frame = [(u * 0.0135, v * 0.0135) for u, v in ((-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))]
     path = np.array([hit + way * 0.0030 + side * u + tailor.UP * v for u, v in frame])
@@ -377,13 +401,7 @@ def build() -> Clothes:
     band, *lacing = waistband(top)
     cloth, bones = skirt(band)
     bow = ribbon_bow(band, cloth)
-    shorts = tight_shorts(pattern.SHORTS_TOP, pattern.SHORTS_HEM, 0.55)
-    for tape in shorts[1:]:
-        if rig.positions(tape.data)[:, 2].mean() < 0.9:
-            parts.label(tape, 'rib')
     _, legs = tall_boots()
     arms = sleeves(top)
-    clothes = Clothes([top, *details, *sheets, band, *lacing, cloth, *bow, *shorts, blindfold(), headband()],
-                      [*arms, *gloves(), feather_cuff(), *legs], bones, swinging=[cloth, *sheets, *bow], sealed=(*HAND, rig.UPPER_ARM), braids=haircut(), helmet=False)
-    remove_skin_under_shorts(pattern.SHORTS_TOP, pattern.SHORTS_HEM)
-    return clothes
+    return Clothes([top, *details, *sheets, band, *lacing, cloth, *bow, *covered_briefs('trousers'), blindfold(), headband()],
+                   [*arms, *gloves(), feather_cuff(), *legs], bones, boots=slim_skates(), swinging=[cloth, *sheets, *bow], sealed=(*HAND, rig.UPPER_ARM), braids=haircut(), helmet=False)

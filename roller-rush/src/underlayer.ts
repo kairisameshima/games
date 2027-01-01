@@ -63,6 +63,8 @@ const SUITS: Partial<Record<Outfit['id'], Suit>> = {
   'plumwine-alt': { color: 0x4c287d, roughness: 0.62 },
   laneeight: { color: 0x151c4d, roughness: 0.34 },
   'laneeight-alt': { color: 0x005360, roughness: 0.34 },
+  blackbox: { color: 0xfff3df, roughness: 0.8 },
+  'blackbox-alt': { color: 0xfff3df, roughness: 0.8 },
 }
 
 function knit(outfit: Outfit, bounds: T.Box3): T.MeshStandardMaterial {

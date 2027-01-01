@@ -5,6 +5,7 @@ export type ShiftId =
   | 'overtime' | 'overtimenight' | 'heatwave' | 'heatwavenight' | 'greasenight' | 'apresnight' | 'pilatesnight'
   | 'redeye' | 'redeyenight' | 'inkrush' | 'medusa' | 'medusanight' | 'ninetailsnight' | 'primevalnight'
   | 'potion' | 'potionnight' | 'jackpotnight' | 'solarflare' | 'blackout' | 'sugarcircuitnight' | 'miragenight' | 'acidrainnight'
+  | 'blackbox'
 
 function pinstripe(p: Pen, spacing = 16): void {
   for (let x = -176; x <= 176; x += spacing) p.rect(TAPE, x - 0.9, 0, 1.8, 208)
@@ -154,6 +155,10 @@ function sheen(p: Pen, y: number, height: number): void {
   for (let x = -200; x < 200; x += 18) p.stroke(THREAD, 4, `M${x} ${y}l40 ${height}`)
   p.ctx.restore()
 }
+
+/** Plain white cotton in both colourways. Its edges are a shade darker, or it would vanish against white skirts and stockings. */
+const WHITE = { original: [0xf4f2ef, 0xe9e7e5, 0xcfced0, 0xf9f8f6], alternate: [0xf4f2ef, 0xe9e7e5, 0xcfced0, 0xf9f8f6] } as const
+const plainCotton: Mark = () => {}
 
 export const shiftPrints: Record<ShiftId, Design> = {
   overtime: {
@@ -631,5 +636,13 @@ export const shiftPrints: Record<ShiftId, Design> = {
         p.at(0, 40, 1, bolt)
       },
     },
+  },
+  blackbox: {
+    emblem: plainCotton,
+    cheeky: WHITE,
+    brazilian: WHITE,
+    tBack: WHITE,
+    briefs: { ...WHITE, finish: 'cotton', paint: plainCotton },
+    vCut: { ...WHITE, finish: 'cotton', paint: plainCotton },
   },
 } satisfies Record<ShiftId, Design>
