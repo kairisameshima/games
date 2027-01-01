@@ -1315,8 +1315,14 @@ const COFFIN = pose({
 const COFFIN_FROM = pose({ hipX: 0.04, hipY: -0.62, hipZ: 0.1, hipPitch: 6, hipYaw: 40, spinePitch: 34, headPitch: -16, L: { footX: 0.26, footY: 0.03, footZ: -0.02, footPitch: 0, swing: 40, out: 50, elbow: 40 }, R: { footX: 0.2, footY: 0.03, footZ: 0, footPitch: 0, footYaw: 0, knee: 0, swing: -40, out: 40, elbow: 20 } }, COFFIN)
 const COFFIN_FAR = pose({ headPitch: 12, L: { footY: 0.18 }, R: { footX: -0.33, swing: 24, out: 30 } }, COFFIN)
 
-const JAPAN_FROM = pose({ hipRoll: 6, spinePitch: 26, spineYaw: -20, spineRoll: -14, headPitch: -16, L: { swing: 20, out: 70, elbow: 40, twist: 0 }, R: { swing: 30, out: 30, elbow: 40 } }, JAPAN)
-const JAPAN_FAR = pose({ spinePitch: -14, spineRoll: 27, R: { swing: -42, out: 148 } }, JAPAN)
+/** As a tap: back bent like a bow, and the front hand pulls the board up behind her, on edge, so that there is air between her back, that arm and the board. */
+const JAPAN_AIR = pose({
+  hipX: 0.06, hipY: -0.055, hipZ: 0, hipPitch: 7, hipYaw: -76, hipRoll: 17, spinePitch: -42, spineYaw: 35, spineRoll: 16, headPitch: -18,
+  L: { swing: -65, out: 43, twist: 18, elbow: 2, footX: 0.388, footY: 0.689, footZ: -0.229, footPitch: 46, footYaw: -88, knee: 71 },
+  R: { swing: -72, out: 119, footX: -0.389, footY: 0.689, footZ: 0.136, footPitch: 46, footYaw: 88, knee: 57 },
+}, JAPAN)
+const JAPAN_AIR_FROM = pose({ hipRoll: 6, spinePitch: 24, spineYaw: 0, spineRoll: -10, headPitch: -16, L: { swing: -10, out: 30 }, R: { swing: 30, out: 40, elbow: 40 } }, JAPAN_AIR)
+const JAPAN_AIR_FAR = pose({ spinePitch: -49, headPitch: -26, R: { swing: -84, out: 128 } }, JAPAN_AIR)
 const CHRIST_FROM = pose({ hipY: 0, hipPitch: 20, spinePitch: 34, spineYaw: -10, headPitch: -14, L: { swing: 40, out: 20, elbow: 60 }, R: { swing: 30, out: 20, elbow: 40 } }, CHRIST)
 const CHRIST_FAR = pose({ spinePitch: -16, headPitch: -16, L: { out: 108 }, R: { out: 104 } }, CHRIST)
 const AIRWALK_FROM = pose({ hipYaw: -20, hipPitch: 24, spinePitch: 30, L: { swing: 40, out: 20, elbow: 50 }, R: { swing: 40, out: 40, elbow: 50 } }, AIRWALK)
@@ -1333,7 +1339,7 @@ export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Styl
     { name: 'varial kickflip', pose: WOUND, boardSpin: { roll: 1, yaw: -0.5 } },
     { name: 'frontside shove-it', pose: WOUND, boardSpin: { roll: 0, yaw: 0.5 } },
     { name: 'hardflip', pose: SCISSORED, boardSpin: { roll: 1, yaw: 0.5 } },
-    { name: 'japan air', pose: JAPAN, act: acted([0.08, JAPAN_FROM], [0.26, JAPAN], [0.64, JAPAN_FAR]) },
+    { name: 'japan air', pose: JAPAN_AIR, hold: { at: [0.89, -0.263, 0], pitch: 0, yaw: 0, roll: -46 }, act: acted([0.08, JAPAN_AIR_FROM], [0.26, JAPAN_AIR], [0.64, JAPAN_AIR_FAR]) },
     { name: '360 flip', pose: HIGH, boardSpin: { roll: 1, yaw: -1 } },
     { name: 'inward heelflip', pose: SCISSORED, boardSpin: { roll: -1, yaw: -0.5 } },
     { name: '360 shove-it', pose: HIGH, boardSpin: { roll: 0, yaw: -1 } },
