@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { recede } from './recede.ts'
 import type { Rig } from './rig.ts'
 
 // art/skater/holds.py: two hip-relative thigh matrices, six handles per side,
@@ -313,8 +314,7 @@ const behindPanel = /* glsl */`
   if (uBriefs) {
     float inside = position.y - briefsOpening(abs(position.x));
     float covered = smoothstep(-0.003, 0.004, inside) * (1.0 - smoothstep(1.060, 1.085, position.y));
-    vec4 further = projectionMatrix * (mvPosition - vec4(0.0, 0.0, ${PANEL_LEAD.toFixed(4)} * covered, 0.0));
-    gl_Position.z = further.z / further.w * gl_Position.w;
+    ${recede(`${PANEL_LEAD.toFixed(4)} * covered`)}
   }
 `
 

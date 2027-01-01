@@ -2,8 +2,9 @@ import * as T from 'three'
 import { SIDES, type Rig } from './rig.ts'
 import type { Outfit } from './outfits.ts'
 import { Underlayer, type Inset } from './underlayer.ts'
-import { roundSeat } from './skirt-fit.ts'
+import { hasSkirt, roundSeat } from './skirt-fit.ts'
 import { HoldFit, loadHolds, readFit } from './hold-fit.ts'
+import { recede } from './recede.ts'
 import { layOnThighs, MOST } from './thigh-fit.ts'
 
 // The fitted surface has a common set of points across outfits. Each panel point and
@@ -133,6 +134,21 @@ const PER_ROW = 64
 
 /** Metres by which the skirt wins over the front of what is below it, and the shorts over the thigh all around. */
 const SKIRT_LEAD = 0.06, SHORTS_LEAD = 0.012
+/** Metres by which a skirt wins over her seat. */
+const SEAT_LEAD = 0.012
+
+/** In a deep bend or in the wind a skirt sinks a few millimetres into her seat, between two of the chains that it hangs on. */
+function coverSeat(material: T.Material): void {
+  const compile = material.onBeforeCompile, key = material.customProgramCacheKey()
+  material.customProgramCacheKey = () => `${key}-seat`
+  material.onBeforeCompile = (shader, renderer) => {
+    compile.call(material, shader, renderer)
+    // It fades out toward the thighs, which share an edge with the low cuts, and below the waistbands.
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      float seat = smoothstep(0.0, 0.03, position.z) * smoothstep(0.925, 0.955, position.y) * (1.0 - smoothstep(1.035, 1.060, position.y));
+      ${recede(`${SEAT_LEAD.toFixed(4)} * seat`)}`)
+  }
+}
 
 export class HipFit {
   readonly underlayer: Underlayer
@@ -157,6 +173,7 @@ export class HipFit {
     const [data, underlayer] = await Promise.all([shared, Underlayer.create(scene, outfit, skin => {
       const fitted = inset(skin)
       holds.shade(fitted.material, 'inset')
+      if (hasSkirt(scene)) coverSeat(fitted.material)
       return fitted
     })])
     return new HipFit(data, scene, underlayer, holds)
@@ -175,6 +192,7 @@ export class HipFit {
     this.texture = new T.DataTexture(this.pixels, PER_ROW * 2, rows, T.RGBAFormat, T.FloatType)
     this.texture.needsUpdate = true
     this.shade(underlayer.shorts.material, 'shorts')
+    if (hasSkirt(scene)) coverSeat(underlayer.shorts.material)
     const used = new Uint8Array(1 + data.panel + data.skin)
     for (const name of ['limbs', 'cloth']) {
       const mesh = scene.getObjectByName(name) as T.SkinnedMesh
@@ -220,7 +238,7 @@ export class HipFit {
         .replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\nif (fitIndex > 0.0) objectNormal += correction(1);')
         .replace('#include <skinning_vertex>', '#include <skinning_vertex>\nif (fitIndex > 0.0) transformed += correction(0);')
     }
-    if (surface !== 'briefs' && this.underlayer.thighEnd !== undefined) this.recede(material, surface)
+    if (surface !== 'briefs' && this.underlayer.thighEnd !== undefined) this.yieldFront(material, surface)
     if (surface === 'briefs') this.lay(material)
     if (surface !== 'limbs') this.holds.shade(material, surface)
   }
@@ -239,7 +257,7 @@ export class HipFit {
   /** A lifted thigh comes up through the top of the skirt beside her waist. Light shorts would show there, so they and
    * the thigh count as further away than they are, and the skirt covers them. The shorts cover the thigh in the same way.
    * Only the front of the thigh comes up there. Behind it, the bow and the other leg are close enough to show through. */
-  private recede(material: T.Material, surface: 'limbs' | 'shorts'): void {
+  private yieldFront(material: T.Material, surface: 'limbs' | 'shorts'): void {
     const compile = material.onBeforeCompile, key = material.customProgramCacheKey(), { underlayer } = this
     const below = surface === 'limbs' ? SHORTS_LEAD : 0
     material.customProgramCacheKey = () => `${key}-recede-${surface}`
@@ -250,8 +268,7 @@ export class HipFit {
       shader.vertexShader = 'uniform float uRecede;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
         float front = smoothstep(-0.02, 0.03, -position.z);
         float receding = uRecede * (${below.toFixed(4)} + ${SKIRT_LEAD.toFixed(4)} * front) * smoothstep(0.76, 0.84, position.y) * (1.0 - smoothstep(1.12, 1.16, position.y)) * step(abs(position.x), 0.20);
-        vec4 further = projectionMatrix * (mvPosition - vec4(0.0, 0.0, receding, 0.0));
-        gl_Position.z = further.z / further.w * gl_Position.w;`)
+        ${recede('receding')}`)
     }
   }
 
