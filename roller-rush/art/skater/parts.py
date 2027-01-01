@@ -205,9 +205,9 @@ def mirrored(obj: bpy.types.Object, name: str) -> bpy.types.Object:
     co[:, 0] *= -1
     rig.place(copy.data, co)
     copy.data.flip_normals()
-    for group in obj.vertex_groups:
-        swapped = group.name[:-1] + {'L': 'R', 'R': 'L'}[group.name[-1]] if group.name[-1] in 'LR' else group.name
-        copy.vertex_groups.new(name=swapped)
+    # The copied mesh brings the bone names of the other side along. Groups that are only added leave its weights there.
+    swap = {'L': 'R', 'R': 'L'}
+    rig.assign(copy, [g.name[:-1] + swap.get(g.name[-1], g.name[-1]) for g in obj.vertex_groups], rig.weights(obj))
     return copy
 
 

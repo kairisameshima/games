@@ -68,10 +68,7 @@ def right_only(pieces: list[bpy.types.Object]) -> list[bpy.types.Object]:
     """Turns pieces that were made for the left side into pieces for the right side."""
     twins = []
     for obj in pieces:
-        twin = parts.mirrored(obj, obj.name + 'R')
-        # The copied mesh brings the old bone names along, so the weights are written again under the swapped ones.
-        rig.assign(twin, [g.name[:-1] + {'L': 'R', 'R': 'L'}[g.name[-1]] if g.name[-1] in 'LR' else g.name for g in obj.vertex_groups], rig.weights(obj))
-        twins.append(twin)
+        twins.append(parts.mirrored(obj, obj.name + 'R'))
         bpy.data.objects.remove(obj)
     return twins
 
