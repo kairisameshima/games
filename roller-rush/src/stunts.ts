@@ -119,8 +119,8 @@ const KNEE_SPINNING = acted(
 
 /** Crouched over both feet and wound up against the turn. */
 const SWEEP_FROM = pose({
-  hipY: -0.49, spineYaw: -38, headYaw: 16,
-  L: { footY: 0.05, footZ: -0.14, swing: 44, out: 20, elbow: 30, wrist: -30 }, R: { footX: 0.26, footY: 0, footZ: -0.08, footPitch: -22, footYaw: 40, footRoll: 0, knee: 24, swing: 20, out: 60, elbow: 40 },
+  hipY: -0.49, hipZ: 0, hipPitch: 37, spinePitch: 22, spineYaw: -38, headYaw: 16,
+  L: { footY: 0.05, footZ: -0.14, swing: 34, out: 20, elbow: 30, wrist: -30 }, R: { footX: 0.26, footY: 0, footZ: -0.08, footPitch: -22, footYaw: 40, footRoll: 0, knee: 24, swing: 20, out: 60, elbow: 40 },
 }, SWEEP)
 /** The leg still swings on, ahead of her shoulders. */
 const SWEEP_FAR = pose({ spineYaw: 12, R: { footX: 0.975, footY: 0.077, footZ: -0.374, footPitch: -27, footYaw: 15, footRoll: -39, swing: -44, out: 112 } }, SWEEP)
