@@ -159,6 +159,8 @@ const LIFT_START = -0.25
 const LIFT_FULL = 0.2
 // The first free row can ride up the waist, but not follow the knee to the shoulder.
 const WAIST_RISE = 0.13
+// How far a thigh points up, as a sine, before the cloth at the corner of the hip has to rise with it.
+const STEEP = 0.5
 const CHEST_ROOM = 0.17
 // Maximum turn from straight down, including the flare already cut into each skirt.
 const SKIRT_LIFT = 2
@@ -637,9 +639,10 @@ export class Strands {
       const contact = T.MathUtils.smoothstep(slope, LIFT_START, LIFT_FULL) * T.MathUtils.smoothstep(radius - across, 0, CONTACT_EDGE)
       // Slide up the outside of the torso, not back through the stomach.
       const travel = rise / Math.max(0.35, slide.dot(crest))
-      lift = Math.max(lift, contact * Math.min(WAIST_RISE, travel))
+      // Pulled up steeply, a thigh takes the whole waist with it. Otherwise the cloth would slip behind it.
+      lift = Math.max(lift, contact * Math.min(WAIST_RISE, travel) * T.MathUtils.lerp(share, 1, T.MathUtils.smoothstep(slope, STEEP, STEEP + 0.2)))
     }
-    node.addScaledVector(slide, lift * share)
+    node.addScaledVector(slide, lift)
   }
 
   /** Neighbour tension and thigh contact can both push a free pleat back through the shirt. */
