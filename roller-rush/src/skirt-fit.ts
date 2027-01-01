@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { HIPS_Z, hipGirth } from './hips.ts'
+import { HIPS_Z, hipGirth, SEAT_BOTTOM, SEAT_DEPTH, SEAT_TOP, seatFullness } from './hips.ts'
 import { SIDES, type Rig } from './rig.ts'
 
 const SKIRT_BOTTOM = 0.815, SKIRT_TOP = 1.157, SKIRT_WIDTH = 5
@@ -13,12 +13,12 @@ function skirtRoom(x: number, y: number, z: number): number {
 
 /** Moves the points of a garment between two heights as `move` says, which changes the vector it is given, and turns the normals along. */
 function reshape(geometry: T.BufferGeometry, bottom: number, top: number, move: (at: T.Vector3) => void, stays?: (i: number) => boolean): void {
-  const { position, normal, fitIndex } = geometry.attributes, h = 0.0005
+  const { position, normal } = geometry.attributes, h = 0.0005
   const at = new T.Vector3(), moved = new T.Vector3(), n = new T.Vector3(), jacobian = new T.Matrix3()
   const steps = [new T.Vector3(h, 0, 0), new T.Vector3(0, h, 0), new T.Vector3(0, 0, h)], ahead = new T.Vector3(), behind = new T.Vector3()
   for (let i = 0; i < position.count; i++) {
     const y = position.getY(i)
-    if (y <= bottom || y >= top || fitIndex?.getX(i) || stays?.(i)) continue
+    if (y <= bottom || y >= top || stays?.(i)) continue
     move(moved.copy(at.fromBufferAttribute(position, i)))
     if (moved.equals(at)) continue
     position.setXYZ(i, moved.x, moved.y, moved.z)
@@ -42,7 +42,17 @@ function widen(at: T.Vector3): void {
 /** The fabric between the waistband and the first swinging row cannot dodge
  * the fitted seat. Fit it and its trim once, before skinning, for all cuts. */
 export function fitWaist(geometry: T.BufferGeometry): void {
-  reshape(geometry, SKIRT_BOTTOM, SKIRT_TOP, widen)
+  reshape(geometry, SKIRT_BOTTOM, SKIRT_TOP, widen, fitted(geometry))
+}
+
+/** The panel of the briefs is fitted already. */
+function fitted({ attributes: { fitIndex } }: T.BufferGeometry): (i: number) => boolean {
+  return i => !!fitIndex?.getX(i)
+}
+
+/** Rounds her seat together with all that she wears over it, once and before skinning. A skirt is laid on it afterwards. */
+export function roundSeat(geometry: T.BufferGeometry, kind: keyof typeof SEAT_DEPTH): void {
+  reshape(geometry, SEAT_BOTTOM, SEAT_TOP, at => { at.z += SEAT_DEPTH[kind] * seatFullness(at.x, at.y, at.z) })
 }
 
 const HANGING = /^(skirt|flapHips_(front|behind))/
@@ -97,10 +107,11 @@ function measureSkirt(cloth: T.SkinnedMesh): { lowest: Float32Array; moves: Floa
       }
     }
   }
-  const moves = new Float32Array(lowest.length).fill(NaN)
+  const moves = new Float32Array(lowest.length).fill(NaN), reached = new Float32Array(FIT_ROWS), widest = new Float32Array(FIT_ROWS)
   for (let way = 0; way < FIT_WAYS; way++) {
     const turn = way / FIT_WAYS * 2 * Math.PI
     let above = 0, radius = 0
+    reached.fill(0)
     for (let r = FIT_ROWS - 1; r >= 0; r--) {
       const i = r * FIT_WAYS + way, y = FIT_BOTTOM + FIT_ROW * r
       if (lowest[i] === Infinity) continue
@@ -110,7 +121,17 @@ function measureSkirt(cloth: T.SkinnedMesh): { lowest: Float32Array; moves: Floa
       const drawn = radius - TAKE_IN * smoothstep(1.095 - y, 0, 0.045) * smoothstep(y, 0.80, 0.95)
       // Cloth that hangs from the widest point of her hips does not turn back in to her below it.
       above = Math.max((drawn + least + Math.hypot(drawn - least, 0.004)) / 2, above + FIT_ROW * LEAST_SLOPE)
-      moves[i] = clamp(above - radius, -TAKE_IN, 0.030)
+      reached[r] = above
+      widest[r] = radius
+    }
+    // From the fullest point of her seat cloth falls in a straight line to its hem. If it went in under the seat and out again, the seat
+    // would stand out as a bulge below the belt.
+    const behind = smoothstep(-Math.cos(turn), 0.1, 0.8)
+    for (let r = 0; r < FIT_ROWS; r++) {
+      if (!reached[r]) continue
+      let out = reached[r]
+      for (let low = 0; low < r; low++) if (reached[low]) for (let high = r + 1; high < FIT_ROWS; high++) if (reached[high]) out = Math.max(out, lerp(reached[low], reached[high], (r - low) / (high - low)))
+      moves[r * FIT_WAYS + way] = clamp(lerp(reached[r], out, behind) - widest[r], -TAKE_IN, 0.030)
     }
   }
   // Next to a panel the belt goes along with it, and further away it stays as it was made. How far out a panel hangs says nothing about her side.
@@ -163,9 +184,9 @@ export function tailorSkirt(cloth: T.SkinnedMesh, others: readonly T.SkinnedMesh
     at.z += z * move / radius
   }
   for (const mesh of [cloth, ...others]) {
-    const limbs = mesh.skeleton.bones.map(({ name }) => LIMBS.test(name)), capes = mesh.skeleton.bones.map(({ name }) => CAPES.test(name))
-    reshape(mesh.geometry, FIT_BOTTOM, SKIRT_TOP, fit, i => movedBy(mesh, limbs, i, 0.3) || movedBy(mesh, capes, i, 0.3))
-    if (capes.includes(true)) reshape(mesh.geometry, SKIRT_BOTTOM, SKIRT_TOP, widen, i => !movedBy(mesh, capes, i, 0.3))
+    const limbs = mesh.skeleton.bones.map(({ name }) => LIMBS.test(name)), capes = mesh.skeleton.bones.map(({ name }) => CAPES.test(name)), panel = fitted(mesh.geometry)
+    reshape(mesh.geometry, FIT_BOTTOM, SKIRT_TOP, fit, i => panel(i) || movedBy(mesh, limbs, i, 0.3) || movedBy(mesh, capes, i, 0.3))
+    if (capes.includes(true)) reshape(mesh.geometry, SKIRT_BOTTOM, SKIRT_TOP, widen, i => panel(i) || !movedBy(mesh, capes, i, 0.3))
   }
 }
 

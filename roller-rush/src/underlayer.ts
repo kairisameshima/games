@@ -2,6 +2,7 @@ import * as T from 'three'
 import { weather } from './atmosphere.ts'
 import { addLightSurface, castLightly, detailReady, type Counts, type Detail } from './detail.ts'
 import { loadModel } from './library.ts'
+import { roundSeat } from './skirt-fit.ts'
 import type { Outfit } from './outfits.ts'
 
 /** The selector reads these from most to least coverage. Keys are saved preferences. */
@@ -202,7 +203,9 @@ export class Underlayer {
     this.shorts = bind(source.shorts, cloth, 'spats', knit(outfit, bounds), this.shorter ? bounds.min.y + this.shorter : undefined)
     this.bindInset = () => {
       const { material, select } = inset(skin)
-      return { mesh: bind(source.inset, cloth, 'inset', material), select }
+      const mesh = bind(source.inset, cloth, 'inset', material)
+      roundSeat(mesh.geometry, 'fitted')
+      return { mesh, select }
     }
   }
 
