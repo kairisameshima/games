@@ -194,10 +194,11 @@ def serpent(cone: tailor.Cone, under: bpy.types.Object) -> list[bpy.types.Object
 
 
 def waistband(cone: tailor.Cone, under: bpy.types.Object) -> bpy.types.Object:
-    """Satin behind the coils, so that no gap between them shows what is underneath."""
-    turn, heights = np.linspace(0, 2 * np.pi, 72, endpoint=False), np.array([0.962, 0.985, 1.005, 1.024, 1.036, 1.034])
+    """Satin behind the coils, so that no gap between them shows what is underneath. It ends behind the upper one, or her belly would
+    come out over it when she bends."""
+    turn, heights = np.linspace(0, 2 * np.pi, 72, endpoint=False), np.array([0.962, 0.985, 1.003, 1.014, 1.020, 1.018])
     rows = []
-    for z, out in zip(heights, (0.008, 0.007, 0.010, 0.011, 0.010, 0.006)):
+    for z, out in zip(heights, (0.008, 0.007, 0.009, 0.009, 0.006, 0.000)):
         radius = girth_around(cone, under, turn, np.full(len(turn), z)) + out
         rows.append(np.column_stack([tailor.SKIRT_AXIS + radius[:, None] * outward(turn)[:, :2], np.full(len(turn), z)]))
     return parts.rigid(parts.grid('satinWaist', 'skirt', np.array(rows), wrap=True), 'hips')

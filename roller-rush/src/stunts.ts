@@ -10,11 +10,11 @@ export const FLYING_KICK = pose({
   L: { footX: 0, footY: 0.52, footZ: 0.22, footPitch: 58, knee: 30, swing: -58, out: 44, twist: 10, elbow: 84, fist: 100, shrug: 4 },
   R: { footX: 0.782, footY: 1.068, footZ: -0.526, footPitch: -20, footYaw: -4, footRoll: -35, knee: 31, swing: 40, out: 26, twist: 30, elbow: 132, fist: 100, shrug: 6 },
 })
-/** The knee at her chest and the fist at her ribs, before both shoot out and after they are drawn back. */
+/** The knee at her chest and the fist up before her shoulder, clear of the shin, before the leg shoots out and after it is drawn back. */
 const CHAMBERED = pose({
   hipY: 0.02, hipPitch: 10, hipYaw: -8, hipRoll: 6, spinePitch: 20, spineYaw: 20, spineRoll: 2, headPitch: -18, headYaw: -8,
   L: { footX: 0.06, footY: 0.24, footZ: 0.4, footPitch: 62, knee: 6, swing: 62, out: 16, elbow: 84, fist: 90 },
-  R: { footX: 0.14, footY: 0.64, footZ: -0.2, footPitch: 12, footYaw: 10, knee: 20, swing: -34, out: 30, elbow: 108, fist: 100 },
+  R: { footX: 0.14, footY: 0.64, footZ: -0.2, footPitch: 12, footYaw: 10, knee: 20, swing: -4, out: 70, twist: -20, elbow: 111, fist: 100 },
 })
 /** The kick still climbs while she sinks back behind it. */
 const KICKED_THROUGH = pose({
@@ -30,7 +30,7 @@ export const TORNADO = pose({
   R: { footX: 0.945, footY: 1.084, footZ: -0.157, footPitch: -19, footYaw: 29, footRoll: -58, knee: 40, swing: 34, out: 24, twist: 20, elbow: 122, fist: 90 },
 })
 const SPINNING_KICK = acted(
-  [0.09, pose({ hipYaw: -14, hipRoll: -6, spinePitch: 16, spineYaw: -36, spineRoll: 10, headYaw: 24, L: { swing: 50, out: 66, elbow: 40 }, R: { swing: -48, out: 66, elbow: 36 } }, TORNADO)],
+  [0.09, pose({ hipYaw: -14, hipRoll: -6, spinePitch: 16, spineYaw: -36, spineRoll: 10, headYaw: 24, L: { swing: 50, out: 66, elbow: 40 }, R: { swing: -20, out: 100, elbow: 36 } }, TORNADO)],
   [0.3, TORNADO],
   [0.64, pose({ hipRoll: 32, spineRoll: -14, R: { footX: 0.94, footY: 1.264, footZ: -0.059, footPitch: -20, footYaw: 31, footRoll: -70, knee: 28 } }, TORNADO)],
 )
