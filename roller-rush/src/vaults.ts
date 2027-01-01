@@ -62,7 +62,7 @@ export const VAULTS: readonly Vault[] = [
     }),
   },
   {
-    // Feet first, and the hands push off behind her.
+    // Feet first, and the hands push off behind her. One knee falls to the side, or the camera would not see that she has legs.
     name: 'dash vault', hands: { L: -0.2, R: 0.2 }, needs: { before: 0.18, behind: 0.18, from: 0.5 },
     finish: { name: 'dash gainer', turn: 'back', pose: TUCK },
     reach: pose({
@@ -71,14 +71,14 @@ export const VAULTS: readonly Vault[] = [
       R: { footX: 0.09, footY: 0.92, footZ: -0.62, footPitch: -14, knee: 2, swing: 34, out: 46, elbow: 30, fist: 6, wrist: 10 },
     }),
     over: pose({
-      hipY: 0.0, hipPitch: -54, spinePitch: 6, headPitch: 38,
+      hipY: 0.0, hipPitch: -54, hipYaw: 20, spinePitch: 6, headPitch: 38,
       L: { footX: 0.09, footY: 0.93, footZ: -0.62, footPitch: -24, knee: 0, swing: -34, out: 16, elbow: 4, wrist: 60, fist: 0, shrug: 12 },
-      R: { footX: 0.09, footY: 0.98, footZ: -0.66, footPitch: -24, knee: 0, swing: -34, out: 16, elbow: 4, wrist: 60, fist: 0, shrug: 12 },
+      R: { footX: 0.62, footY: 0.8, footZ: -0.3, footPitch: 4, footYaw: 50, knee: 64, swing: -34, out: 16, elbow: 4, wrist: 60, fist: 0, shrug: 12 },
     }),
     leave: pose({
-      hipY: 0.03, hipPitch: 4, spinePitch: 8, headPitch: -8,
+      hipY: 0.03, hipPitch: 4, hipYaw: 20, spinePitch: 8, headPitch: -8,
       L: { footX: 0.1, footY: 0.36, footZ: -0.24, footPitch: 4, knee: 6, swing: -46, out: 40, elbow: 16, wrist: 14, fist: 6 },
-      R: { footX: 0.1, footY: 0.32, footZ: -0.5, footPitch: -6, knee: 4, swing: -40, out: 44, elbow: 18, wrist: 14, fist: 6 },
+      R: { footX: 0.56, footY: 0.5, footZ: -0.14, footPitch: 6, footYaw: 40, knee: 56, swing: -40, out: 44, elbow: 18, wrist: 14, fist: 6 },
     }),
   },
   {
