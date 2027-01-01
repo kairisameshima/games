@@ -17,11 +17,13 @@ TOP_HEM = 1.145
 LACE_GAP = 0.011
 SKIRT_HEM, SKIRT_FLARE, SKIRT_ROOM = 0.684, 0.36, 0.003
 # Folds of the cloth, scallops in each row, and half the width of one in radians. Neighbours overlap.
-FOLDS, SWAGS, SWAG_HALF = 24, 12, np.radians(17.5)
+FOLDS, SWAGS, SWAG_HALF = 24, 11, np.radians(18.0)
 # The cloth ends where the lower row of lace hides its hem.
-CLOTH_END = 0.80
+CLOTH_END = 0.86
+# Where a row of lace is sewn on and how far its points reach, as a share of the skirt. The cloth shows above them and between them.
+UPPER, LOWER = (0.50, 0.83), (0.62, 0.985)
 # Where the gauze is sewn in, as a share of the skirt, and its length in metres.
-GAUZE_SEAM, GAUZE_LENGTH = 0.58, 0.262
+GAUZE_SEAM, GAUZE_LENGTH = 0.58, 0.340
 
 
 def laced_back(co: np.ndarray) -> np.ndarray:
@@ -91,8 +93,8 @@ def gathered_cloth(cone: tailor.Cone) -> tuple[bpy.types.Object, tailor.Bones]:
 def swag_rows(across: np.ndarray, fall: np.ndarray, start: float, tip: float) -> np.ndarray:
     """How far down the skirt every point of a swag is. It hangs from a point at either side and is round below, with a small point in the middle."""
     bow = np.maximum(1 - np.abs(across) ** 2.0, 0)
-    top = start + (tip - start) * 0.30 * bow
-    bottom = start + (tip - start) * (0.50 + 0.45 * np.maximum(1 - np.abs(across) ** 2.3, 0) ** 0.75 + 0.05 * np.exp(-(across / 0.16) ** 2))
+    top = start + (tip - start) * 0.44 * bow ** 0.8
+    bottom = start + (tip - start) * (0.36 + 0.54 * np.maximum(1 - np.abs(across) ** 2.0, 0) ** 0.8 + 0.10 * np.exp(-(across / 0.20) ** 2))
     return top + (bottom - top) * fall[:, None]
 
 
@@ -156,8 +158,8 @@ def lace_skirt(briefs: bpy.types.Object) -> tuple[list[bpy.types.Object], dict, 
         middle = 2 * np.pi * (i + 0.5) / SWAGS
         # Every second one lies over its neighbours.
         tuck = 0.0024 * (i % 2)
-        pieces += swag(cone, middle, 0.56, 0.985, 0.0100 + tuck, False)
-        pieces += swag(cone, middle - np.pi / SWAGS, 0.37, 0.800, 0.0140 + tuck, True)
+        pieces += swag(cone, middle, *LOWER, 0.0100 + tuck, False)
+        pieces += swag(cone, middle - np.pi / SWAGS, *UPPER, 0.0140 + tuck, True)
         pieces += drop(cone, middle, 0.985, 0.0100 + tuck + 0.0120)
     return pieces, bones, cone
 
@@ -165,7 +167,7 @@ def lace_skirt(briefs: bpy.types.Object) -> tuple[list[bpy.types.Object], dict, 
 def coin_belt(cone: tailor.Cone) -> list[bpy.types.Object]:
     """Two rows of stamped coins that lie on the cloth below the belt."""
     coins = []
-    for count, size, down, out, shift in ((36, 0.0082, 0.054, 0.0065, 0.0), (26, 0.0132, 0.122, 0.0110, 0.5)):
+    for count, size, down, out, shift in ((30, 0.0085, 0.060, 0.0065, 0.0), (20, 0.0165, 0.135, 0.0110, 0.5)):
         for i in range(count):
             turn = 2 * np.pi * (i + shift) / count
             coin = tailor.aim(tailor.boss('coin', size, size, size * 0.24, steps=12), spot(cone, turn, down, out), outward(np.array(turn)) + tailor.UP * 0.18)
@@ -176,27 +178,28 @@ def coin_belt(cone: tailor.Cone) -> list[bpy.types.Object]:
 
 
 def stones(belt: bpy.types.Object) -> list[bpy.types.Object]:
-    """Turquoise in gold settings around the belt, large and small in turns, with the medallion in front."""
+    """Turquoise in gold settings around the belt, with the medallion in front. Six large stones carry the look, and a small one sits between two of them."""
     tree, pieces = parts.surface_tree(belt), []
-    for i in range(1, 16):
-        turn, size = -np.pi / 2 + 2 * np.pi * i / 16, 0.0112 if i % 2 == 0 else 0.0070
+    for i in range(1, 14):
+        turn, size = -np.pi / 2 + 2 * np.pi * i / 14, 0.0180 if i % 2 == 0 else 0.0065
         out = outward(np.array(turn))
         # The belt hollows at her back, so a setting sits on the furthest of three spots below it.
         hits = [np.array(tree.ray_cast((*(tailor.SKIRT_AXIS + 0.4 * out[:2] + shift * size * np.array([-out[1], out[0]])), tailor.WAIST), tuple(-out))[0]) for shift in (-1, 0, 1)]
         point = hits[1] + out * (max((hit - hits[1]) @ out for hit in hits) + 0.0006)
-        setting, stone = tailor.boss('setting', size * 1.22, size * 1.22, 0.0030, steps=18), tailor.boss('stone', size, size, 0.0052, steps=18)
+        setting, stone = tailor.boss('setting', size * 1.22, size * 1.22, 0.0030, steps=18), tailor.boss('stone', size, size, 0.0046 + 0.12 * size, steps=18)
         parts.label(stone, 'mask')
         pieces += [tailor.aim(setting, point, out), tailor.aim(stone, point + out * 0.0008, out)]
     return pieces
 
 
 def gauze_falls(cone: tailor.Cone) -> list[bpy.types.Object]:
-    """Sheer gauze sewn inside the cloth at both hips. It comes out below the lace and hangs straight down in folds."""
+    """Sheer gauze sewn inside the cloth at both hips. It comes out below the lace and falls to the knee in one long point."""
     falls, reach, heights = [], cone.z[0] - cone.z[-1], np.linspace(0, 1, len(cone.z))
     for middle, sign in ((np.radians(8), 1), (np.radians(172), -1)):
         across, fall = np.linspace(-1, 1, 37), np.linspace(0, 1, 18)
-        # Cut on the slant and folded back and forth, so its hem steps down to the corner behind.
-        length = GAUZE_LENGTH * (0.62 + 0.24 * np.abs((across * 1.5 * sign + 2.2) % 2 - 1) + 0.14 * across * sign)
+        # Cut like a kerchief: one corner hangs down a little behind the middle.
+        side = (across * sign - 0.2) / np.where(across * sign > 0.2, 0.8, 1.2)
+        length = GAUZE_LENGTH * (1 - 0.56 * np.abs(side) ** 0.85)
         below = GAUZE_SEAM * reach + fall[:, None] * length[None, :]
         turn, down = middle + across * np.radians(23), below / reach
         ring = cone.at(turn)
@@ -208,7 +211,10 @@ def gauze_falls(cone: tailor.Cone) -> list[bpy.types.Object]:
         rows = np.stack([tailor.SKIRT_AXIS[0] + radius * np.cos(turn), tailor.SKIRT_AXIS[1] + radius * np.sin(turn), cone.z[0] - below], -1)
         gauze = parts.grid('gauze', 'ribbon', rows, flip=True)
         tailor.swing(gauze, cone, np.tile(turn, len(fall)), np.minimum(down, 1).ravel())
-        falls.append(sheer(gauze))
+        # A fine cord along the cut edge gives something so sheer a clear shape.
+        hem = parts.tube('gauzeHem', 'rope', rows[-1], 0.0017, 0.0013, outward(turn), 5, caps=False)
+        tailor.swing(hem, cone, np.repeat(turn, len(hem.data.vertices) // len(turn)), np.full(len(hem.data.vertices), 1.0))
+        falls += [sheer(gauze), hem]
     return falls
 
 

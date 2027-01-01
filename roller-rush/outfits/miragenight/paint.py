@@ -32,28 +32,29 @@ def paint_cloth(wear: Atlas) -> None:
     at, p, _, c = wear.select('skirt')
     fold = 0.5 + 0.5 * np.clip(c[:, 1], -1, 1)
     crush = fractal(p * [1, 1, 0.16], 120, 3)
-    color = flat(RUST_PINK * np.array([0.72, 0.60, 0.56]), p, 0.05, 60) * ((0.90 + 0.20 * crush) * (0.50 + 0.50 * fold ** 0.8))[:, None]
+    color = flat(RUST_PINK * np.array([0.96, 0.78, 0.70]), p, 0.05, 60) * ((0.90 + 0.20 * crush) * (0.68 + 0.32 * fold ** 0.8))[:, None]
     wear.fill(at, color, 0.0007 * crush + 0.0002 * fractal(p, 420, 2), 0.78, extra=0.6)
 
 
 def paint_lace(wear: Atlas) -> None:
-    """Gold lace on dark net: picot loops along the rim, arcs and ribs that fan out from above, and a small sun in the middle of each swag."""
+    """Gold lace, close enough to stay one light shape from afar: a solid scalloped rim, ribs that fan out from above, and rows of petal-shaped holes around a small sun."""
     at, p, _, c = wear.select('frill')
     across, rim, _ = c.T
-    net = np.maximum(line((across + rim + 0.5) % 0.0060 - 0.0030, 0.00042, SOFT), line((across - rim + 0.5) % 0.0060 - 0.0030, 0.00042, SOFT))
-    arcs = np.max([line(rim - at_rim, 0.0009, SOFT) for at_rim in (0.0105, 0.0235, 0.0365)], 0)
-    fan = np.arctan2(across, 0.105 - rim)
-    ribs = line(((fan / 0.105 + 0.5) % 1 - 0.5) * 0.0095, 0.0008, SOFT) * step(0.0095, 0.0110, rim)
-    loops = line(np.hypot((across + 0.5) % 0.0074 - 0.0037, rim - 0.0060) - 0.0030, 0.0007, SOFT)
-    seam = step(0.0026, 0.0020, rim)
-    reach = np.hypot(across, rim - 0.0300)
-    sun = np.maximum(line(reach - 0.0082, 0.0011, SOFT), step(0.0098, 0.0104, reach) * step(0.0170, 0.0160, reach) * step(0.35, 0.60, np.cos(12 * np.arctan2(across, rim - 0.0300))))
-    clear = step(0.0172, 0.0180, reach)
-    thread = np.maximum.reduce([0.62 * net * clear, arcs * clear, ribs * clear, loops, seam, sun])
-    pearl = step(0.0060, 0.0052, reach)
-    ground = flat(RUST_PINK * 0.40 + DEEP_BROWN * 0.20, p, 0.05, 60)
-    color = blend(blend(ground, flat(GOLD_LACE, p, 0.05, 80), thread), rgb(0xF4E6C8), pearl)
-    wear.fill(at, color, 0.0010 * thread + 0.0016 * np.sqrt(np.clip(1 - (reach / 0.0062) ** 2, 0, 1)) * pearl, 0.66 - 0.22 * thread - 0.38 * pearl, metal=0.12 * thread, extra=0.15)
+    fan = np.arctan2(across, 0.105 - rim) / 0.105
+    rib = np.abs((fan + 0.5) % 1 - 0.5)
+    ribs = line(rib * 0.0095, 0.0009, SOFT) * step(0.0095, 0.0110, rim)
+    arcs = np.max([line(rim - at_rim, 0.0010, SOFT) for at_rim in (0.0095, 0.0225, 0.0355)], 0)
+    loops = line(np.hypot((across + 0.5) % 0.0074 - 0.0037, rim - 0.0050) - 0.0026, 0.0007, SOFT)
+    reach = np.hypot(across, rim - 0.0290)
+    clear = step(0.0135, 0.0145, reach)
+    # Holes between two ribs and two arcs. Cloth of the same gold is left around each.
+    petals = np.max([step(1, 0.8, np.hypot(rib * 0.0095 / 0.0030 - 1.58, (rim - at_rim) / 0.0044)) for at_rim in (0.0160, 0.0290, 0.0430)], 0) * clear
+    sun = np.maximum(line(reach - 0.0078, 0.0012, SOFT), step(0.0094, 0.0100, reach) * step(0.0134, 0.0126, reach) * step(0.35, 0.60, np.cos(12 * np.arctan2(across, rim - 0.0290))))
+    raised = np.maximum.reduce([arcs * clear, ribs * clear, loops, step(0.0024, 0.0018, rim), sun])
+    pearl = step(0.0062, 0.0054, reach)
+    gold = flat(GOLD_LACE, p, 0.05, 80) * (0.94 + 0.20 * raised)[:, None]
+    color = blend(blend(gold, flat(RUST_PINK * 0.52, p, 0.05, 60), petals), rgb(0xF4E6C8), pearl)
+    wear.fill(at, color, 0.0010 * raised - 0.0006 * petals + 0.0016 * np.sqrt(np.clip(1 - (reach / 0.0064) ** 2, 0, 1)) * pearl, 0.52 - 0.10 * raised + 0.16 * petals - 0.28 * pearl, metal=0.10 * (1 - petals), extra=0.15)
 
 
 def paint_streamers(wear: Atlas) -> None:
