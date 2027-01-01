@@ -417,8 +417,8 @@ export type Turn = 'spin' | 'plant' | 'wheel' | 'switch'
 export type BoardSpin = { roll: number; yaw: number; wrap?: number; act: Act }
 /** A board away from her feet. The point `at` on it is in her `hand`, or on the ground below her without one. The angles are its own, in her space. */
 export type Hold = { hand?: 'L' | 'R'; at: readonly [x: number, y: number, z: number]; pitch: number; yaw: number; roll: number }
-/** What she shows for a well-timed tap. One with a trick turns like that trick of a double jump, only faster. `hop` is how many metres she leaves curved track for it, and `down` is the hand that she puts on the road. `legs` is the share of the trick after which her legs have joined in, if that is later than the rest of her. They have the longest way, and they draw light into the air. */
-export type Style = { name: string; pose: Pose; turn?: Turn; trick?: Trick; hop?: number; boardSpin?: BoardSpin; hold?: Hold; act?: Act; down?: 'L' | 'R'; legs?: number; }
+/** What she shows for a well-timed tap. One with a trick turns like that trick of a double jump, only faster. `hop` is how many metres she leaves curved track for it, and `down` is the hand that she puts on the road. `legs` is the share of the trick after which her legs have joined in, if that is later than the rest of her. They have the longest way, and they draw light into the air. `far` is how far she has moved on in the `pose` before she goes back, where there is no act. */
+export type Style = { name: string; pose: Pose; turn?: Turn; trick?: Trick; hop?: number; boardSpin?: BoardSpin; hold?: Hold; act?: Act; down?: 'L' | 'R'; legs?: number; far?: Pose }
 /** Her shape at every share of a trick, for one in which she winds up for the `pose` and moves on in it. Without it she holds the pose still. */
 export type Act = (t: number) => Pose
 /** An act that leads through these poses at these shares of the trick. */
@@ -429,6 +429,10 @@ export function acted(...keys: readonly (readonly [at: number, pose: Pose])[]): 
     for (const [channel, value] of curves) out[channel] = value(t)
     return out
   }
+}
+/** A pose that she does not stop in: `t` of the way (0..1) through a trick she is on her way from it to `far`. */
+export function movedOn(shape: Pose, far: Pose | undefined, t: number): Pose {
+  return far ? mix(shape, far, smooth(0.08, 0.86, t)) : shape
 }
 /** How much of its trick she shows, `t` of the way (0..1) through it. An act has all of her sooner, because it begins with the wind-up, and lets go of her sooner, because she has further to go back. */
 export function showing({ act }: Pick<Style, 'act'>, t: number): number {
@@ -987,6 +991,10 @@ export const BOARD_RIDE_LEFT = pose({
   L: { swing: 14, out: 86, elbow: 10 }, R: { swing: -30, out: 74, elbow: 12 },
 }, BOARD_STANCE)
 
+/** Lowest in the pump with which she keeps her pace along a wall: sunk over the board, and her arms have swung through. */
+export const BOARD_RIDE_RIGHT_LOW = pose({ hipY: -0.43, hipPitch: 34, L: { swing: 30, out: 70 }, R: { swing: 14, out: 78 } }, BOARD_RIDE_RIGHT)
+export const BOARD_RIDE_LEFT_LOW = pose({ hipY: -0.45, hipPitch: 23, L: { swing: 44, out: 68 }, R: { swing: 4, out: 92 } }, BOARD_RIDE_LEFT)
+
 /** Pressed into her knees all the way around a loop. */
 export const BOARD_LOOPING = pose({
   hipY: -0.32, hipX: -0.06, hipPitch: 24, spinePitch: 16, headPitch: -26,
@@ -1110,27 +1118,52 @@ const ROASTBEEF = pose({
 }, BOARD_STANCE)
 
 /** A turn of her whole body in a double jump, with the grab that holds the board to her feet. */
-export type Grab = { trick: Trick; name: string; pose: Pose }
+export type Grab = { trick: Trick; name: string; pose: Pose; far?: Pose }
+// How far she moves on in each of them. The hand stays where it holds the board, so her trunk and that arm are solved for it again.
+/** The front leg pushes the nose down, and the free arm swings up behind her. */
+const INDY_FAR = pose({ hipX: -0.031, hipZ: -0.021, hipYaw: -66, hipRoll: -1, spinePitch: 57, spineYaw: 52, headPitch: -12, L: { swing: -14, out: 138, elbow: 4, footY: 0.3 }, R: { swing: 57, out: 34, twist: -6, wrist: -4, shrug: 21, footY: 0.44 } }, INDY)
+/** The nose comes up with the front knee, and the back arm swings over her head. */
+const MELON_FAR = pose({ hipX: -0.047, hipY: -0.115, hipRoll: 57, spineYaw: 10, spineRoll: 37, headPitch: -6, L: { out: 60, twist: 21, elbow: 34, wrist: 2, shrug: 17, footY: 0.46 }, R: { swing: 24, out: 142, elbow: 4, footY: 0.34 } }, MELON)
+/** The board comes further up behind her, and her back bends with it. */
+const METHOD_FAR = pose({ hipX: 0.117, hipY: -0.287, hipZ: 0.005, hipPitch: -2, hipRoll: 12, spinePitch: -20, spineRoll: 6, headPitch: 12, L: { swing: -45, twist: 6, elbow: 3, wrist: -7, footY: 0.46 }, R: { swing: -24, out: 124, footY: 0.48 } }, METHOD)
+/** She pulls the nose up to her, and the back arm rises. */
+const NOSEGRAB_FAR = pose({ hipX: -0.007, hipY: -0.076, hipZ: 0.085, hipPitch: 8, hipYaw: -80, hipRoll: 13, spinePitch: 32, spineYaw: 17, spineRoll: 12, headPitch: -12, L: { swing: 55, out: 32, twist: 3, elbow: 4, wrist: -14, shrug: 8, footY: 0.54 }, R: { swing: -10, out: 134, footY: 0.28 } }, NOSEGRAB)
+/** The front leg stretches, and the back arm swings up and ahead. */
+const MUTE_FAR = pose({ hipX: -0.005, hipZ: 0.016, hipPitch: 44, hipYaw: -60, spinePitch: 54, spineYaw: -43, headPitch: -14, L: { swing: 68, out: 18, twist: 0, elbow: 12, wrist: -13, footY: 0.3 }, R: { swing: 10, out: 142, elbow: 4, footY: 0.44 } }, MUTE)
+/** Heels up, and her back bends. */
+const JAPAN_FAR = pose({ hipX: 0.01, hipY: -0.197, hipZ: 0.041, hipPitch: -13, hipRoll: 19, spinePitch: -18, spineYaw: 7, spineRoll: 17, headPitch: -22, L: { out: 11, twist: 24, elbow: 6, wrist: 24, footY: 0.47 }, R: { swing: -58, out: 116, footY: 0.53 } }, JAPAN)
+/** The front leg stretches all the way, and the front arm rises against it. */
+const TAILGRAB_FAR = pose({ hipX: -0.063, hipY: -0.147, hipPitch: 9, hipRoll: -20, spineYaw: -19, spineRoll: -9, headPitch: -14, L: { swing: 18, out: 134, footY: 0.2 }, R: { swing: 18, out: 47, twist: 5, elbow: 12, wrist: 0, footY: 0.52 } }, TAILGRAB)
+/** The same with the front leg still longer. */
+const NOSEBONE_FAR = pose({ hipX: -0.048, hipY: -0.128, hipZ: 0.052, hipPitch: 39, hipRoll: -18, spinePitch: 50, headPitch: -14, L: { swing: 20, out: 124, footY: 0.22, footZ: -0.28 }, R: { twist: 4, elbow: 4, shrug: 11, footY: 0.5 } }, NOSEBONE)
+/** Both hands pull the nose up while the back leg pushes the tail away. */
+const ROCKET_FAR = pose({ hipX: -0.06, hipY: -0.034, hipZ: 0.113, hipPitch: 6, hipYaw: -76, hipRoll: 29, spinePitch: 45, spineYaw: 69, headPitch: -8, L: { out: -8, twist: -3, elbow: 11, shrug: 5, footY: 0.54 }, R: { swing: 85, out: -6, twist: 2, wrist: 1, shrug: 1, footY: 0.24, knee: -34 } }, ROCKET)
+/** The nose comes up to the hand, and the front arm sweeps back. */
+const CRAIL_FAR = pose({ hipX: -0.032, hipY: -0.088, hipZ: 0.102, hipPitch: 8, hipRoll: 17, spineYaw: 71, spineRoll: 17, headPitch: -12, L: { swing: -62, out: 128, footY: 0.54 }, R: { out: -17, twist: -3, wrist: -15, footY: 0.28 } }, CRAIL)
+/** Both hands pull the board up, and she turns her knees around it. */
+const TRUCK_DRIVER_FAR = pose({ hipX: 0.005, hipY: -0.182, hipZ: 0.051, hipPitch: 48, hipYaw: -38, hipRoll: -10, spineYaw: -18, spineRoll: 0, headPitch: -12, L: { swing: 69, out: 33, twist: 1, wrist: -54, shrug: 10, footY: 0.46, knee: 94 }, R: { swing: 75, out: -17, twist: -6, wrist: -55, shrug: 17, footY: 0.44, knee: 2 } }, TRUCK_DRIVER)
+/** The front knee opens, and the front arm swings up behind her. */
+const ROASTBEEF_FAR = pose({ hipY: -0.141, hipPitch: 37, hipRoll: -38, spinePitch: 58, spineRoll: -36, headPitch: -12, L: { swing: -24, out: 138, footY: 0.44, knee: 84 }, R: { swing: 46, out: 49, twist: 17, elbow: 2, wrist: 14, shrug: 22, footY: 0.3 } }, ROASTBEEF)
 export const BOARD_GRABS: readonly Grab[] = [
-  { trick: 'spin', name: 'Indy 360!', pose: INDY },
-  { trick: 'back', name: 'Method backflip!', pose: METHOD },
-  { trick: 'side', name: 'Melon side flip!', pose: MELON },
-  { trick: 'front', name: 'Nosegrab front flip!', pose: NOSEGRAB },
+  { trick: 'spin', name: 'Indy 360!', pose: INDY, far: INDY_FAR },
+  { trick: 'back', name: 'Method backflip!', pose: METHOD, far: METHOD_FAR },
+  { trick: 'side', name: 'Melon side flip!', pose: MELON, far: MELON_FAR },
+  { trick: 'front', name: 'Nosegrab front flip!', pose: NOSEGRAB, far: NOSEGRAB_FAR },
   { trick: 'cork', name: 'Stalefish cork 720!', pose: STALEFISH },
-  { trick: 'pike', name: 'Truck driver flip!', pose: TRUCK_DRIVER },
-  { trick: 'twist', name: 'Mute full twist!', pose: MUTE },
-  { trick: 'spire', name: 'Rocket 720!', pose: ROCKET },
-  { trick: 'layout', name: 'Tailgrab backflip!', pose: TAILGRAB },
-  { trick: 'flat', name: 'Japan flat spin!', pose: JAPAN },
-  { trick: 'webster', name: 'Roastbeef front flip!', pose: ROASTBEEF },
-  { trick: 'misty', name: 'Crail misty flip!', pose: CRAIL },
-  { trick: 'superman', name: 'Nosebone roll!', pose: NOSEBONE },
-  { trick: 'butterfly', name: 'Melon butterfly!', pose: MELON },
-  { trick: 'gainer', name: 'Indy gainer!', pose: INDY },
+  { trick: 'pike', name: 'Truck driver flip!', pose: TRUCK_DRIVER, far: TRUCK_DRIVER_FAR },
+  { trick: 'twist', name: 'Mute full twist!', pose: MUTE, far: MUTE_FAR },
+  { trick: 'spire', name: 'Rocket 720!', pose: ROCKET, far: ROCKET_FAR },
+  { trick: 'layout', name: 'Tailgrab backflip!', pose: TAILGRAB, far: TAILGRAB_FAR },
+  { trick: 'flat', name: 'Japan flat spin!', pose: JAPAN, far: JAPAN_FAR },
+  { trick: 'webster', name: 'Roastbeef front flip!', pose: ROASTBEEF, far: ROASTBEEF_FAR },
+  { trick: 'misty', name: 'Crail misty flip!', pose: CRAIL, far: CRAIL_FAR },
+  { trick: 'superman', name: 'Nosebone roll!', pose: NOSEBONE, far: NOSEBONE_FAR },
+  { trick: 'butterfly', name: 'Melon butterfly!', pose: MELON, far: MELON_FAR },
+  { trick: 'gainer', name: 'Indy gainer!', pose: INDY, far: INDY_FAR },
 ]
 /** Her shape in one of them, `t` from 0 to 1. */
-export function boardGrabShape(grab: Pose, t: number): Pose {
-  return mix(mix(BOARD_TUCK, grab, smooth(0, 0.18, t)), BOARD_EXTEND, smooth(0.78, 1, t))
+export function boardGrabShape(grab: Pose, t: number, far?: Pose): Pose {
+  return mix(mix(BOARD_TUCK, movedOn(grab, far, t), smooth(0, 0.18, t)), BOARD_EXTEND, smooth(0.78, 1, t))
 }
 
 /** Back truck on the rail, nose in the air, her weight over the tail. */
@@ -1252,6 +1285,12 @@ const BONED = pose({ hipZ: 0.05, L: { footY: 0.27, footZ: -0.25, swing: 60, out:
 const SHIFTY = pose({ hipYaw: -30, spineYaw: -14, headYaw: 38, L: { footX: 0.14, footZ: -0.13, footYaw: -18 }, R: { footX: 0.10, footZ: 0.14, footYaw: 46 } }, BOARD_TUCK)
 /** Tops of her ollies, in turn. */
 export const BOARD_APEX: readonly Pose[] = [BOARD_TUCK, BONED, SHIFTY]
+/** And where each has got to when her legs begin to reach for the road: the front foot has pushed the nose down level and the back knee has followed, or the twist has come back, and her arms have sunk. */
+export const BOARD_APEX_FAR: readonly Pose[] = [
+  pose({ hipY: 0.03, spineYaw: 4, L: { footY: 0.38, footZ: -0.24, swing: 8, out: 104 }, R: { footY: 0.4, swing: 26, out: 92 } }, BOARD_TUCK),
+  pose({ hipY: 0.03, L: { footY: 0.24, footZ: -0.27, swing: 10, out: 112 }, R: { footY: 0.47, swing: -66, out: 76 } }, BONED),
+  pose({ hipY: 0.03, hipYaw: -50, spineYaw: 14, headYaw: 36, L: { footX: 0.08, footY: 0.38, footZ: -0.19, footYaw: -38, swing: 18, out: 104 }, R: { footX: 0, footY: 0.4, footZ: 0.19, footYaw: 68, swing: 20, out: 98 } }, SHIFTY),
+]
 
 /** Upside down on one hand, with the other on the board. */
 export const INVERT = pose({
@@ -1291,6 +1330,14 @@ const COLEMAN_FROM = pose({
 }, BOARD_SLIDE)
 /** Pushing the board further out ahead of the hand. */
 const COLEMAN_FAR = pose({ hipYaw: 24, hipZ: 0.14, spineYaw: -18, headYaw: 4, L: { swing: 14, out: 40, footZ: -0.02, knee: 20 }, R: { knee: 10 } }, COLEMAN)
+/** The free arm goes on up, and her shoulders turn open around the hand on the wall. */
+const BERT_FAR = pose({ hipX: -0.168, hipY: -0.663, hipZ: 0.016, hipPitch: -24, hipYaw: -50, hipRoll: 28, spinePitch: 8, spineYaw: -7, spineRoll: 34, headPitch: -12, L: { swing: -26, out: 52, twist: 8, elbow: 3, wrist: -48 }, R: { swing: -14, out: 136, elbow: 4, knee: -32 } }, BERT)
+/** The legs change places above her while she stands on the hand. */
+const INVERT_FAR = pose({ hipX: 0.086, hipY: 0.221, hipZ: 0.066, hipPitch: 7, spinePitch: -6, spineYaw: -8, headPitch: 0, L: { out: 35, twist: 11, elbow: 28, wrist: 13, shrug: 11, footY: 0.86, knee: 44 }, R: { swing: 167, twist: -3, wrist: -64, footY: 0.72 } }, INVERT)
+const WALL_STALEFISH = pose({ hipY: STALEFISH.hipY - STALEFISH.footYR, both: { footY: 0 } }, STALEFISH)
+/** She sits back from the wall on her grip, and the front arm rises. */
+const WALL_STALEFISH_FAR = pose({ hipX: 0.056, hipY: -0.623, hipZ: -0.021, hipPitch: -13, hipYaw: -52, hipRoll: -29, spinePitch: -22, spineYaw: -53, spineRoll: -36, headPitch: -12, L: { swing: 0, out: 138, knee: 54 }, R: { swing: -50, out: 58, twist: 12, elbow: 28, wrist: 16, shrug: 18 } }, WALL_STALEFISH)
+const SLIDE_360 = pose({ hipY: -0.54, hipPitch: 15, hipRoll: -6, spinePitch: 29, L: { swing: 30, out: 104, elbow: 6 }, R: { swing: -20, out: 104, elbow: 6 } }, BOARD_SLIDE)
 const WALL_GRAB = pose({ hipY: INDY.hipY - INDY.footYR, L: { footY: 0 }, R: { footY: 0 } }, INDY)
 /** Standing up tall on the wall before she drops onto the board. */
 const WALL_GRAB_FROM = pose({ hipY: WALL_GRAB.hipY + 0.24, spinePitch: 4, spineYaw: -20, L: { swing: 20, out: 60, elbow: 30 }, R: { swing: -30, out: 88, elbow: 14 } }, WALL_GRAB)
@@ -1423,21 +1470,21 @@ export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Styl
     { name: 'benihana', pose: BENIHANA, act: acted([0.1, BENIHANA_FROM], [0.3, BENIHANA], [0.64, BENIHANA_FAR]), hold: { hand: 'R', at: [0, 0, 0.38], pitch: -40, yaw: 0, roll: 0 } },
   ],
   wall: [
-    { name: 'wall grab', pose: WALL_GRAB, act: acted([0.1, WALL_GRAB_FROM], [0.3, WALL_GRAB], [0.64, WALL_GRAB_FAR]) }, { name: 'wall 360', turn: 'spin', pose: INDY }, { name: 'bert slide', pose: BERT },
-    { name: 'invert', turn: 'plant', pose: INVERT },
+    { name: 'wall grab', pose: WALL_GRAB, act: acted([0.1, WALL_GRAB_FROM], [0.3, WALL_GRAB], [0.64, WALL_GRAB_FAR]) }, { name: 'wall 360', turn: 'spin', pose: INDY, far: INDY_FAR }, { name: 'bert slide', pose: BERT, far: BERT_FAR },
+    { name: 'invert', turn: 'plant', pose: INVERT, far: INVERT_FAR },
     flipping('wall kickflip', { roll: 1, yaw: 0 }, BOARD_FLIP_POSE, KICKFLIP_FAR),
-    { name: 'wall stalefish', pose: pose({ hipY: STALEFISH.hipY - STALEFISH.footYR, both: { footY: 0 } }, STALEFISH) },
+    { name: 'wall stalefish', pose: WALL_STALEFISH, far: WALL_STALEFISH_FAR },
   ],
   slide: [
     { name: 'layback', pose: LAYBACK, down: 'R', act: acted([0.09, LAYBACK_FROM], [0.28, LAYBACK], [0.62, LAYBACK_FAR]) },
     { name: 'coleman slide', pose: COLEMAN, down: 'R', act: acted([0.09, COLEMAN_FROM], [0.28, COLEMAN], [0.62, COLEMAN_FAR]) },
-    { name: 'slide 360', turn: 'spin', pose: pose({ hipY: -0.54, hipPitch: 15, hipRoll: -6, spinePitch: 29, L: { swing: 30, out: 104, elbow: 6 }, R: { swing: -20, out: 104, elbow: 6 } }, BOARD_SLIDE) },
+    { name: 'slide 360', turn: 'spin', pose: SLIDE_360, far: pose({ hipY: -0.44, hipPitch: 24, hipRoll: 2, spineYaw: 8, L: { swing: 8, out: 122 }, R: { swing: 4, out: 84 } }, SLIDE_360) },
     { name: 'coffin', pose: COFFIN, hold: { at: [0, -0.103, 0], pitch: 0, yaw: 78, roll: 0 }, act: acted([0.1, COFFIN_FROM], [0.31, COFFIN], [0.64, COFFIN_FAR]) },
   ],
   loop: [
-    { name: 'indy backflip', trick: 'back', hop: 1, pose: INDY }, { name: 'invert', turn: 'plant', hop: 0.7, pose: INVERT }, { name: 'stalefish 720', trick: 'cork', hop: 1.1, pose: STALEFISH },
-    { name: 'nosebone roll', trick: 'superman', hop: 1.1, pose: NOSEBONE }, { name: 'melon side flip', trick: 'side', hop: 1.1, pose: MELON }, { name: 'japan flat spin', trick: 'flat', hop: 1.1, pose: JAPAN },
-    { name: 'nosegrab front flip', trick: 'webster', hop: 1, pose: NOSEGRAB }, { name: 'rocket 720', trick: 'spire', hop: 0.7, pose: ROCKET }, { name: 'mute misty', trick: 'misty', hop: 1.15, pose: MUTE },
+    { name: 'indy backflip', trick: 'back', hop: 1, pose: INDY, far: INDY_FAR }, { name: 'invert', turn: 'plant', hop: 0.7, pose: INVERT, far: INVERT_FAR }, { name: 'stalefish 720', trick: 'cork', hop: 1.1, pose: STALEFISH },
+    { name: 'nosebone roll', trick: 'superman', hop: 1.1, pose: NOSEBONE, far: NOSEBONE_FAR }, { name: 'melon side flip', trick: 'side', hop: 1.1, pose: MELON, far: MELON_FAR }, { name: 'japan flat spin', trick: 'flat', hop: 1.1, pose: JAPAN, far: JAPAN_FAR },
+    { name: 'nosegrab front flip', trick: 'webster', hop: 1, pose: NOSEGRAB, far: NOSEGRAB_FAR }, { name: 'rocket 720', trick: 'spire', hop: 0.7, pose: ROCKET, far: ROCKET_FAR }, { name: 'mute misty', trick: 'misty', hop: 1.15, pose: MUTE, far: MUTE_FAR },
   ],
 }
 
@@ -1446,7 +1493,7 @@ export const BIG_SPIN = turning({ roll: 1, yaw: 0 }, FROG, pose({ hipY: 0.07, sp
 
 /** What time stops for on the board. */
 export const BOARD_ULTIMATES: readonly Style[] = [
-  { name: 'Method', hop: 1.25, pose: METHOD }, { name: 'Japan air', hop: 1.1, pose: JAPAN }, { name: 'Rocket air', trick: 'superman', hop: 1.15, pose: ROCKET },
+  { name: 'Method', hop: 1.25, pose: METHOD, far: METHOD_FAR }, { name: 'Japan air', hop: 1.1, pose: JAPAN, far: JAPAN_FAR }, { name: 'Rocket air', trick: 'superman', hop: 1.15, pose: ROCKET, far: ROCKET_FAR },
 ]
 
 /** The rare ones for which time stops. Big shapes that look good from every side, high above whatever she skates on, and none upside down, because she stays in them for seconds. */

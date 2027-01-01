@@ -4,8 +4,8 @@ import { facing, newSpot, spotAt } from './coils.ts'
 import { Body } from './motion.ts'
 import { CAUGHT, Chain } from './chain.ts'
 import {
-  acting, APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRABS, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_POP, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_SLIDE_FAR, BOARD_STANCE, BOARD_STYLES, BOARD_THROW, BOARD_ULTIMATES, BOARD_WIND_UP,
-  balancing, boardGrabShape, boardPush, boardPushTime, pushing, CARVE_RIGHT, CHANNELS, DUCK, DUCK_FAR, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, SAILING, showing, slideInto, smooth, STAND, stride, strideTime, STYLES, THROW, TRICK_NAMES, TRICKS, trickShape, trickTurn, TWIRL, quick, ULTIMATES, waver, WIND_UP,
+  acting, APEX, BOARD_APEX, BOARD_APEX_FAR, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRABS, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_POP, BOARD_RIDE_LEFT, BOARD_RIDE_LEFT_LOW, BOARD_RIDE_RIGHT, BOARD_RIDE_RIGHT_LOW, BOARD_SLIDE, BOARD_SLIDE_FAR, BOARD_STANCE, BOARD_STYLES, BOARD_THROW, BOARD_ULTIMATES, BOARD_WIND_UP,
+  balancing, boardGrabShape, boardPush, boardPushTime, pushing, CARVE_RIGHT, CHANNELS, DUCK, DUCK_FAR, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, movedOn, REACH, RIDE_RIGHT, SAILING, showing, slideInto, smooth, STAND, stride, strideTime, STYLES, THROW, TRICK_NAMES, TRICKS, trickShape, trickTurn, TWIRL, quick, ULTIMATES, waver, WIND_UP,
   type Channel, type Grab, type Hold, type Pose, type Style, type Trick,
 } from './moves.ts'
 import type { Outfit } from './outfits.ts'
@@ -64,6 +64,8 @@ const BACK_ON_FEET = 0.14
 const MISSED = 0.3
 /** Share of that time after which she is back on curved track from a hop. */
 const HOPPED = 0.82
+/** Radians per second of the pump along a wall on the board. */
+const PUMP = 4.4
 /** Angle between where she faces and the rail to her side. */
 const RAIL_ANGLE = 1.2
 /** Degrees by which she leans on foot from one lane to the next, and radians by which she turns to where she goes. */
@@ -736,11 +738,14 @@ export class Performer {
   }
 
   private boardRide(run: Run, state: State, drive: number, time: number): Pose {
-    if (state === 'trick') return boardGrabShape(this.grab.pose, 1 - run.spin)
+    if (state === 'trick') return boardGrabShape(this.grab.pose, 1 - run.spin, this.grab.far)
     if (state === 'air') return this.styling(this.boardAir(run, time))
     if (state === 'grind') return this.styling(waver({ ...this.boardGrind.pose }, time, 0.8))
     if (run.loop) return this.styling(waver({ ...BOARD_LOOPING }, time, 0.4))
-    if (state === 'ride') return this.styling(waver({ ...(run.riding!.side > 0 ? BOARD_RIDE_RIGHT : BOARD_RIDE_LEFT) }, time, 0.35))
+    if (state === 'ride') {
+      const [high, low] = run.riding!.side > 0 ? [BOARD_RIDE_RIGHT, BOARD_RIDE_RIGHT_LOW] : [BOARD_RIDE_LEFT, BOARD_RIDE_LEFT_LOW]
+      return this.styling(waver(mix(high, low, 0.5 - 0.5 * Math.cos(time * PUMP)), time, 0.35))
+    }
     const out = this.styling(this.boardGround(run, drive, time))
     return state === 'duck' ? waver(out, time, 0.2) : out
   }
@@ -767,9 +772,11 @@ export class Performer {
   }
 
   private boardAir(run: Run, time: number): Pose {
-    const left = this.remaining(run), apex = BOARD_APEX[this.jump % BOARD_APEX.length]
+    const left = this.remaining(run), which = this.jump % BOARD_APEX.length, apex = BOARD_APEX[which]
     if (this.spent) return mix(mix(BOARD_EXTEND, apex, this.sailing(left)), BOARD_THROW, this.soaring(run))
-    const up = mix(mix(BOARD_POP, apex, smooth(0.06, 0.2, run.airborne)), BOARD_THROW, this.soaring(run))
+    // From the pop until her legs reach for the road she moves on without a stop.
+    const hung = run.airborne + left - 0.24, top = mix(apex, BOARD_APEX_FAR[which], smooth(0.1, Math.max(0.2, hung), run.airborne))
+    const up = mix(mix(BOARD_POP, top, smooth(0.06, 0.2, run.airborne)), BOARD_THROW, this.soaring(run))
     return waver(mix(up, BOARD_EXTEND, smooth(0.24, 0.05, left)), time, 0.7 * smooth(0.06, 0.2, run.airborne) * smooth(0.05, 0.24, left))
   }
 
@@ -790,7 +797,7 @@ export class Performer {
     if (this.chain.active) return this.chain.shape(base)
     const share = showing(this.style, this.styled) * this.flair
     if (share === 0) return base
-    const { boardSpin, act } = this.style, pose = act ? act(this.styled) : boardSpin ? boardSpin.act(this.flipped) : this.style.pose
+    const { boardSpin, act, far } = this.style, pose = act ? act(this.styled) : boardSpin ? boardSpin.act(this.flipped) : movedOn(this.style.pose, far, this.styled)
     return acting(base, this.hand > 0 ? pose : mirror(pose), this.style, this.styled, share, this.flair === 1)
   }
 

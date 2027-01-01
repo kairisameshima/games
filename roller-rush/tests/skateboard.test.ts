@@ -193,8 +193,8 @@ test('manuals roll on one pair of wheels, and never replace the first push', () 
   }
 })
 
-test('in every grab a hand is on the board', () => {
-  for (const { name, pose: shape, trick } of BOARD_GRABS) {
+test('in every grab a hand is on the board, and stays there while she moves on in it', () => {
+  for (const { name, pose: grab, far = grab, trick } of BOARD_GRABS) for (const shape of [grab, mix(grab, far, 0.5), far]) {
     const { position, quaternion } = stand(shape, 0)
     const inverse = quaternion.clone().invert()
     const hands = SIDES.map(side => body.rig.position(`middle${side}`).clone().sub(position).applyQuaternion(inverse))
@@ -233,7 +233,7 @@ test('a hand touches down in the slides that lean on it', () => {
 })
 
 test('both feet stay on the board in every grind and grab', () => {
-  for (const [name, shape] of [...BOARD_GRINDS.flatMap(({ name, pose: shape, tap }) => [[name, shape], [name, tap.pose]] as const), ...[...BOARD_GRABS, ...BOARD_STYLES.wall.filter(style => !style.boardSpin), ...BOARD_STYLES.slide.filter(style => !style.hold), ...BOARD_STYLES.loop].map(({ name, pose: shape }) => [name, shape] as const)]) {
+  for (const [name, shape] of [...BOARD_GRINDS.flatMap(({ name, pose: shape, tap }) => [[name, shape], [name, tap.pose]] as const), ...[...BOARD_GRABS, ...BOARD_STYLES.wall.filter(style => !style.boardSpin), ...BOARD_STYLES.slide.filter(style => !style.hold), ...BOARD_STYLES.loop].flatMap(({ name, pose: shape, far = shape }) => [[name, shape], [`${name} later`, far]] as const)]) {
     const { front, back } = stand(shape, 0)
     for (const { x, y, z } of [front, back]) assert.ok(Math.abs(y) < 0.012 && Math.abs(x) < DECK_WIDTH / 3 && Math.abs(z) > 0.14 && Math.abs(z) < 0.32, `${name}: a foot is at ${[x, y, z].map(v => Math.round(v * 1000))} mm on the board`)
   }
