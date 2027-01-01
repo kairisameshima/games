@@ -121,6 +121,18 @@ test('a board in her hand touches it, and in a benihana her front foot too', () 
     if (!hold) continue
     const position = new Vector3(), quaternion = new Quaternion()
     body.solve(shape, 0, 0, { position, quaternion }, 0, 1)
+    if (!hold.hand) {
+      // Her feet hold it, away from where it lies in a stance, and the front hand pulls at its edge.
+      carry(hold, new Vector3(), 1, position, quaternion)
+      const inverse = quaternion.clone().invert(), onBoard = (at: Vector3) => at.clone().sub(position).applyQuaternion(inverse)
+      for (const side of SIDES) {
+        const foot = onBoard(sole(side))
+        assert.ok(Math.abs(foot.x) < 0.06 && Math.abs(foot.y) < 0.05 && Math.abs(foot.z) < 0.3, `${name}: foot ${side} is at ${foot.toArray().map(v => Math.round(v * 1000))} mm on the board`)
+      }
+      const front = onBoard(body.rig.position('middleL'))
+      assert.ok(Math.abs(front.x - DECK_WIDTH / 2) < 0.05 && Math.abs(front.y) < 0.05, `${name}: the hand is at ${front.toArray().map(v => Math.round(v * 1000))} mm`)
+      continue
+    }
     const hand = body.rig.position(`middle${hold.hand}`)
     carry(hold, hand, 1, position, quaternion)
     assert.ok(new Vector3(...hold.at).applyQuaternion(quaternion).add(position).distanceTo(hand) < 1e-6, name)
