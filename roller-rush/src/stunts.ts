@@ -140,6 +140,10 @@ const STAG_FAR = pose({ spinePitch: -8, headPitch: -22, L: { footY: 0.64, swing:
 /** Hunched forward over her knees, before she throws herself back. */
 const LIMBO_FROM = pose({ hipY: -0.5, hipPitch: 14, spinePitch: 34, headPitch: -20, both: { swing: 50, out: 20, elbow: 30 } }, LIMBO)
 const LIMBO_FAR = pose({ hipRoll: 6, spineRoll: 14, L: { swing: -74, out: 60 }, R: { swing: -44, out: 34 } }, LIMBO)
+const PHOENIX_FROM = pose({ hipPitch: 20, spinePitch: 30, headPitch: -14, both: { swing: 34, out: 8, elbow: 50, wrist: 0, shrug: 0 } }, PHOENIX)
+const PHOENIX_FAR = pose({ spinePitch: -35, L: { footY: 0.58, out: 142 }, R: { out: 142 } }, PHOENIX)
+const SPIRE_FROM = pose({ hipPitch: 10, spinePitch: 22, spineYaw: -36, L: { swing: 30, out: 80, elbow: 30 }, R: { swing: -40, out: 70, elbow: 30 } }, SPIRE)
+const SPIRE_FAR = pose({ spinePitch: -12, L: { swing: 178 }, R: { swing: 178 } }, SPIRE)
 export const STUNTS: Readonly<Record<Stage, readonly Style[]>> = {
   air: [
     { name: 'flying kick', pose: FLYING_KICK, act: KICKING },
@@ -150,11 +154,11 @@ export const STUNTS: Readonly<Record<Stage, readonly Style[]>> = {
     { name: 'gainer', trick: 'gainer', pose: GAINER },
     { name: 'stag leap', pose: STAG, legs: 0.42, act: acted([0.1, STAG_FROM], [0.31, STAG], [0.64, STAG_FAR]) },
     { name: 'butterfly twist', trick: 'butterfly', pose: BUTTERFLY },
-    { name: 'phoenix', pose: PHOENIX },
+    { name: 'phoenix', pose: PHOENIX, legs: 0.34, act: acted([0.08, PHOENIX_FROM], [0.26, PHOENIX], [0.64, PHOENIX_FAR]) },
     { name: 'cork', trick: 'misty', pose: mix(TUCK, GRAB, 0.35) },
     { name: 'meteor', pose: METEOR, legs: 0.42, act: acted([0.1, METEOR_FROM], [0.31, METEOR], [0.64, METEOR_FAR]) },
     { name: 'front tuck', trick: 'front', pose: TUCK },
-    { name: '360 leap', turn: 'spin', pose: SPIRE },
+    { name: '360 leap', turn: 'spin', pose: SPIRE, legs: 0.3, act: acted([0.08, SPIRE_FROM], [0.26, SPIRE], [0.64, SPIRE_FAR]) },
     { name: 'layout', trick: 'layout', pose: LAYOUT },
   ],
   rail: [
@@ -168,7 +172,7 @@ export const STUNTS: Readonly<Record<Stage, readonly Style[]>> = {
   wall: [
     { name: 'wall flip', trick: 'back', hop: 1, pose: TUCK },
     { name: 'wall handspring', turn: 'plant', pose: WALKING_OVER },
-    { name: 'wall kick', turn: 'spin', hop: 0.5, legs: 0.36, pose: TORNADO },
+    { name: 'wall kick', turn: 'spin', hop: 0.5, legs: 0.36, pose: TORNADO, act: SPINNING_KICK },
     { name: 'wall cork', trick: 'cork', hop: 1, pose: mix(TUCK, GRAB, 0.55) },
     { name: 'wall spin', turn: 'wheel', pose: WHEELING },
   ],

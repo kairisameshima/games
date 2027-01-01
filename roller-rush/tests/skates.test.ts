@@ -178,7 +178,9 @@ test('lifting either skate behind the head carries the knee and hip support arou
       lastKnee.copy(knee)
       lastTurn.copy(turn)
     }
-    assert.ok(lastKnee.z > rig.position(`thigh${side}`).z + 0.2, `${style.name} knee must finish behind the hip`)
+    // Behind where her hips face, as some of these are turned to the side.
+    const faces = style.pose.hipYaw * (side === 'L' ? 1 : -1) / DEGREES, behind = lastKnee.sub(rig.position(`thigh${side}`)).dot(new Vector3(Math.sin(faces), 0, Math.cos(faces)))
+    assert.ok(behind > 0.2, `${style.name} knee must finish behind the hip`)
   }
 })
 
