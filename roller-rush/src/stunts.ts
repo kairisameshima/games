@@ -106,7 +106,7 @@ const LIMBO = pose({
 /** Low over one foot and one hand, the other leg sweeping around her. */
 const SWEEP = pose({
   hipX: -0.04, hipY: -0.723, hipPitch: 33, hipRoll: -9, spinePitch: 20, spineRoll: 22, headPitch: -34,
-  L: { footX: 0.1, footZ: -0.02, footPitch: 26, knee: 26, swing: 18, out: -7, elbow: 10, wrist: -82, fist: 0, twist: -2, palm: 49, shrug: -7 },
+  L: { footX: 0.1, footZ: -0.02, footPitch: 26, knee: 50, swing: 18, out: -7, elbow: 10, wrist: -82, fist: 0, twist: -2, palm: 49, shrug: -7 },
   R: { footX: 0.86, footY: 0.03, footZ: -0.12, footPitch: 10, footYaw: 40, knee: 30, swing: -30, out: 96, elbow: 10, fist: 6 },
 })
 
@@ -119,7 +119,7 @@ const KNEE_SPINNING = acted(
 
 /** Crouched over both feet and wound up against the turn. */
 const SWEEP_FROM = pose({
-  hipY: -0.52, hipYaw: -14, spineYaw: -24, headYaw: 16,
+  hipY: -0.52, spineYaw: -38, headYaw: 16,
   L: { footY: 0.08, footZ: -0.09, swing: 44, out: 20, elbow: 30, wrist: -30 }, R: { footX: 0.26, footY: 0, footZ: -0.08, footPitch: -22, knee: 24, swing: 20, out: 60, elbow: 40 },
 }, SWEEP)
 /** The leg still swings on, ahead of her shoulders. */

@@ -33,7 +33,7 @@ const LETS_GO = 0.12
 /** Metres from a shoulder within which a hand is on its hold, and the seconds in which it gets there before and comes away after. */
 const REACHES = { there: 0.46, seconds: 0.075 }
 /** Radians as far as a wrist bends back. Once her arm is past that, the heel of the hand comes up. */
-const WRIST_BENDS = 1.65
+const WRIST_BENDS = 1.38
 /** Seconds in which a hand gets to the floor in a slide. */
 const REACHES_FLOOR = 0.13
 /** Metres from a hold up to her shoulder when she is right above it. */
