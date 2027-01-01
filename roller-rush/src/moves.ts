@@ -163,11 +163,17 @@ export const IDLE = pose({
   R: { footX: 0.055, footZ: 0.03, footYaw: 8, knee: 4, swing: -14, out: 46, elbow: 78, twist: 74, wrist: -30, palm: -30, fist: 22 },
 })
 
+/** Arms crossed in front of her chest, the left one outside. They keep clear of the thickest top, and of each other. */
+export const CROSSED_ARMS = {
+  L: { swing: 68, out: 7, twist: 51, elbow: 77, wrist: 20, palm: -9, shrug: -3 },
+  R: { swing: 78, out: 4, twist: 53, elbow: 89, wrist: -26, palm: 1, shrug: 2 },
+}
+
 /** Pulled in tight on one skate, for the turn in which she changes clothes. */
 export const TWIRL = pose({
   hipY: -0.01, hipPitch: 2, spinePitch: -4, headPitch: -4,
-  L: { footX: 0.05, footY: 0.2, footZ: 0.1, footPitch: 38, footYaw: 24, knee: 30, swing: 62, out: 8, elbow: 118, twist: 34, wrist: 10, fist: 30 },
-  R: { footX: 0.03, footZ: -0.01, footYaw: 6, knee: 6, swing: 54, out: 6, elbow: 124, twist: 38, wrist: 10, fist: 30 },
+  L: { footX: 0.05, footY: 0.2, footZ: 0.1, footPitch: 38, footYaw: 24, knee: 30, ...CROSSED_ARMS.L, fist: 30 },
+  R: { footX: 0.03, footZ: -0.01, footYaw: 6, knee: 6, ...CROSSED_ARMS.R, fist: 30 },
 })
 
 /** Both skates down, weight low, arms open. Used while a hard turn is on. */
@@ -345,8 +351,8 @@ export const STRADDLE = pose({
 /** Straight as a pencil with crossed arms, for the twist. */
 export const PENCIL = pose({
   hipY: 0.03, hipPitch: -6, spinePitch: -8, headPitch: -10,
-  L: { footX: 0.05, footY: 0.05, footZ: 0.04, footPitch: 52, swing: 44, out: -8, elbow: 122, twist: 46, fist: 60 },
-  R: { footX: 0.05, footY: 0.05, footZ: 0.02, footPitch: 52, swing: 36, out: -8, elbow: 116, twist: 46, fist: 60 },
+  L: { footX: 0.05, footY: 0.05, footZ: 0.04, footPitch: 52, ...CROSSED_ARMS.L, fist: 60 },
+  R: { footX: 0.05, footY: 0.05, footZ: 0.02, footPitch: 52, ...CROSSED_ARMS.R, fist: 60 },
 })
 
 /** Flying: arms ahead, legs long behind. */
@@ -554,7 +560,7 @@ const CROSSED = pose({
   R: { footX: -0.13, footY: 0.12, footZ: 0.09, footPitch: 52, footYaw: 14, knee: 14, swing: 0, out: 94, elbow: 2, fist: 4, shrug: 4 },
 })
 /** Both arms wrapped around herself. */
-const CROSSED_FROM = pose({ hipPitch: 14, spinePitch: 26, headPitch: -6, both: { swing: 48, out: -26, elbow: 96, shrug: 8 } }, CROSSED)
+const CROSSED_FROM = pose({ hipPitch: 14, spinePitch: 26, headPitch: -6, ...CROSSED_ARMS }, CROSSED)
 const CROSSED_FAR = pose({ hipPitch: -10, spinePitch: -18, headPitch: -16, both: { swing: -12, out: 98 } }, CROSSED)
 /** Arms and legs as wide as they go, chest to the sky. */
 const EAGLE = pose({
@@ -695,8 +701,8 @@ function onRail(shape: Pose): Pose {
 /** Laid back to one side until she is almost flat, arms crossed over her chest and both knees up. Straight behind her skates the camera would only see a helmet. */
 const LAID_OUT = pose({
   hipX: 0.224, hipY: -0.707, hipZ: 0.11, hipPitch: -56, hipYaw: 1, hipRoll: -32, spinePitch: -12, spineRoll: -37, headPitch: 30,
-  L: { footX: 0.301, footZ: -0.181, knee: 58 }, R: { footX: -0.017, footZ: -0.222, knee: -38 },
-  both: { swing: 44, out: -8, elbow: 118, twist: 46, fist: 30 },
+  L: { footX: 0.301, footZ: -0.181, knee: 58, ...CROSSED_ARMS.L }, R: { footX: -0.017, footZ: -0.222, knee: -38, ...CROSSED_ARMS.R },
+  both: { fist: 30 },
 })
 /** Swaying to the other side with open arms first. */
 const LAID_OUT_FROM = pose({ hipX: -0.06, hipY: -0.54, hipPitch: 10, hipRoll: 12, spinePitch: 26, spineRoll: 20, headPitch: -20, both: { swing: 20, out: 84, elbow: 20, twist: 0, fist: 6 } }, LAID_OUT)
@@ -1353,7 +1359,7 @@ export const BOARD_GRINDS: readonly RailRide[] = [
     lead: { hipX: -0.114, spinePitch: 3, spineRoll: -6, L: { swing: 20, out: 90, elbow: 20 }, R: { swing: 30, out: 40, elbow: 30, footYaw: 9, knee: 15 } }, far: { hipPitch: 2, hipYaw: -14, spinePitch: 26, spineYaw: 4, headPitch: -30, L: { wrist: -20, shrug: 0, knee: 5 }, R: { out: 150, footYaw: 9, knee: 16 } },
   }),
   // Tall and calm, arms crossed.
-  railRide('darkslide', DARKSLIDE, { hipY: -0.17, hipPitch: 2, spinePitch: 0, headPitch: -8, both: { swing: 44, out: -6, elbow: 112, twist: 46, fist: 40 } }, {
+  railRide('darkslide', DARKSLIDE, { hipY: -0.17, hipPitch: 2, spinePitch: 0, headPitch: -8, ...CROSSED_ARMS, both: { fist: 40 } }, {
     lead: { hipY: -0.34, spinePitch: 22, both: { swing: -10, out: 96, elbow: 14, twist: 0 } }, far: { spineYaw: 14, headYaw: 18 }, over: true,
   }),
   // Deep, leaning away with both arms to the other side.
