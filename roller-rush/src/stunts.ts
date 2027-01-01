@@ -65,7 +65,7 @@ export const PHOENIX = pose({
 export const METEOR = pose({
   hipY: 0.06, hipPitch: 104, hipYaw: 1, hipRoll: 67, spinePitch: 4, spineYaw: 38, spineRoll: 34, headRoll: 41, headPitch: -68,
   L: { footX: -0.481, footY: 0.508, footZ: 0.287, footPitch: 50, knee: -45, swing: -21, out: 17, elbow: 58, fist: 110, twist: -49 },
-  R: { footX: 0.572, footY: 1.37, footZ: 0.693, footPitch: 90, knee: 65, swing: 129, out: 59, twist: -34, elbow: 4, fist: 110, shrug: 4 },
+  R: { footX: 0.572, footY: 1.37, footZ: 0.693, footPitch: 90, knee: 50, hoist: 1, swing: 129, out: 59, twist: -34, elbow: 4, fist: 110, shrug: 4 },
 })
 
 /** Straight up over her hands, which are on the ground halfway through a turn. */
@@ -152,11 +152,11 @@ export const STUNTS: Readonly<Record<Stage, readonly Style[]>> = {
     { name: 'aerial', trick: 'side', pose: STRADDLE },
     { name: 'tornado kick', turn: 'spin', pose: TORNADO, legs: 0.32, act: SPINNING_KICK },
     { name: 'gainer', trick: 'gainer', pose: GAINER },
-    { name: 'stag leap', pose: STAG, legs: 0.42, act: acted([0.1, STAG_FROM], [0.31, STAG], [0.64, STAG_FAR]) },
+    { name: 'stag leap', pose: STAG, legs: 0.48, act: acted([0.1, STAG_FROM], [0.31, STAG], [0.64, STAG_FAR]) },
     { name: 'butterfly twist', trick: 'butterfly', pose: BUTTERFLY },
     { name: 'phoenix', pose: PHOENIX, legs: 0.34, act: acted([0.08, PHOENIX_FROM], [0.26, PHOENIX], [0.64, PHOENIX_FAR]) },
     { name: 'cork', trick: 'misty', pose: mix(TUCK, GRAB, 0.35) },
-    { name: 'meteor', pose: METEOR, legs: 0.42, act: acted([0.1, METEOR_FROM], [0.31, METEOR], [0.64, METEOR_FAR]) },
+    { name: 'meteor', pose: METEOR, legs: 0.48, act: acted([0.1, METEOR_FROM], [0.31, METEOR], [0.64, METEOR_FAR]) },
     { name: 'front tuck', trick: 'front', pose: TUCK },
     { name: '360 leap', turn: 'spin', pose: SPIRE, legs: 0.3, act: acted([0.08, SPIRE_FROM], [0.26, SPIRE], [0.64, SPIRE_FAR]) },
     { name: 'layout', trick: 'layout', pose: LAYOUT },
