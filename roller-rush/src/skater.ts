@@ -367,20 +367,23 @@ const skinVolume = /* glsl */`
 
 function skinMaterial(uniforms: Textures, head: boolean, fit?: HipFit): T.Material {
   const material = new T.MeshPhysicalMaterial({ ior: 1.42 })
+  const thighEnd = fit?.underlayer.thighEnd
   const overlap = fit && {
+    ...(thighEnd !== undefined && { uThighEnd: { value: thighEnd } }),
     uSkin: { value: fit.underlayer.skin },
     uShorts: { get value() { return fit.underlayer.clothing === 'shorts' } },
   }
   return weather(material, {
-    key: `skater-skin-${head}-${!!fit}`, uniforms: { ...uniforms, ...heroFill, ...overlap },
+    key: `skater-skin-${head}-${!!fit}-${thighEnd !== undefined}`, uniforms: { ...uniforms, ...heroFill, ...overlap },
     vertexPars: `${atlasVertex}
       ${fit ? 'varying vec3 vSkinPoint;' : ''}
       varying float vHair;
       attribute vec4 color;`,
     displace: `${atlasPlace} vHair = color.b; ${fit ? 'vSkinPoint = position;' : ''}`,
-    fragmentPars: `${atlas} ${fillPars} varying float vHair; ${fit ? skinVolume + 'uniform bool uShorts;' : ''}`,
+    fragmentPars: `${atlas} ${fillPars} varying float vHair; ${fit ? skinVolume + 'uniform bool uShorts;' : ''} ${thighEnd === undefined ? '' : 'uniform float uThighEnd;'}`,
     finish: fill,
     surface: /* glsl */`
+      ${thighEnd === undefined ? '' : '// Whole triangles would leave teeth along the hem.\n if (uShorts && abs(vSkinPoint.x) < 0.20 && vSkinPoint.y > uThighEnd && vSkinPoint.y < uThighEnd + 0.10) discard;'}
       vec3 packed = texture2D(uRelief, vAtlas).rgb;
       occlusion = texture2D(uMasks, vAtlas).r;
       diffuseColor.rgb = texture2D(uColor, vAtlas).rgb;

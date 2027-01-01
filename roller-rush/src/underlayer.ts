@@ -48,8 +48,17 @@ async function load(): Promise<Patterns> {
   return { shorts: pattern('spats'), inset: pattern('inset') }
 }
 
-// On one-pieces the shorts continue the fabric above the waist.
-type Suit = { color: number; roughness: number; metalness?: number; split?: number }
+// On one-pieces the shorts continue the fabric above the waist. Other outfits set the cloth to match.
+type Suit = {
+  color: number
+  roughness: number
+  metalness?: number
+  split?: number
+  /** Share of warm light that it gives back in the shade, as all other clothes do. White would look lavender under the open sky without it. */
+  fill?: number
+  /** Metres that the legs are shorter than usual. */
+  shorter?: number
+}
 const SUITS: Partial<Record<Outfit['id'], Suit>> = {
   badhabit: { color: 0xa1b2cf, roughness: 0.28, metalness: 0.55 },
   'badhabit-alt': { color: 0xdd9286, roughness: 0.28, metalness: 0.55 },
@@ -63,9 +72,14 @@ const SUITS: Partial<Record<Outfit['id'], Suit>> = {
   'plumwine-alt': { color: 0x4c287d, roughness: 0.62 },
   laneeight: { color: 0x151c4d, roughness: 0.34 },
   'laneeight-alt': { color: 0x005360, roughness: 0.34 },
-  blackbox: { color: 0xfff3df, roughness: 0.8 },
-  'blackbox-alt': { color: 0xfff3df, roughness: 0.8 },
+  blackbox: { color: 0xfbf3e3, roughness: 0.8, fill: 0.13, shorter: 0.036 },
+  'blackbox-alt': { color: 0xfbf3e3, roughness: 0.8, fill: 0.13, shorter: 0.036 },
 }
+
+/** Her thigh in the shade of a hem. */
+const SHADED_SKIN = new T.Color(0x8c5638)
+/** The tint of the fill light on the rest of her. */
+const SHADE_FILL = new T.Color(1, 0.84, 0.60)
 
 function knit(outfit: Outfit, bounds: T.Box3): T.MeshStandardMaterial {
   const trim = new T.Color(outfit.wheels)
@@ -73,17 +87,21 @@ function knit(outfit: Outfit, bounds: T.Box3): T.MeshStandardMaterial {
   const ink = suit?.color ?? new T.Color(0x181827).lerp(trim, 0.018)
   const lowRise = (outfit.base ?? outfit.id) === 'whaletail'
   const split = suit?.split !== undefined
+  const shorter = suit?.shorter ?? 0
   const material = new T.MeshStandardMaterial({ color: ink, side: T.DoubleSide, roughness: suit?.roughness ?? 0.87, metalness: suit?.metalness ?? 0 })
+  if (suit?.fill) material.emissive.copy(SHADE_FILL).multiply(material.color).multiplyScalar(suit.fill)
   return weather(material, {
-    key: `skater-spats-${lowRise}-${split}`,
+    key: `skater-spats-${lowRise}-${split}-${shorter > 0}`,
     uniforms: {
-      uTrim: { value: trim }, uHem: { value: bounds.min.y }, uRise: { value: bounds.max.y - bounds.min.y },
+      uTrim: { value: trim }, uHem: { value: bounds.min.y + shorter }, uRise: { value: bounds.max.y - bounds.min.y - shorter },
       ...(split && { uSplit: { value: new T.Color(suit.split) } }),
+      ...(shorter && { uInside: { value: SHADED_SKIN } }),
     },
     vertexPars: 'uniform float uHem; varying vec3 vCut;',
     displace: 'vCut = vec3(position.x, position.y - uHem, position.z);',
-    fragmentPars: `uniform vec3 uTrim; uniform float uRise; varying vec3 vCut; ${split ? 'uniform vec3 uSplit;' : ''}`,
+    fragmentPars: `uniform vec3 uTrim; uniform float uRise; varying vec3 vCut; ${split ? 'uniform vec3 uSplit;' : ''} ${shorter ? 'uniform vec3 uInside;' : ''}`,
     surface: /* glsl */`
+      ${shorter ? 'if (vCut.y < 0.0) discard;' : ''}
       ${split ? 'diffuseColor.rgb = mix(diffuseColor.rgb, uSplit, smoothstep(-0.0007, 0.0007, vCut.x));' : ''}
       float sidePanel = smoothstep(0.11, 0.14, abs(vCut.x)) * (1.0 - smoothstep(0.024, 0.027, abs(vCut.z)));
       float aa = max(0.0005, 0.5 * fwidth(vCut.y));
@@ -95,6 +113,7 @@ function knit(outfit: Outfit, bounds: T.Box3): T.MeshStandardMaterial {
       float elastic = 1.0 - smoothstep(0.014 - aa, 0.014 + aa, welt);
       float stitch = 1.0 - smoothstep(0.001 - aa, 0.001 + aa, abs(welt - 0.019));
       diffuseColor.rgb = mix(diffuseColor.rgb, uTrim, 0.88 * elastic + 0.60 * stitch);` : ''}
+      ${shorter ? '// A short leg stands open in a split. What shows past the end of the thigh must look like more of it.\n if (!gl_FrontFacing) diffuseColor.rgb = uInside;' : ''}
     `,
   })
 }
@@ -118,12 +137,24 @@ function partition(index: T.TypedArray, start: number, length: number, covered: 
 }
 
 export type Inset = { material: T.Material; select: (cut: FittedCut) => void }
+/** How far the thigh goes on under a shorter leg, in metres. Less would show a gap in a split, more would push through the cloth. */
+const SHORT_OVERLAP = 0.02
+/** No triangle on the thigh is taller, in metres. The skin shader does the exact cut, so none that crosses it may be missing. */
+const TRIANGLE = 0.03
+
 type FittedMesh = T.SkinnedMesh<T.BufferGeometry, T.Material>
 type BoundInset = { mesh: FittedMesh; select: Inset['select'] }
 
 /** Accessories change bone order, so bind the shared cut to this skater's skeleton. */
-function bind(source: Pattern, cloth: T.SkinnedMesh, name: string, material: T.Material): FittedMesh {
-  const geometry = source.geometry.clone()
+function bind(source: Pattern, cloth: T.SkinnedMesh, name: string, material: T.Material, hem = -Infinity): FittedMesh {
+  const geometry = source.geometry.clone(), detail = { ...source.detail }
+  if (hem > -Infinity) {
+    // What the shader cuts off must not cast a shadow on the thigh. The points stay, because the fit counts them.
+    const { position } = geometry.attributes, index = geometry.index!.array
+    detail.light = partition(index, detail.from, detail.light, (a, b, c) => Math.min(position.getY(a), position.getY(b), position.getY(c)) < hem)
+    detail.full = partition(index, 0, detail.full, (a, b, c) => Math.max(position.getY(a), position.getY(b), position.getY(c)) < hem)
+    geometry.setDrawRange(0, detail.full)
+  }
   const { skinIndex, skinWeight } = geometry.attributes
   const joints = source.joints.map(joint => cloth.skeleton.bones.findIndex(bone => bone.name === joint))
   for (let i = 0; i < skinIndex.count; i++) for (let k = 0; k < 4; k++) {
@@ -136,7 +167,7 @@ function bind(source: Pattern, cloth: T.SkinnedMesh, name: string, material: T.M
   mesh.receiveShadow = true
   mesh.frustumCulled = false
   mesh.bind(cloth.skeleton, cloth.bindMatrix)
-  castLightly(mesh, source.detail)
+  castLightly(mesh, detail)
   cloth.parent!.add(mesh)
   return mesh
 }
@@ -150,6 +181,11 @@ export class Underlayer {
   private choice: Clothing = 'shorts'
   private readonly detachable: boolean
   private skirt?: Counts
+  private readonly shorter: number
+  /** Height in the rest pose at which the thigh ends below shorter legs. */
+  readonly thighEnd: number | undefined
+  /** Thighs that only show below shorter legs. */
+  private thighs?: { geometry: T.BufferGeometry; active: Detail; bare: Counts; usual: Counts }
 
   static async create(scene: T.Object3D, outfit: Outfit, inset: (skin: T.Data3DTexture) => Inset): Promise<Underlayer> {
     patterns ??= load().catch(error => { patterns = undefined; throw error })
@@ -160,7 +196,10 @@ export class Underlayer {
   private constructor(source: Patterns, cloth: T.SkinnedMesh, outfit: Outfit, skin: T.Data3DTexture, inset: (skin: T.Data3DTexture) => Inset) {
     this.skin = skin
     this.detachable = !!outfit.detachable
-    this.shorts = bind(source.shorts, cloth, 'spats', knit(outfit, source.shorts.geometry.boundingBox!))
+    const bounds = source.shorts.geometry.boundingBox!
+    this.shorter = SUITS[outfit.id]?.shorter ?? 0
+    this.thighEnd = this.shorter ? bounds.min.y + this.shorter + SHORT_OVERLAP : undefined
+    this.shorts = bind(source.shorts, cloth, 'spats', knit(outfit, bounds), this.shorter ? bounds.min.y + this.shorter : undefined)
     this.bindInset = () => {
       const { material, select } = inset(skin)
       return { mesh: bind(source.inset, cloth, 'inset', material), select }
@@ -178,15 +217,25 @@ export class Underlayer {
     const { position, fitIndex } = geometry.attributes
     const { min, max } = this.shorts.geometry.boundingBox!
     const hem = min.y + 0.024, waist = max.y - 0.006
-    const covered = cloth
-      ? (a: number, b: number, c: number) => !!(fitIndex.getX(a) || fitIndex.getX(b) || fitIndex.getX(c))
-      : (a: number, b: number, c: number) => {
-          // The waist overlap is narrower than a phone triangle. Cutting by
-          // centroid can leave a notch above the waistband on low rises.
-          const ya = position.getY(a), yb = position.getY(b), yc = position.getY(c)
-          return Math.max(ya, yb, yc) < waist && (ya + yb + yc) / 3 > hem && Math.abs(position.getX(a)) < 0.20
-        }
+    const above = (edge: number) => (a: number, b: number, c: number) => {
+      // The waist overlap is narrower than a phone triangle. Cutting by
+      // centroid can leave a notch above the waistband on low rises.
+      const ya = position.getY(a), yb = position.getY(b), yc = position.getY(c)
+      return Math.max(ya, yb, yc) < waist && (ya + yb + yc) / 3 > edge && Math.abs(position.getX(a)) < 0.20
+    }
+    const covered = cloth ? (a: number, b: number, c: number) => !!(fitIndex.getX(a) || fitIndex.getX(b) || fitIndex.getX(c)) : above(hem)
     const index = geometry.index!.array
+    if (!cloth && this.shorter) {
+      // [usual skin | thighs below shorter legs | covered] in both ranges.
+      const split = (start: number, length: number) => {
+        const bare = partition(index, start, length, above(this.thighEnd! + TRIANGLE))
+        return [bare, partition(index, start, bare, covered)]
+      }
+      const [fullBare, full] = split(0, active.full), [lightBare, light] = split(active.full, active.light)
+      this.thighs = { geometry, active, bare: { full: fullBare, light: lightBare }, usual: { full, light } }
+      this.bareThighs()
+      return
+    }
     const hidden = { full: partition(index, 0, active.full, covered), light: partition(index, active.full, active.light, covered) }
     if (cloth) {
       this.panel = { geometry, active, original: { ...active }, hidden }
@@ -202,6 +251,13 @@ export class Underlayer {
     geometry.setDrawRange(0, active.full)
   }
 
+  private bareThighs(): void {
+    if (!this.thighs) return
+    const { geometry, active, bare, usual } = this.thighs
+    Object.assign(active, this.choice === 'shorts' ? bare : usual)
+    geometry.setDrawRange(0, active.full)
+  }
+
   setClothing(choice: Clothing, wrap: boolean): void {
     const { geometry, active, original, hidden } = this.panel
     const skip = wrap ? undefined : this.skirt
@@ -213,6 +269,7 @@ export class Underlayer {
     this.choice = choice
     this.shorts.visible = choice === 'shorts'
     if (this.inset) this.inset.mesh.visible = choice !== 'shorts'
+    this.bareThighs()
     Object.assign(active, choice === 'briefs' ? original : hidden)
     active.skip = skip
     const start = skip?.full ?? 0
