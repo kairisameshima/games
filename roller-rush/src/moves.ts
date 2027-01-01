@@ -164,16 +164,22 @@ export const IDLE = pose({
 })
 
 /** Arms crossed in front of her chest, the left one outside. They keep clear of the thickest top, and of each other. */
-export const CROSSED_ARMS = {
+const CROSSED_ARMS = {
   L: { swing: 68, out: 7, twist: 51, elbow: 77, wrist: 20, palm: -9, shrug: -3 },
   R: { swing: 78, out: 4, twist: 53, elbow: 89, wrist: -26, palm: 1, shrug: 2 },
+}
+
+/** Arms folded across her chest, lower than crossed ones and away from her face, and as clear of every top. */
+export const FOLDED_ARMS = {
+  L: { swing: 54, out: 22, twist: 70, elbow: 74, wrist: 30, palm: 30, shrug: -5 },
+  R: { swing: 66, out: 19, twist: 71, elbow: 80, wrist: 29, palm: 30, shrug: -2 },
 }
 
 /** Pulled in tight on one skate, for the turn in which she changes clothes. */
 export const TWIRL = pose({
   hipY: -0.01, hipPitch: 2, spinePitch: -4, headPitch: -4,
-  L: { footX: 0.05, footY: 0.2, footZ: 0.1, footPitch: 38, footYaw: 24, knee: 30, ...CROSSED_ARMS.L, fist: 30 },
-  R: { footX: 0.03, footZ: -0.01, footYaw: 6, knee: 6, ...CROSSED_ARMS.R, fist: 30 },
+  L: { footX: 0.05, footY: 0.2, footZ: 0.1, footPitch: 38, footYaw: 24, knee: 30, ...FOLDED_ARMS.L, fist: 30 },
+  R: { footX: 0.03, footZ: -0.01, footYaw: 6, knee: 6, ...FOLDED_ARMS.R, fist: 30 },
 })
 
 /** Both skates down, weight low, arms open. Used while a hard turn is on. */
@@ -351,8 +357,8 @@ export const STRADDLE = pose({
 /** Straight as a pencil with crossed arms, for the twist. */
 export const PENCIL = pose({
   hipY: 0.03, hipPitch: -6, spinePitch: -8, headPitch: -10,
-  L: { footX: 0.05, footY: 0.05, footZ: 0.04, footPitch: 52, ...CROSSED_ARMS.L, fist: 60 },
-  R: { footX: 0.05, footY: 0.05, footZ: 0.02, footPitch: 52, ...CROSSED_ARMS.R, fist: 60 },
+  L: { footX: 0.05, footY: 0.05, footZ: 0.04, footPitch: 52, ...FOLDED_ARMS.L, fist: 60 },
+  R: { footX: 0.05, footY: 0.05, footZ: 0.02, footPitch: 52, ...FOLDED_ARMS.R, fist: 60 },
 })
 
 /** Flying: arms ahead, legs long behind. */
@@ -701,7 +707,7 @@ function onRail(shape: Pose): Pose {
 /** Laid back to one side until she is almost flat, arms crossed over her chest and both knees up. Straight behind her skates the camera would only see a helmet. */
 const LAID_OUT = pose({
   hipX: 0.224, hipY: -0.707, hipZ: 0.11, hipPitch: -56, hipYaw: 1, hipRoll: -32, spinePitch: -12, spineRoll: -37, headPitch: 30,
-  L: { footX: 0.301, footZ: -0.181, knee: 58, ...CROSSED_ARMS.L }, R: { footX: -0.017, footZ: -0.222, knee: -38, ...CROSSED_ARMS.R },
+  L: { footX: 0.301, footZ: -0.181, knee: 58, ...FOLDED_ARMS.L }, R: { footX: -0.017, footZ: -0.222, knee: -38, ...FOLDED_ARMS.R },
   both: { fist: 30 },
 })
 /** Swaying to the other side with open arms first. */
