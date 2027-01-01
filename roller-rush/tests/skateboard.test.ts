@@ -3,7 +3,7 @@ import test from 'node:test'
 import { Line3, Quaternion, Vector3 } from 'three'
 import { Chain } from '../src/chain.ts'
 import { Body } from '../src/motion.ts'
-import { APEX, BOARD_APEX, BOARD_APEX_FAR, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BIG_SPIN, BOARD_GRABS, BOARD_GRIND, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_RIDE_LEFT, BOARD_RIDE_LEFT_LOW, BOARD_RIDE_RIGHT, BOARD_RIDE_RIGHT_LOW, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, REACH, STYLES, TRICKS, ULTIMATES, balancing, boardGrabShape, boardPush, mix, pushing, type Hold, type Pose } from '../src/moves.ts'
+import { APEX, BOARD_APEX, BOARD_APEX_FAR, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BIG_SPIN, BOARD_GRABS, BOARD_GRIND, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_RIDE_LEFT, BOARD_RIDE_LEFT_LOW, BOARD_RIDE_RIGHT, BOARD_RIDE_RIGHT_LOW, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, REACH, STYLES, TRICKS, ULTIMATES, balancing, boardGrabShape, boardPush, boardPushTime, mix, pushing, type Hold, type Pose } from '../src/moves.ts'
 import { SIDES } from '../src/rig.ts'
 import { ROUTINES } from '../src/routines.ts'
 import { Run, STEP } from '../src/run.ts'
@@ -248,6 +248,18 @@ test('above a turning board her feet hang from the legs as they can', () => {
   for (const { name, boardSpin } of [...BOARD_STYLES.air, ...BOARD_STYLES.wall, { name: 'big spin', boardSpin: BIG_SPIN }]) for (let t = 0.2; boardSpin && t < 0.82; t += 0.05) {
     body.solve(boardSpin.act(t), 0, 0, { position: new Vector3(), quaternion: new Quaternion() }, 0, 1)
     bendsLikeOne(`${name} at ${t.toFixed(2)}`)
+  }
+})
+
+test('the foot that pushes goes on in line with its leg, and comes back onto the board without a snap', () => {
+  const step = 1 / 60, last = new Quaternion()
+  for (const round of [0, 2]) for (let t = 0; t < boardPushTime(round, 0); t += step) {
+    const phase = round + t / boardPushTime(round, 0)
+    stand(boardPush(phase, 0), pushing(phase, 0))
+    bendsLikeOne(`push ${round} after ${t.toFixed(2)} s`)
+    const foot = body.rig.turn('footR')
+    if (t > 0) assert.ok(foot.angleTo(last) < 0.2, `push ${round}: the foot turns ${(foot.angleTo(last) * 180 / Math.PI).toFixed()}° in a picture after ${t.toFixed(2)} s`)
+    last.copy(foot)
   }
 })
 

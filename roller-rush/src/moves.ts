@@ -816,7 +816,7 @@ function through(keys: readonly Key[]): (time: number) => number {
   }
 }
 
-/** The moments of a push, first measured from a recorded one, see public/Assets-LICENSE. She stands tall while the leg reaches ahead, drops as it drives, and stays low while it hangs out behind her. `pass` takes the foot from there straight into the next push, `home` back onto the deck. The front knee bends to a right angle, and the arm on the side of the pushing leg comes forward. */
+/** The moments of a push, first measured from a recorded one, see public/Assets-LICENSE. She stands tall while the leg reaches ahead, drops as it drives, and stays low while it hangs out behind her. `pass` takes the foot from there straight into the next push, `home` back onto the deck. The front knee bends to a right angle, and the arm on the side of the pushing leg comes forward. Behind her the knee hangs below the line from hip to foot and the toes hang from the foot. */
 const MOMENTS = ['stand', 'lift', 'reach', 'plant', 'under', 'leave', 'behind', 'hang', 'pass', 'home'] as const
 type Moment = typeof MOMENTS[number]
 const KICK = Object.entries({
@@ -835,9 +835,11 @@ const KICK = Object.entries({
   footXR: [-0.044, 0.12, 0.165, 0.165, 0.16, 0.15, 0.12, 0.10, 0.165, -0.02],
   footYR: [0, 0.07, 0, -DROP, -DROP, -DROP, 0.16, 0.24, 0.05, 0.11],
   footZR: [0.215, 0.08, -0.60, -0.60, 0.10, 0.78, 0.92, 0.84, 0.10, 0.35],
-  footYawR: [82, 44, 8, 6, 6, 4, 4, 8, 8, 64],
-  footPitchR: [0, 4, -22, -14, 2, 36, 64, 58, 8, 10],
-  kneeR: [-26, -6, 4, 4, 4, 4, 0, 0, 2, -18],
+  footYawR: [82, 45, 7, 6, 6, 4, -12, 3, 13, 80],
+  footPitchR: [0, 4, -23, -14, 2, 36, 74, 84, 25, 36],
+  kneeR: [-26, -7, 8, 17, 6, -16, -47, -35, -1, -18],
+  kneelR: [0, 0, 0, 0, 0, 0.55, 0.59, 0.98, 0.19, 0.31],
+  footRollR: [0, 0, 0, 0, 0, 0, -2, 3, 2, 3],
   swingL: [14, 26, 42, 38, 6, -22, -30, -26, 10, 6],
   outL: [38, 33, 28, 26, 27, 30, 32, 33, 30, 37],
   elbowL: [26, 34, 40, 46, 44, 44, 42, 40, 40, 28],
