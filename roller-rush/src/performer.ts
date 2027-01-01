@@ -48,6 +48,8 @@ const DOUBLE_FLIP_TIME = 0.3
 /** Seconds that she holds a pose for a well-timed tap, and how much of it she shows if the tap was only good. */
 const STYLE_TIMES: Readonly<Record<Stage, number>> = { air: 0.4, rail: 0.4, wall: 0.4, slide: 0.42, loop: 0.66 }
 const HALF_STYLE = 0.6
+/** Radians by which a superman lies across her way. */
+const ACROSS = 0.95
 /** Seconds for one with which she leaves a rail or a wall for a whole turn. */
 const LEAVING_TIME = 0.54
 /** Seconds of the run that an ultimate trick takes. The camera goes around her while hardly any of them pass. */
@@ -789,7 +791,7 @@ export class Performer {
     const share = showing(this.style, this.styled) * this.flair
     if (share === 0) return base
     const { boardSpin, act } = this.style, pose = act ? act(this.styled) : boardSpin ? boardFlipShape(this.style.pose, boardSpin, this.flipped) : this.style.pose
-    return acting(base, this.hand > 0 ? pose : mirror(pose), this.style, this.styled, share)
+    return acting(base, this.hand > 0 ? pose : mirror(pose), this.style, this.styled, share, this.flair === 1)
   }
 
   private ground(run: Run, drive: number): Pose {
@@ -1047,8 +1049,11 @@ export class Performer {
     if (trick === 'flat') return twist.multiply(new T.Quaternion().setFromAxisAngle(X, FLAT * smooth(0, 0.25, t) * (1 - smooth(0.72, 0.98, t))))
     // Chest to the ground, she turns like a plate and once around herself.
     if (trick === 'butterfly') return twist.multiply(new T.Quaternion().setFromAxisAngle(X, -FLAT * smooth(0, 0.22, t) * (1 - smooth(0.74, 0.98, t)))).multiply(new T.Quaternion().setFromAxisAngle(Y, side * turned))
-    // Lies down in the air and rolls over.
-    if (trick === 'superman') return new T.Quaternion().setFromAxisAngle(X, -FLAT * smooth(0, 0.25, t) * (1 - smooth(0.72, 0.98, t))).multiply(twist)
+    // Lies down in the air and rolls over, a little across her way, or the camera behind her would only see her skates.
+    if (trick === 'superman') {
+      const lies = smooth(0, 0.25, t) * (1 - smooth(0.72, 0.98, t))
+      return new T.Quaternion().setFromAxisAngle(Y, side * ACROSS * lies).multiply(new T.Quaternion().setFromAxisAngle(X, -FLAT * lies)).multiply(twist)
+    }
     const tilt = Math.sin(Math.PI * clamp(t)) * 1.05
     return new T.Quaternion().setFromAxisAngle(Z, side * tilt).multiply(new T.Quaternion().setFromAxisAngle(Y, side * turned * 2)).multiply(new T.Quaternion().setFromAxisAngle(X, -0.35 * Math.sin(Math.PI * t)))
   }
