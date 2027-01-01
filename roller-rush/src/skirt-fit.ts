@@ -48,6 +48,8 @@ export function fitWaist(geometry: T.BufferGeometry): void {
 const HANGING = /^(skirt|flapHips_(front|behind))/
 /** Stockings lie inside of a skirt, and her arms hang beside it in the model. Neither has a part in its fit. */
 const LIMBS = /^(thigh|shin|foot|arm|fore|hand|thumb|index|middle|ring|pinky)/
+/** These hang from further up and keep their room over whatever is below them. */
+const CAPES = /^(cape|veil)/
 
 /** Metres between her hips and the lowest layer of a skirt that lies on them, and the most that a skirt is drawn in. */
 const SEAT_GAP = 0.003, TAKE_IN = 0.020
@@ -145,8 +147,9 @@ export function tailorSkirt(cloth: T.SkinnedMesh, others: readonly T.SkinnedMesh
     at.z += z * move / radius
   }
   for (const mesh of [cloth, ...others]) {
-    const limbs = mesh.skeleton.bones.map(({ name }) => LIMBS.test(name))
-    reshape(mesh.geometry, FIT_BOTTOM, SKIRT_TOP, fit, i => movedBy(mesh, limbs, i, 0.3))
+    const limbs = mesh.skeleton.bones.map(({ name }) => LIMBS.test(name)), capes = mesh.skeleton.bones.map(({ name }) => CAPES.test(name))
+    reshape(mesh.geometry, FIT_BOTTOM, SKIRT_TOP, fit, i => movedBy(mesh, limbs, i, 0.3) || movedBy(mesh, capes, i, 0.3))
+    if (capes.includes(true)) reshape(mesh.geometry, SKIRT_BOTTOM, SKIRT_TOP, widen, i => !movedBy(mesh, capes, i, 0.3))
   }
 }
 
