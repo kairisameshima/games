@@ -129,6 +129,9 @@ async function load(): Promise<Model> {
 // Two RGBA texels per point: displacement and normal change. Index zero is stationary.
 const PER_ROW = 64
 
+/** Metres by which the skirt wins over what is below it, and the shorts over the thigh. */
+const SKIRT_LEAD = 0.045, SHORTS_LEAD = 0.012
+
 export class HipFit {
   readonly underlayer: Underlayer
   private readonly shorts: ReturnType<Surface['drape']>
@@ -212,7 +215,25 @@ export class HipFit {
         .replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\nif (fitIndex > 0.0) objectNormal += correction(1);')
         .replace('#include <skinning_vertex>', '#include <skinning_vertex>\nif (fitIndex > 0.0) transformed += correction(0);')
     }
+    if (surface !== 'briefs' && this.underlayer.thighEnd !== undefined) this.recede(material, surface)
     if (surface !== 'limbs') this.holds.shade(material, surface)
+  }
+
+  /** A lifted thigh comes up through the top of the skirt beside her waist. Light shorts would show there, so they and
+   * the thigh count as further away than they are, and the skirt covers them. The shorts cover the thigh in the same way. */
+  private recede(material: T.Material, surface: 'limbs' | 'shorts'): void {
+    const compile = material.onBeforeCompile, key = material.customProgramCacheKey(), { underlayer } = this
+    const depth = surface === 'limbs' ? SKIRT_LEAD + SHORTS_LEAD : SKIRT_LEAD
+    material.customProgramCacheKey = () => `${key}-recede-${surface}`
+    material.onBeforeCompile = (shader, renderer) => {
+      compile.call(material, shader, renderer)
+      // The other cuts share an edge with the thigh, so nothing may move then.
+      shader.uniforms.uRecede = { get value() { return underlayer.clothing === 'shorts' ? depth : 0 } }
+      shader.vertexShader = 'uniform float uRecede;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+        float receding = uRecede * smoothstep(0.76, 0.84, position.y) * (1.0 - smoothstep(1.12, 1.16, position.y)) * step(abs(position.x), 0.20);
+        vec4 further = projectionMatrix * (mvPosition - vec4(0.0, 0.0, receding, 0.0));
+        gl_Position.z = further.z / further.w * gl_Position.w;`)
+    }
   }
 
   dispose(): void {

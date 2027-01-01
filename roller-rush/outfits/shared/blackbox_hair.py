@@ -11,6 +11,8 @@ SKULL = np.array([0.089, 0.108, 0.109])
 TIPS = 1.400
 # Ears are wider than the skull, and cloth around her head passes over them.
 EAR = 0.089
+# Degrees from the front at which the hair beside her face begins.
+SIDE_HAIR = 43
 
 
 def over_head(turn: float, lean: np.ndarray, room: np.ndarray) -> np.ndarray:
@@ -73,13 +75,16 @@ def bangs(rng: np.random.Generator) -> list[bpy.types.Object]:
     """They part above her left eye and sweep to her right, over the upper edge of the blindfold."""
     out = []
     # The angle where a strand leaves the crown, the one where it ends, how far down it reaches, and its width.
-    strands = ((-38, -47, 1.462, 0.0150), (-26, -41, 1.490, 0.0160), (-14, -33, 1.512, 0.0165), (-4, -24, 1.524, 0.0160), (6, -14, 1.531, 0.0150),
-               (13, -5, 1.537, 0.0135), (20, 17, 1.540, 0.0125), (26, 27, 1.526, 0.0145), (33, 37, 1.500, 0.0155), (39, 46, 1.464, 0.0150))
+    strands = ((-38, -54, 1.462, 0.0150), (-26, -46, 1.478, 0.0150), (-14, -35, 1.508, 0.0165), (-4, -24, 1.524, 0.0160), (6, -14, 1.531, 0.0150),
+               (13, -5, 1.537, 0.0135), (20, 17, 1.540, 0.0125), (26, 27, 1.526, 0.0145), (33, 37, 1.500, 0.0155), (39, 53, 1.464, 0.0150))
     for root, tip, low, width in strands:
         share = np.linspace(0, 1, 12)
         last = np.arccos(np.clip((low - CENTRE[2]) / (SKULL[2] + 0.018), -1, 1))
         lean = np.radians(6) + (last - np.radians(6)) * share
         room = 0.010 + 0.0060 * np.sin(np.pi * np.clip(share * 0.9, 0, 1)) + 0.004 * share + rng.uniform(-0.001, 0.001)
+        if abs(tip) > SIDE_HAIR:
+            # The outermost strands run in under the hair beside them, where a blunt end on top would show as a step.
+            room -= 0.009 * rig.smoothstep(0.60, 0.95, share)
         turns = np.radians(root + (tip - root) * share ** 1.9)
         path = np.array([over_head(turn, np.array([a]), np.array([r]))[0] for turn, a, r in zip(turns, lean, room)])
         out.append(parts.rigid(blade(path, float(turns[-1]), width, 0.0056, 0.80, 0.66), 'head'))
