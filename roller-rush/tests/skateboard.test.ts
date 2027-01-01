@@ -3,7 +3,7 @@ import test from 'node:test'
 import { Line3, Quaternion, Vector3 } from 'three'
 import { Chain } from '../src/chain.ts'
 import { Body } from '../src/motion.ts'
-import { APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_GRABS, BOARD_GRIND, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, REACH, STYLES, TRICKS, ULTIMATES, balancing, boardGrabShape, boardPush, mix, pushing, type Hold, type Pose } from '../src/moves.ts'
+import { APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BIG_SPIN, BOARD_GRABS, BOARD_GRIND, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, REACH, STYLES, TRICKS, ULTIMATES, balancing, boardGrabShape, boardPush, mix, pushing, type Hold, type Pose } from '../src/moves.ts'
 import { SIDES } from '../src/rig.ts'
 import { ROUTINES } from '../src/routines.ts'
 import { Run, STEP } from '../src/run.ts'
@@ -223,6 +223,15 @@ test('in a Japan air both knees point to the ground, the board is on edge behind
   }
 })
 
+/** That both ankles and knees of her are where those of a human can be. */
+function bendsLikeOne(name: string): void {
+  for (const side of SIDES) {
+    const { up, over, twist } = ankle(body.rig, side), [hip, knee, foot] = ['thigh', 'shin', 'foot'].map(joint => body.rig.position(`${joint}${side}`).clone())
+    const bend = knee.clone().sub(hip).angleTo(foot.sub(knee)) * 180 / Math.PI, is = `${name}: foot ${side} is ${up.toFixed()}° up, ${over.toFixed()}° over and ${twist.toFixed()}° around, the knee bends ${bend.toFixed()}°`
+    assert.ok(up < 50 && up > -70 && Math.abs(over) < 33 && Math.abs(twist) < 45 && bend < 155, is)
+  }
+}
+
 test('no grab bends an ankle or a knee further than they go', () => {
   const grabs = [...BOARD_GRABS, ...BOARD_ULTIMATES, ...Object.values(BOARD_STYLES).flat()].filter(({ hold }) => hold)
   for (const { name, pose: shape, far = shape, hold } of grabs) {
@@ -230,12 +239,15 @@ test('no grab bends an ankle or a knee further than they go', () => {
     for (const held of [shape, mix(shape, far, 0.5), far]) {
       if (typeof hold === 'string') stand(held, 0, hold)
       else body.solve(held, 0, 0, { position: new Vector3(), quaternion: new Quaternion() }, 0, 1)
-      for (const side of SIDES) {
-        const { up, over, twist } = ankle(body.rig, side), [hip, knee, foot] = ['thigh', 'shin', 'foot'].map(joint => body.rig.position(`${joint}${side}`).clone())
-        const bend = knee.clone().sub(hip).angleTo(foot.sub(knee)) * 180 / Math.PI, is = `${name}: foot ${side} is ${up.toFixed()}° up, ${over.toFixed()}° over and ${twist.toFixed()}° around, the knee bends ${bend.toFixed()}°`
-        assert.ok(up < 50 && up > -70 && Math.abs(over) < 33 && Math.abs(twist) < 45 && bend < 155, is)
-      }
+      bendsLikeOne(name)
     }
+  }
+})
+
+test('above a turning board her feet hang from the legs as they can', () => {
+  for (const { name, boardSpin } of [...BOARD_STYLES.air, ...BOARD_STYLES.wall, { name: 'big spin', boardSpin: BIG_SPIN }]) for (let t = 0.2; boardSpin && t < 0.82; t += 0.05) {
+    body.solve(boardSpin.act(t), 0, 0, { position: new Vector3(), quaternion: new Quaternion() }, 0, 1)
+    bendsLikeOne(`${name} at ${t.toFixed(2)}`)
   }
 })
 

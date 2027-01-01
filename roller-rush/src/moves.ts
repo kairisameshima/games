@@ -1006,7 +1006,7 @@ export const BOARD_LOOPING = pose({
 /** Both feet high above the board while it turns below them, arms out and eyes on it. */
 export const BOARD_FLIP_POSE = pose({
   hipY: 0.04, hipPitch: 26, spinePitch: 24, headPitch: 6, headYaw: 22,
-  L: { footY: 0.46, footZ: -0.24, footYaw: -40, knee: 44, swing: 26, out: 92, elbow: 14 }, R: { footY: 0.44, footZ: 0.23, swing: -10, out: 98, elbow: 12 },
+  L: { footY: 0.46, footZ: -0.24, footYaw: -40, knee: 44, swing: 26, out: 92, elbow: 14 }, R: { swing: -10, out: 98, elbow: 12, footX: -0.043, footY: 0.451, footZ: 0.239, footPitch: 9, footYaw: 106, footRoll: 6, knee: -37 },
 }, BOARD_STANCE)
 /** Start of a kickflip: the front foot has slid up to the nose and flicks off its edge, with the back leg still long below her. The board follows both feet, so it stands steep. */
 const BOARD_FLICK = pose({
@@ -1430,15 +1430,15 @@ const WALL_GRAB_FAR = pose({ headPitch: WALL_GRAB.headPitch - 8, L: { swing: WAL
 
 // Shapes above a turning board. Both feet stay at least as high as in the first one, or it would hit them.
 /** Knees apart like a frog, hands low between them. */
-export const FROG = pose({ hipPitch: 34, spinePitch: 30, L: { footX: 0.12, knee: 58, swing: 38, out: 44, elbow: 30 }, R: { footX: 0.04, knee: -46, swing: 20, out: 52, elbow: 34 } }, BOARD_FLIP_POSE)
+export const FROG = pose({ hipPitch: 34, spinePitch: 30, L: { footX: 0.12, knee: 58, swing: 38, out: 44, elbow: 30 }, R: { swing: 20, out: 52, elbow: 34, footX: 0.043, footY: 0.44, footZ: 0.23, footPitch: 4, footYaw: 86, footRoll: 5, knee: -49 } }, BOARD_FLIP_POSE)
 /** Leaning back over her heels, front leg kicked out. */
-const KICKED = pose({ hipX: -0.10, hipPitch: 4, spinePitch: 8, headPitch: 14, L: { footX: -0.10, footY: 0.52, footZ: -0.30, footPitch: -10, swing: 58, out: 80 }, R: { swing: 14, out: 116, elbow: 24 } }, BOARD_FLIP_POSE)
+const KICKED = pose({ hipX: -0.10, hipPitch: 4, spinePitch: 8, headPitch: 14, L: { footX: -0.10, footY: 0.52, footZ: -0.30, footPitch: -10, swing: 58, out: 80 }, R: { swing: 14, out: 116, elbow: 24, footY: 0.446, footZ: 0.233, footPitch: 7, footYaw: 100, knee: -33 } }, BOARD_FLIP_POSE)
 /** Front knee at her chest, back leg trailing, so that the board passes between her legs. */
 const SCISSORED = pose({ hipZ: 0.06, hipPitch: 7, hipRoll: -9, L: { footY: 0.62, footZ: -0.30, swing: -18, out: 88 }, R: { footY: 0.44, footZ: 0.32, footPitch: 24, swing: 42, out: 96 } }, BOARD_FLIP_POSE)
 /** Both knees up to her chest and both arms thrown high, for the big ones. */
-export const HIGH = pose({ hipY: 0.02, hipPitch: 18, hipRoll: -10, spinePitch: 21, headPitch: 14, L: { footY: 0.58, knee: 48, swing: 20, out: 132, elbow: 20, shrug: 8 }, R: { footY: 0.57, swing: -6, out: 138, elbow: 18, shrug: 8 } }, BOARD_FLIP_POSE)
+export const HIGH = pose({ hipY: 0.02, hipPitch: 18, hipRoll: -10, spinePitch: 21, headPitch: 14, L: { footY: 0.58, knee: 48, swing: 20, out: 132, elbow: 20, shrug: 8 }, R: { swing: -6, out: 138, elbow: 18, shrug: 8, footX: -0.034, footY: 0.594, footZ: 0.244, footPitch: 20 } }, BOARD_FLIP_POSE)
 /** Shoulders turned against the board. */
-const WOUND = pose({ hipYaw: -40, spineYaw: 34, headYaw: 14, L: { swing: -30, out: 74, elbow: 24 }, R: { swing: 56, out: 66, elbow: 28 } }, BOARD_FLIP_POSE)
+const WOUND = pose({ hipYaw: -40, spineYaw: 34, headYaw: 14, L: { swing: -30, out: 74, elbow: 24 }, R: { swing: 56, out: 66, elbow: 28, footX: -0.046, footY: 0.45, footZ: 0.24, footPitch: 10, footYaw: 98, footRoll: 5, knee: -34 } }, BOARD_FLIP_POSE)
 
 /** Legs together and straight, arms spread, the board held out to the side in the back hand. */
 const CHRIST = pose({
@@ -1461,7 +1461,7 @@ const BENIHANA = pose({
 /** The front leg out of the way, over the heel side, while the board goes around the back foot. */
 const WRAPPING = pose({
   hipY: 0.03, hipPitch: 18, spinePitch: 18, headPitch: 10,
-  L: { footX: 0.34, footY: 0.66, footZ: -0.36, footYaw: -20, footPitch: 10, knee: 60, swing: 10, out: 118, elbow: 14, shrug: 6 }, R: { footY: 0.42, footZ: 0.2, swing: 20, out: 108, elbow: 12 },
+  L: { footX: 0.34, footY: 0.66, footZ: -0.36, footYaw: -20, footPitch: 10, knee: 60, swing: 10, out: 118, elbow: 14, shrug: 6 }, R: { swing: 20, out: 108, elbow: 12, footY: 0.432, footZ: 0.209, footPitch: 10 },
 }, BOARD_FLIP_POSE)
 /** On her back along the board while that slides sideways, so that all of her is seen: one arm behind her head, one knee up. */
 const COFFIN = pose({
@@ -1491,7 +1491,7 @@ function flipping(name: string, spin: Omit<BoardSpin, 'act'>, top: Pose, far: Va
 /** The front foot that has flicked comes back in over its truck, and the shoulders open. */
 const KICKFLIP_FAR: Values = {
   hipY: 0.06, hipYaw: -46, spinePitch: 32, spineYaw: 2, headYaw: 28,
-  L: { footX: 0.06, footY: 0.56, footZ: -0.2, footPitch: -6, swing: 2, out: 66, elbow: 30 }, R: { footY: 0.52, footZ: 0.26, footPitch: 10, swing: 18, out: 122 },
+  L: { footX: 0.06, footY: 0.56, footZ: -0.2, footPitch: -6, swing: 2, out: 66, elbow: 30 }, R: { swing: 18, out: 122, footX: -0.057, footY: 0.533, footZ: 0.272, footPitch: 14, footRoll: 3, knee: -36 },
 }
 /** What a tap shows on the board. They take turns, the easy ones first. */
 export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Style[]>> = {
@@ -1500,53 +1500,53 @@ export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Styl
     flipping('kickflip', { roll: 1, yaw: 0 }, BOARD_FLIP_POSE, KICKFLIP_FAR),
     // Her knees open wider, and her hands come up from between them, against the turn of the board.
     flipping('pop shove-it', { roll: 0, yaw: -0.5 }, FROG, {
-      hipY: 0.07, spinePitch: 16, spineYaw: 30, headPitch: 16, headYaw: 12, L: { footY: 0.56, knee: 66, swing: 8, out: 86, elbow: 12 }, R: { footY: 0.55, knee: -54, swing: -12, out: 98, elbow: 14 },
+      hipY: 0.07, spinePitch: 16, spineYaw: 30, headPitch: 16, headYaw: 12, L: { footY: 0.56, knee: 66, swing: 8, out: 86, elbow: 12 }, R: { swing: -12, out: 98, elbow: 14, footX: 0.04, footY: 0.551, footZ: 0.231, footPitch: 3, footYaw: 88, knee: -57 },
     }),
     // The leg that kicked folds back in, and that brings her chest forward over the board.
     flipping('heelflip', { roll: -1, yaw: 0 }, KICKED, {
-      hipX: -0.05, hipPitch: 20, spinePitch: 26, headPitch: 6, L: { footX: 0.03, footY: 0.56, footZ: -0.21, footPitch: 6, swing: 18, out: 98 }, R: { footY: 0.51, footZ: 0.25, swing: -24, out: 86, elbow: 12 },
+      hipX: -0.05, hipPitch: 20, spinePitch: 26, headPitch: 6, L: { footX: 0.03, footY: 0.56, footZ: -0.21, footPitch: 6, swing: 18, out: 98 }, R: { swing: -24, out: 86, elbow: 12, footX: -0.038, footY: 0.527, footZ: 0.263, footPitch: 14, footYaw: 106, footRoll: 5, knee: -37 },
     }),
     // Front knee up to her chest, both arms lifted.
     flipping('varial kickflip', { roll: 1, yaw: -0.5 }, WOUND, {
-      hipY: 0.07, hipYaw: -62, spineYaw: 38, headYaw: 20, L: { footX: 0.05, footY: 0.62, footZ: -0.19, footPitch: -6, swing: 8, out: 110, elbow: 12 }, R: { footY: 0.52, footZ: 0.27, footPitch: 14, swing: 2, out: 112, elbow: 8 },
+      hipY: 0.07, hipYaw: -62, spineYaw: 38, headYaw: 20, L: { swing: 8, out: 110, elbow: 12, footX: 0.044, footY: 0.617, footZ: -0.184, footPitch: 2, footYaw: -40, footRoll: 0, knee: 44 }, R: { swing: 2, out: 112, elbow: 8, footX: -0.039, footY: 0.53, footZ: 0.27, footPitch: 21, footYaw: 95, footRoll: 4, knee: -31 },
     }),
     // The shoulders that were wound up against the board unwind: the back arm swings behind her and the front one ahead, while the foot that scooped comes up behind.
     flipping('frontside shove-it', { roll: 0, yaw: 0.5 }, WOUND, {
-      hipY: 0.07, hipYaw: -70, spineYaw: -4, headYaw: 44, L: { footY: 0.52, footZ: -0.2, knee: 52, swing: 38, out: 72, elbow: 14 }, R: { footX: -0.01, footY: 0.56, footZ: 0.31, footPitch: 20, swing: -16, out: 96, elbow: 12 },
+      hipY: 0.07, hipYaw: -70, spineYaw: -4, headYaw: 44, L: { footY: 0.52, footZ: -0.2, knee: 52, swing: 38, out: 72, elbow: 14 }, R: { swing: -16, out: 96, elbow: 12, footX: -0.018, footY: 0.561, footZ: 0.31, footPitch: 17, footYaw: 94, footRoll: 0, knee: -31 },
     }),
     // The scissors close behind the board: front foot down, back knee up, and her arms change places.
     flipping('hardflip', { roll: 1, yaw: 0.5 }, SCISSORED, {
-      hipY: 0.07, hipPitch: 24, hipRoll: 4, spinePitch: 30, L: { footY: 0.52, footZ: -0.21, swing: 38, out: 76 }, R: { footY: 0.58, footZ: 0.22, footPitch: 6, swing: -16, out: 110 },
+      hipY: 0.07, hipPitch: 24, hipRoll: 4, spinePitch: 30, L: { footY: 0.52, footZ: -0.21, swing: 38, out: 76 }, R: { swing: -16, out: 110, footX: -0.02, footY: 0.603, footZ: 0.217, footPitch: 32, footYaw: 81, footRoll: 9, knee: -28 },
     }),
     { name: 'japan air', pose: JAPAN, hold: 'toe edge', act: acted([0.08, JAPAN_FROM], [0.26, JAPAN], [0.64, JAPAN_FAR]) },
     // Her arms come down wide to hold her shoulders still, while the knees go on up.
     flipping('360 flip', { roll: 1, yaw: -1 }, HIGH, {
-      hipY: 0.08, hipYaw: -68, hipPitch: 28, hipRoll: -2, spineYaw: -4, headYaw: 40, L: { footY: 0.65, knee: 56, swing: 46, out: 82, elbow: 12, shrug: 2 }, R: { footY: 0.64, footPitch: 8, swing: -34, out: 90, elbow: 10, shrug: 2 },
+      hipY: 0.08, hipYaw: -68, hipPitch: 28, hipRoll: -2, spineYaw: -4, headYaw: 40, L: { footY: 0.65, knee: 56, swing: 46, out: 82, elbow: 12, shrug: 2 }, R: { swing: -34, out: 90, elbow: 10, shrug: 2, footX: -0.042, footY: 0.656, footZ: 0.231, footPitch: 19, knee: -35 },
     }),
     // The front heel goes on kicking out over the nose, and she leans away from it.
     flipping('inward heelflip', { roll: -1, yaw: -0.5 }, SCISSORED, {
-      hipX: -0.09, hipPitch: -4, hipYaw: -72, spinePitch: 10, headPitch: 16, L: { footX: -0.06, footY: 0.6, footZ: -0.38, footPitch: -16, swing: 34, out: 104 }, R: { footY: 0.54, footZ: 0.24, footPitch: 8, swing: -14, out: 116, elbow: 20 },
+      hipX: -0.09, hipPitch: -4, hipYaw: -72, spinePitch: 10, headPitch: 16, L: { footX: -0.06, footY: 0.6, footZ: -0.38, footPitch: -16, swing: 34, out: 104 }, R: { swing: -14, out: 116, elbow: 20, footX: -0.034, footY: 0.55, footZ: 0.236, footPitch: 17, footYaw: 91, footRoll: 4, knee: -29 },
     }),
     // Feet together over the middle of the board, and her raised arms swing around against it.
     flipping('360 shove-it', { roll: 0, yaw: -1 }, HIGH, {
-      hipY: 0.08, hipYaw: -72, hipRoll: 0, spineYaw: 40, headYaw: 24, L: { footY: 0.65, footZ: -0.16, swing: -24, out: 104, elbow: 12 }, R: { footY: 0.64, footZ: 0.16, swing: 16, out: 110, elbow: 8 },
+      hipY: 0.08, hipYaw: -72, hipRoll: 0, spineYaw: 40, headYaw: 24, L: { swing: -24, out: 104, elbow: 12, footX: 0.019, footY: 0.649, footZ: -0.166, footPitch: 4, footYaw: -40, footRoll: 5, knee: 47 }, R: { swing: 16, out: 110, elbow: 8, footX: -0.022, footY: 0.659, footZ: 0.165, footYaw: 103, footRoll: 11, knee: -35 },
     }),
     // Front arm across her, back arm high, and the front knee swings over to the heel side.
     flipping('varial heelflip', { roll: -1, yaw: 0.5 }, KICKED, {
-      hipX: -0.06, hipY: 0.07, hipYaw: -40, spinePitch: 18, spineYaw: -8, headYaw: 34, L: { footX: 0.08, footY: 0.58, footZ: -0.24, footPitch: 4, knee: 58, swing: 62, out: 40, elbow: 48 }, R: { footY: 0.52, swing: 4, out: 142, elbow: 8 },
+      hipX: -0.06, hipY: 0.07, hipYaw: -40, spinePitch: 18, spineYaw: -8, headYaw: 34, L: { footX: 0.08, footY: 0.58, footZ: -0.24, footPitch: 4, knee: 58, swing: 62, out: 40, elbow: 48 }, R: { swing: 4, out: 142, elbow: 8, footX: -0.054, footY: 0.536, footZ: 0.244, footPitch: 9, footYaw: 103, footRoll: 2, knee: -36 },
     }),
     // A second flick for the second turn, and her hands fly up with it.
     flipping('double kickflip', { roll: 2, yaw: 0 }, FROG, {
-      hipY: 0.08, hipPitch: 24, spinePitch: 20, L: { footX: 0.03, footY: 0.56, footZ: -0.33, footPitch: 20, knee: 40, swing: 54, out: 104, elbow: 10 }, R: { footY: 0.58, footZ: 0.2, swing: 4, out: 112, elbow: 10 },
+      hipY: 0.08, hipPitch: 24, spinePitch: 20, L: { footX: 0.03, footY: 0.56, footZ: -0.33, footPitch: 20, knee: 40, swing: 54, out: 104, elbow: 10 }, R: { swing: 4, out: 112, elbow: 10, footX: 0.036, footY: 0.584, footZ: 0.205, footYaw: 93, knee: -52 },
     }),
     // She opens her chest and leans back behind the front heel.
     flipping('laser flip', { roll: -1, yaw: 1 }, HIGH, {
-      hipX: -0.1, hipY: 0.08, hipPitch: 2, hipYaw: -40, hipRoll: 2, spinePitch: 4, spineYaw: 24, headPitch: 20, headYaw: 14, L: { footX: -0.05, footY: 0.64, footZ: -0.34, footPitch: -14, swing: -6, out: 92, elbow: 10 }, R: { footY: 0.58, swing: 30, out: 100, elbow: 10 },
+      hipX: -0.1, hipY: 0.08, hipPitch: 2, hipYaw: -40, hipRoll: 2, spinePitch: 4, spineYaw: 24, headPitch: 20, headYaw: 14, L: { footX: -0.05, footY: 0.64, footZ: -0.34, footPitch: -14, swing: -6, out: 92, elbow: 10 }, R: { swing: 30, out: 100, elbow: 10, footX: -0.064, footY: 0.598, footZ: 0.246, footPitch: 4, footYaw: 105, footRoll: 1, knee: -35 },
     }),
     { name: 'christ air', pose: CHRIST, act: acted([0.08, CHRIST_FROM], [0.26, CHRIST], [0.64, CHRIST_FAR]), hold: { hand: 'R', at: [0.1, 0, 0], pitch: 0, yaw: 0, roll: 90 } },
     // The back foot pulls the board around and up with it. Once it has passed, the front foot comes back in above the nose.
     flipping('impossible', { roll: 0, yaw: 0, wrap: 1 }, WRAPPING, {
-      hipY: 0.09, hipRoll: 6, spinePitch: 28, spineYaw: 4, headYaw: 30, L: { footX: 0.2, footY: 0.64, footZ: -0.27, swing: 40, out: 90, elbow: 10 }, R: { footY: 0.52, footPitch: 14, swing: -18, out: 124, elbow: 10 },
+      hipY: 0.09, hipRoll: 6, spinePitch: 28, spineYaw: 4, headYaw: 30, L: { footX: 0.2, footY: 0.64, footZ: -0.27, swing: 40, out: 90, elbow: 10 }, R: { swing: -18, out: 124, elbow: 10, footX: -0.046, footY: 0.53, footZ: 0.202, footPitch: 19, footYaw: 101, footRoll: 5, knee: -34 },
     }),
     { name: 'airwalk', pose: AIRWALK, act: acted([0.08, AIRWALK_FROM], [0.26, AIRWALK], [0.64, AIRWALK_FAR]), hold: { hand: 'L', at: [0, 0, -0.37], pitch: 14, yaw: 55, roll: 0 } },
     { name: 'benihana', pose: BENIHANA, act: acted([0.1, BENIHANA_FROM], [0.3, BENIHANA], [0.64, BENIHANA_FAR]), hold: { hand: 'R', at: [0, 0, 0.38], pitch: -40, yaw: 0, roll: 0 } },
@@ -1571,7 +1571,7 @@ export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Styl
 }
 
 /** A kickflip below a whole turn of her own, which folds her up small and then opens her arms to slow it down. */
-export const BIG_SPIN = turning({ roll: 1, yaw: 0 }, FROG, pose({ hipY: 0.07, spinePitch: 18, spineYaw: 2, L: { footY: 0.56, swing: 20, out: 88, elbow: 12 }, R: { footY: 0.55, knee: -36, swing: 6, out: 96, elbow: 12 } }, FROG))
+export const BIG_SPIN = turning({ roll: 1, yaw: 0 }, FROG, pose({ hipY: 0.07, spinePitch: 18, spineYaw: 2, L: { footY: 0.56, swing: 20, out: 88, elbow: 12 }, R: { swing: 6, out: 96, elbow: 12, footY: 0.553, footZ: 0.233, footPitch: 7, footYaw: 93, footRoll: 7, knee: -42 } }, FROG))
 
 /** What time stops for on the board. */
 export const BOARD_ULTIMATES: readonly Style[] = [
