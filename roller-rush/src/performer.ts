@@ -12,7 +12,7 @@ import type { Outfit } from './outfits.ts'
 import { center, curvature, heading } from './path.ts'
 import { type Mood, reaction } from './reactions.ts'
 import { ROUTINES } from './routines.ts'
-import { SIDES, type Rig } from './rig.ts'
+import { SIDES, sideSign, type Rig } from './rig.ts'
 import { clamp, type Deck, groundAt, HALF_TRACK, HEIGHT, LANE_WIDTH, loopAt, METER, rampLength } from './course.ts'
 import type { Run, Stage } from './run.ts'
 import type { Skater } from './skater.ts'
@@ -69,6 +69,8 @@ const RAIL_ANGLE = 1.2
 /** Degrees by which she leans on foot from one lane to the next, and radians by which she turns to where she goes. */
 const RUN_LEAN = 13
 const RUN_YAW = 0.42
+/** Heights of a palm above the road at which she begins to put it down, and at which it lies there. */
+const PALM_DOWN = { from: 0.16, until: 0.04 }
 const LUNGE_TIME = 0.15
 const LUNGE_CONTACT = { toeX: 0.122, toeZ: 0.56, heelZ: -0.65, palmX: 0.417, palmZ: 0.13 }
 /** Angle by which she leans off a wall that she rides. Almost flat, so that it looks as if she fell the other way. */
@@ -465,6 +467,22 @@ export class Performer {
     if (this.reversed) board.group.rotateY(Math.PI)
   }
 
+  /** How much of her weight is on the hand that she puts on the road, from 0 to 1. A bend must not lean her off it or press her into the road. */
+  private get propped(): number {
+    return this.style.down && !this.chain.active ? smooth(0, 0.28, this.styled) * (1 - smooth(0.6, 1, this.styled)) * this.flair : 0
+  }
+
+  /** Puts that hand flat onto the road once it gets close. */
+  private touchDown(): void {
+    const { down } = this.style
+    if (!down || !this.propped) return
+    const side = this.hand > 0 ? down : down === 'L' ? 'R' : 'L', palm = this.point.copy(this.rig.position(`middle${side}`)), share = smooth(PALM_DOWN.from, PALM_DOWN.until, palm.y)
+    palm.y = 0
+    // Her fingers point away from the shoulder, or back and out where that is right above them.
+    const along = this.point2.subVectors(palm, this.rig.position(`arm${side}`)).setY(0).add(this.holder.set(0.05 * sideSign(side), 0, 0.086)).normalize()
+    this.body.press(this.shown, side, palm, Y, along, share)
+  }
+
   /** How far the trick on show takes the board from her feet. They are back on it well before it ends. */
   private carrying(): number {
     if (this.chain.active) return this.chain.figure!.hold ? this.chain.showing : 0
@@ -658,10 +676,11 @@ export class Performer {
     const yaw = this.courseYaw + this.facing - run.lean * (running ? RUN_YAW : 0.2) * (run.grounded ? 1 : 0.4)
     const slope = Math.atan(Math.tan(run.angle) * METER / HEIGHT)
     this.body.palmRise = run.grounded && Math.abs(this.shown.brace) > 0.002 ? this.lungeFloor(run, yaw, slope) : 0
-    this.body.solve(this.shown, this.lean, bounce, this.board?.group, this.stepped, free)
+    this.body.solve(this.shown, this.lean * (1 - this.propped), bounce, this.board?.group, this.stepped, free)
     this.place(run, s, dt, yaw, slope)
     this.face(run, ready, dt, time)
     if (this.board) this.placeBoard()
+    this.touchDown()
     if (running && !ready) this.runner.hold(run, this.shown, this.body, this.position, this.inward.copy(this.root.matrixWorld).invert())
     this.sway(calm, dt)
     this.skater.applyPose()

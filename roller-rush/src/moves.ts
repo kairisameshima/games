@@ -373,8 +373,8 @@ export type Turn = 'spin' | 'plant' | 'wheel' | 'switch'
 export type BoardSpin = { roll: number; yaw: number; wrap?: number }
 /** A board away from her feet. The point `at` on it is in her `hand`, or on the ground below her without one. The angles are its own, in her space. */
 export type Hold = { hand?: 'L' | 'R'; at: readonly [x: number, y: number, z: number]; pitch: number; yaw: number; roll: number }
-/** What she shows for a well-timed tap. One with a trick turns like that trick of a double jump, only faster. `hop` is how many metres she leaves curved track for it. */
-export type Style = { name: string; pose: Pose; turn?: Turn; trick?: Trick; hop?: number; boardSpin?: BoardSpin; hold?: Hold; act?: Act }
+/** What she shows for a well-timed tap. One with a trick turns like that trick of a double jump, only faster. `hop` is how many metres she leaves curved track for it, and `down` is the hand that she puts on the road. */
+export type Style = { name: string; pose: Pose; turn?: Turn; trick?: Trick; hop?: number; boardSpin?: BoardSpin; hold?: Hold; act?: Act; down?: 'L' | 'R' }
 /** Her shape at every share of a trick, for one in which she winds up for the `pose` and moves on in it. Without it she holds the pose still. */
 export type Act = (t: number) => Pose
 /** An act that leads through these poses at these shares of the trick. */
@@ -1057,12 +1057,19 @@ export const BERT = pose({
   L: { swing: -28, out: 57, twist: 3, elbow: 0, wrist: -40, fist: 0 },
   R: { knee: -20, swing: 40, out: 104, elbow: 12 },
 }, BOARD_STANCE)
-/** Laid out behind the sliding board with long legs, the back hand on the road. */
+/** Laid out to one side of the sliding board, her weight on the back hand, the other arm thrown up. */
 export const LAYBACK = pose({
-  hipX: 0, hipY: -0.68, hipZ: 0.52, hipPitch: -50, hipYaw: 6, spinePitch: -24, spineYaw: -16, spineRoll: -9, headPitch: 34, headYaw: -4,
-  L: { swing: 62, out: 46, elbow: 10, wrist: -14, fist: 8, footX: 0.215, footZ: 0, footYaw: 14, knee: 10 },
-  R: { swing: -90, out: 38, elbow: 0, wrist: -50, fist: 0, footX: 0.215, footZ: 0, footYaw: 8, knee: 10 },
+  hipX: 0.296, hipY: -0.716, hipZ: 0.345, hipPitch: -24, hipYaw: -12, hipRoll: -46, spinePitch: 0, spineYaw: -8, spineRoll: -8, headPitch: 16, headYaw: 21, headRoll: 22,
+  L: { swing: 11, out: 144, twist: 0, elbow: 8, wrist: -14, fist: 8, shrug: 12, footX: 0.215, footZ: 0, footYaw: 14, knee: 10 },
+  R: { swing: -41, out: 52, twist: 4, elbow: 14, wrist: -89, fist: 0, shrug: -3, footX: 0.215, footZ: 0, footYaw: 8, knee: 10 },
 }, BOARD_STANCE)
+/** Over her toes first, with the hand lifted that she is about to put down. */
+const LAYBACK_FROM = pose({
+  hipX: -0.07, hipY: -0.44, hipZ: 0.1, hipPitch: 30, hipYaw: 24, hipRoll: 8, spinePitch: 20, spineYaw: 20, spineRoll: 10, headPitch: -26, headYaw: -20,
+  L: { swing: 20, out: 40, elbow: 40 }, R: { swing: 40, out: 84, elbow: 24, wrist: -20, fist: 10, shrug: 8 },
+}, BOARD_SLIDE)
+/** Around the hand on the road, the free arm sweeping over her. */
+const LAYBACK_FAR = pose({ hipZ: 0.375, hipYaw: -16, headYaw: 6, headRoll: 16, L: { swing: 56, out: 126, elbow: 12, knee: 18 }, R: { knee: 14 } }, LAYBACK)
 /** A powerslide with the back hand planted behind the board. */
 const COLEMAN = pose({
   hipX: 0, hipY: -0.66, hipZ: 0.17, hipPitch: -12, hipYaw: 14, hipRoll: -32, spinePitch: -7, spineYaw: -11, spineRoll: -32, headPitch: -34, headYaw: -14,
@@ -1140,7 +1147,7 @@ export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Styl
     { name: 'wall stalefish', pose: pose({ hipY: STALEFISH.hipY - STALEFISH.footYR, both: { footY: 0 } }, STALEFISH) },
   ],
   slide: [
-    { name: 'layback', pose: LAYBACK },
+    { name: 'layback', pose: LAYBACK, down: 'R', act: acted([0.09, LAYBACK_FROM], [0.28, LAYBACK], [0.62, LAYBACK_FAR]) },
     { name: 'coleman slide', pose: COLEMAN },
     { name: 'slide 360', turn: 'spin', pose: pose({ hipY: -0.54, hipPitch: 15, hipRoll: -6, spinePitch: 29, L: { swing: 30, out: 104, elbow: 6 }, R: { swing: -20, out: 104, elbow: 6 } }, BOARD_SLIDE) },
     { name: 'coffin', pose: COFFIN, hold: { at: [0, -0.103, 0], pitch: 0, yaw: 0, roll: 0 } },
