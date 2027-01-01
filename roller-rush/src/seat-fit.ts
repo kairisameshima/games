@@ -22,6 +22,7 @@ export const seatCuts: Partial<Record<OutfitId, Cut>> = {
   gym: fitted, cowgirl: fitted, cowgirlnight: fitted, pirate: fitted, disconight: fitted, midnight: fitted, idolnight: fitted,
   dragon: low, dragonnight: low, cat: low, gal: low, cow: low, galnight: low,
   grease: cargo, apres: canvas, pilates: suit, lowbattery: loose, lowbatterynight: fitted, inkrushnight: denim,
+  bunny: suit, angel: suit, angelnight: suit, aerobics: suit, cyber: suit, devil: suit, succubus: suit, showgirl: suit, wonder: suit, bond: low, tide: low,
   ninetails: loose, primeval: cargo, jackpot: suit, solarflarenight: low, blackoutnight: fitted, sugarcircuit: cargo, mirage: loose, acidrain: fitted,
 }
 
