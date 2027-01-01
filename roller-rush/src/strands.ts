@@ -28,7 +28,7 @@ const CAPE: Feel = { drag: 0.5, jolt: 0.6, glide: 0.95, swing: 0.75, bend: 0.4 }
 /** Thinner than a cape, and thrown further. */
 const VEIL: Feel = { drag: 0.8, jolt: 0.7, glide: 0.97, swing: 1.05, bend: 0.5 }
 /** Light and springy. */
-const SKIRT: Feel = { drag: 0.4, jolt: 0.55, glide: 0.955, swing: 0.76, bend: 1.2 }
+const SKIRT: Feel = { drag: 0.4, jolt: 0.55, glide: 0.955, swing: 0.76, bend: 0.8 }
 /**
  * What else an outfit can hang on her, one chain at a time. Its joints are called `<kind><base>_<name>_<link>`, for example `tailHips_brush_1` to `tailHips_brush_5`.
  * `hold` is how strongly it keeps the shape it has at rest, and `girth` the room it needs, in metres.
