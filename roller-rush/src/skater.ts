@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { weather } from './atmosphere.ts'
+import { armRoom } from './arm-fit.ts'
 import { fitBust } from './bust-fit.ts'
 import { addLightSurface, castLightly, detailReady } from './detail.ts'
 import { handheld } from './device.ts'
@@ -8,6 +9,7 @@ import { HipFit } from './hip-fit.ts'
 import { loadHolds } from './hold-fit.ts'
 import { loadHer, loadTexture } from './library.ts'
 import type { Dye, Outfit } from './outfits.ts'
+import type { Room } from './moves.ts'
 import { Rig, SIDES } from './rig.ts'
 import { SeatFit, seatCuts } from './seat-fit.ts'
 import type * as SkateShop from './skate-shop.ts'
@@ -136,6 +138,9 @@ function softenBoots({ geometry, skeleton }: T.SkinnedMesh): void {
   }
 }
 
+/** What `armRoom` found for each outfit, kept for when it comes out of the closet again. */
+const rooms = new Map<string, Room>()
+
 export class Skater {
   readonly outfit: Outfit
   readonly ride: Ride
@@ -146,6 +151,8 @@ export class Skater {
   readonly textures: readonly T.Texture[]
   /** From the wheels to the top of whatever is on her helmet. */
   readonly height: number
+  /** How far these clothes hold crossed arms ahead. */
+  readonly room: Readonly<Room>
   private readonly face: T.SkinnedMesh
   private readonly seat: SeatFit | undefined
   private skirt?: SkirtFit
@@ -221,6 +228,9 @@ export class Skater {
       this.shoes = shop.laceUp(this.rig, this.face, suede, handheld)
       this.board = ride === 'board' ? shop.createSkateboard(map, outfit.wheels, handheld) : null
     } else this.board = null
+    const key = `${outfit.id} ${ride}`
+    this.room = rooms.get(key) ?? armRoom(scene, this.rig)
+    rooms.set(key, this.room)
   }
 
   /** The same final pose drives the clothes in play, falls and recorded frames. */

@@ -113,7 +113,7 @@ const SWEEP = pose({
 /** On her knees: shoulders wound up the other way, arms pulled in through the turn, and thrown open at its end. */
 const KNEE_SPINNING = acted(
   [0.09, pose({ spineYaw: -26, spineRoll: -8, headYaw: 16, L: { swing: 34, out: 88 }, R: { swing: -52, out: 74 } }, SLIDES[1].pose)],
-  [0.36, pose({ hipPitch: -22, spinePitch: -8, headPitch: 6, ...FOLDED_ARMS, both: { fist: 60 } }, SLIDES[1].pose)],
+  [0.36, pose({ hipPitch: -22, spinePitch: -8, headPitch: 6, ...FOLDED_ARMS }, SLIDES[1].pose)],
   [0.76, pose({ both: { swing: 6, out: 128, elbow: 6, fist: 0, wrist: -26, shrug: 12 } }, SLIDES[1].far)],
 )
 
