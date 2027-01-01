@@ -54,6 +54,8 @@ const CAPES = /^(cape|veil)/
 /** Metres between her hips and the lowest layer of a skirt that lies on them, and the most that a skirt is drawn in. */
 const SEAT_GAP = 0.003, TAKE_IN = 0.020
 const FIT_BOTTOM = 0.79, FIT_ROW = 0.02, FIT_ROWS = 16, FIT_WAYS = 24
+/** The most room that layers keep between them on a raised thigh. */
+const LAYERS = 0.016
 /** The least that it gets wider below the hips. */
 const LEAST_SLOPE = 0.12
 
@@ -63,8 +65,8 @@ function movedBy({ geometry: { attributes: { skinIndex, skinWeight } } }: T.Skin
   return false
 }
 
-/** How far the lowest layer of a skirt has to move, by height and then by direction from her front over her right. */
-function skirtMoves(cloth: T.SkinnedMesh): Float32Array {
+/** How far out the lowest layer of a skirt is and how far it has to move, by height and then by direction from her front over her right. */
+function measureSkirt(cloth: T.SkinnedMesh): { lowest: Float32Array; moves: Float32Array } {
   const { smoothstep, clamp, lerp } = T.MathUtils
   const { index, attributes: { position } } = cloth.geometry, corners = index!.array
   const hangs = cloth.skeleton.bones.map(({ name }) => HANGING.test(name))
@@ -123,7 +125,20 @@ function skirtMoves(cloth: T.SkinnedMesh): Float32Array {
     const row = i - i % FIT_WAYS
     return move / 2 + (moves[row + (i + 1) % FIT_WAYS] + moves[row + (i + FIT_WAYS - 1) % FIT_WAYS]) / 4
   }))
-  return moves
+  return { lowest, moves }
+}
+
+/** Remembers for every point how far above the lowest layer it lies, so that the thigh it lies on keeps the layers and the pleats apart. */
+function markLayers(geometry: T.BufferGeometry, lowest: Float32Array): void {
+  const { position } = geometry.attributes, layers = new Float32Array(position.count)
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), z = position.getZ(i) - HIPS_Z, row = Math.round((position.getY(i) - FIT_BOTTOM) / FIT_ROW)
+    if (row < 0 || row >= FIT_ROWS) continue
+    const turn = turnOf(x, z), w = Math.floor(turn) % FIT_WAYS, r = row * FIT_WAYS
+    const inner = T.MathUtils.lerp(lowest[r + w], lowest[r + (w + 1) % FIT_WAYS], turn % 1)
+    if (Number.isFinite(inner)) layers[i] = T.MathUtils.clamp(Math.hypot(x, z) - inner, 0, LAYERS)
+  }
+  geometry.setAttribute('clothLayer', new T.BufferAttribute(layers, 1))
 }
 
 function turnOf(x: number, z: number): number {
@@ -134,7 +149,8 @@ function turnOf(x: number, z: number): number {
  * Draw the cloth in until its lowest layer lies on her hips and falls from their widest point, and let it out where it is too narrow.
  * All layers and what hangs on them move together. `SkirtFit` and `Strands` make the room when a thigh comes up. */
 export function tailorSkirt(cloth: T.SkinnedMesh, others: readonly T.SkinnedMesh[]): void {
-  const { smoothstep, lerp } = T.MathUtils, moves = skirtMoves(cloth)
+  const { smoothstep, lerp } = T.MathUtils, { lowest, moves } = measureSkirt(cloth)
+  markLayers(cloth.geometry, lowest)
   const fit = (at: T.Vector3): void => {
     const { x, y } = at, z = at.z - HIPS_Z, radius = Math.hypot(x, z)
     const row = T.MathUtils.clamp((y - FIT_BOTTOM) / FIT_ROW, 0, FIT_ROWS - 1.001), r = Math.floor(row) * FIT_WAYS
@@ -206,7 +222,6 @@ export function placeSleeves(parts: ReturnType<typeof sleeves>, rig: Rig, facing
  * the waist, even when the foot rises behind the head. The fourth component
  * fades each support out when the leg hangs straight down. */
 export class LegSupport {
-  readonly thigh = new T.Vector4()
   readonly train = new T.Vector4()
   readonly shin = new T.Vector4()
   readonly across = new T.Vector3()
@@ -218,8 +233,6 @@ export class LegSupport {
     axis.subVectors(knee, hip).normalize()
     const lift = T.MathUtils.smoothstep(axis.dot(up), -0.85, -0.63)
     const sweep = T.MathUtils.smoothstep(axis.dot(back), -0.1, 0.2)
-    normal.copy(up).addScaledVector(axis, -0.62).normalize()
-    this.thigh.set(normal.x, normal.y, normal.z, lift)
 
     axis.subVectors(ankle, knee)
     const fold = T.MathUtils.smoothstep(axis.dot(up) / axis.length(), -0.77, -0.4)
@@ -243,6 +256,7 @@ export class LegSupport {
 // without driving the entire panel down or pushing a fold through a bent leg.
 const contact = /* glsl */`
   attribute float clothContact;
+  attribute float clothLayer;
   uniform vec3 uFront;
   uniform vec2 uLegRoom; // left and right, 0 for a leg that hangs straight down
   uniform vec3 uWaist;
@@ -250,7 +264,6 @@ const contact = /* glsl */`
   uniform vec4 uSleeveSpan[6];  // axis and inverse squared length
   uniform vec3 uInside[6];
   uniform vec3 uLegJoint[6];
-  uniform vec4 uThighLift[2];
   uniform vec4 uTrainLift[2];
   uniform vec4 uShinFold[2];
   uniform vec3 uShinAcross[2];
@@ -295,17 +308,16 @@ const contact = /* glsl */`
     for (int i = 0; i < 2; ++i) {
       vec3 hip = uLegJoint[3*i], knee = uLegJoint[3*i+1];
       vec4 offset = legOffset(p, hip, knee);
-      // While the leg hangs the cloth may lie on it. Her thigh is flat on the outside and full in front.
-      float slim = 0.086 + 0.018 * smoothstep(0.0, 0.8, dot(offset.xyz, uFront) * inversesqrt(max(dot(offset.xyz, offset.xyz), 1e-8)));
+      // While the leg hangs the cloth may lie on it. Her thigh is flat on the outside and full in front, and behind its top is her seat.
+      float ahead = dot(offset.xyz, uFront) * inversesqrt(max(dot(offset.xyz, offset.xyz), 1e-8));
+      float slim = 0.086 + 0.018 * smoothstep(0.0, 0.8, ahead) + 0.019 * smoothstep(0.0, 0.6, -ahead) * (1.0 - smoothstep(0.0, 0.22, offset.w));
       slim -= 0.026 * smoothstep(0.2, 0.75, offset.w);
       float radius = mix(slim, mix(0.11, 0.096, smoothstep(0.18, 0.92, offset.w)), uLegRoom[i]);
-      vec4 lift = uThighLift[i];
+      radius += clothLayer;
+      // The chains lift the cloth over a thigh. Only the hem of a long train still has to be taken along.
       float carry = rear * uTrainLift[i].w;
-      if (carry > 0.0) {
-        lift.xyz = normalize(mix(lift.xyz, uTrainLift[i].xyz, carry));
-        lift.w += carry;
-      }
-      p = supportPanel(p, hip, knee, offset.xyz, offset.xyz, lift, radius, freedom);
+      if (carry > 0.0) p = supportPanel(p, hip, knee, offset.xyz, offset.xyz, vec4(uTrainLift[i].xyz, carry), radius, freedom);
+      else p = clearLeg(p, offset.xyz, radius);
     }
     return p;
   }
@@ -443,7 +455,6 @@ export class SkirtFit {
       shader.uniforms.uSleeveSpan = { value: this.spans }
       shader.uniforms.uInside = { value: this.parts.map(part => part.inside) }
       shader.uniforms.uLegJoint = { value: this.joints }
-      shader.uniforms.uThighLift = { value: this.legs.map(leg => leg.support.thigh) }
       shader.uniforms.uTrainLift = { value: this.legs.map(leg => leg.support.train) }
       shader.uniforms.uShinFold = { value: this.legs.map(leg => leg.support.shin) }
       shader.uniforms.uShinAcross = { value: this.legs.map(leg => leg.support.across) }

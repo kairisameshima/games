@@ -130,10 +130,9 @@ test('the trailing hem rides over either folding knee before the thigh lifts int
     const back = new Vector3(0, 0, 1).applyQuaternion(rig.turn('hips'))
     const hip = rig.position(`thigh${side}`), knee = rig.position(`shin${side}`)
     support.place(rig.position('hips'), up, back, hip, knee, rig.position(`foot${side}`))
-    const { train, thigh } = support
+    const { train } = support
     const carry = new Vector3(train.x, train.y, train.z).multiplyScalar(train.w)
     assert.ok(carry.dot(back) > 0.5 && carry.dot(up) > 0.5, `${side} hem would fold under the knee`)
-    assert.ok(train.w + thigh.w <= 1, `${side} hem lifted twice`)
   }
 })
 
