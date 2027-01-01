@@ -86,6 +86,8 @@ type Strand = {
   turns: T.Quaternion[]
   /** How each segment is turned. */
   bent: T.Quaternion[]
+  /** How cloth rounds the side of a raised thigh: which way and how much, how far beside the middle of the thigh its root is, and how much further it gets there with each metre. */
+  round: { much: number; beside: number; grows: number }
   /** Where each node of a skirt was in the last picture, from its root and in the space of her hips, and how fast it got there. Below zero is a new start. */
   seen: { at: T.Vector3; pace: number }[]
 }
@@ -275,6 +277,8 @@ export class Strands {
   private readonly leaning = new T.Vector3()
   /** How a raised thigh turns the panel at hand forward. */
   private readonly taken = new T.Quaternion()
+  private readonly flat = new T.Quaternion()
+  private readonly edge = new T.Quaternion()
   /** How much of the cloth lies on both thighs, 0 to 1. */
   private spent = 0
   private readonly supports = SIDES.map(side => ({
@@ -306,7 +310,7 @@ export class Strands {
       nodes.push(points.at(-1)!.clone().add(segments.at(-1)!))
       const turn = new T.Quaternion()
       const panel = side && hung(points[0], segments, side)
-      return { joints, base, segments, nodes, previous: nodes.map(p => p.clone()), stiffness, feel, girth, phase, panel, out: new T.Vector3(), carried: 0, turn, turns: joints.map(() => side ? new T.Quaternion() : turn), bent: joints.map(() => new T.Quaternion()) }
+      return { joints, base, segments, nodes, previous: nodes.map(p => p.clone()), stiffness, feel, girth, phase, panel, out: new T.Vector3(), carried: 0, turn, turns: joints.map(() => side ? new T.Quaternion() : turn), bent: joints.map(() => new T.Quaternion()), round: { much: 0, beside: 0, grows: 0 }, seen: nodes.map(() => ({ at: new T.Vector3(), pace: -1 })) }
     }
     const tie = (left: Strand, right: Strand): Tie => (
       { left, right, gaps: right.nodes.map((node, link) => node.distanceTo(left.nodes[link])), spots: right.nodes.map(() => []) }
@@ -600,7 +604,8 @@ export class Strands {
     // Sample each panel halfway out from the belt, where a rolled-up fold meets the sleeve.
     spot.copy(covers).multiplyScalar(0.23).setY(0.15)
     let lift = 0, press = 0, innermost = -Math.PI, run = Infinity
-    const taken = this.taken.identity()
+    const taken = this.taken.identity(), { round } = strand
+    round.much = 0
     for (const { sign, thigh, angle, elbow, pressure } of this.supports) {
       const near = T.MathUtils.clamp(0.5 + covers.x * sign * 1.2, 0, 1)
       // However she flies, the cloth over a hanging thigh falls no further in than the thigh itself.
@@ -611,7 +616,13 @@ export class Strands {
       const onto = angle * near * T.MathUtils.smoothstep(ahead, outer ? 0.25 : 0.6, outer ? 0.7 : 0.97)
       lift += onto
       if (outer && onto > 0.05) {
-        run = Math.min(run, Math.max(0, THIGH + EDGE - (beside * panel.out - 0.08 * Math.abs(thigh.z))) / Math.max(beside, 0.05))
+        const off = beside * panel.out - 0.08 * Math.abs(thigh.z)
+        run = Math.min(run, Math.max(0, THIGH + EDGE - off) / Math.max(beside, 0.05))
+        if (onto > Math.abs(round.much)) {
+          round.much = sign * onto
+          round.beside = off
+          round.grows = beside
+        }
         // It also takes the corner of the skirt forward with it.
         taken.setFromUnitVectors(covers, this.way.copy(thigh).normalize().lerp(covers, 1 - TAKEN * T.MathUtils.smoothstep(onto, 0.2, 1.2)).normalize())
       }
@@ -805,13 +816,21 @@ export class Strands {
   }
 
   /** Turns every segment from its shape at rest to where it points, each starting from the one before. */
-  private bend({ segments, nodes, turn, bent }: Strand): void {
-    const { hang, direction } = this
-    let before = turn
+  private bend({ segments, nodes, turn, bent, round }: Strand): void {
+    const { hang, direction } = this, much = Math.sign(round.much) * Math.min(1, Math.abs(round.much) / 1.2)
+    let before = turn, off = round.beside
     for (const [i, segment] of segments.entries()) {
       hang.copy(segment).applyQuaternion(before).normalize()
       direction.subVectors(nodes[i + 1], nodes[i]).normalize()
-      before = bent[i].setFromUnitVectors(hang, direction).multiply(before)
+      bent[i].setFromUnitVectors(hang, direction).multiply(before)
+      if (!much) {
+        before = bent[i]
+        continue
+      }
+      // The next segment bends from the cloth as it was before its edge went down over the thigh.
+      off += round.grows * segment.length()
+      before = this.flat.copy(bent[i])
+      bent[i].premultiply(this.edge.setFromAxisAngle(direction, much * Math.asin(T.MathUtils.clamp(0.9 * off / (THIGH + 0.01), 0, 1))))
     }
   }
 
