@@ -5,7 +5,7 @@ import { Body } from './motion.ts'
 import { Chain } from './chain.ts'
 import {
   APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRABS, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_POP, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_THROW, BOARD_ULTIMATES, BOARD_WIND_UP,
-  balancing, boardFlipShape, boardGrabShape, boardPush, boardPushTime, pushing, CARVE_RIGHT, CHANNELS, DUCK, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, smooth, STAND, stride, strideTime, STYLES, THROW, TRICK_NAMES, TRICKS, trickShape, trickTurn, TWIRL, quick, ULTIMATES, waver, WIND_UP,
+  balancing, boardFlipShape, boardGrabShape, boardPush, boardPushTime, pushing, CARVE_RIGHT, CHANNELS, DUCK, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, showing, smooth, STAND, stride, strideTime, STYLES, THROW, TRICK_NAMES, TRICKS, trickShape, trickTurn, TWIRL, quick, ULTIMATES, waver, WIND_UP,
   type Channel, type Grab, type Hold, type Pose, type Style, type Trick,
 } from './moves.ts'
 import type { Outfit } from './outfits.ts'
@@ -747,12 +747,12 @@ export class Performer {
     return out
   }
 
-  /** Adds the pose of a well-timed tap. It snaps in and melts away, or flows into the next one. */
+  /** Adds what she shows for a well-timed tap, or the row of tricks that it belongs to. */
   private styling(base: Pose): Pose {
     if (this.chain.active) return this.chain.shape(base)
-    const share = smooth(0, 0.2, this.styled) * (1 - smooth(0.68, 1, this.styled)) * this.flair
+    const share = showing(this.style, this.styled) * this.flair
     if (share === 0) return base
-    const { boardSpin } = this.style, pose = boardSpin ? boardFlipShape(this.style.pose, boardSpin, this.flipped) : this.style.pose
+    const { boardSpin, act } = this.style, pose = act ? act(this.styled) : boardSpin ? boardFlipShape(this.style.pose, boardSpin, this.flipped) : this.style.pose
     return mix(base, this.hand > 0 ? pose : mirror(pose), share)
   }
 

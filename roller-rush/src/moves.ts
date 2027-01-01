@@ -374,7 +374,22 @@ export type BoardSpin = { roll: number; yaw: number; wrap?: number }
 /** A board away from her feet. The point `at` on it is in her `hand`, or on the ground below her without one. The angles are its own, in her space. */
 export type Hold = { hand?: 'L' | 'R'; at: readonly [x: number, y: number, z: number]; pitch: number; yaw: number; roll: number }
 /** What she shows for a well-timed tap. One with a trick turns like that trick of a double jump, only faster. `hop` is how many metres she leaves curved track for it. */
-export type Style = { name: string; pose: Pose; turn?: Turn; trick?: Trick; hop?: number; boardSpin?: BoardSpin; hold?: Hold }
+export type Style = { name: string; pose: Pose; turn?: Turn; trick?: Trick; hop?: number; boardSpin?: BoardSpin; hold?: Hold; act?: Act }
+/** Her shape at every share of a trick, for one in which she winds up for the `pose` and moves on in it. Without it she holds the pose still. */
+export type Act = (t: number) => Pose
+/** An act that leads through these poses at these shares of the trick. */
+export function acted(...keys: readonly (readonly [at: number, pose: Pose])[]): Act {
+  const curves = CHANNELS.map(channel => [channel, through(keys.map(([at, pose]) => [at, pose[channel]] as const))] as const)
+  return t => {
+    const out = { ...STAND }
+    for (const [channel, value] of curves) out[channel] = value(t)
+    return out
+  }
+}
+/** How much of its trick she shows, `t` of the way (0..1) through it. An act has all of her sooner, because it begins with the wind-up, and lets go of her sooner, because she has further to go back. */
+export function showing({ act }: Style, t: number): number {
+  return act ? smooth(0, 0.09, t) * (1 - smooth(0.6, 1, t)) : smooth(0, 0.2, t) * (1 - smooth(0.68, 1, t))
+}
 
 const TWIRLING: Style = {
   // Arms over her head, one foot at the knee.
@@ -392,6 +407,24 @@ const SUPERSTAR: Style = {
     R: { footX: 0.1, footY: 0.06, footZ: 0.22, footPitch: 48, knee: 4, swing: 172, out: 8, elbow: 6, fist: 100, shrug: 16 },
   }),
 }
+
+/** Bent forward with her heels drawn up behind her and her arms low, before her back snaps open. */
+const DRAWN_UP = pose({
+  hipY: 0.02, hipPitch: 26, hipYaw: 8, hipRoll: -4, spinePitch: 26, spineYaw: 8, spineRoll: 6, headPitch: -20, headYaw: 6,
+  L: { footX: 0.04, footY: 0.36, footZ: 0.46, footPitch: 66, knee: 2, swing: 44, out: 20, elbow: 46, fist: 30 },
+  R: { footX: 0.16, footY: 0.39, footZ: 0.48, footPitch: 68, knee: 4, swing: 20, out: 26, elbow: 40, fist: 40 },
+})
+/** A method: back arched, both skates kicked up to one side behind her and held there by the heel, the other arm far out on the other side. From behind she is one long bow. The arm and the skates are solved like those of the grabs on the board. */
+const TWEAKED = pose({
+  hipY: 0.04, hipPitch: -2, hipYaw: -24, hipRoll: 21, spinePitch: -30, spineYaw: -5, spineRoll: -15, headPitch: -6, headYaw: 34,
+  L: { footX: -0.328, footY: 1.01, footZ: 0.361, footPitch: 92, knee: -23, swing: 16, out: 166, elbow: 6, fist: 6, wrist: -14, shrug: 16 },
+  R: { footX: 0.487, footY: 1.034, footZ: 0.383, footPitch: 92, footYaw: 8, knee: 8, swing: -38, out: 43, twist: 1, elbow: 23, fist: 62 },
+})
+/** The same hold, with her hips turned further under her and the free arm swept back overhead. */
+const TWEAKED_FAR = pose({
+  hipPitch: -10, hipYaw: -36, hipRoll: 19, headPitch: -12, headYaw: 20,
+  L: { footX: -0.319, footY: 0.998, footZ: 0.395, knee: -30, swing: -14, out: 172, wrist: -26 }, R: { footX: 0.465, footY: 1.013, footZ: 0.425, knee: 2 },
+}, TWEAKED)
 
 /** Each list comes round before anything in it repeats, but tricks wait until there is room for them. Those for a slide stay as low as the slide itself, because of the signs. Those for the wall have it to her right, and those for the rail look down it to her left. */
 export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
@@ -415,12 +448,7 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
       hipY: 0.043, hipZ: -0.024, hipPitch: 0, spinePitch: 43, headPitch: 6,
       both: { footX: 0.086, footY: 0.585, footZ: -0.094, footPitch: 19, footYaw: 1, knee: 2, swing: 59, out: 55, elbow: 75, twist: 53, shrug: 5, palm: 19, wrist: 36, fist: 50 },
     }) },
-    // Heels kicked up behind, back arched, one hand on the skates, the other high.
-    { name: 'method', pose: pose({
-      hipY: 0.03, hipPitch: -20, hipYaw: -14, spinePitch: -20, spineRoll: 10, headPitch: -8, headYaw: -14,
-      L: { footX: 0.14, footY: 0.56, footZ: 0.36, footPitch: 74, knee: 10, swing: 30, out: 146, elbow: 10, fist: 6, shrug: 14 },
-      R: { footX: 0.12, footY: 0.52, footZ: 0.32, footPitch: 66, knee: 12, swing: -58, out: 24, elbow: 22, fist: 66 },
-    }) },
+    { name: 'method', pose: TWEAKED, act: acted([0.09, DRAWN_UP], [0.3, TWEAKED], [0.6, TWEAKED_FAR]) },
     { name: 'webster', trick: 'webster', pose: SPLIT },
     SUPERSTAR,
     // Ankles crossed, arms straight out.
@@ -1137,7 +1165,7 @@ export const ULTIMATES: readonly Style[] = [
 ]
 /** Those that need neither a turn nor a hop, for jumps that end too soon for one. */
 export function quick(styles: readonly Style[]): readonly Style[] {
-  return styles.filter(({ trick }) => !trick).map(({ name, pose }) => ({ name, pose }))
+  return styles.filter(({ trick }) => !trick).map(({ name, pose, act }) => ({ name, pose, act }))
 }
 
 /** When she turns in the flips that start with a wind-up: as shares of the trick, and how far she first leans the other way, as a share of the turn. */
