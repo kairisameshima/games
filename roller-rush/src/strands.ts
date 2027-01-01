@@ -134,8 +134,10 @@ export type Deck = { position: T.Vector3; quaternion: T.Quaternion }
 const THIGHS: readonly Obstacle[] = SIDES.map(side => ({
   joint: `thigh${side}`, offset: new T.Vector3(0.006 * sideSign(side), -0.01, -0.018), to: new T.Vector3(0.004 * sideSign(side), -0.25, -0.012), radius: 0.108, slim: 0.08,
 }))
-/** How thick her thigh is with the shorts, in metres from its bone. */
-const THIGH = 0.098
+/** How thick her thigh is with the shorts, in metres from its bone, and how far beyond that cloth bends over its side. */
+const THIGH = 0.098, EDGE = 0.02
+/** Share of the way from its own direction to that of the thigh that a raised thigh takes the corner of a skirt along. */
+const TAKEN = 0.6
 /** Overlap at the kneecap. A returning shin can meet the hem from the
  * opposite direction to its thigh, even with the foot planted. */
 const LEGS: readonly Obstacle[] = SIDES.flatMap(side => {
@@ -264,6 +266,8 @@ export class Strands {
   private readonly pull = new T.Vector3(0, -1, 0)
   private readonly fallen = new T.Quaternion()
   private readonly leaning = new T.Vector3()
+  /** How a raised thigh turns the panel at hand forward. */
+  private readonly taken = new T.Quaternion()
   /** How much of the cloth lies on both thighs, 0 to 1. */
   private spent = 0
   private readonly supports = SIDES.map(side => ({
@@ -557,36 +561,48 @@ export class Strands {
     const slope = Math.max(0.3, (spot.dot(normal) + CHEST_ROOM) / Math.max(0.14, spot.dot(up)))
     normal.addScaledVector(up, -slope).normalize()
     wall.constant = -normal.dot(root)
-    this.liftWaist(root, normal)
+    // In her lap the thigh comes up to the belt. At the corner of her hip it hardly does.
+    this.liftWaist(root, normal, 1 - 0.9 * T.MathUtils.smoothstep(Math.abs(covers.x), 0.5, 0.85))
     // Sample each panel halfway out from the belt, where a rolled-up fold meets the sleeve.
     spot.copy(covers).multiplyScalar(0.23).setY(0.15)
-    let lift = 0, press = 0, innermost = -Math.PI
+    let lift = 0, press = 0, innermost = -Math.PI, run = Infinity
+    const taken = this.taken.identity()
     for (const { sign, thigh, angle, elbow, pressure } of this.supports) {
       const near = T.MathUtils.clamp(0.5 + covers.x * sign * 1.2, 0, 1)
       // However she flies, the cloth over a hanging thigh falls no further in than the thigh itself.
       const along = Math.atan2(thigh.dot(covers) * Math.max(Math.sin(angle), 0.25), Math.cos(angle))
       innermost = Math.max(innermost, T.MathUtils.lerp(-Math.PI, along, T.MathUtils.smoothstep(near, 0.2, 0.45) * (1 - T.MathUtils.smoothstep(angle, 0.5, 1))))
-      lift += angle * near * T.MathUtils.smoothstep(thigh.dot(covers), 0.6, 0.97)
+      // On the inside a panel lies along the thigh. On the outside it crosses it, and falls where the thigh ends below it.
+      const ahead = thigh.dot(covers), beside = sign * (thigh.x * covers.z - thigh.z * covers.x), outer = beside > 0 ? 1 : 0
+      const onto = angle * near * T.MathUtils.smoothstep(ahead, outer ? 0.25 : 0.6, outer ? 0.7 : 0.97)
+      lift += onto
+      if (outer && onto > 0.05) {
+        run = Math.min(run, Math.max(0, THIGH + EDGE - (beside * panel.out - 0.08 * Math.abs(thigh.z))) / Math.max(beside, 0.05))
+        // It also takes the corner of the skirt forward with it.
+        taken.setFromUnitVectors(covers, this.way.copy(thigh).normalize().lerp(covers, 1 - TAKEN * T.MathUtils.smoothstep(onto, 0.2, 1.2)).normalize())
+      }
       const contact = 1 - T.MathUtils.smoothstep(spot.distanceToSquared(elbow), 0.07 ** 2, 0.2 ** 2)
       press = Math.max(press, pressure * contact)
     }
     // Two raised knees lift one panel together; composing their rotations twists it inside out.
     const raised = Math.min(lift, panel.lift)
     press *= T.MathUtils.smoothstep(raised, 0, 0.7)
-    this.drop(strand, panel, raised, press, innermost)
+    this.drop(strand, panel, raised, press, innermost, run)
     turn.multiply(rotation.setFromAxisAngle(axis, T.MathUtils.lerp(raised, -0.55, press)))
     strand.carried = Math.min(lift, 1) * (1 - press)
     strand.out.copy(covers).applyQuaternion(turn)
   }
 
   /** The way every segment of a panel wants to hang: on her hips as far as they stand out, straight down from there, and over a raised thigh. */
-  private drop({ turn, turns, segments }: Strand, { side, axis, flare, out, height, reach }: Panel, raised: number, press: number, innermost: number): void {
+  private drop({ turn, turns, segments }: Strand, { side, axis, flare, out, height, reach }: Panel, raised: number, press: number, innermost: number, run: number): void {
     const { leaning, fallen, rotation } = this, inward = leaning.dot(side), along = -leaning.dot(axis), keep = 1 - SPENT * this.spent, rounder = ROUNDS_OUT * Math.max(this.spent, T.MathUtils.smoothstep(-inward, 0.15, 0.6))
-    let away = out, y = height
+    let away = out, y = height, gone = 0
     for (const [i, link] of turns.entries()) {
       const length = segments[i].length()
       // A panel that no thigh lifts may fall inward. One that is lifted only a little comes back out first.
-      let angle = flare[i] * keep + Math.max(inward, T.MathUtils.lerp(Math.min(inward, 0), raised, T.MathUtils.smoothstep(raised, 0, 0.3)))
+      const held = raised * (1 - T.MathUtils.smoothstep(gone + length / 2, run - 0.02, run + 0.03))
+      let angle = flare[i] * keep + Math.max(inward, T.MathUtils.lerp(Math.min(inward, 0), held, T.MathUtils.smoothstep(held, 0, 0.3)))
+      gone += length
       if (i) angle = Math.max(angle, innermost)
       const meets = (share: number): boolean => {
         const depth = T.MathUtils.clamp((height - y + length * share * Math.cos(angle)) / REACH_STEP, 0, REACH_STEPS - 1.001), row = Math.floor(depth)
@@ -595,13 +611,13 @@ export class Strands {
       while (angle < 1.5 && (meets(0.5) || meets(1))) angle += 0.04
       away += length * Math.sin(angle)
       y -= length * Math.cos(angle)
-      link.copy(turn).multiply(fallen.setFromAxisAngle(side, along * SWAYS[Math.min(i, SWAYS.length - 1)]))
+      link.copy(turn).multiply(this.taken).multiply(fallen.setFromAxisAngle(side, along * SWAYS[Math.min(i, SWAYS.length - 1)]))
       link.multiply(rotation.setFromAxisAngle(axis, T.MathUtils.lerp(angle - flare[i], -0.55, press)))
     }
   }
 
   /** Lift the first free row over the thigh. Nearest-point contact can push it underneath when the knee rises past the belt. */
-  private liftWaist(node: T.Vector3, normal: T.Vector3): void {
+  private liftWaist(node: T.Vector3, normal: T.Vector3, share: number): void {
     const { direction: axis, hang: crest, way, up } = this
     const slide = this.spot.copy(up).addScaledVector(normal, -up.dot(normal)).normalize()
     let lift = 0
@@ -623,7 +639,7 @@ export class Strands {
       const travel = rise / Math.max(0.35, slide.dot(crest))
       lift = Math.max(lift, contact * Math.min(WAIST_RISE, travel))
     }
-    node.addScaledVector(slide, lift)
+    node.addScaledVector(slide, lift * share)
   }
 
   /** Neighbour tension and thigh contact can both push a free pleat back through the shirt. */
