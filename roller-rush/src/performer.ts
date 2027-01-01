@@ -5,7 +5,7 @@ import { Body } from './motion.ts'
 import { Chain } from './chain.ts'
 import {
   acting, APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRABS, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_POP, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_SLIDE_FAR, BOARD_STANCE, BOARD_STYLES, BOARD_THROW, BOARD_ULTIMATES, BOARD_WIND_UP,
-  balancing, boardFlipShape, boardGrabShape, boardPush, boardPushTime, pushing, CARVE_RIGHT, CHANNELS, DUCK, DUCK_FAR, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, showing, slideInto, smooth, STAND, stride, strideTime, STYLES, THROW, TRICK_NAMES, TRICKS, trickShape, trickTurn, TWIRL, quick, ULTIMATES, waver, WIND_UP,
+  balancing, boardFlipShape, boardGrabShape, boardPush, boardPushTime, pushing, CARVE_RIGHT, CHANNELS, DUCK, DUCK_FAR, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, SAILING, showing, slideInto, smooth, STAND, stride, strideTime, STYLES, THROW, TRICK_NAMES, TRICKS, trickShape, trickTurn, TWIRL, quick, ULTIMATES, waver, WIND_UP,
   type Channel, type Grab, type Hold, type Pose, type Style, type Trick,
 } from './moves.ts'
 import type { Outfit } from './outfits.ts'
@@ -193,6 +193,8 @@ export class Performer {
   private railTime = 0
   /** Seconds since she began to crouch. */
   private ducked = 0
+  /** Seconds since the turn of her double jump was over. */
+  private sailed = 0
   /** She rides the rail with her back to where it leads. */
   private backward = false
   private facing = Math.PI
@@ -633,6 +635,7 @@ export class Performer {
     this.over = clamp(this.over + (this.upended(run) ? dt : -dt) / UPEND_TIME)
     if (run.grounded) this.spent = false
     else if (run.spin > 0) this.spent = true
+    this.sailed = run.spin > 0 || run.grounded ? 0 : this.sailed + dt
     this.wasGrounded = run.grounded
     this.wasSpinning = run.spin > 0
 
@@ -708,7 +711,7 @@ export class Performer {
   private onFoot(run: Run, state: State, pace: number, time: number): Pose {
     const { runner } = this
     if (state === 'trick') return trickShape(this.trick, 1 - run.spin)
-    if (state === 'air') return runner.air(run, this.remaining(run), time)
+    if (state === 'air') return runner.air(run, this.remaining(run), time, this.spent ? this.sailing(this.remaining(run)) : 1)
     if (state === 'grind') return runner.balance(pace, time)
     if (state === 'ride') return runner.round(pace, run.riding?.side ?? 0, time)
     return runner.ground(run, pace, this.sunk, time)
@@ -756,9 +759,16 @@ export class Performer {
     return run.crouch > 0 ? slideInto(out, BOARD_SLIDE, BOARD_SLIDE_FAR, run.crouch, this.ducked) : out
   }
 
+  /** How far she is in the shape that she takes on the way down from a double jump, `left` seconds before she lands. It comes and goes without a stop. */
+  private sailing(left: number): number {
+    return Math.sin(Math.PI * clamp(this.sailed / Math.max(this.sailed + left, 0.01)))
+  }
+
   private boardAir(run: Run): Pose {
-    const up = mix(mix(BOARD_POP, BOARD_APEX[this.jump % BOARD_APEX.length], smooth(0.06, 0.2, run.airborne)), BOARD_THROW, this.soaring(run))
-    return mix(up, BOARD_EXTEND, smooth(0.24, 0.05, this.remaining(run)))
+    const left = this.remaining(run), apex = BOARD_APEX[this.jump % BOARD_APEX.length]
+    if (this.spent) return mix(mix(BOARD_EXTEND, apex, this.sailing(left)), BOARD_THROW, this.soaring(run))
+    const up = mix(mix(BOARD_POP, apex, smooth(0.06, 0.2, run.airborne)), BOARD_THROW, this.soaring(run))
+    return mix(up, BOARD_EXTEND, smooth(0.24, 0.05, left))
   }
 
   private boardIdle(time: number): Pose {
@@ -798,10 +808,10 @@ export class Performer {
 
   private air(run: Run, time: number): Pose {
     const shape = APEX[this.jump % APEX.length]
-    const apex = mix(this.jump % 2 ? shape : mirror(shape), REACH, this.spent ? 0.7 : 0)
-    const sinking = this.remaining(run)
+    const sinking = this.remaining(run), sails = SAILING[this.jump % SAILING.length]
+    const apex = this.spent ? mix(REACH, this.jump % 2 ? sails : mirror(sails), this.sailing(sinking)) : this.jump % 2 ? shape : mirror(shape)
     const opened = smooth(0.03, 0.2, run.airborne)
-    const reaching = smooth(0.3, 0.08, sinking)
+    const reaching = this.spent ? smooth(0.16, 0.05, sinking) : smooth(0.3, 0.08, sinking)
     const crouched = run.crouch > 0 ? smooth(0, 1, run.crouch) : 0
     const out = mix(mix(LAUNCH, apex, opened), REACH, reaching)
     // Hanging in the air, the knees keep rising and the skates drift until it is time to reach for the ground.

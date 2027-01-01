@@ -205,6 +205,25 @@ export const APEX: readonly Pose[] = [
   }),
 ]
 
+/** Ways to sail down after the turn of a double jump, one per jump: both arms up like wings, leaning out over one side, or low and wide like a cat. She is always on her way into one of them or out of it. */
+export const SAILING: readonly Pose[] = [
+  pose({
+    hipY: 0.01, hipPitch: 20, hipYaw: 6, spinePitch: 2, headPitch: 14,
+    L: { footX: 0.1, footY: 0.2, footZ: -0.1, footPitch: 12, knee: 6, swing: 4, out: 138, elbow: 16, fist: 4, wrist: -24, shrug: 14 },
+    R: { footX: 0.12, footY: 0.42, footZ: 0.3, footPitch: 52, knee: 8, swing: -6, out: 132, elbow: 20, fist: 4, wrist: -24, shrug: 14 },
+  }),
+  pose({
+    hipY: 0.01, hipPitch: 12, hipYaw: -16, hipRoll: -14, spinePitch: 8, spineYaw: 22, spineRoll: -16, headPitch: 10, headRoll: 12,
+    L: { footX: 0.16, footY: 0.34, footZ: 0.1, footPitch: 30, knee: 14, swing: -10, out: 56, elbow: 16, fist: 6, wrist: -18 },
+    R: { footX: 0.26, footY: 0.16, footZ: -0.06, footPitch: 6, footYaw: 16, knee: 16, swing: 14, out: 126, elbow: 12, fist: 6, wrist: -18, shrug: 12 },
+  }),
+  pose({
+    hipY: 0.03, hipPitch: 34, spinePitch: 20, headPitch: -12,
+    L: { footX: 0.3, footY: 0.36, footZ: 0.06, footPitch: 26, footYaw: 24, knee: 36, swing: 22, out: 88, elbow: 26, fist: 4, wrist: -24 },
+    R: { footX: 0.3, footY: 0.32, footZ: -0.04, footPitch: 20, footYaw: 24, knee: 36, swing: 10, out: 96, elbow: 22, fist: 4, wrist: -24 },
+  }),
+]
+
 export const REACH = pose({
   hipY: -0.1, hipPitch: 14, hipYaw: -6, hipRoll: 3, spinePitch: 13, spineYaw: 10, spineRoll: -4, headPitch: 4,
   L: { footX: 0.12, footY: 0.0, footZ: -0.19, footPitch: -6, footYaw: 5, knee: 8, swing: 12, out: 70, elbow: 34, fist: 18, wrist: -16, shrug: 6 },

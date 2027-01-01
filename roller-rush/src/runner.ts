@@ -372,7 +372,8 @@ export class Runner {
     return SLIDES[this.slides % SLIDES.length]
   }
 
-  air(run: Run, left: number, time: number): Pose {
+  /** In the air. `held` is how much of her leap she shows, which comes and goes after the turn of a double jump. */
+  air(run: Run, left: number, time: number, held = 1): Pose {
     const { vaulted, side } = this
     let out: Pose
     if (vaulted) {
@@ -381,7 +382,7 @@ export class Runner {
       out = vaultShape(vault, before, behind, side)
       if (t > 0) out = mix(out, side > 0 ? pose : mirror(pose), smooth(0, 0.28, t) * (1 - smooth(0.7, 1, t)))
     } else {
-      const leap = LEAPS[this.leaps % LEAPS.length](run.airborne), opened = smooth(0.06, 0.24, run.airborne), meets = smooth(0.28, 0.07, left)
+      const leap = LEAPS[this.leaps % LEAPS.length](run.airborne), opened = smooth(0.06, 0.24, run.airborne), meets = Math.max(1 - held, smooth(0.28, 0.07, left))
       out = mix(mix(SPRING, leap, opened), MEETING, meets)
       if (side < 0) out = mirror(out)
       waver(out, time, 0.6 * opened * (1 - meets))
