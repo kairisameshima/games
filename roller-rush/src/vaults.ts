@@ -30,17 +30,17 @@ export const VAULTS: readonly Vault[] = [
     finish: { name: 'speed vault 360', turn: 'twist', pose: SPIRE },
     reach: pose({
       hipY: 0, hipPitch: 26, hipYaw: -8, hipRoll: 16, spinePitch: 14, spineRoll: 12, spineYaw: -12, headPitch: -22, headRoll: -14,
-      L: { footX: -0.02, footY: 0.32, footZ: 0.42, footPitch: 60, knee: 6, swing: 84, out: 22, elbow: 16, wrist: 34, fist: 4 },
+      L: { footX: -0.02, footY: 0.32, footZ: 0.42, footPitch: 60, footYaw: -30, footRoll: 10, knee: 6, swing: 84, out: 22, elbow: 16, wrist: 34, fist: 4 },
       R: { footX: 0.32, footY: 0.42, footZ: -0.1, footPitch: 20, knee: 10, swing: 26, out: 70, elbow: 40, fist: 12, wrist: -12 },
     }),
     over: pose({
       hipX: 0.1, hipY: 0.03, hipPitch: 12, hipYaw: -12, hipRoll: 58, spinePitch: 4, spineRoll: 14, spineYaw: -8, headPitch: -10, headRoll: -44,
-      L: { footX: -0.56, footY: 0.76, footZ: 0.24, footPitch: 40, footRoll: -30, knee: -20, swing: 4, out: 12, elbow: 10, wrist: 50, fist: 0, shrug: 10 },
-      R: { footX: 0.8, footY: 0.98, footZ: -0.16, footPitch: 24, footRoll: 30, knee: 20, swing: 14, out: 116, elbow: 18, fist: 8, wrist: -14, shrug: 8 },
+      L: { footX: -0.674, footY: 0.871, footZ: 0.17, footPitch: -10, footYaw: -30, footRoll: 36, knee: -21, swing: 4, out: 12, elbow: 10, wrist: 50, fist: 0, shrug: 10 },
+      R: { footX: 0.864, footY: 1.08, footZ: -0.242, footPitch: -6, footYaw: -12, footRoll: -44, knee: 20, swing: 14, out: 116, elbow: 18, fist: 8, wrist: -14, shrug: 8 },
     }),
     leave: pose({
       hipX: 0.04, hipY: 0.02, hipPitch: 6, hipRoll: 20, spinePitch: 6, spineRoll: 6, headPitch: -8, headRoll: -16,
-      L: { footX: -0.02, footY: 0.34, footZ: 0.26, footPitch: 44, knee: 0, swing: -40, out: 34, elbow: 20, wrist: 20, fist: 6 },
+      L: { footX: -0.02, footY: 0.34, footZ: 0.26, footPitch: 54, footYaw: -30, knee: 0, swing: -40, out: 34, elbow: 20, wrist: 20, fist: 6 },
       R: { footX: 0.26, footY: 0.3, footZ: -0.4, footPitch: 0, knee: 8, swing: 30, out: 84, elbow: 34, fist: 10, wrist: -12 },
     }),
   },
@@ -58,7 +58,7 @@ export const VAULTS: readonly Vault[] = [
     }),
     leave: pose({
       hipY: 0.03, hipPitch: 26, spinePitch: 20, headPitch: -30,
-      both: { footX: 0.1, footY: 0.5, footZ: -0.24, footPitch: 8, knee: 12, swing: -34, out: 30, elbow: 16, wrist: 30, fist: 6 },
+      both: { footX: 0.1, footY: 0.5, footZ: -0.24, footPitch: 16, knee: 12, swing: -34, out: 30, elbow: 16, wrist: 30, fist: 6 },
     }),
   },
   {
@@ -72,8 +72,8 @@ export const VAULTS: readonly Vault[] = [
     }),
     over: pose({
       hipY: 0.0, hipPitch: -54, hipYaw: 20, spinePitch: 6, headPitch: 38,
-      L: { footX: 0.09, footY: 0.93, footZ: -0.62, footPitch: -24, knee: 0, swing: -34, out: 16, elbow: 4, wrist: 60, fist: 0, shrug: 12 },
-      R: { footX: 0.62, footY: 0.8, footZ: -0.3, footPitch: 4, footYaw: 50, knee: 64, swing: -34, out: 16, elbow: 4, wrist: 60, fist: 0, shrug: 12 },
+      L: { footX: 0.05, footY: 0.944, footZ: -0.605, footPitch: -14, footYaw: 3, footRoll: 25, knee: -2, swing: -34, out: 16, elbow: 4, wrist: 60, fist: 0, shrug: 12 },
+      R: { footX: 0.621, footY: 0.819, footZ: -0.287, footPitch: -4, footYaw: 62, footRoll: -22, knee: 64, swing: -34, out: 16, elbow: 4, wrist: 60, fist: 0, shrug: 12 },
     }),
     leave: pose({
       hipY: 0.03, hipPitch: 4, hipYaw: 20, spinePitch: 8, headPitch: -8,
@@ -111,8 +111,8 @@ export const VAULTS: readonly Vault[] = [
     }),
     over: pose({
       hipX: 0.12, hipY: 0.02, hipPitch: -36, hipYaw: 34, hipRoll: 24, spinePitch: 10, spineRoll: 12, headPitch: 22, headYaw: -20, headRoll: -10,
-      L: { footX: -0.24, footY: 0.92, footZ: -0.62, footPitch: 0, knee: 0, swing: -18, out: 14, elbow: 6, wrist: 56, fist: 0, shrug: 12 },
-      R: { footX: 0.44, footY: 1.08, footZ: -0.58, footPitch: -6, footYaw: 20, knee: 8, swing: 46, out: 96, elbow: 16, fist: 6, wrist: -14, shrug: 8 },
+      L: { footX: -0.267, footY: 0.931, footZ: -0.632, footPitch: -13, footYaw: -9, footRoll: 30, knee: 2, swing: -18, out: 14, elbow: 6, wrist: 56, fist: 0, shrug: 12 },
+      R: { footX: 0.489, footY: 1.104, footZ: -0.595, footPitch: -25, footYaw: 20, footRoll: -46, knee: 7, swing: 46, out: 96, elbow: 16, fist: 6, wrist: -14, shrug: 8 },
     }),
     leave: pose({
       hipX: 0.03, hipY: 0.02, hipPitch: 0, hipYaw: 12, hipRoll: 8, spinePitch: 8, headPitch: -8,
@@ -135,8 +135,8 @@ export const VAULTS: readonly Vault[] = [
     }),
     leave: pose({
       hipY: 0.03, hipPitch: 8, spinePitch: 8, spineYaw: 16, headPitch: -10, headYaw: 20,
-      L: { footX: 0.1, footY: 0.42, footZ: 0.16, footPitch: 40, knee: 14, swing: -10, out: 70, elbow: 24, fist: 6, wrist: -12 },
-      R: { footX: 0.1, footY: 0.4, footZ: -0.22, footPitch: 10, knee: 12, swing: 10, out: 70, elbow: 24, fist: 6, wrist: -12 },
+      L: { footX: 0.1, footY: 0.42, footZ: 0.16, footPitch: 56, knee: 14, swing: -10, out: 70, elbow: 24, fist: 6, wrist: -12 },
+      R: { footX: 0.1, footY: 0.4, footZ: -0.22, footPitch: 34, knee: 12, swing: 10, out: 70, elbow: 24, fist: 6, wrist: -12 },
     }),
   },
   {
@@ -165,11 +165,11 @@ export const VAULTS: readonly Vault[] = [
     finish: { name: 'leapfrog flip', turn: 'front', pose: TUCK },
     reach: pose({
       hipY: 0.05, hipPitch: 44, spinePitch: 16, headPitch: -44,
-      both: { footX: 0.3, footY: 0.42, footZ: 0.42, footPitch: 60, footYaw: 20, knee: 24, swing: 104, out: 4, elbow: 14, wrist: 30, fist: 4, shrug: 6 },
+      both: { footX: 0.3, footY: 0.42, footZ: 0.42, footPitch: 62, footYaw: 42, knee: 24, swing: 104, out: 4, elbow: 14, wrist: 30, fist: 4, shrug: 6 },
     }),
     over: pose({
       hipY: 0.06, hipPitch: 46, spinePitch: 26, headPitch: -50,
-      both: { footX: 0.7, footY: 0.8, footZ: 0.0, footPitch: 20, footYaw: 40, knee: 40, swing: 66, out: 0, elbow: 14, wrist: 60, fist: 0, shrug: 10 },
+      both: { footX: 0.705, footY: 0.837, footZ: -0.01, footPitch: 6, footYaw: 46, footRoll: -15, knee: 38, swing: 66, out: 0, elbow: 14, wrist: 60, fist: 0, shrug: 10 },
     }),
     leave: pose({
       hipY: 0.03, hipPitch: 12, spinePitch: 6, headPitch: -16,

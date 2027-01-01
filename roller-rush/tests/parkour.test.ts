@@ -16,8 +16,12 @@ import { Run } from '../src/run.ts'
 import { ABOVE_HOLD, halfway, Runner } from '../src/runner.ts'
 import { DECK_HEIGHT } from '../src/skateboard.ts'
 import { cadence, contact, sprint, trail } from '../src/sprint.ts'
-import { fitting, HIGHEST, VAULTS } from '../src/vaults.ts'
-import { skeleton } from './skeleton.ts'
+import { MARVELS, STUNTS } from '../src/stunts.ts'
+import { fitting, HIGHEST, VAULTS, vaultShape } from '../src/vaults.ts'
+import { ankle, skeleton } from './skeleton.ts'
+
+/** Folded down over a foot on the ground, which bends that ankle as far as it goes. */
+const CROUCHED = ['leg sweep']
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 
@@ -218,6 +222,23 @@ test('between two figures in the air she comes down once, on her feet or on her 
         assert.ok(upright > 0.85, `${when}: she lies in the air when she should come down`)
         assert.equal(touches, 1, when)
       }
+    }
+  }
+})
+
+test('in a kick and over a thing the foot goes on in line with the leg, no further turned than an ankle can', () => {
+  const body = new Body(skeleton(), true), at = [0.15, 0.3, 0.45, 0.6, 0.7]
+  const shapes = [
+    ...[...Object.values(STUNTS).flat(), ...MARVELS].filter(({ name }) => !CROUCHED.includes(name)).map(({ name, pose, act }) => [name, at.map(t => act?.(t) ?? pose)] as const),
+    ...VAULTS.map(vault => [vault.name, [...at, 0.9].map(t => vaultShape(vault, Math.min(1, 2 * t), Math.max(0, 2 * t - 1), 1))] as const),
+  ]
+  for (const [name, poses] of shapes) for (const pose of poses) {
+    body.solve(pose, 0, 0)
+    for (const side of SIDES) {
+      const { up, over, twist } = ankle(body.rig, side), is = `${name}: foot ${side} is ${up.toFixed()}° up, ${over.toFixed()}° over and ${twist.toFixed()}° around`
+      assert.ok(up < 54 && up > -74, is)
+      assert.ok(over < 37 && over > -37, is)
+      assert.ok(Math.abs(twist) < 60, is)
     }
   }
 })
