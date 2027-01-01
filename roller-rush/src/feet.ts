@@ -1,4 +1,4 @@
-import { pose, type Pose } from './moves.ts'
+import { aside, mix, pose, smooth, type Pose } from './moves.ts'
 import { sprint } from './sprint.ts'
 
 // Poses in sneakers. The right foot is the one that pushed off and lands first, and the mirrored ones do the same with the left.
@@ -24,37 +24,37 @@ export const SPRING = pose({
   R: { footX: 0.08, footY: 0.44, footZ: -0.3, footPitch: 14, knee: 4, swing: 24, out: 30, elbow: 84, fist: 24, shrug: 4 },
 })
 
-/** One that stays as it is. */
-function held(values: Parameters<typeof pose>[0]): (time: number) => Pose {
-  const still = pose(values)
-  return () => still
+/** One that she is still opening further while she flies. */
+function opening(from: Pose, more: Parameters<typeof pose>[0]): (time: number) => Pose {
+  const open = pose(more, from)
+  return time => mix(from, open, smooth(0.05, 0.5, time))
 }
 
 /** Ways to be in the air, one per leap, by the seconds since it began. */
 export const LEAPS: readonly ((time: number) => Pose)[] = [
-  // A long stride through the air, one leg far ahead and the other far behind.
-  held({
+  // A long stride through the air, one leg far ahead and the other far behind, turned a little aside so that both are seen.
+  opening(aside(pose({
     hipY: 0.03, hipPitch: 10, hipYaw: 10, spinePitch: 2, spineYaw: -20, headPitch: -12, headYaw: 6,
     L: { footX: 0.1, footY: 0.42, footZ: 0.62, footPitch: 74, knee: 6, swing: 84, out: 30, elbow: 38, fist: 10, wrist: -12, shrug: 6 },
     R: { footX: 0.09, footY: 0.44, footZ: -0.56, footPitch: 4, knee: 4, swing: -52, out: 44, elbow: 28, fist: 10, wrist: -10 },
-  }),
+  }), 38), { spinePitch: -6, L: { footY: 0.52, swing: 100 }, R: { footY: 0.52, swing: -64, out: 52 } }),
   // She just runs on through the air.
   time => {
     const out = sprint(0.32 + 1.7 * time, 11, 1)
     return { ...out, hipPitch: out.hipPitch - 8, spinePitch: out.spinePitch - 4, headPitch: out.headPitch + 6, footYL: out.footYL + 0.03, footYR: out.footYR + 0.03, outL: out.outL + 16, outR: out.outR + 16 }
   },
   // Knees up to her chest like a cat, arms ahead for the landing.
-  held({
+  opening(pose({
     hipY: 0.05, hipPitch: 26, spinePitch: 20, headPitch: -28,
     L: { footX: 0.12, footY: 0.56, footZ: 0.0, footPitch: 18, knee: 14, swing: 62, out: 34, elbow: 34, fist: 8, wrist: -16 },
     R: { footX: 0.12, footY: 0.5, footZ: -0.14, footPitch: 10, knee: 14, swing: 50, out: 44, elbow: 30, fist: 8, wrist: -16 },
-  }),
+  }), { spinePitch: 26, both: { footY: 0.6 }, L: { swing: 74 }, R: { swing: 64 } }),
   // Over a hurdle: one leg straight ahead, the other folded out to the side.
-  held({
+  opening(pose({
     hipY: 0.03, hipPitch: 26, hipYaw: 6, spinePitch: 18, spineYaw: -16, headPitch: -28,
     L: { footX: 0.4, footY: 0.52, footZ: 0.3, footPitch: 60, footYaw: 66, knee: 66, swing: 92, out: 12, elbow: 20, fist: 8 },
     R: { footX: 0.09, footY: 0.6, footZ: -0.68, footPitch: -12, knee: 0, swing: -46, out: 38, elbow: 46, fist: 12 },
-  }),
+  }), { spineYaw: -24, L: { swing: 104 }, R: { footY: 0.68, swing: -58, out: 48 } }),
 ]
 
 /** Ready to meet the ground with the right foot. */

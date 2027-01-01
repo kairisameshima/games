@@ -656,7 +656,7 @@ export class Performer {
     const boarding = this.ride === 'board', resting = boarding ? this.boardIdle(time) : running ? this.runner.standing(time) : this.idle(time)
     this.felt += dt
     const idling = this.mood ? reaction(this.mood, this.felt, resting, boarding) : resting
-    const grounding = boarding ? this.boardGround(run, drive) : running ? this.runner.ground(run, pace, this.sunk, time) : this.ground(run, drive)
+    const grounding = boarding ? this.boardGround(run, drive, time) : running ? this.runner.ground(run, pace, this.sunk, time) : this.ground(run, drive)
     const target = ready || rolling < 1 ? mix(mix(idling, TWIRL, pulledIn), grounding, rolling) : running ? this.styling(this.onFoot(run, state, pace, time)) : this.shape(run, state, drive, time)
     this.blend(state, target, dt)
 
@@ -739,11 +739,11 @@ export class Performer {
 
   private boardRide(run: Run, state: State, drive: number, time: number): Pose {
     if (state === 'trick') return boardGrabShape(this.grab.pose, 1 - run.spin)
-    if (state === 'air') return this.styling(this.boardAir(run))
+    if (state === 'air') return this.styling(this.boardAir(run, time))
     if (state === 'grind') return this.styling(waver({ ...this.boardGrind.pose }, time, 0.8))
     if (run.loop) return this.styling(waver({ ...BOARD_LOOPING }, time, 0.4))
     if (state === 'ride') return this.styling(waver({ ...(run.riding!.side > 0 ? BOARD_RIDE_RIGHT : BOARD_RIDE_LEFT) }, time, 0.35))
-    const out = this.styling(this.boardGround(run, drive))
+    const out = this.styling(this.boardGround(run, drive, time))
     return state === 'duck' ? waver(out, time, 0.2) : out
   }
 
@@ -752,9 +752,11 @@ export class Performer {
     return smooth(0.12, 0.75, Math.abs(run.lean))
   }
 
-  private boardGround(run: Run, drive: number): Pose {
+  private boardGround(run: Run, drive: number, time: number): Pose {
     // The faster she goes, the lower she stays between two pushes.
     let out = mix(boardPush(this.phase, drive), BOARD_CROUCH, 0.75 * drive * (1 - Math.max(pushing(this.phase, drive), balancing(this.phase, drive))))
+    // On two wheels she has to keep finding her balance.
+    waver(out, time, balancing(this.phase, drive))
     out = mix(out, run.lean > 0 ? BOARD_CARVE_RIGHT : BOARD_CARVE_LEFT, this.turning(run))
     if (this.landing < LANDING_TIME) out = mix(out, BOARD_LAND, smooth(-0.03, 0.07, this.landing) * (1 - smooth(0.13, LANDING_TIME, this.landing)) * clamp(0.35 + this.impact * 0.75))
     out = mix(out, BOARD_WIND_UP, this.climbing(run))
@@ -766,11 +768,11 @@ export class Performer {
     return Math.sin(Math.PI * clamp(this.sailed / Math.max(this.sailed + left, 0.01)))
   }
 
-  private boardAir(run: Run): Pose {
+  private boardAir(run: Run, time: number): Pose {
     const left = this.remaining(run), apex = BOARD_APEX[this.jump % BOARD_APEX.length]
     if (this.spent) return mix(mix(BOARD_EXTEND, apex, this.sailing(left)), BOARD_THROW, this.soaring(run))
     const up = mix(mix(BOARD_POP, apex, smooth(0.06, 0.2, run.airborne)), BOARD_THROW, this.soaring(run))
-    return mix(up, BOARD_EXTEND, smooth(0.24, 0.05, left))
+    return waver(mix(up, BOARD_EXTEND, smooth(0.24, 0.05, left)), time, 0.7 * smooth(0.06, 0.2, run.airborne) * smooth(0.05, 0.24, left))
   }
 
   private boardIdle(time: number): Pose {

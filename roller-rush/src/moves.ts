@@ -530,7 +530,7 @@ const CANNONBALL = pose({
 const CANNONBALL_FROM = pose({ hipPitch: -8, spinePitch: -12, spineYaw: -24, headPitch: -6, both: { swing: 4, out: 116, elbow: 8, twist: 0, palm: 0, wrist: -10, fist: 4 } }, CANNONBALL)
 const CANNONBALL_FAR = pose({ spinePitch: 50, headPitch: 14, both: { footY: 0.64 } }, CANNONBALL)
 /** The same shape turned about her own middle by so many degrees, to her left, so that the camera behind her sees it from the side. */
-function aside(shape: Pose, degrees: number): Pose {
+export function aside(shape: Pose, degrees: number): Pose {
   const turn = degrees * Math.PI / 180, cos = Math.cos(turn), sin = Math.sin(turn), out = { ...shape, hipX: shape.hipX * cos + shape.hipZ * sin, hipZ: shape.hipZ * cos - shape.hipX * sin, hipYaw: shape.hipYaw + degrees }
   out.footXL = shape.footXL * cos - shape.footZL * sin
   out.footZL = shape.footZL * cos + shape.footXL * sin
@@ -1179,8 +1179,10 @@ const DARKSLIDE = pose({
 
 /** A way to ride a rail on the board, and what a tap adds to it, with the board as it is. In `over` ones it lies upside down. */
 type RailRide = { name: string; pose: Pose; tap: Style; over?: boolean }
-function railRide(name: string, shape: Pose, tap: Values, over?: boolean): RailRide {
-  return { name, pose: shape, tap: { name, pose: pose(tap, shape) }, over }
+/** `lead` is how she winds up for the tap, and `far` how far she has moved on in it before she goes back, both as changes to its shape. */
+function railRide(name: string, shape: Pose, tap: Values, { lead, far, over }: { lead?: Values; far?: Values; over?: boolean } = {}): RailRide {
+  const peak = pose(tap, shape)
+  return { name, pose: shape, tap: { name, pose: peak, act: lead && acted([0.08, pose(lead, peak)], [0.26, peak], [0.64, pose(far ?? {}, peak)]) }, over }
 }
 /** They take turns, one for each rail. Hands that hold something are solved like those of the grabs. */
 export const BOARD_GRINDS: readonly RailRide[] = [
@@ -1190,34 +1192,52 @@ export const BOARD_GRINDS: readonly RailRide[] = [
     L: { footZ: -0.2, knee: 78, swing: -10, out: 112, elbow: 8, shrug: 8 }, R: { footZ: 0.2, knee: 18, swing: 43, out: 33, twist: 1, elbow: 0, wrist: 10, fist: 56 },
   }),
   // Leaning back with both arms thrown high.
-  railRide('boardslide', BOARDSLIDE, { hipY: -0.3, hipZ: 0.12, hipPitch: 0, spinePitch: -16, headPitch: -6, both: { swing: 10, out: 146, elbow: 6, shrug: 12 } }),
+  railRide('boardslide', BOARDSLIDE, { hipY: -0.3, hipZ: 0.12, hipPitch: 0, spinePitch: -16, headPitch: -6, both: { swing: 10, out: 146, elbow: 6, shrug: 12 } }, {
+    lead: { hipY: -0.46, hipPitch: 20, spinePitch: 34, headPitch: -20, both: { swing: 40, out: 24, elbow: 40, shrug: 0 } }, far: { spinePitch: -22, both: { out: 156 } },
+  }),
   // Front hand on the nose that is up in the air.
   railRide('5-0', FIVE_O, {
     hipX: -0.039, hipY: -0.498, hipZ: 0.074, hipPitch: 13, hipYaw: -93, hipRoll: -2, spinePitch: 37, spineYaw: 7, spineRoll: 35, headPitch: -26,
     L: { knee: 45, swing: 46, out: 61, elbow: 29, twist: 74, shrug: 11, wrist: -6, fist: 56 }, R: { knee: -19, swing: -50, out: 118, elbow: 8, shrug: 8 },
+  }, {
+    lead: { spinePitch: 8, spineRoll: -4, L: { swing: 20, out: 96, elbow: 20, twist: 0 }, R: { swing: 10, out: 90 } }, far: { headPitch: -32, R: { swing: -58, out: 132 } },
   }),
   // Bent low over the nose, both arms swept back like wings.
   railRide('crooked grind', CROOKED, {
     hipY: -0.44, hipZ: -0.06, hipPitch: 40, spinePitch: 18, headPitch: -36, L: { swing: -58, out: 34, elbow: 4 }, R: { swing: -58, out: 34, elbow: 4 },
+  }, {
+    lead: { hipY: -0.3, hipPitch: 16, spinePitch: -4, headPitch: -10, both: { swing: 50, out: 60, elbow: 20 } }, far: { hipPitch: 48, both: { swing: -70, out: 40 } },
   }),
-  // Shoulders turned all the way back against the board.
-  railRide('tailslide', TAILSLIDE, { hipY: -0.46, spineYaw: -36, spinePitch: 10, headYaw: 30, L: { swing: 70, out: 50, elbow: 6 }, R: { swing: -50, out: 80, elbow: 6 } }),
+  // Sitting back from it as if it were nothing, both hands behind her head.
+  railRide('tailslide', TAILSLIDE, { hipY: -0.42, hipPitch: 6, spinePitch: -14, spineRoll: 12, headPitch: -4, both: { swing: 150, out: 46, elbow: 128, twist: 30, fist: 20, shrug: 8 } }, {
+    lead: { hipPitch: 24, spinePitch: 30, headPitch: -20, both: { swing: 20, out: 60, elbow: 20, twist: 0, shrug: 0 } }, far: { spinePitch: -20, spineRoll: 18, both: { out: 54 } },
+  }),
   // Back hand on the tail that is up in the air.
   railRide('nosegrind', NOSEGRIND, {
     hipX: -0.105, hipY: -0.555, hipZ: -0.054, hipPitch: 10, hipYaw: -61, hipRoll: -8, spinePitch: 24, spineYaw: 1, spineRoll: -27, headPitch: -26,
     L: { knee: 30, swing: 60, out: 110, elbow: 8 }, R: { knee: -30, swing: -10, out: 58, elbow: 17, twist: 14, shrug: 7, palm: 8, wrist: -7, fist: 56 },
+  }, {
+    lead: { spinePitch: 4, spineRoll: 8, L: { swing: -20, out: 90 }, R: { swing: -30, out: 90, twist: 0 } }, far: { headPitch: -32, L: { out: 124 } },
   }),
   // Chest out and one arm high, the other trailing.
-  railRide('smith grind', SMITH, { hipY: -0.42, hipPitch: 4, spinePitch: -14, headPitch: -4, L: { swing: 20, out: 150, elbow: 6, shrug: 12 }, R: { swing: -50, out: 60, elbow: 6 } }),
+  railRide('smith grind', SMITH, { hipY: -0.42, hipPitch: 4, spinePitch: -14, headPitch: -4, L: { swing: 20, out: 150, elbow: 6, shrug: 12 }, R: { swing: -50, out: 60, elbow: 6 } }, {
+    lead: { hipY: -0.48, hipPitch: 20, spinePitch: 32, headPitch: -18, L: { swing: 40, out: 20, elbow: 40, shrug: 0 }, R: { swing: 30, out: 40 } }, far: { spinePitch: -20, L: { out: 160 } },
+  }),
   // Front hand on the nose beside her.
   railRide('bluntslide', BLUNTSLIDE, {
     hipX: -0.121, hipY: -0.358, hipZ: 0.128, hipPitch: 1, hipYaw: -15, hipRoll: 14, spinePitch: 26, spineYaw: 5, spineRoll: 18,
     L: { knee: 6, swing: -13, out: 54, elbow: 52, twist: 1, palm: 14, wrist: -20, fist: 56 }, R: { swing: -10, out: 138, elbow: 8, shrug: 8 },
+  }, {
+    lead: { spinePitch: 2, spineRoll: -6, L: { swing: 20, out: 90, elbow: 20 }, R: { swing: 30, out: 40, elbow: 30 } }, far: { headPitch: -30, R: { out: 150 } },
   }),
   // Tall and calm, arms crossed.
-  railRide('darkslide', DARKSLIDE, { hipY: -0.17, hipPitch: 2, spinePitch: 0, headPitch: -8, both: { swing: 44, out: -6, elbow: 112, twist: 46, fist: 40 } }, true),
+  railRide('darkslide', DARKSLIDE, { hipY: -0.17, hipPitch: 2, spinePitch: 0, headPitch: -8, both: { swing: 44, out: -6, elbow: 112, twist: 46, fist: 40 } }, {
+    lead: { hipY: -0.34, spinePitch: 22, both: { swing: -10, out: 96, elbow: 14, twist: 0 } }, far: { spineYaw: 14, headYaw: 18 }, over: true,
+  }),
   // Deep, with the front hand thrown up.
-  railRide('noseslide', NOSESLIDE, { hipY: -0.46, L: { swing: 150, out: 24, elbow: 8 }, R: { swing: -30, out: 96, elbow: 6 } }),
+  railRide('noseslide', NOSESLIDE, { hipY: -0.46, L: { swing: 150, out: 24, elbow: 8 }, R: { swing: -30, out: 96, elbow: 6 } }, {
+    lead: { hipY: -0.34, spinePitch: 30, L: { swing: -40, out: 60 }, R: { swing: 40, out: 30 } }, far: { hipY: -0.5, spineRoll: -16, L: { swing: 160 } },
+  }),
 ]
 
 /** An ollie with the front leg stretched out ahead. */
