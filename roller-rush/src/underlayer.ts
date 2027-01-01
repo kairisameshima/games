@@ -176,6 +176,8 @@ function bind(source: Pattern, cloth: T.SkinnedMesh, name: string, material: T.M
 export class Underlayer {
   readonly shorts: FittedMesh
   readonly skin: T.Data3DTexture
+  /** The skin of the low cuts, as it was modelled. */
+  readonly bare: T.BufferGeometry
   private readonly bindInset: () => BoundInset
   private inset?: BoundInset
   private panel!: { geometry: T.BufferGeometry; active: Detail; original: Counts; hidden: Counts }
@@ -196,6 +198,7 @@ export class Underlayer {
 
   private constructor(source: Patterns, cloth: T.SkinnedMesh, outfit: Outfit, skin: T.Data3DTexture, inset: (skin: T.Data3DTexture) => Inset) {
     this.skin = skin
+    this.bare = source.inset.geometry
     this.detachable = !!outfit.detachable
     const bounds = source.shorts.geometry.boundingBox!
     this.shorter = SUITS[outfit.id]?.shorter ?? 0
