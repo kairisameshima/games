@@ -96,6 +96,8 @@ def build() -> Clothes:
     pockets = [*cargo_pocket(pants, 1.0, POCKET_BOTTOM), *cargo_pocket(pants, -1.0, POCKET_BOTTOM)]
     twins, twin_bones = twintails()
     warmers = leg_warmers(LEG_WARMER_TOP, LEG_WARMER_EASE)
+    # The gathered cuff lies close to the leg, so the knit under it has to lie closer.
+    parts.shell_mesh(warmers, -0.0100 * rig.smoothstep(PANTS_HEM - 0.018, PANTS_HEM - 0.008, rig.positions(warmers.data)[:, 2]))
     clothes = Clothes([top, *top_trim, *zip_pull(top), pants, *pants_trim, *pockets, *controller_pouch(pants), *heart_goggles()],
                       [warmers, *legwear(pants, socks=False), *handwear(guards=False)], twin_bones, braids=twins)
     remove_skin_under_shorts(PANTS_TOP, PANTS_HEM)

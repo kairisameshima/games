@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import bpy
+import numpy as np
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -45,14 +46,51 @@ def sewn_to(cloth: bpy.types.Object, objects: list[bpy.types.Object], rounds: in
     return objects
 
 
+def left_leg_only(obj: bpy.types.Object) -> None:
+    """Loose legs touch at rest, and whatever is wrapped around one of them must not hold on to the other."""
+    names, table = [g.name for g in obj.vertex_groups], rig.weights(obj)
+    table[:, [i for i, name in enumerate(names) if name.endswith('R')]] = 0
+    rig.assign(obj, names, table)
+
+
+def cinch(trousers: bpy.types.Object, band: bpy.types.Object, gap: float = 0.005) -> None:
+    """An elastic knee band holds loose cloth in. Folds of either leg that would come through it are pressed under it, and ease out above and below."""
+    tree, rows = parts.surface_tree(band), rig.positions(band.data)
+    low, high = rows[:, 2].min(), rows[:, 2].max()
+    middle = (rows.max(0) + rows.min(0)) / 2
+    co = rig.positions(trousers.data)
+    for i in np.nonzero((co[:, 2] > low - 0.02) & (co[:, 2] < high + 0.02))[0]:
+        side = 1.0 if co[i, 0] >= 0 else -1.0
+        centre = np.array([middle[0], middle[1], np.clip(co[i, 2], low + 0.004, high - 0.004)])
+        offset = np.array([co[i, 0] * side - centre[0], co[i, 1] - centre[1], 0])
+        radius = np.linalg.norm(offset)
+        hit = tree.ray_cast(Vector(centre), Vector(offset / radius), 0.2)[0]
+        if hit is None:
+            continue
+        beyond = max(low - co[i, 2], co[i, 2] - high, 0)
+        most = np.linalg.norm(np.array(hit) - centre) - gap + 1.2 * beyond
+        if radius > most:
+            co[i, :2] = (centre + offset * (most / radius))[:2] * [side, 1]
+    rig.place(trousers.data, co)
+
+
 def legwear(under: bpy.types.Object, socks: bool = True) -> list[bpy.types.Object]:
     out = trims.legwear(under)
     if not socks:
         discard([o for o in out if o.name.startswith('sock')])
         out = [o for o in out[1:]]
+    # Over wide trousers the nearest skin to the inside of a knee band can be that of the other leg.
+    loose = under.bound_box[0][2] < rig.joints()['shinL'][1].z
     for obj in out:
         if obj.name.startswith(('sock', 'kneeL')):
-            borrow_weights(obj, [bpy.data.objects['body']], 3)
+            borrow_weights(obj, [under if loose else bpy.data.objects['body']], 3)
+            left_leg_only(obj)
+            if loose and obj.name.startswith('kneeL'):
+                cinch(under, obj)
+                band = obj
+        elif loose:
+            # Hard parts lie on a band that moves with the trousers and not with the knee inside them.
+            borrow_weights(obj, [band], 12)
         else:
             blend(obj, {'thighTwistL': 0.38, 'shinL': 0.62})
     return out
