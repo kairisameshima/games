@@ -135,7 +135,9 @@ export const MOVES: readonly Move[] = [
   ...BOARD_APEX.map((top, i) => jumped({ name: ['ollie', 'boned ollie', 'shifty'][i], pose: top, far: BOARD_APEX_FAR[i] })),
   ...BOARD_STYLES.air.map(jumped),
   onBoard('slide', 'Powerslide', BOARD_SLIDE),
-  ...BOARD_GRINDS.flatMap(({ name, pose: shape, tap, over }) => [[slug(name), titled(name), shape] as const, [`${slug(name)}-tap`, `${titled(name)}, tap`, tap.pose] as const].map(([id, title, top]) => ({ ...onBoard(id, title, top, { board: { over } }), group: 'Skateboard, rails' }))),
+  ...BOARD_GRINDS.flatMap(({ name, pose: shape, tap, over }) => [[slug(name), titled(name), shape, undefined] as const, [`${slug(name)}-tap`, `${titled(name)}, tap`, tap.pose, tap.far] as const].map(([id, title, top, far]) => ({
+    ...onBoard(id, title, top, { board: { over } }), group: 'Skateboard, rails', ...(far ? { seconds: TRICK_SECONDS, shape: (time: number) => movedOn(top, far, time / TRICK_SECONDS) } : {}),
+  }))),
   { ...onBoard('wall', 'Board wall ride', BOARD_RIDE_RIGHT, { tilt: 1 }), shape: time => waver(mix(BOARD_RIDE_RIGHT, BOARD_RIDE_RIGHT_LOW, 0.5 - 0.5 * Math.cos(time * 4 * 2 * Math.PI / HELD_SECONDS)), time, 0.35) },
   ...(['wall', 'slide', 'loop'] as const).flatMap(stage => BOARD_STYLES[stage].map(style => ({ ...tapped(stage, style), id: `board-${stage}-${slug(style.name)}`, group: `Skateboard, ${stage}`, board: { spin: style.boardSpin } }))),
   ...BOARD_GRABS.map(({ trick, name, pose: grab, far }): Move => ({

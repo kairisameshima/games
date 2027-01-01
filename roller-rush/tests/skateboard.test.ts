@@ -208,13 +208,16 @@ test('in every grab a hand is on the board, and stays there while she moves on i
 })
 
 test('the 50-50 tap keeps the torso over the rail while the back hand grips the toe edge', () => {
-  const { position, quaternion } = stand(BOARD_GRINDS.find(g => g.name === '50-50')!.tap.pose, 0)
-  const onBoard = (name: string) => body.rig.position(name).clone().sub(position).applyQuaternion(quaternion.clone().invert())
-  const centre = onBoard('hips').lerp(onBoard('neck'), 0.5)
-  assert.ok(Math.abs(centre.x) < DECK_WIDTH / 4 && Math.abs(centre.z) < DECK_LENGTH / 8)
-  assert.ok(Math.abs(onBoard('head').x) < DECK_WIDTH / 2)
-  const hand = onBoard('middleR')
-  assert.ok(Math.hypot(hand.x - DECK_WIDTH / 2, hand.y) < 0.04 && Math.abs(hand.z) < 0.12)
+  const { pose: peak, far } = BOARD_GRINDS.find(g => g.name === '50-50')!.tap
+  for (const shape of [peak, mix(peak, far!, 0.5), far!]) {
+    const { position, quaternion } = stand(shape, 0)
+    const onBoard = (name: string) => body.rig.position(name).clone().sub(position).applyQuaternion(quaternion.clone().invert())
+    const centre = onBoard('hips').lerp(onBoard('neck'), 0.5)
+    assert.ok(Math.abs(centre.x) < DECK_WIDTH / 4 && Math.abs(centre.z) < DECK_LENGTH / 8)
+    assert.ok(Math.abs(onBoard('head').x) < DECK_WIDTH / 2)
+    const hand = onBoard('middleR')
+    assert.ok(Math.hypot(hand.x - DECK_WIDTH / 2, hand.y) < 0.04 && Math.abs(hand.z) < 0.12)
+  }
 })
 
 test('the Japan grab drops both knees instead of pulling the hips into a split', () => {
@@ -233,7 +236,7 @@ test('a hand touches down in the slides that lean on it', () => {
 })
 
 test('both feet stay on the board in every grind and grab', () => {
-  for (const [name, shape] of [...BOARD_GRINDS.flatMap(({ name, pose: shape, tap }) => [[name, shape], [name, tap.pose]] as const), ...[...BOARD_GRABS, ...BOARD_STYLES.wall.filter(style => !style.boardSpin), ...BOARD_STYLES.slide.filter(style => !style.hold), ...BOARD_STYLES.loop].flatMap(({ name, pose: shape, far = shape }) => [[name, shape], [`${name} later`, far]] as const)]) {
+  for (const [name, shape] of [...BOARD_GRINDS.flatMap(({ name, pose: shape, tap }) => [[name, shape], [name, tap.pose], [`${name} later`, tap.far ?? tap.pose]] as const), ...[...BOARD_GRABS, ...BOARD_STYLES.wall.filter(style => !style.boardSpin), ...BOARD_STYLES.slide.filter(style => !style.hold), ...BOARD_STYLES.loop].flatMap(({ name, pose: shape, far = shape }) => [[name, shape], [`${name} later`, far]] as const)]) {
     const { front, back } = stand(shape, 0)
     for (const { x, y, z } of [front, back]) assert.ok(Math.abs(y) < 0.012 && Math.abs(x) < DECK_WIDTH / 3 && Math.abs(z) > 0.14 && Math.abs(z) < 0.32, `${name}: a foot is at ${[x, y, z].map(v => Math.round(v * 1000))} mm on the board`)
   }

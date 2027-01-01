@@ -9,7 +9,7 @@ export type Timing = typeof TIMINGS[number]
 
 /** Metres from her middle to the rim of the hoop, half the thickness of that, and the number of lamps on it. */
 const RADIUS = 0.95
-const THICK = 0.043
+const THICK = 0.027
 const LAMPS = 48
 /** With the camera right behind her a hoop as wide would leave the picture of an upright phone. */
 const SNUG = 0.78
@@ -19,8 +19,8 @@ const WIDER = [0.45, 0.2] as const
 const LEANS = 0.6
 /** Seconds after its moment from which on a hoop without a tap goes out. */
 const PAST = 0.1
-/** Seconds in the world that it still lights up after a tap, from afar and up close, where the lens would soon pass through it. */
-const ANSWER = [0.26, 0.15] as const
+/** Seconds in the world that it still lights up after a tap, from afar and up close, where the lens would soon pass through it. Short, so that all eyes are on her trick. */
+const ANSWER = [0.18, 0.1] as const
 /** Seconds in which it loses the speed that it had with her. Any sooner, and at the highest pace the lens would get to it while it still shows. */
 const LETS_GO = 0.28
 /** Metres of a very first run in which there is enough to learn already. */
