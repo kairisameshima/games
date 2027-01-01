@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { HIPS_Z, hipGirth } from './hips.ts'
 import { SIDES, type Rig } from './rig.ts'
 
 const SKIRT_BOTTOM = 0.815, SKIRT_TOP = 1.157, SKIRT_WIDTH = 5
@@ -10,26 +11,161 @@ function skirtRoom(x: number, y: number, z: number): number {
   return 0.021 * height * around
 }
 
+/** Moves the points of a garment between two heights as `move` says, which changes the vector it is given, and turns the normals along. */
+function reshape(geometry: T.BufferGeometry, bottom: number, top: number, move: (at: T.Vector3) => void, stays?: (i: number) => boolean): void {
+  const { position, normal, fitIndex } = geometry.attributes, h = 0.0005
+  const at = new T.Vector3(), moved = new T.Vector3(), n = new T.Vector3(), jacobian = new T.Matrix3()
+  const steps = [new T.Vector3(h, 0, 0), new T.Vector3(0, h, 0), new T.Vector3(0, 0, h)], ahead = new T.Vector3(), behind = new T.Vector3()
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i)
+    if (y <= bottom || y >= top || fitIndex?.getX(i) || stays?.(i)) continue
+    move(moved.copy(at.fromBufferAttribute(position, i)))
+    if (moved.equals(at)) continue
+    position.setXYZ(i, moved.x, moved.y, moved.z)
+    // Preserve the authored normal splits at pleats and trim.
+    for (let k = 0; k < 3; k++) {
+      move(ahead.copy(at).add(steps[k]))
+      move(behind.copy(at).sub(steps[k]))
+      ahead.sub(behind).divideScalar(2 * h).toArray(jacobian.elements, 3 * k)
+    }
+    n.fromBufferAttribute(normal, i).applyNormalMatrix(jacobian.invert().transpose())
+    normal.setXYZ(i, n.x, n.y, n.z)
+  }
+}
+
+function widen(at: T.Vector3): void {
+  const room = skirtRoom(at.x, at.y, at.z)
+  at.x *= 1 + SKIRT_WIDTH * room
+  at.z += room
+}
+
 /** The fabric between the waistband and the first swinging row cannot dodge
  * the fitted seat. Fit it and its trim once, before skinning, for all cuts. */
 export function fitWaist(geometry: T.BufferGeometry): void {
-  const { position, normal, fitIndex } = geometry.attributes
-  const n = new T.Vector3(), jacobian = new T.Matrix3()
-  const h = 0.0005
+  reshape(geometry, SKIRT_BOTTOM, SKIRT_TOP, widen)
+}
+
+const HANGING = /^(skirt|flapHips_(front|behind))/
+/** Stockings lie inside of a skirt, and her arms hang beside it in the model. Neither has a part in its fit. */
+const LIMBS = /^(thigh|shin|foot|arm|fore|hand|thumb|index|middle|ring|pinky)/
+/** These hang from further up and keep their room over whatever is below them. */
+const CAPES = /^(cape|veil)/
+
+/** Metres between her hips and the lowest layer of a skirt that lies on them, and the most that a skirt is drawn in. */
+const SEAT_GAP = 0.003, TAKE_IN = 0.020
+const FIT_BOTTOM = 0.79, FIT_ROW = 0.02, FIT_ROWS = 16, FIT_WAYS = 24
+/** The most room that layers keep between them on a raised thigh. */
+const LAYERS = 0.016
+/** The least that it gets wider below the hips. */
+const LEAST_SLOPE = 0.12
+
+/** Whether any of the `chosen` bones moves a point by more than `least`. */
+function movedBy({ geometry: { attributes: { skinIndex, skinWeight } } }: T.SkinnedMesh, chosen: readonly boolean[], i: number, least: number): boolean {
+  for (let k = 0; k < 4; k++) if (chosen[skinIndex.getComponent(i, k)] && skinWeight.getComponent(i, k) > least) return true
+  return false
+}
+
+/** How far out the lowest layer of a skirt is and how far it has to move, by height and then by direction from her front over her right. */
+function measureSkirt(cloth: T.SkinnedMesh): { lowest: Float32Array; moves: Float32Array } {
+  const { smoothstep, clamp, lerp } = T.MathUtils
+  const { index, attributes: { position } } = cloth.geometry, corners = index!.array
+  const hangs = cloth.skeleton.bones.map(({ name }) => HANGING.test(name))
+  const lowest = new Float32Array(FIT_ROWS * FIT_WAYS).fill(Infinity)
+  const loose = new Uint8Array(position.count), rows = new Float64Array(position.count)
   for (let i = 0; i < position.count; i++) {
-    const y = position.getY(i)
-    if (y <= SKIRT_BOTTOM || y >= SKIRT_TOP || fitIndex?.getX(i)) continue
-    const x = position.getX(i), z = position.getZ(i), room = skirtRoom(x, y, z)
-    if (!room) continue
-    const width = 1 + SKIRT_WIDTH * room, side = SKIRT_WIDTH * x
-    position.setXYZ(i, x * width, y, z + room)
-    // Preserve the authored normal splits at pleats and trim.
-    const dx = (skirtRoom(x + h, y, z) - skirtRoom(x - h, y, z)) / (2 * h)
-    const dy = (skirtRoom(x, y + h, z) - skirtRoom(x, y - h, z)) / (2 * h)
-    const dz = (skirtRoom(x, y, z + h) - skirtRoom(x, y, z - h)) / (2 * h)
-    jacobian.set(width + side * dx, side * dy, side * dz, 0, 1, 0, dx, dy, 1 + dz)
-    n.fromBufferAttribute(normal, i).applyNormalMatrix(jacobian.invert().transpose())
-    normal.setXYZ(i, n.x, n.y, n.z)
+    loose[i] = +movedBy(cloth, hangs, i, 0.02)
+    rows[i] = (position.getY(i) - FIT_BOTTOM) / FIT_ROW
+  }
+  const x = [0, 0, 0], z = [0, 0, 0]
+  for (let t = 0; t < index!.count; t += 3) {
+    const a = corners[t], b = corners[t + 1], c = corners[t + 2]
+    if (!loose[a] && !loose[b] && !loose[c]) continue
+    const top = Math.min(FIT_ROWS - 1, Math.floor(Math.max(rows[a], rows[b], rows[c])))
+    // Where the cloth crosses a height, not where it has a point: layers have their rows at different heights.
+    for (let r = Math.max(0, Math.ceil(Math.min(rows[a], rows[b], rows[c]))); r <= top; r++) {
+      let found = 0
+      for (let k = 0; k < 3 && found < 2; k++) {
+        const from = corners[t + k], to = corners[t + (k + 1) % 3], along = (r - rows[from]) / (rows[to] - rows[from])
+        if (!(along >= 0 && along <= 1)) continue
+        x[found] = lerp(position.getX(from), position.getX(to), along)
+        z[found++] = lerp(position.getZ(from), position.getZ(to), along) - HIPS_Z
+      }
+      if (found < 2) continue
+      for (let share = 0; share <= 1; share += 0.5) {
+        const across = lerp(x[0], x[1], share), back = lerp(z[0], z[1], share), i = r * FIT_WAYS + Math.round(turnOf(across, back)) % FIT_WAYS
+        lowest[i] = Math.min(lowest[i], Math.hypot(across, back))
+      }
+    }
+  }
+  const moves = new Float32Array(lowest.length).fill(NaN)
+  for (let way = 0; way < FIT_WAYS; way++) {
+    const turn = way / FIT_WAYS * 2 * Math.PI
+    let above = 0, radius = 0
+    for (let r = FIT_ROWS - 1; r >= 0; r--) {
+      const i = r * FIT_WAYS + way, y = FIT_BOTTOM + FIT_ROW * r
+      if (lowest[i] === Infinity) continue
+      // A petticoat that begins further down lies inside of this, and the skirt over it goes on as it was.
+      radius = Math.max(radius, lowest[i])
+      const least = hipGirth(Math.sin(turn), y, -Math.cos(turn)) + SEAT_GAP
+      const drawn = radius - TAKE_IN * smoothstep(1.095 - y, 0, 0.045) * smoothstep(y, 0.80, 0.95)
+      // Cloth that hangs from the widest point of her hips does not turn back in to her below it.
+      above = Math.max((drawn + least + Math.hypot(drawn - least, 0.004)) / 2, above + FIT_ROW * LEAST_SLOPE)
+      moves[i] = clamp(above - radius, -TAKE_IN, 0.030)
+    }
+  }
+  // Next to a panel the belt goes along with it, and further away it stays as it was made. How far out a panel hangs says nothing about her side.
+  const measured = moves.slice()
+  for (let i = 0; i < moves.length; i++) {
+    if (!Number.isNaN(measured[i])) continue
+    const row = i - i % FIT_WAYS, near = [1, -1].map(step => measured[row + (i - row + step + FIT_WAYS) % FIT_WAYS]).filter(move => !Number.isNaN(move))
+    moves[i] = near.length ? near.reduce((sum, move) => sum + move, 0) / 2 : 0
+  }
+  // Pleats reach in and out from one direction to the next, and the cloth moves as a whole.
+  for (let pass = 0; pass < 3; pass++) moves.set(moves.map((move, i) => {
+    const row = i - i % FIT_WAYS
+    return move / 2 + (moves[row + (i + 1) % FIT_WAYS] + moves[row + (i + FIT_WAYS - 1) % FIT_WAYS]) / 4
+  }))
+  return { lowest, moves }
+}
+
+/** Remembers for every point how far above the lowest layer it lies, so that the thigh it lies on keeps the layers and the pleats apart. */
+function markLayers(geometry: T.BufferGeometry, lowest: Float32Array): void {
+  const { position } = geometry.attributes, layers = new Float32Array(position.count)
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), z = position.getZ(i) - HIPS_Z, row = Math.round((position.getY(i) - FIT_BOTTOM) / FIT_ROW)
+    if (row < 0 || row >= FIT_ROWS) continue
+    const turn = turnOf(x, z), w = Math.floor(turn) % FIT_WAYS, r = row * FIT_WAYS
+    const inner = T.MathUtils.lerp(lowest[r + w], lowest[r + (w + 1) % FIT_WAYS], turn % 1)
+    if (Number.isFinite(inner)) layers[i] = T.MathUtils.clamp(Math.hypot(x, z) - inner, 0, LAYERS)
+  }
+  geometry.setAttribute('clothLayer', new T.BufferAttribute(layers, 1))
+}
+
+function turnOf(x: number, z: number): number {
+  return (Math.atan2(x, -z) / (2 * Math.PI) + 1) % 1 * FIT_WAYS
+}
+
+/** Skirts are cut with room for a raised thigh right up to the belt, and while she is upright it stands off her like a shelf.
+ * Draw the cloth in until its lowest layer lies on her hips and falls from their widest point, and let it out where it is too narrow.
+ * All layers and what hangs on them move together. `SkirtFit` and `Strands` make the room when a thigh comes up. */
+export function tailorSkirt(cloth: T.SkinnedMesh, others: readonly T.SkinnedMesh[]): void {
+  const { smoothstep, lerp } = T.MathUtils, { lowest, moves } = measureSkirt(cloth)
+  markLayers(cloth.geometry, lowest)
+  const fit = (at: T.Vector3): void => {
+    const { x, y } = at, z = at.z - HIPS_Z, radius = Math.hypot(x, z)
+    const row = T.MathUtils.clamp((y - FIT_BOTTOM) / FIT_ROW, 0, FIT_ROWS - 1.001), r = Math.floor(row) * FIT_WAYS
+    const turn = turnOf(x, z), w = Math.floor(turn) % FIT_WAYS, next = (w + 1) % FIT_WAYS, around = turn - Math.floor(turn)
+    let move = lerp(lerp(moves[r + w], moves[r + next], around), lerp(moves[r + FIT_WAYS + w], moves[r + FIT_WAYS + next], around), row % 1)
+    if (move > 0) move *= smoothstep(SKIRT_TOP - y, 0, 0.05)
+    // Whatever she wears below the skirt stays outside of her.
+    else move = Math.max(move, Math.min(0, hipGirth(x, y, z) + 0.002 - radius))
+    at.x += x * move / radius
+    at.z += z * move / radius
+  }
+  for (const mesh of [cloth, ...others]) {
+    const limbs = mesh.skeleton.bones.map(({ name }) => LIMBS.test(name)), capes = mesh.skeleton.bones.map(({ name }) => CAPES.test(name))
+    reshape(mesh.geometry, FIT_BOTTOM, SKIRT_TOP, fit, i => movedBy(mesh, limbs, i, 0.3) || movedBy(mesh, capes, i, 0.3))
+    if (capes.includes(true)) reshape(mesh.geometry, SKIRT_BOTTOM, SKIRT_TOP, widen, i => !movedBy(mesh, capes, i, 0.3))
   }
 }
 
@@ -82,31 +218,22 @@ export function placeSleeves(parts: ReturnType<typeof sleeves>, rig: Rig, facing
   }
 }
 
-/** A thigh carries the skirt up. A returning shin folds the hem back toward
- * the waist, even when the foot rises behind the head. The fourth component
- * fades each support out when the leg hangs straight down. */
+/** A returning shin folds the hem back toward the waist, even when the foot
+ * rises behind the head. The fourth component of `shin` fades it out when
+ * the leg hangs straight down. */
 export class LegSupport {
-  readonly thigh = new T.Vector4()
-  readonly train = new T.Vector4()
   readonly shin = new T.Vector4()
   readonly across = new T.Vector3()
   private readonly axis = new T.Vector3()
   private readonly normal = new T.Vector3()
 
-  place(waist: T.Vector3, up: T.Vector3, back: T.Vector3, hip: T.Vector3, knee: T.Vector3, ankle: T.Vector3): void {
+  place(waist: T.Vector3, up: T.Vector3, hip: T.Vector3, knee: T.Vector3, ankle: T.Vector3): void {
     const { axis, normal, across } = this
     axis.subVectors(knee, hip).normalize()
     const lift = T.MathUtils.smoothstep(axis.dot(up), -0.85, -0.63)
-    const sweep = T.MathUtils.smoothstep(axis.dot(back), -0.1, 0.2)
-    normal.copy(up).addScaledVector(axis, -0.62).normalize()
-    this.thigh.set(normal.x, normal.y, normal.z, lift)
 
     axis.subVectors(ankle, knee)
     const fold = T.MathUtils.smoothstep(axis.dot(up) / axis.length(), -0.77, -0.4)
-    // A long train can catch the back of a folding knee before the thigh
-    // lifts. Carry it out and up, handing off as the thigh takes its weight.
-    normal.addVectors(up, back).multiplyScalar(Math.SQRT1_2)
-    this.train.set(normal.x, normal.y, normal.z, (1 - lift) * fold * sweep)
     normal.subVectors(waist, knee).addScaledVector(up, 0.14)
     normal.addScaledVector(axis, -T.MathUtils.clamp(normal.dot(axis) / axis.lengthSq(), 0, 1))
     normal.normalize().add(up).normalize()
@@ -123,13 +250,14 @@ export class LegSupport {
 // without driving the entire panel down or pushing a fold through a bent leg.
 const contact = /* glsl */`
   attribute float clothContact;
+  attribute float clothLayer;
+  uniform vec3 uFront;
+  uniform vec2 uLegRoom; // left and right, 0 for a leg that hangs straight down
   uniform vec3 uWaist;
   uniform vec4 uSleeveStart[6]; // origin and radius
   uniform vec4 uSleeveSpan[6];  // axis and inverse squared length
   uniform vec3 uInside[6];
   uniform vec3 uLegJoint[6];
-  uniform vec4 uThighLift[2];
-  uniform vec4 uTrainLift[2];
   uniform vec4 uShinFold[2];
   uniform vec3 uShinAcross[2];
 
@@ -160,7 +288,7 @@ const contact = /* glsl */`
     return clearLeg(p, offset, radius);
   }
 
-  vec3 drapeLegs(vec3 p, float freedom, float rear) {
+  vec3 drapeLegs(vec3 p, float freedom, float pressed) {
     // Gather both returning shins first so the thighs can support the result.
     for (int i = 0; i < 2; ++i) {
       vec3 knee = uLegJoint[3*i+1], ankle = uLegJoint[3*i+2];
@@ -173,14 +301,15 @@ const contact = /* glsl */`
     for (int i = 0; i < 2; ++i) {
       vec3 hip = uLegJoint[3*i], knee = uLegJoint[3*i+1];
       vec4 offset = legOffset(p, hip, knee);
-      float radius = mix(0.11, 0.096, smoothstep(0.18, 0.92, offset.w));
-      vec4 lift = uThighLift[i];
-      float carry = rear * uTrainLift[i].w;
-      if (carry > 0.0) {
-        lift.xyz = normalize(mix(lift.xyz, uTrainLift[i].xyz, carry));
-        lift.w += carry;
-      }
-      p = supportPanel(p, hip, knee, offset.xyz, offset.xyz, lift, radius, freedom);
+      // While the leg hangs the cloth may lie on it. Her thigh is flat on the outside and full in front, and behind its top is her seat.
+      float ahead = dot(offset.xyz, uFront) * inversesqrt(max(dot(offset.xyz, offset.xyz), 1e-8));
+      float slim = 0.086 + 0.018 * smoothstep(0.0, 0.8, ahead) + 0.019 * smoothstep(0.0, 0.6, -ahead) * (1.0 - smoothstep(0.0, 0.22, offset.w));
+      slim -= 0.026 * smoothstep(0.2, 0.75, offset.w);
+      // Under her hand it lies on the shorts, all the way down.
+      slim = max(slim, mix(slim, 0.098, pressed));
+      float radius = mix(slim, mix(0.11, 0.096, smoothstep(0.18, 0.92, offset.w)), uLegRoom[i]);
+      radius += clothLayer;
+      p = clearLeg(p, offset.xyz, radius);
     }
     return p;
   }
@@ -227,13 +356,13 @@ const contact = /* glsl */`
   vec3 fitPanel(vec3 p) {
     // Keep the sewn edge stable. A short tutu still has a free outer rim.
     float freedom = max(1.0 - 0.8 * smoothstep(0.76, 0.94, position.y), smoothstep(0.28, 0.37, length(position.xz)));
-    // Only the free fabric behind the legs follows a backward knee sweep.
-    float rear = smoothstep(0.0, 0.08, position.z) * (1.0 - smoothstep(0.78, 0.88, position.y));
     // Gather a long train earlier so lifting it cannot catch the fingertips.
     float train = 1.0 - smoothstep(0.6, 0.87, position.y);
-    float edge = mix(0.083, 0.22, train);
+    float edge = mix(0.083, 0.22, train), pressed = 0.0;
     for (int pass = 0; pass < 2; ++pass) {
       vec3 start = p;
+      // An arm presses cloth onto her thigh. Any deeper, and the nearest way out again would be anywhere.
+      float free = min(length(legOffset(p, uLegJoint[0], uLegJoint[1]).xyz), length(legOffset(p, uLegJoint[3], uLegJoint[4]).xyz)) - 0.098;
       for (int i = 0; i < 6; ++i) {
         vec4 span = uSleeveSpan[i];
         vec3 delta = p - uSleeveStart[i].xyz;
@@ -243,33 +372,54 @@ const contact = /* glsl */`
         if (depth >= radius) continue;
         float across = length(delta - depth * uInside[i]);
         float weight = 1.0 - smoothstep(radius, radius + edge, across);
-        p += uInside[i] * (weight * (radius - depth));
+        float push = min(weight * (radius - depth), max(free, 0.0));
+        p += uInside[i] * push;
+        free -= push;
+        pressed = max(pressed, weight);
       }
-      p = drapeLegs(p, freedom, rear);
+      p = drapeLegs(p, freedom, pressed);
       if (all(equal(start, p))) break;
     }
     return p;
   }
 `
 
+export function hasSkirt(scene: T.Object3D): boolean {
+  let found = false
+  scene.traverse(node => { found ||= node instanceof T.Bone && HANGING.test(node.name) })
+  return found
+}
+
 /** Skirt panels and sleeves share a mesh and material but yield in opposite directions. */
+/** How much of its full room a thigh needs when it is turned this far from straight down, in radians, 0 to 1. */
+export function legRoom(angle: number): number {
+  return T.MathUtils.smoothstep(angle, 0.2, 0.8)
+}
+
+/** The same for the seat, which only fills out once the thigh is well up. */
+export function seatRoom(angle: number): number {
+  return T.MathUtils.smoothstep(angle, 0.6, 1.3)
+}
+
 export class SkirtFit {
   private readonly parts = sleeves()
   private readonly legs = SIDES.map(side => ({
     hip: `thigh${side}`, knee: `shin${side}`, ankle: `foot${side}`, support: new LegSupport(),
   }))
   private readonly up = new T.Vector3()
-  private readonly back = new T.Vector3()
   private readonly starts = new Float32Array(6 * 4)
   private readonly spans = new Float32Array(6 * 4)
   private readonly joints = new Float32Array(6 * 3)
   private readonly waist = new T.Vector3()
+  private readonly room = new T.Vector2()
+  private readonly front = new T.Vector3()
+  private readonly leg = new T.Vector3()
   private readonly depth = new T.MeshDepthMaterial()
 
   static attach(mesh: T.SkinnedMesh): SkirtFit | undefined {
     // 0: fixed cloth, 1: skirt, 2/3: left/right cuff, 4/5: left/right warmer.
     const contacts = mesh.skeleton.bones.map(({ name }) => {
-      if (/^(skirt|flapHips_(front|behind))/.test(name)) return 1
+      if (HANGING.test(name)) return 1
       if (name.startsWith('fore')) return name.endsWith('L') ? 2 : 3
       if (name.startsWith('shin') || name.startsWith('foot')) return name.endsWith('L') ? 4 : 5
       return 0
@@ -293,12 +443,12 @@ export class SkirtFit {
     material.onBeforeCompile = (shader, renderer) => {
       compile.call(material, shader, renderer)
       shader.uniforms.uWaist = { value: this.waist }
+      shader.uniforms.uFront = { value: this.front }
+      shader.uniforms.uLegRoom = { value: this.room }
       shader.uniforms.uSleeveStart = { value: this.starts }
       shader.uniforms.uSleeveSpan = { value: this.spans }
       shader.uniforms.uInside = { value: this.parts.map(part => part.inside) }
       shader.uniforms.uLegJoint = { value: this.joints }
-      shader.uniforms.uThighLift = { value: this.legs.map(leg => leg.support.thigh) }
-      shader.uniforms.uTrainLift = { value: this.legs.map(leg => leg.support.train) }
       shader.uniforms.uShinFold = { value: this.legs.map(leg => leg.support.shin) }
       shader.uniforms.uShinAcross = { value: this.legs.map(leg => leg.support.across) }
       shader.vertexShader = contact + shader.vertexShader.replace('#include <project_vertex>', `
@@ -321,14 +471,15 @@ export class SkirtFit {
     }
     const turn = rig.turn('hips')
     this.up.set(0, 1, 0).applyQuaternion(turn)
-    this.back.set(0, 0, 1).applyQuaternion(turn)
+    this.front.set(0, 0, -1).applyQuaternion(turn)
     for (let i = 0; i < this.legs.length; i++) {
       const leg = this.legs[i]
       const hip = rig.position(leg.hip), knee = rig.position(leg.knee), ankle = rig.position(leg.ankle)
       hip.toArray(this.joints, 9 * i)
       knee.toArray(this.joints, 9 * i + 3)
       ankle.toArray(this.joints, 9 * i + 6)
-      leg.support.place(this.waist, this.up, this.back, hip, knee, ankle)
+      leg.support.place(this.waist, this.up, hip, knee, ankle)
+      this.room.setComponent(i, legRoom(this.up.angleTo(this.leg.subVectors(hip, knee))))
     }
   }
 

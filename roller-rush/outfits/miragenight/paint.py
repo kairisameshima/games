@@ -1,13 +1,15 @@
 import numpy as np
 
-from atlas import Atlas, blend, fractal, rgb
-from designs import flat
+from atlas import Atlas, blend, fractal, rgb, step
+from designs import flat, line
 from outfits.shared.mirage_paint import BRONZE, DEEP_BROWN, TURQUOISE, sunburst
-from outfits.shared.uniform_paint import filigree, plain, plain_helmet
+from outfits.shared.uniform_paint import plain, plain_helmet
 from recipes import MakeUp, SkatePaint, paint_caps, paint_gloves, paint_knee_sleeves, paint_scrunchie, paint_skate, paint_skin
 
 RUST_PINK = rgb(0xC77D5E)
 GOLD_LACE = rgb(0xD9A860)
+# How softly a thread of lace ends, in metres.
+SOFT = 0.0003
 
 
 def paint_top(wear: Atlas) -> None:
@@ -20,37 +22,56 @@ def paint_top(wear: Atlas) -> None:
 
 
 def paint_underskirt(wear: Atlas) -> None:
-    """The hidden briefs, in the same warm tone as the petals above them."""
+    """The hidden briefs, in the same warm tone as the cloth above them."""
     at, p, _, _ = wear.select('trousers')
     wear.fill(at, flat(RUST_PINK, p, 0.06, 60), 0.0003 * fractal(p, 200, 2), 0.60, extra=0.5)
 
 
-def paint_petals(wear: Atlas) -> None:
-    """Scalloped rust-pink petals, with a gold lace curl along every edge."""
-    at, p, _, _ = wear.select('skirt')
-    lace = filigree(p)
-    wear.fill(at, blend(flat(RUST_PINK, p, 0.06, 60), GOLD_LACE, lace), 0.0006 * lace, 0.52, extra=0.6)
+def paint_cloth(wear: Atlas) -> None:
+    """Deep terracotta muslin, crushed along its folds."""
+    at, p, _, c = wear.select('skirt')
+    fold = 0.5 + 0.5 * np.clip(c[:, 1], -1, 1)
+    crush = fractal(p * [1, 1, 0.16], 120, 3)
+    color = flat(RUST_PINK * np.array([0.96, 0.78, 0.70]), p, 0.05, 60) * ((0.90 + 0.20 * crush) * (0.68 + 0.32 * fold ** 0.8))[:, None]
+    wear.fill(at, color, 0.0007 * crush + 0.0002 * fractal(p, 420, 2), 0.78, extra=0.6)
 
 
-def paint_lace_petal(wear: Atlas) -> None:
-    """The contrast gold-lace petal."""
-    at, p, _, _ = wear.select('frill')
-    lace = filigree(p)
-    wear.fill(at, blend(flat(GOLD_LACE, p, 0.06, 60), RUST_PINK, lace), 0.0006 * lace, 0.50, extra=0.6)
+def paint_lace(wear: Atlas) -> None:
+    """Gold lace, close enough to stay one light shape from afar: a solid scalloped rim, ribs that fan out from above, and rows of petal-shaped holes around a small sun."""
+    at, p, _, c = wear.select('frill')
+    across, rim, _ = c.T
+    fan = np.arctan2(across, 0.105 - rim) / 0.105
+    rib = np.abs((fan + 0.5) % 1 - 0.5)
+    ribs = line(rib * 0.0095, 0.0009, SOFT) * step(0.0095, 0.0110, rim)
+    arcs = np.max([line(rim - at_rim, 0.0010, SOFT) for at_rim in (0.0095, 0.0225, 0.0355)], 0)
+    loops = line(np.hypot((across + 0.5) % 0.0074 - 0.0037, rim - 0.0050) - 0.0026, 0.0007, SOFT)
+    reach = np.hypot(across, rim - 0.0290)
+    clear = step(0.0135, 0.0145, reach)
+    # Holes between two ribs and two arcs. Cloth of the same gold is left around each.
+    petals = np.max([step(1, 0.8, np.hypot(rib * 0.0095 / 0.0030 - 1.58, (rim - at_rim) / 0.0044)) for at_rim in (0.0160, 0.0290, 0.0430)], 0) * clear
+    sun = np.maximum(line(reach - 0.0078, 0.0012, SOFT), step(0.0094, 0.0100, reach) * step(0.0134, 0.0126, reach) * step(0.35, 0.60, np.cos(12 * np.arctan2(across, rim - 0.0290))))
+    raised = np.maximum.reduce([arcs * clear, ribs * clear, loops, step(0.0024, 0.0018, rim), sun])
+    pearl = step(0.0062, 0.0054, reach)
+    gold = flat(GOLD_LACE, p, 0.05, 80) * (0.94 + 0.20 * raised)[:, None]
+    color = blend(blend(gold, flat(RUST_PINK * 0.52, p, 0.05, 60), petals), rgb(0xF4E6C8), pearl)
+    wear.fill(at, color, 0.0010 * raised - 0.0006 * petals + 0.0016 * np.sqrt(np.clip(1 - (reach / 0.0064) ** 2, 0, 1)) * pearl, 0.52 - 0.10 * raised + 0.16 * petals - 0.28 * pearl, metal=0.10 * (1 - petals), extra=0.15)
 
 
 def paint_streamers(wear: Atlas) -> None:
-    """Sheer gauze streamers fading from rust to gold."""
-    at, p, n, c = wear.select('ribbon')
+    """Sheer gauze in a dusty pink, paler toward its hem."""
+    at, p, _, c = wear.select('ribbon')
     along = c[:, 1] / max(c[:, 1].max(), 1e-6)
-    wear.fill(at, blend(np.broadcast_to(RUST_PINK, p.shape), GOLD_LACE, along), 0.0, 0.40, extra=0.7)
+    pale = rgb(0xF4E6C8)
+    wear.fill(at, blend(np.broadcast_to(RUST_PINK * 0.72 + pale * 0.10, p.shape), RUST_PINK * 0.62 + pale * 0.34, along), 0.0, 0.62, extra=0.5)
 
 
 def paint(wear: Atlas, gear: Atlas) -> None:
     paint_top(wear)
     paint_underskirt(wear)
-    paint_petals(wear)
-    paint_lace_petal(wear)
+    paint_cloth(wear)
+    paint_lace(wear)
+    plain(wear, 'rope', GOLD_LACE, 0.34, 0.7)
+    plain(wear, 'fin', TURQUOISE, 0.16, 0.0)
     paint_streamers(wear)
     plain(wear, 'belt', DEEP_BROWN, 0.5)
     plain(wear, 'strap', DEEP_BROWN, 0.55)

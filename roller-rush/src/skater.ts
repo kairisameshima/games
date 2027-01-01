@@ -13,7 +13,7 @@ import { SeatFit, seatCuts } from './seat-fit.ts'
 import type * as SkateShop from './skate-shop.ts'
 import type { Ride } from './ride.ts'
 import type { RideModel } from './skateboard.ts'
-import { easeGarters, fitWaist, SkirtFit } from './skirt-fit.ts'
+import { easeGarters, fitWaist, hasSkirt, SkirtFit, tailorSkirt } from './skirt-fit.ts'
 import type { Inset } from './underlayer.ts'
 
 const WEAVE_TILE = 0.06
@@ -169,6 +169,12 @@ export class Skater {
     let face: T.SkinnedMesh | null = null
     let gloved = false
     let height = 0
+    const skirted = hasSkirt(scene)
+    if (fit && skirted) {
+      const worn = new Map<string, T.SkinnedMesh>()
+      scene.traverse(node => { if (node instanceof T.SkinnedMesh) worn.set((node.material as T.Material).name, node) })
+      tailorSkirt(worn.get('cloth')!, ['gear', 'shell'].flatMap(kind => worn.get(kind) ?? []))
+    }
     scene.traverse(node => {
       if (node instanceof T.Bone) bones.set(node.name, node)
       if (!(node instanceof T.SkinnedMesh) || node === fit?.underlayer.shorts) return
@@ -180,7 +186,7 @@ export class Skater {
         const { index, attributes }: T.BufferGeometry = node.geometry
         gloved = index!.array.some(i => attributes.skinIndex.getX(i) === middle)
       }
-      if (fit && (kind === 'cloth' || kind === 'gear' || kind === 'shell')) fitWaist(node.geometry)
+      if (fit && !skirted && (kind === 'cloth' || kind === 'gear' || kind === 'shell')) fitWaist(node.geometry)
       if (fit && kind === 'cloth' && outfit.garters) easeGarters(node)
       // The diver's straps and the clear rain covers leave with the skates.
       const covers = kind === 'cloth' && base === 'wetwild'

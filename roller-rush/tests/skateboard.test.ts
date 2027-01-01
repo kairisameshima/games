@@ -210,6 +210,20 @@ test('both soles lie flat against the tilted deck, including on the steepest gri
   }
 })
 
+test('a skirt hangs free above a board that lies upside down under her in a darkslide', () => {
+  const rig = skeleton('egirl'), body = new Body(rig), strands = new Strands(rig)
+  const upright = { position: new Vector3(), quaternion: new Quaternion() }
+  const over = { position: upright.position, quaternion: new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI) }
+  const hems = rig.names.filter(name => /^skirt\d+_4$/.test(name))
+  const lowest = [upright, over].map(deck => {
+    strands.reset()
+    body.solve(BOARD_GRINDS.find(grind => grind.name === 'darkslide')!.pose, 0, 0, upright)
+    for (let step = 0; step <= 60; step++) strands.update(step ? 1 / 60 : 0, new Quaternion(), new Vector3(), new Vector3(), deck)
+    return Math.min(...hems.map(name => rig.position(name).y))
+  })
+  assert.ok(Math.abs(lowest[0] - lowest[1]) < 0.005, `the hem hangs at ${lowest[1]} m instead of ${lowest[0]} m`)
+})
+
 test('sleeves and hands clear the moving skirt all the way into and out of a grab', () => {
   const rig = skeleton('egirl'), rider = new Body(rig), cloth = new Strands(rig)
   const deck = { position: new Vector3(), quaternion: new Quaternion() }

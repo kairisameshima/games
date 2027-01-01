@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { Strands } from '../src/strands.ts'
 import { METER } from '../src/course.ts'
 import { STAND, type Pose, type Style, type Trick } from '../src/moves.ts'
 import { OUTFITS, outfitNamed, type Outfit, type OutfitId } from '../src/outfits.ts'
@@ -21,6 +22,7 @@ type Inside = {
   look: { aperture: number }
   closet: Map<string, unknown>
   performer: {
+    strands: Strands
     root: T.Group
     skater: { root: T.Object3D }
     outfit: Outfit
@@ -82,13 +84,21 @@ export class Figure {
     this.view = view
     this.inside = view as unknown as Inside
     const { performer, camera, look, scene } = this.inside
-    const idle = performer.idle.bind(performer)
+    const idle = performer.idle.bind(performer), worn = performer.strands
     performer.idle = performer.boardIdle = performer.runner.standing = () => this.move.shape ? this.move.shape(this.playhead) : idle(this.playhead)
     // The playhead owns both turns. Advancing them again during a settle step
     // would leave the cloth ahead of the rider when a paused frame is drawn.
     performer.lasting = performer.flipping = Infinity
     performer.stepping = () => this.move.board?.stepped?.(this.playhead) ?? 0
     performer.upended = () => this.move.board?.over === true
+    // She faces the camera here, away from where the track leads, so the air she rides into comes from there too. Every change of clothes brings new cloth.
+    let cloth: Strands
+    Object.defineProperty(performer, 'strands', { get: () => cloth, set: (strands: Strands) => {
+      cloth = strands
+      const sway = strands.update.bind(strands)
+      strands.update = (dt, facing, wind, push, deck) => sway(dt, facing, wind.set(-wind.x, wind.y, -wind.z), push, deck)
+    } })
+    performer.strands = worn
     camera.update = () => this.place()
     // The blur of the title screen would hide exactly what this page is for.
     Object.defineProperty(look, 'aperture', { get: () => 0, set: () => {} })
