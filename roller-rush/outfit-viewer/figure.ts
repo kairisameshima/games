@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { Strands } from '../src/strands.ts'
 import { METER } from '../src/course.ts'
 import { STAND, type Pose, type Style, type Trick } from '../src/moves.ts'
 import { OUTFITS, outfitNamed, type Outfit, type OutfitId } from '../src/outfits.ts'
@@ -21,6 +22,7 @@ type Inside = {
   look: { aperture: number }
   closet: Map<string, unknown>
   performer: {
+    strands: Strands
     root: T.Group
     skater: { root: T.Object3D }
     outfit: Outfit
@@ -89,6 +91,9 @@ export class Figure {
     performer.lasting = performer.flipping = Infinity
     performer.stepping = () => this.move.board?.stepped?.(this.playhead) ?? 0
     performer.upended = () => this.move.board?.over === true
+    // She faces the camera here, away from where the track leads, so the air she rides into comes from there too.
+    const sway = performer.strands.update.bind(performer.strands)
+    performer.strands.update = (dt, facing, wind, push, deck) => sway(dt, facing, wind.set(-wind.x, wind.y, -wind.z), push, deck)
     camera.update = () => this.place()
     // The blur of the title screen would hide exactly what this page is for.
     Object.defineProperty(look, 'aperture', { get: () => 0, set: () => {} })
