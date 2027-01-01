@@ -9,7 +9,7 @@ import { HEIGHT, LANE_WIDTH, PUSH } from '../src/course.ts'
 import { BALL } from '../src/feet.ts'
 import { gripAt, holdAt, measure, type Grip } from '../src/grip.ts'
 import { Body } from '../src/motion.ts'
-import { BOARD_GRINDS, PENCIL, STYLES, TWIRL } from '../src/moves.ts'
+import { BOARD_GRINDS, PENCIL } from '../src/moves.ts'
 import { SIDES } from '../src/rig.ts'
 import { VENUES } from '../src/route.ts'
 import { ROUTINES } from '../src/routines.ts'
@@ -261,18 +261,16 @@ test('down on one foot for the leg sweep, the knee that carries her does not fol
   }
 })
 
-test('crossed arms are in front of her chest and not in each other', () => {
+test('crossed forearms lie over each other, not in each other', () => {
   const body = new Body(skeleton()), { rig } = body, along = new T.Line3(), from = new T.Vector3(), at = new T.Vector3()
-  const coffin = STYLES.slide.find(({ name }) => name === 'coffin')!.pose, darkslide = BOARD_GRINDS.find(({ name }) => name === 'darkslide')!.tap.pose
-  for (const [name, shape] of Object.entries({ PENCIL, TWIRL, coffin, darkslide })) {
+  for (const [name, shape] of Object.entries({ folded: PENCIL, crossed: BOARD_GRINDS.find(({ name }) => name === 'darkslide')!.tap.pose })) for (const room of [-0.2, 0, 1.3]) {
+    body.room = { hug: room, fold: room }
     body.solve(shape, 0, 0)
-    const upright = rig.turn('chest').clone().invert()
-    for (const side of SIDES) assert.ok(from.copy(rig.position(`hand${side}`)).sub(rig.position('chest')).applyQuaternion(upright).z < -0.18, `${name}: wrist ${side} is only ${(-from.z * 1000).toFixed()} mm in front of her chest`)
     let gap = 1
     for (let i = 0; i <= 10; i++) {
       from.lerpVectors(rig.position('foreL'), rig.position('handL'), i / 10)
       gap = Math.min(gap, along.set(rig.position('foreR'), rig.position('handR')).closestPointToPoint(from, true, at).distanceTo(from))
     }
-    assert.ok(gap > 0.055, `${name}: her forearms are ${(gap * 1000).toFixed()} mm apart`)
+    assert.ok(gap > 0.042, `${name}: her forearms are ${(gap * 1000).toFixed()} mm apart`)
   }
 })

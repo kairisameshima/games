@@ -2,7 +2,7 @@ import { clamp } from './course.ts'
 import type { Stage } from './run.ts'
 
 // Angles are in degrees and distances in metres. `Out` values point away from the body on both sides.
-const BODY = ['hipX', 'hipY', 'hipZ', 'hipPitch', 'hipYaw', 'hipRoll', 'spinePitch', 'spineYaw', 'spineRoll', 'headPitch', 'headYaw', 'headRoll', 'brace'] as const
+const BODY = ['hipX', 'hipY', 'hipZ', 'hipPitch', 'hipYaw', 'hipRoll', 'spinePitch', 'spineYaw', 'spineRoll', 'headPitch', 'headYaw', 'headRoll', 'brace', 'hug', 'fold'] as const
 const LIMBS = ['swing', 'out', 'twist', 'elbow', 'wrist', 'palm', 'fist', 'shrug', 'footX', 'footY', 'footZ', 'footPitch', 'footYaw', 'footRoll', 'knee', 'hoist', 'kneel'] as const
 type Limb = (typeof LIMBS)[number]
 export type Channel = (typeof BODY)[number] | `${Limb}${'L' | 'R'}`
@@ -10,8 +10,8 @@ export type Pose = Record<Channel, number>
 export const CHANNELS = [...BODY, ...LIMBS.flatMap(limb => [`${limb}L`, `${limb}R`] as const)] as readonly Channel[]
 const LEGS = CHANNELS.filter(channel => /^(foot|knee|hoist)/.test(channel))
 const HIPS = CHANNELS.filter(channel => channel.startsWith('hip'))
-/** Untracked controls: a hoist leads a skate behind the head (+1) or ahead (-1), kneeling turns a knee to the ground with the foot behind it (0 to 2), a brace puts weight on the left (-1) or right (+1) palm. */
-export const TRACKS = CHANNELS.filter(channel => channel !== 'hoistL' && channel !== 'hoistR' && channel !== 'kneelL' && channel !== 'kneelR' && channel !== 'brace')
+/** Untracked controls: a hoist leads a skate behind the head (+1) or ahead (-1), kneeling turns a knee to the ground with the foot behind it (0 to 2), a brace puts weight on the left (-1) or right (+1) palm, and a hug or a fold lets crossed arms rest on her top, however thick that is (1, or -1 if the right one is outside). */
+export const TRACKS = CHANNELS.filter(channel => channel !== 'hoistL' && channel !== 'hoistR' && channel !== 'kneelL' && channel !== 'kneelR' && channel !== 'brace' && channel !== 'hug' && channel !== 'fold')
 
 type Values = Partial<Record<(typeof BODY)[number], number>> & { L?: Partial<Record<Limb, number>>; R?: Partial<Record<Limb, number>>; both?: Partial<Record<Limb, number>> }
 
@@ -35,7 +35,7 @@ export function mix(a: Pose, b: Pose, t: number): Pose {
 /** Swaps left and right, so every asymmetric pose is authored once. */
 export function mirror(source: Pose): Pose {
   const out = { ...source }
-  for (const channel of ['hipX', 'hipYaw', 'hipRoll', 'spineYaw', 'spineRoll', 'headYaw', 'headRoll', 'brace'] as const) out[channel] = -source[channel]
+  for (const channel of ['hipX', 'hipYaw', 'hipRoll', 'spineYaw', 'spineRoll', 'headYaw', 'headRoll', 'brace', 'hug', 'fold'] as const) out[channel] = -source[channel]
   for (const limb of LIMBS) {
     out[`${limb}L`] = source[`${limb}R`]
     out[`${limb}R`] = source[`${limb}L`]
@@ -163,23 +163,42 @@ export const IDLE = pose({
   R: { footX: 0.055, footZ: 0.03, footYaw: 8, knee: 4, swing: -14, out: 46, elbow: 78, twist: 74, wrist: -30, palm: -30, fist: 22 },
 })
 
-/** Arms crossed in front of her chest, the left one outside. They keep clear of the thickest top, and of each other. */
-const CROSSED_ARMS = {
-  L: { swing: 68, out: 7, twist: 51, elbow: 77, wrist: 20, palm: -9, shrug: -3 },
-  R: { swing: 78, out: 4, twist: 53, elbow: 89, wrist: -26, palm: 1, shrug: 2 },
+/** How far her clothes hold arms ahead that hug her in either way: 0 in a usual top, 1 in a thick one. */
+export type Room = { hug: number; fold: number }
+/** What brings crossed arms from resting on a usual top to resting on a thick one, in an arc around both shoulders. The left one is outside. */
+const REACHED = {
+  L: { swing: 16, out: 2, twist: 10, elbow: -28, wrist: 8, palm: -8 },
+  R: { swing: 12, out: 1, twist: 4, elbow: -27, wrist: 12, palm: -11 },
+}
+const REACHES = ['swing', 'out', 'twist', 'elbow', 'wrist', 'palm'] as const
+/** Her pose with the arms that hug her as far ahead as her clothes need them. */
+export function hugging(shown: Pose, { hug, fold }: Room): Pose {
+  const out = { ...shown }, share = Math.abs(shown.hug) * hug + Math.abs(shown.fold) * fold, mirrored = shown.hug + shown.fold < 0
+  for (const side of ['L', 'R'] as const) {
+    const reached = REACHED[(side === 'L') === mirrored ? 'R' : 'L']
+    for (const limb of REACHES) out[`${limb}${side}`] += reached[limb] * share
+  }
+  return out
+}
+/** Arms crossed at the wrists, the left one outside, resting on her chest. */
+export const CROSSED_ARMS = {
+  hug: 1,
+  L: { swing: 63, out: 8, twist: 57, elbow: 103, wrist: 28, palm: 1, shrug: -3, fist: 30 },
+  R: { swing: 69, out: 14, twist: 66, elbow: 122, wrist: -10, palm: -2, shrug: 1, fist: 30 },
 }
 
-/** Arms folded across her chest, lower than crossed ones and away from her face, and as clear of every top. */
+/** Arms folded across her chest in the same way, lower and away from her face. */
 export const FOLDED_ARMS = {
-  L: { swing: 54, out: 22, twist: 70, elbow: 74, wrist: 30, palm: 30, shrug: -5 },
-  R: { swing: 66, out: 19, twist: 71, elbow: 80, wrist: 29, palm: 30, shrug: -2 },
+  fold: 1,
+  L: { swing: 54, out: 16, twist: 66, elbow: 92, wrist: 27, palm: 9, shrug: -2, fist: 30 },
+  R: { swing: 68, out: 20, twist: 76, elbow: 109, wrist: -4, palm: -28, shrug: -3, fist: 30 },
 }
 
 /** Pulled in tight on one skate, for the turn in which she changes clothes. */
 export const TWIRL = pose({
-  hipY: -0.01, hipPitch: 2, spinePitch: -4, headPitch: -4,
-  L: { footX: 0.05, footY: 0.2, footZ: 0.1, footPitch: 38, footYaw: 24, knee: 30, ...FOLDED_ARMS.L, fist: 30 },
-  R: { footX: 0.03, footZ: -0.01, footYaw: 6, knee: 6, ...FOLDED_ARMS.R, fist: 30 },
+  fold: 1, hipY: -0.01, hipPitch: 2, spinePitch: -4, headPitch: -4,
+  L: { footX: 0.05, footY: 0.2, footZ: 0.1, footPitch: 38, footYaw: 24, knee: 30, ...FOLDED_ARMS.L },
+  R: { footX: 0.03, footZ: -0.01, footYaw: 6, knee: 6, ...FOLDED_ARMS.R },
 })
 
 /** Both skates down, weight low, arms open. Used while a hard turn is on. */
@@ -356,9 +375,9 @@ export const STRADDLE = pose({
 
 /** Straight as a pencil with crossed arms, for the twist. */
 export const PENCIL = pose({
-  hipY: 0.03, hipPitch: -6, spinePitch: -8, headPitch: -10,
-  L: { footX: 0.05, footY: 0.05, footZ: 0.04, footPitch: 52, ...FOLDED_ARMS.L, fist: 60 },
-  R: { footX: 0.05, footY: 0.05, footZ: 0.02, footPitch: 52, ...FOLDED_ARMS.R, fist: 60 },
+  fold: 1, hipY: 0.03, hipPitch: -6, spinePitch: -8, headPitch: -10,
+  L: { footX: 0.05, footY: 0.05, footZ: 0.04, footPitch: 52, ...FOLDED_ARMS.L },
+  R: { footX: 0.05, footY: 0.05, footZ: 0.02, footPitch: 52, ...FOLDED_ARMS.R },
 })
 
 /** Flying: arms ahead, legs long behind. */
@@ -495,13 +514,13 @@ const SUPERSTAR: Style = { name: 'superstar', turn: 'spin', legs: 0.3, pose: STA
 /** A method: back arched into a bow that is open to one side, both skates kicked up and out there, the arm on that side stretched to them like the string, and the other one thrown up. The arm and the skates are solved like those of the grabs on the board. */
 const TWEAKED = pose({
   hipY: 0.04, hipPitch: -1, hipYaw: -9, hipRoll: -29, spinePitch: -40, spineYaw: 1, spineRoll: 21, headPitch: -8, headYaw: 24, headRoll: 6,
-  L: { footX: -0.273, footY: 0.488, footZ: 0.527, footPitch: 88, knee: -15, swing: 10, out: 138, elbow: 8, fist: 4, wrist: -14, shrug: 14 },
+  L: { footX: -0.279, footY: 0.419, footZ: 0.462, footPitch: 57, footYaw: 15, footRoll: -6, knee: 56, swing: 10, out: 138, elbow: 8, fist: 4, wrist: -14, shrug: 14 },
   R: { footX: 0.558, footY: 0.856, footZ: 0.457, footPitch: 90, footYaw: 8, knee: 7, swing: -30, out: 60, twist: -24, elbow: 4, fist: 62 },
 })
 /** Leaning over to the side of the grab with both arms swung the other way around. Her skates are already on their way up. */
 const SWAYED = pose({
   hipY: 0.02, hipPitch: 10, hipYaw: 10, hipRoll: 16, spinePitch: 8, spineYaw: 10, spineRoll: -30, headPitch: -12, headYaw: -6, headRoll: -6,
-  L: { swing: 20, out: 52, elbow: 30, fist: 20 },
+  L: { knee: 20, swing: 20, out: 52, elbow: 30, fist: 20 },
   R: { swing: -20, out: 94, twist: -16, elbow: 10, fist: 14, shrug: 8 },
 }, TWEAKED)
 /** The same hold, a little wider still, with the free arm swept back. */
@@ -566,7 +585,7 @@ const CROSSED = pose({
   R: { footX: -0.13, footY: 0.12, footZ: 0.09, footPitch: 52, footYaw: 14, knee: 14, swing: 0, out: 94, elbow: 2, fist: 4, shrug: 4 },
 })
 /** Both arms wrapped around herself. */
-const CROSSED_FROM = pose({ hipPitch: 14, spinePitch: 26, headPitch: -6, ...CROSSED_ARMS }, CROSSED)
+const CROSSED_FROM = pose({ hipPitch: 14, spinePitch: 26, headPitch: -6, ...FOLDED_ARMS }, CROSSED)
 const CROSSED_FAR = pose({ hipPitch: -10, spinePitch: -18, headPitch: -16, both: { swing: -12, out: 98 } }, CROSSED)
 /** Arms and legs as wide as they go, chest to the sky. */
 const EAGLE = pose({
@@ -706,12 +725,11 @@ function onRail(shape: Pose): Pose {
 
 /** Laid back to one side until she is almost flat, arms crossed over her chest and both knees up. Straight behind her skates the camera would only see a helmet. */
 const LAID_OUT = pose({
-  hipX: 0.224, hipY: -0.707, hipZ: 0.11, hipPitch: -56, hipYaw: 1, hipRoll: -32, spinePitch: -12, spineRoll: -37, headPitch: 30,
+  fold: 1, hipX: 0.224, hipY: -0.707, hipZ: 0.11, hipPitch: -56, hipYaw: 1, hipRoll: -32, spinePitch: -12, spineRoll: -37, headPitch: 30,
   L: { footX: 0.301, footZ: -0.181, knee: 58, ...FOLDED_ARMS.L }, R: { footX: -0.017, footZ: -0.222, knee: -38, ...FOLDED_ARMS.R },
-  both: { fist: 30 },
 })
 /** Swaying to the other side with open arms first. */
-const LAID_OUT_FROM = pose({ hipX: -0.06, hipY: -0.54, hipPitch: 10, hipRoll: 12, spinePitch: 26, spineRoll: 20, headPitch: -20, both: { swing: 20, out: 84, elbow: 20, twist: 0, fist: 6 } }, LAID_OUT)
+const LAID_OUT_FROM = pose({ fold: 0, hipX: -0.06, hipY: -0.54, hipPitch: 10, hipRoll: 12, spinePitch: 26, spineRoll: 20, headPitch: -20, both: { swing: 20, out: 84, elbow: 20, twist: 0, fist: 6 } }, LAID_OUT)
 const LAID_OUT_FAR = pose({ hipPitch: -60, spineRoll: -44, headPitch: 20, headRoll: -12 }, LAID_OUT)
 /** Each list comes round before anything in it repeats, but tricks wait until there is room for them. Those for a slide stay as low as the slide itself, because of the signs. Those for the wall have it to her right, and those for the rail look down it to her left. */
 export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
@@ -1365,8 +1383,8 @@ export const BOARD_GRINDS: readonly RailRide[] = [
     lead: { hipX: -0.114, spinePitch: 3, spineRoll: -6, L: { swing: 20, out: 90, elbow: 20 }, R: { swing: 30, out: 40, elbow: 30, footYaw: 9, knee: 15 } }, far: { hipPitch: 2, hipYaw: -14, spinePitch: 26, spineYaw: 4, headPitch: -30, L: { wrist: -20, shrug: 0, knee: 5 }, R: { out: 150, footYaw: 9, knee: 16 } },
   }),
   // Tall and calm, arms crossed.
-  railRide('darkslide', DARKSLIDE, { hipY: -0.17, hipPitch: 2, spinePitch: 0, headPitch: -8, ...CROSSED_ARMS, both: { fist: 40 } }, {
-    lead: { hipY: -0.34, spinePitch: 22, both: { swing: -10, out: 96, elbow: 14, twist: 0 } }, far: { spineYaw: 14, headYaw: 18 }, over: true,
+  railRide('darkslide', DARKSLIDE, { hipY: -0.17, hipPitch: 2, spinePitch: 0, headPitch: -8, ...CROSSED_ARMS }, {
+    lead: { hug: 0, hipY: -0.34, spinePitch: 22, both: { swing: -10, out: 96, elbow: 14, twist: 0 } }, far: { spineYaw: 14, headYaw: 18 }, over: true,
   }),
   // Deep, leaning away with both arms to the other side.
   railRide('noseslide', NOSESLIDE, { hipY: -0.46, spineRoll: 20, headRoll: -10, L: { swing: 120, out: -56, elbow: 10 }, R: { swing: -40, out: 104, elbow: 5 } }, {

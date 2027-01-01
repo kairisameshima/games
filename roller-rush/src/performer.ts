@@ -254,6 +254,7 @@ export class Performer {
     this.skater = skater
     this.rig = skater.rig
     this.body = new Body(this.rig, skater.ride === 'parkour', skater.gloved)
+    this.body.room = { ...skater.room }
     this.strands = new Strands(this.rig)
     this.equip()
   }
@@ -299,9 +300,10 @@ export class Performer {
     this.skater.fit?.underlayer.setClothing(this.clothing, this.wrap)
     this.next = null
     this.rig = this.skater.rig
-    const { wheelSpin } = this.body
+    const { wheelSpin, room } = this.body
     this.body = new Body(this.rig, this.ride === 'parkour', this.skater.gloved)
     this.body.wheelSpin = wheelSpin
+    this.body.room = room
     this.strands = new Strands(this.rig)
     this.discarded?.dispose()
     this.discarded = null
@@ -666,6 +668,9 @@ export class Performer {
     if (running && !ready) this.runner.update(run, dt, pace, this.remaining(run), this.body, this.chain)
     const state = this.choose(run, ready)
     const pulledIn = Math.sin(Math.PI * this.twirl)
+    // She changes with her arms folded, and they move to where the new clothes let them rest.
+    const { room } = this.body
+    for (const way of ['hug', 'fold'] as const) room[way] = T.MathUtils.damp(room[way], this.skater.room[way], 10, dt)
     const boarding = this.ride === 'board', resting = boarding ? this.boardIdle(time) : running ? this.runner.standing(time) : this.idle(time)
     this.felt += dt
     const idling = this.mood ? reaction(this.mood, this.felt, resting, boarding) : resting

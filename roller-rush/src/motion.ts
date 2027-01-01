@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { Pose } from './moves.ts'
+import { hugging, type Pose, type Room } from './moves.ts'
 import { Rig, SIDES, sideSign, type Side } from './rig.ts'
 import { DECK_HEIGHT, plantedPose } from './skateboard.ts'
 
@@ -125,6 +125,7 @@ export class Body {
   wheelSpin = 0
   braced = 0
   palmRise = 0
+  room: Room = { hug: 0, fold: 0 }
   /** From the middle of the board to the middle of each foot. */
   spread = 0
 
@@ -189,7 +190,8 @@ export class Body {
     }
     // Cross-body grabs need both planted legs, even when the left arm reaches first.
     const [from, until] = ROOM[this.shod ? 'shoe' : 'skate'], room = T.MathUtils.smoothstep(rise, from, until)
-    for (const side of SIDES) this.arm(p, side, room, side === support ? pass : 0)
+    const arms = p.hug || p.fold ? hugging(p, this.room) : p
+    for (const side of SIDES) this.arm(arms, side, room, side === support ? pass : 0)
     if (this.braced > 0) {
       const { normal, along } = BRACE[support]
       const { x, z, bare, glove } = BRACE_WRIST
