@@ -182,8 +182,8 @@ export class Figure {
     performer.flipped = move.board?.spin ? turnedBoard(this.playhead / move.seconds) : 1
     performer.reversed = performer.flipped === 1 && !Number.isInteger(move.board?.spin?.yaw ?? 0)
     const share = this.playhead / move.seconds
-    // A board in her hand leaves her feet and comes back within a jump. One that she lies on stays there.
-    performer.styled = move.style?.turn || move.style?.trick ? share : !move.style?.hold ? 1 : move.style.hold.hand ? turnedBoard(share) : 0.45
+    // A board that she holds leaves her feet and comes back within a jump. One that she lies on stays there.
+    performer.styled = move.style?.turn || move.style?.trick ? share : !move.style?.hold ? 1 : move.board?.jumps ? turnedBoard(share) : 0.45
     performer.hand = performer.flair = 1
     run.spin = move.trick ? Math.max(1e-4, 1 - this.playhead / move.seconds) : 0
   }
