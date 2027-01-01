@@ -93,27 +93,28 @@ function skirtMoves(cloth: T.SkinnedMesh): Float32Array {
       }
     }
   }
-  // Panels leave gaps between them.
-  const filled = lowest.map((radius, i) => {
-    const row = i - i % FIT_WAYS
-    for (let far = 1; radius === Infinity && far <= FIT_WAYS / 2; far++) radius = Math.min(lowest[row + (i + far) % FIT_WAYS], lowest[row + (i + FIT_WAYS - far) % FIT_WAYS])
-    return radius
-  })
-  const moves = new Float32Array(filled.length)
+  const moves = new Float32Array(lowest.length).fill(NaN)
   for (let way = 0; way < FIT_WAYS; way++) {
     const turn = way / FIT_WAYS * 2 * Math.PI
     let above = 0, radius = 0
     for (let r = FIT_ROWS - 1; r >= 0; r--) {
       const i = r * FIT_WAYS + way, y = FIT_BOTTOM + FIT_ROW * r
-      if (filled[i] === Infinity) continue
+      if (lowest[i] === Infinity) continue
       // A petticoat that begins further down lies inside of this, and the skirt over it goes on as it was.
-      radius = Math.max(radius, filled[i])
+      radius = Math.max(radius, lowest[i])
       const least = hipGirth(Math.sin(turn), y, -Math.cos(turn)) + SEAT_GAP
       const drawn = radius - TAKE_IN * smoothstep(1.095 - y, 0, 0.045) * smoothstep(y, 0.80, 0.95)
       // Cloth that hangs from the widest point of her hips does not turn back in to her below it.
       above = Math.max((drawn + least + Math.hypot(drawn - least, 0.004)) / 2, above + FIT_ROW * LEAST_SLOPE)
       moves[i] = clamp(above - radius, -TAKE_IN, 0.030)
     }
+  }
+  // Next to a panel the belt goes along with it, and further away it stays as it was made. How far out a panel hangs says nothing about her side.
+  const measured = moves.slice()
+  for (let i = 0; i < moves.length; i++) {
+    if (!Number.isNaN(measured[i])) continue
+    const row = i - i % FIT_WAYS, near = [1, -1].map(step => measured[row + (i - row + step + FIT_WAYS) % FIT_WAYS]).filter(move => !Number.isNaN(move))
+    moves[i] = near.length ? near.reduce((sum, move) => sum + move, 0) / 2 : 0
   }
   // Pleats reach in and out from one direction to the next, and the cloth moves as a whole.
   for (let pass = 0; pass < 3; pass++) moves.set(moves.map((move, i) => {
