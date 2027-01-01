@@ -495,13 +495,13 @@ const SUPERSTAR: Style = { name: 'superstar', turn: 'spin', legs: 0.3, pose: STA
 /** A method: back arched into a bow that is open to one side, both skates kicked up and out there, the arm on that side stretched to them like the string, and the other one thrown up. The arm and the skates are solved like those of the grabs on the board. */
 const TWEAKED = pose({
   hipY: 0.04, hipPitch: -1, hipYaw: -9, hipRoll: -29, spinePitch: -40, spineYaw: 1, spineRoll: 21, headPitch: -8, headYaw: 24, headRoll: 6,
-  L: { footX: -0.273, footY: 0.488, footZ: 0.527, footPitch: 88, knee: -15, swing: 10, out: 138, elbow: 8, fist: 4, wrist: -14, shrug: 14 },
+  L: { footX: -0.279, footY: 0.419, footZ: 0.462, footPitch: 57, footYaw: 15, footRoll: -6, knee: 56, swing: 10, out: 138, elbow: 8, fist: 4, wrist: -14, shrug: 14 },
   R: { footX: 0.558, footY: 0.856, footZ: 0.457, footPitch: 90, footYaw: 8, knee: 7, swing: -30, out: 60, twist: -24, elbow: 4, fist: 62 },
 })
 /** Leaning over to the side of the grab with both arms swung the other way around. Her skates are already on their way up. */
 const SWAYED = pose({
   hipY: 0.02, hipPitch: 10, hipYaw: 10, hipRoll: 16, spinePitch: 8, spineYaw: 10, spineRoll: -30, headPitch: -12, headYaw: -6, headRoll: -6,
-  L: { swing: 20, out: 52, elbow: 30, fist: 20 },
+  L: { knee: 20, swing: 20, out: 52, elbow: 30, fist: 20 },
   R: { swing: -20, out: 94, twist: -16, elbow: 10, fist: 14, shrug: 8 },
 }, TWEAKED)
 /** The same hold, a little wider still, with the free arm swept back. */

@@ -242,6 +242,19 @@ test('the hand holds on to the skates for as long as she shows the method', () =
   }
 })
 
+test('in the method her thighs do not go through each other', () => {
+  const body = new Body(skeleton()), { rig } = body, { act } = STYLES.air.find(s => s.name === 'method')!, other = new Line3(), from = new Vector3(), at = new Vector3()
+  const middle = (side: string, share: number) => rig.position(`thigh${side}`).clone().lerp(rig.position(`shin${side}`), share)
+  for (let t = 0.09; t <= 0.9; t += 0.03) {
+    body.solve(act!(t), 0, 0)
+    other.set(middle('R', 0.35), middle('R', 1))
+    for (let share = 0.35; share <= 1; share += 0.05) {
+      const gap = other.closestPointToPoint(from.copy(middle('L', share)), true, at).distanceTo(from)
+      assert.ok(gap > 0.1, `at ${t.toFixed(2)} the middles of her thighs are ${(gap * 1000).toFixed()} mm apart`)
+    }
+  }
+})
+
 test('both skates stay on the middle of the rail in every grind', () => {
   // The rail runs through the origin, 1.2 rad to her left.
   const body = new Body(skeleton()), { rig } = body, across = new Vector3(Math.cos(1.2), 0, -Math.sin(1.2))
