@@ -691,7 +691,7 @@ export class Performer {
         this.flipped = Math.min(1, this.flipped + dt / this.flipping)
         if (this.flipped === 1 && this.style.boardSpin && !Number.isInteger(this.style.boardSpin.yaw)) this.reversed = !this.reversed
       }
-      edge = typeof this.hold === 'string' ? this.held : 0
+      edge = typeof this.hold === 'string' ? smooth(0, 0.2, this.held) : 0
       free = Math.max(this.held - edge, smooth(0, 0.2, Math.min(this.flipped, 1 - this.flipped)))
     }
     const bounce = Math.min(0, this.bounce) * give + 0.4 * Math.max(0, this.bounce)
