@@ -110,6 +110,7 @@ function pausePanel(game: Expedition, saved: boolean): string {
     <p>Repair devices in the workshop, then sell or trade them. Three charts relight Lantern Spire.</p>
     <button class="primary" data-act="close">Resume</button>
     ${game.phase === 'drive' ? `<div class="pair"><button class="secondary" data-act="photo">${icon('photo')}Photo mode</button><button class="secondary" data-act="journal">Basin log</button></div>` : ''}
+    <a class="secondary" href="https://kabosugames.com/">${icon('kabosu')}All games</a>
     <button class="plain" data-act="reset">New expedition</button>`
 }
 

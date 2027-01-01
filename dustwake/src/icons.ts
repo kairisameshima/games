@@ -30,6 +30,7 @@ const symbols = {
   warning: '<path d="M12 3 1 21h22zM12 9v5m0 3v.4"/>',
   photo: '<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>',
   pulse: '<circle cx="12" cy="12" r="8"/><path d="M12 1v7m0 8v7M1 12h7m8 0h7"/>',
+  kabosu: '<ellipse cx="12" cy="14.5" rx="10" ry="8"/><path d="M11.7 6.5Q6 7 4.5 1.5 10.5 1 11.7 6.5 13.5 1 19.5 2.5 17 7 11.7 6.5M5 14.5h14M8.3 9.7l7.4 9.6m0-9.6-7.4 9.6"/>',
 }
 export type Icon = keyof typeof symbols
 export function icon(name: Icon): string {
