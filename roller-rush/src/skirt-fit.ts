@@ -162,6 +162,11 @@ function markLayers(geometry: T.BufferGeometry, lowest: Float32Array): void {
   geometry.setAttribute('clothLayer', new T.BufferAttribute(layers, 1))
 }
 
+function restOf({ bones, boneInverses }: T.Skeleton): ReadonlyMap<string, T.Vector3> {
+  const bind = new T.Matrix4()
+  return new Map(bones.map(({ name }, i) => [name, new T.Vector3().setFromMatrixPosition(bind.copy(boneInverses[i]).invert())]))
+}
+
 function turnOf(x: number, z: number): number {
   return (Math.atan2(x, -z) / (2 * Math.PI) + 1) % 1 * FIT_WAYS
 }
@@ -272,6 +277,8 @@ export class LegSupport {
 const contact = /* glsl */`
   attribute float clothContact;
   attribute float clothLayer;
+  attribute vec4 clothArc; // the two chains it hangs between, and how far it lies from each on the way around her
+  uniform vec3 uArc[12];
   uniform vec3 uFront;
   uniform vec3 uSide;
   uniform vec2 uLegRoom; // left and right, 0 for a leg that hangs straight down
@@ -426,6 +433,34 @@ export function seatRoom(angle: number): number {
   return T.MathUtils.smoothstep(angle, 0.6, 1.3)
 }
 
+/** The chains of a whole skirt, one after the other around her. */
+const CHAINS = 12
+
+/** Tells every point between which two chains of a ring it hangs and how far from both, more toward the hem. Skinning leads the cloth straight
+ * from one chain to the next, and a skirt that is spread wide would get a corner at each of them. */
+function markArcs({ geometry, skeleton: { bones } }: T.SkinnedMesh, rest: ReadonlyMap<string, T.Vector3>): void {
+  const { position, skinIndex, skinWeight } = geometry.attributes, arcs = new Float32Array(4 * position.count), share = new Float32Array(CHAINS)
+  const chains = bones.map(({ name }) => Number(/^skirt(\d+)_\d$/.exec(name)?.[1] ?? 0)), top = rest.get('skirt1_1')!.y, hem = 2 * rest.get('skirt1_4')!.y - rest.get('skirt1_3')!.y
+  const gap = (a: number, b: number): number => rest.get(`skirt${a + 1}_4`)!.distanceTo(rest.get(`skirt${b + 1}_4`)!)
+  for (let i = 0; i < position.count; i++) {
+    share.fill(0)
+    for (let k = 0; k < 4; k++) {
+      const chain = chains[skinIndex.getComponent(i, k)]
+      if (chain) share[chain - 1] += skinWeight.getComponent(i, k)
+    }
+    let first = 0
+    for (let c = 1; c < CHAINS; c++) if (share[c] > share[first]) first = c
+    const after = (first + 1) % CHAINS, before = (first + CHAINS - 1) % CHAINS, second = share[after] > share[before] ? after : before
+    const both = share[first] + share[second]
+    if (both < 0.5 || !share[second]) continue
+    // The weights follow a smooth step, so its inverse gives the way.
+    const weight = share[second] / both, way = 0.5 - Math.sin(Math.asin(1 - 2 * weight) / 3)
+    const length = gap(first, second) * (second === after ? 1 : -1) * T.MathUtils.clamp((top - position.getY(i)) / (top - hem), 0, 1)
+    arcs.set([first, second, (1 - weight) * way * length, -weight * (1 - way) * length], 4 * i)
+  }
+  geometry.setAttribute('clothArc', new T.BufferAttribute(arcs, 4))
+}
+
 export class SkirtFit {
   private readonly parts = sleeves()
   private readonly legs = SIDES.map(side => ({
@@ -441,6 +476,10 @@ export class SkirtFit {
   private readonly side = new T.Vector3()
   private readonly leg = new T.Vector3()
   private readonly depth = new T.MeshDepthMaterial()
+  /** How much further the cloth turns and stretches around her at each chain than its bones do. */
+  private readonly arcs = Array.from({ length: CHAINS }, () => new T.Vector3())
+  private readonly tips = Array.from({ length: CHAINS }, () => new T.Vector3())
+  private ring = false
 
   static attach(mesh: T.SkinnedMesh): SkirtFit | undefined {
     // 0: fixed cloth, 1: skirt, 2/3: left/right cuff, 4/5: left/right warmer.
@@ -456,6 +495,9 @@ export class SkirtFit {
     for (let i = 0; i < mask.length; i++) mask[i] = contacts[indices.getX(i)]
     mesh.geometry.setAttribute('clothContact', new T.BufferAttribute(mask, 1))
     const fit = new SkirtFit()
+    fit.ring = mesh.skeleton.bones.filter(({ name }) => /^skirt\d+_4$/.test(name)).length === CHAINS
+    if (fit.ring) markArcs(mesh, restOf(mesh.skeleton))
+    else mesh.geometry.setAttribute('clothArc', new T.BufferAttribute(new Float32Array(4 * indices.count), 4))
     fit.shade(mesh.material as T.Material)
     // The usual depth material is shared by every skinned object.
     mesh.customDepthMaterial = fit.depth
@@ -469,6 +511,7 @@ export class SkirtFit {
     material.onBeforeCompile = (shader, renderer) => {
       compile.call(material, shader, renderer)
       shader.uniforms.uWaist = { value: this.waist }
+      shader.uniforms.uArc = { value: this.arcs }
       shader.uniforms.uFront = { value: this.front }
       shader.uniforms.uSide = { value: this.side }
       shader.uniforms.uLegRoom = { value: this.room }
@@ -479,6 +522,7 @@ export class SkirtFit {
       shader.uniforms.uShinFold = { value: this.legs.map(leg => leg.support.shin) }
       shader.uniforms.uShinAcross = { value: this.legs.map(leg => leg.support.across) }
       shader.vertexShader = contact + shader.vertexShader.replace('#include <project_vertex>', `
+        transformed += uArc[int(clothArc.x)] * clothArc.z + uArc[int(clothArc.y)] * clothArc.w;
         if (clothContact == 1.0) transformed = fitPanel(transformed);
         else if (clothContact >= 4.0) transformed = fitWarmer(transformed, clothContact == 4.0 ? 0 : 3);
         else if (clothContact > 1.0) transformed = fitCuff(transformed, clothContact == 2.0 ? 1 : 4);
@@ -487,6 +531,7 @@ export class SkirtFit {
   }
 
   update(rig: Rig): void {
+    if (this.ring) this.round(rig)
     placeSleeves(this.parts, rig)
     this.waist.copy(rig.position('hips'))
     for (let i = 0; i < this.parts.length; i++) {
@@ -508,6 +553,21 @@ export class SkirtFit {
       ankle.toArray(this.joints, 9 * i + 6)
       leg.support.place(this.waist, this.up, hip, knee, ankle)
       this.room.setComponent(i, legRoom(this.up.angleTo(this.leg.subVectors(hip, knee))))
+    }
+  }
+
+  /** The way around her at a chain leads from the one before it to the one after. */
+  private round(rig: Rig): void {
+    const { arcs, tips, leg: step } = this
+    for (let c = 0; c < CHAINS; c++) {
+      const last = `skirt${c + 1}_4`
+      tips[c].subVectors(rig.rest(last), rig.rest(`skirt${c + 1}_3`)).applyQuaternion(rig.turn(last)).add(rig.position(last))
+    }
+    for (let c = 0; c < CHAINS; c++) {
+      const after = (c + 1) % CHAINS, before = (c + CHAINS - 1) % CHAINS, name = `skirt${c + 1}_4`
+      step.subVectors(rig.rest(`skirt${after + 1}_4`), rig.rest(`skirt${before + 1}_4`))
+      const length = step.length()
+      arcs[c].subVectors(tips[after], tips[before]).sub(step.applyQuaternion(rig.turn(name))).divideScalar(length)
     }
   }
 
