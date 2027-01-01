@@ -133,16 +133,16 @@ def mark_loose(obj: bpy.types.Object, amount: np.ndarray) -> None:
 
 def fitted(name: str, coat: str, regions: tuple[int, ...], planes: list[tuple[Vector, Vector]], ease: float, opening: Reshape | None = None,
            reshape: Reshape | None = None, hips: float = 0.011, legs: float = 0.010, hem: float = 0.0, slack: float = 0.03, bending: float = 5.0,
-           frames: int = 30) -> bpy.types.Object:
+           frames: int = 30, evens: int = 5) -> bpy.types.Object:
     """A garment cut from the body surface, lifted off the skin, shaped, and settled with cloth simulation.
 
-    Edges are pinned, except for those below `hem`, which hang.
+    Edges are pinned, except for those below `hem`, which hang. `evens` is how often the pull of the skin is evened out over the cloth.
     """
     obj = cut.cut_from_body(name, regions, planes)
     if opening:
         trim(obj, opening)
     # Weights come from the body while the cloth still lies on it. Flares would pick up the other leg.
-    cloth.carry_weights(obj, 5)
+    cloth.carry_weights(obj, evens)
     names, table = [g.name for g in obj.vertex_groups], rig.weights(obj)
     edges, degree, border = cut.neighbours(obj.data)
     rig.place(obj.data, cut.relax(rig.positions(obj.data), edges, degree, np.where(border, 0, 0.85), 8))
