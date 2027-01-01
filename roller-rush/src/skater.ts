@@ -355,7 +355,7 @@ function clothMaterial(uniforms: Textures, outfit: Outfit, print?: Fabric): T.Ma
     finish: /* glsl */`
       float graze = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.2);
       outgoingLight += diffuseColor.rgb * (reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * 0.35) / max(diffuseColor.rgb, vec3(0.04)) * graze * fuzz * 0.55 * occlusion;
-      if (uGlitter > 0.0) outgoingLight += sparkle(vAtlas, normal, normalize(vViewPosition)) * masks.g * occlusion;
+      if (uGlitter > 0.0) outgoingLight += sparkle(vAtlas, normal, normalize(vViewPosition)) * max(masks.g - 0.03, 0.0) * occlusion;
       ${fill}`,
   })
 }

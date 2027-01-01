@@ -75,6 +75,9 @@ const SUITS: Partial<Record<Outfit['id'], Suit>> = {
   'laneeight-alt': { color: 0x005360, roughness: 0.34 },
   blackbox: { color: 0xfbf3e3, roughness: 0.8, fill: 0.13, shorter: 0.036 },
   'blackbox-alt': { color: 0xfbf3e3, roughness: 0.8, fill: 0.13, shorter: 0.036 },
+  // Both slits show her thigh instead of the shorts.
+  medusanight: { color: 0x0b2b24, roughness: 0.5, shorter: 0.060 },
+  'medusanight-alt': { color: 0x2a0f26, roughness: 0.5, shorter: 0.060 },
 }
 
 /** Her thigh in the shade of a hem. */
