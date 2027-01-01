@@ -15,7 +15,7 @@ PUFF_END, GLOVE_EDGE, GLOVE_POINT = 0.52, 1.00, 0.10
 
 # The waist is laced in front of her right hip, above the bow and the slit.
 LACING_X = -0.056
-CROSSINGS = (1.000, 1.022, 1.044, 1.066)
+CROSSINGS = (1.018, 1.036, 1.054, 1.072)
 
 # Angles around her where the slit runs, at the waistband and at the hem. She is seen from above, and her front is at 270 degrees.
 SLIT_TOP = np.radians(238)

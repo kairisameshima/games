@@ -41,7 +41,7 @@ def refine(obj: bpy.types.Object, field: tailor.Reshape, reach: float) -> None:
     shape.from_mesh(obj.data)
     near = np.abs(field(rig.positions(obj.data))) < reach
     edges = [edge for edge in shape.edges if near[edge.verts[0].index] and near[edge.verts[1].index]]
-    bmesh.ops.subdivide_edges(shape, edges=edges, cuts=2, use_grid_fill=True)
+    bmesh.ops.subdivide_edges(shape, edges=edges, cuts=1, use_grid_fill=True)
     bmesh.ops.triangulate(shape, faces=[face for face in shape.faces if len(face.verts) > 4])
     shape.to_mesh(obj.data)
     shape.free()
@@ -55,8 +55,9 @@ def smooth_bust(co: np.ndarray) -> np.ndarray:
     return out
 
 
-def gathered(name: str, start: np.ndarray, end: np.ndarray, full: float, peak: float, lift: float, pleats: int) -> bpy.types.Object:
-    """A puff between two rings of points. It is widest at the share `peak` of its length, and `lift` raises it above her shoulder."""
+def gathered(name: str, start: np.ndarray, end: np.ndarray, full: float, peak: float, lift: float, pleats: int, under: np.ndarray) -> bpy.types.Object:
+    """A puff between two rings of points. It is widest at the share `peak` of its length, and `lift` raises it above her shoulder.
+    Rows of `under` come before the first ring, out of sight."""
     share = np.array([0, 0.015, 0.04, 0.08, 0.13, 0.19, 0.26, 0.34, 0.42, 0.50, 0.58, 0.66, 0.74, 0.81, 0.87, 0.92, 0.96, 0.985, 1.0])
     turn = np.linspace(0, 2 * np.pi, len(start), endpoint=False)
     rows = []
@@ -72,7 +73,7 @@ def gathered(name: str, start: np.ndarray, end: np.ndarray, full: float, peak: f
         row = ring + away * (room * swell + pleat + 0.0035 * np.cos(5 * turn + 1) * swell)[:, None]
         row[:, 2] -= 0.016 * swell * rig.smoothstep(0.35, 0.9, t)
         rows.append(row)
-    return parts.grid(name, 'suit', np.array(rows), wrap=True, flip=True)
+    return parts.grid(name, 'suit', np.array([*under, *rows]), wrap=True, flip=True)
 
 
 def sleeves(top: bpy.types.Object) -> list[bpy.types.Object]:
@@ -92,8 +93,11 @@ def sleeves(top: bpy.types.Object) -> list[bpy.types.Object]:
 
     bend = (down + out) / np.linalg.norm(down + out)
     shoulder = parts.orient(parts.resample(hole, RING, 2), down)
+    # A tuck below the edge of the bodice keeps the armhole closed when she reaches up.
+    middle = shoulder.mean(0)
+    tuck = np.array([middle + (shoulder - middle) * size + [-far, 0, 0.35 * far] for size, far in ((0.86, 0.016), (0.93, 0.005))])
     elbow, wrist = ring(ELBOW - 0.05 * UPPER, bend), ring(ELBOW + LOWER * pattern.PUFF_END, out)
-    pieces = [gathered('upperPuff', shoulder, elbow, 0.040, 0.40, 0.020, 15), gathered('lowerPuff', elbow, wrist, 0.030, 0.50, 0.0, 13),
+    pieces = [gathered('upperPuff', shoulder, elbow, 0.040, 0.40, 0.020, 15, tuck), gathered('lowerPuff', elbow, wrist, 0.030, 0.50, 0.0, 13, np.empty((0, RING, 3))),
               tailor.tape('elbowGather', 'frill', elbow, bend, 0.013, 0.0050), tailor.tape('cuffGather', 'frill', wrist, out, 0.012, 0.0046)]
     sewn_to(guide, pieces, 3)
     bpy.data.objects.remove(guide)
@@ -111,7 +115,7 @@ def bodice() -> tuple[bpy.types.Object, list[bpy.types.Object]]:
     for loop in tailor.loops(top):
         middle = loop.mean(0)
         if abs(middle[0]) < 0.05 and 1.10 < middle[2] < 1.30:
-            edges.append(tailor.tape('openingEdge', 'collar', loop, np.array([0, np.sign(middle[1]), 0.0]), 0.0034, 0.0024, 180))
+            edges.append(tailor.tape('openingEdge', 'collar', loop, np.array([0, np.sign(middle[1]), 0.0]), 0.0034, 0.0024, 110))
     return top, [*sewn_to(top, edges), *sewn_to(bpy.data.objects['body'], [collar])]
 
 
@@ -137,11 +141,11 @@ def high_collar(neck: np.ndarray) -> bpy.types.Object:
 def lace_panel(name: str, half: float, way: float, edge: tailor.Reshape, cords: tailor.Reshape) -> bpy.types.Object:
     """A fine sheet on her skin. Its points say where the cords are, and between them the game shows what is behind."""
     tree = parts.surface_tree(bpy.data.objects['body'])
-    u, v = np.meshgrid(np.linspace(-half, half, 97), np.linspace(0, 1, 54))
+    u, v = np.meshgrid(np.linspace(-half, half, 65), np.linspace(0, 1, 37))
     z = edge(u) + v * (LACE_TOP - edge(u))
     depth = np.array([[tree.ray_cast(Vector((a, 0.5 * way, b)), Vector((0, -way, 0)))[0].y for a, b in zip(*row)] for row in zip(u, z)])
     # Lace spans the hollow between her breasts and along her spine.
-    for _ in range(14):
+    for _ in range(8):
         depth[:, 1:-1] = way * np.maximum(way * depth[:, 1:-1], way * (depth[:, 2:] + depth[:, :-2]) / 2)
     panel = parts.grid(name, 'cape', np.stack([u, depth + way * 0.0030, z], 2), flip=way > 0)
     sheer = np.clip(0.5 - cords(u.ravel(), z.ravel()) * 110, 0, 1)
@@ -199,7 +203,7 @@ def skirt(band: bpy.types.Object) -> tuple[bpy.types.Object, tailor.Bones]:
     flat = rig.smoothstep(0.0, 0.10, np.minimum(share, 1 - share))
     fold = (0.0190 * np.cos(2 * np.pi * 10 * share) + 0.0060 * np.cos(2 * np.pi * 17 * share + 1)) * flat
     # Gathered cloth rounds out over the hips before it falls.
-    bell = 0.010 * np.sin(np.pi * down ** 0.8)
+    bell = 0.003 * np.sin(np.pi * down ** 0.8)
     ring[..., :2] += (bell[:, None] + down[:, None] * fold)[..., None] * np.stack([np.cos(turn), np.sin(turn)], 2)
     cloth = parts.grid('skirt', 'skirt', ring, flip=True)
     depth = np.repeat(down, len(share))
@@ -219,15 +223,15 @@ def separate_slit(cloth: bpy.types.Object, cone: tailor.Cone, turn: np.ndarray, 
 
 def ribbon_bow(band: bpy.types.Object, cloth: bpy.types.Object) -> list[bpy.types.Object]:
     """A satin bow at the lower edge of the waistband, over the head of the slit. Its ends lie on the skirt and swing with it."""
-    hit, normal, _, _ = parts.surface_tree(band).ray_cast(Vector((pattern.LACING_X, -0.5, pattern.WAIST_LOW + 0.006)), Vector((0, 1, 0)))
+    hit, normal, _, _ = parts.surface_tree(band).ray_cast(Vector((pattern.LACING_X, -0.5, pattern.WAIST_LOW + 0.020)), Vector((0, 1, 0)))
     face = np.array(normal) * [1, 1, 0.3]
     face /= np.linalg.norm(face)
     across = np.cross(tailor.UP, face)
     across /= np.linalg.norm(across)
     up = np.cross(face, across)
-    root = np.array(hit) + face * 0.008
-    loops = [knot('ribbon', root + face * 0.006, face, 0.0120, 0.0090)]
-    for sign, fall in ((1, 0.16), (-1, 0.30)):
+    root = np.array(hit) + face * 0.021
+    loops = [knot('ribbon', root + face * 0.005, face, 0.0125, 0.0095), parts.tube('bowStem', 'ribbon', np.array([np.array(hit) - face * 0.002, root, root + face * 0.006]), 0.0095, 0.0085, up, 8)]
+    for sign, fall in ((1, 0.10), (-1, 0.16)):
         loops.append(puffed('bowLoop', 'ribbon', root, sign * across - fall * up, up, 0.088, 0.031, 0.0130, bow_loop, 0.012))
     sewn_to(band, loops, 0)
     tree = parts.surface_tree(cloth)

@@ -20,7 +20,7 @@ def over_head(turn: float, lean: np.ndarray, room: np.ndarray) -> np.ndarray:
     return CENTRE + size * way
 
 
-def fall(turn: float, room: float, tip: float, curl: float, count: int = 17) -> np.ndarray:
+def fall(turn: float, room: float, tip: float, curl: float, count: int = 15) -> np.ndarray:
     """A strand from the crown over the side of the head, and then straight down to the height `tip`, where it turns in."""
     lean = np.linspace(np.radians(4), np.radians(88), 11)
     above = over_head(turn, lean, 0.010 + (room - 0.010) * np.sin(lean) ** 1.4)
@@ -36,7 +36,7 @@ def blade(path: np.ndarray, turn: float, width: float, thick: float, base: float
     out = path - CENTRE
     out[:, 2] = np.clip(out[:, 2], 0, None)
     out += 1e-3 * np.array([np.sin(turn), -np.cos(turn), 0])
-    return hair.lock(path, width, thick, out, base, peak, 8)
+    return hair.lock(path, width, thick, out, base, peak, 6)
 
 
 def swing_front(lock: bpy.types.Object, side: str) -> bpy.types.Object:
@@ -76,7 +76,7 @@ def bangs(rng: np.random.Generator) -> list[bpy.types.Object]:
     strands = ((-38, -47, 1.462, 0.0150), (-26, -41, 1.490, 0.0160), (-14, -33, 1.512, 0.0165), (-4, -24, 1.524, 0.0160), (6, -14, 1.531, 0.0150),
                (13, -5, 1.537, 0.0135), (20, 17, 1.540, 0.0125), (26, 27, 1.526, 0.0145), (33, 37, 1.500, 0.0155), (39, 46, 1.464, 0.0150))
     for root, tip, low, width in strands:
-        share = np.linspace(0, 1, 15)
+        share = np.linspace(0, 1, 12)
         last = np.arccos(np.clip((low - CENTRE[2]) / (SKULL[2] + 0.018), -1, 1))
         lean = np.radians(6) + (last - np.radians(6)) * share
         room = 0.010 + 0.0060 * np.sin(np.pi * np.clip(share * 0.9, 0, 1)) + 0.004 * share + rng.uniform(-0.001, 0.001)

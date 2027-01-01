@@ -7,12 +7,12 @@ from designs import Figure, creases, flat, line
 from outfits.shared import blackbox_pattern as pattern
 from outfits.shared.embroidery import scrolls
 from outfits.shared.uniform_paint import feathers, plain
-from recipes import SkatePaint, paint_gloves, paint_skate, paint_skin
+from recipes import SkatePaint, paint_skate, paint_skin
 
 CLOTH, FOLD = rgb(0x1B1A1F), rgb(0x0D0C10)
 THREAD, EMBROIDERY = rgb(0xB4B0AA), rgb(0xEFEBE2)
 SATIN, SATIN_LIGHT = rgb(0x121115), rgb(0x34323A)
-LACE, NET = rgb(0x0E0D11), rgb(0x211E23)
+LACE, NET = rgb(0x0E0D11), rgb(0x54433D)
 SHEER, STOCKING_BAND = rgb(0x1A171B), rgb(0x0F0E12)
 LEATHER, CREASE, LACES = rgb(0x151418), rgb(0x070709), rgb(0x2A292E)
 QUILL, BARB = rgb(0x0A0A0C), rgb(0x2D2B31)
@@ -47,14 +47,15 @@ def bodice(wear: Atlas) -> None:
     ax, f = np.abs(x), Figure(p, n)
     torso = ax < 0.121 - (z - 1.2) * 0.387
     front = torso & (y < -0.02)
+    raw = np.where(y < -0.02, pattern.front_opening(x, z), pattern.back_opening(x, z))
     window = np.where(y < -0.02, metres(pattern.front_opening, x, z), metres(pattern.back_opening, x, z)) + 0.0062
+    # Beside the tip of the arch the slope is so steep that far places would count as near.
+    window = np.where(np.abs(raw) < 0.014, window, 1.0)
     princess = ax - 0.054 - 0.10 * (z - 1.10)
     raglan = ((ax - 0.046) * 0.090 + (z - 1.338) * 0.044) / 0.1002
-    spine = np.where(ax > 0.05, ax - 0.088 + 0.25 * np.clip(z - 1.19, 0, 1), 1.0)
-    seams = np.where(torso, np.where(np.abs(window) < 0.0022, window, 1.0), 1.0)
+    seams = np.where(torso & ((z < np.where(y < -0.02, pattern.FRONT_TIP, pattern.BACK_TIP)) | (ax < 0.008)) & (np.abs(window) < 0.0022), window, 1.0)
     seams = np.where(front & (z < pattern.FRONT_CORNER[1] - 0.02) & (np.abs(princess) < 0.003), princess, seams)
     seams = np.where(front & (z > pattern.FRONT_CORNER[1]) & (np.abs(raglan) < 0.003), raglan, seams)
-    seams = np.where(torso & (y > 0) & (z < 1.20) & (np.abs(spine) < 0.003), spine, seams)
     # Gathers run down from the shoulder and out of both bands.
     arm = ~torso
     rays = np.abs(noise(np.column_stack([f.seam * 70, f.arm * 6, x * 0]), 1.0, 5) * 2 - 1) ** 1.5
@@ -92,9 +93,14 @@ def satin(wear: Atlas) -> None:
 def leather(gear: Atlas, coat: str, wrinkles: float) -> tuple[tuple, np.ndarray, np.ndarray]:
     at, p, _, c = gear.select(coat)
     grain = fractal(p, 620, 2, 3)
-    worn = 1 - np.abs(noise(p * [1, 1, 2.6], 52, 9) * 2 - 1)
-    color = blend(flat(LEATHER, p, 0.08, 60), CREASE, wrinkles * 0.5 * worn ** 6)
-    gear.fill(at, color, 0.00022 * grain - wrinkles * 0.0008 * worn ** 6, 0.31 + 0.10 * grain)
+    # Creases gather where the leather folds, at the ankle and below the knee.
+    bent = p + 0.016 * np.column_stack([noise(p, 38, seed) - 0.5 for seed in (1, 2, 3)])
+    worn = (1 - np.abs(noise(bent * [1, 1, 3.4], 27, 9) * 2 - 1)) ** 7
+    worn *= wrinkles * np.maximum(step(0.33, 0.25, p[:, 2]), bell(p[:, 2] - 0.455, 0.045))
+    color = blend(flat(LEATHER, p, 0.06, 60), CREASE, 0.34 * worn)
+    gear.fill(at, color, 0.00016 * grain - 0.0005 * worn, 0.31 + 0.08 * grain)
+    # The legs part when she moves, so what shades them at rest must not stay dark.
+    gear.occlusion[at] = 0.55 + 0.45 * gear.occlusion[at]
     return at, p, c
 
 
@@ -116,12 +122,11 @@ def gauntlets(wear: Atlas) -> None:
     f = Figure(p, n)
     wrinkle = 1 - np.abs(noise(p * [1, 1, 1.6], 70, 4) * 2 - 1)
     wear.fill(at, flat(GAUNTLET, p, 0.05, 60), 0.0009 * wrinkle ** 4 + creases(p, f, 0.0003), 0.42, extra=0.15)
-    paint_gloves(wear, GLOVE, GLOVE)
     at, p, _, _ = wear.select('glove')
     away = pattern.glove_opening(p)
     contour = np.maximum(line(away - 0.0052, 0.0016), line(away - 0.0108, 0.0008))
-    wear.color[at] = blend(wear.color[at], CONTOUR, contour)
-    wear.height[at] += 0.0006 * contour
+    grain = fractal(p, 300, 2, 4)
+    wear.fill(at, blend(flat(GLOVE, p, 0.08, 60), CONTOUR, contour), 0.0006 * contour + 0.00025 * grain, 0.46 + 0.10 * grain, extra=0.2)
 
 
 def paint(wear: Atlas, gear: Atlas) -> None:
@@ -165,6 +170,9 @@ def paint(wear: Atlas, gear: Atlas) -> None:
     plain(wear, 'frill', CLOTH, 0.84, extra=0.8)
     plain(wear, 'rope', THREAD, 0.55, extra=0.2)
     feathers(wear, QUILL, BARB)
+    # Feathers let light through, so the ones below are not as dark as solid parts would be.
+    at, *_ = wear.select('fur')
+    wear.occlusion[at] = 0.7 + 0.3 * wear.occlusion[at]
 
     leather(gear, 'sheath', 1.0)
     at, p, c = leather(gear, 'hose', 0.0)
