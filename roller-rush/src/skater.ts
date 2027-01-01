@@ -160,6 +160,7 @@ export class Skater {
       fit.shade(materials.cloth, 'briefs')
       fit.shade(materials.limbs, 'limbs')
     }
+    seat?.shade(materials.limbs)
     this.outfit = outfit
     this.ride = ride
     this.root = scene

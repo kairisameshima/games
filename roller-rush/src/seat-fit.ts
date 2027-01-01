@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { FRONT, HoldShape } from './hold-fit.ts'
 import type { OutfitId } from './outfits.ts'
+import { addRecession } from './recede.ts'
 import { halfHipTurn, SIDES, sideSign, type Rig } from './rig.ts'
 
 // Heights and spread in skater metres. The waistband follows the pelvis, the
@@ -22,7 +23,7 @@ export const seatCuts: Partial<Record<OutfitId, Cut>> = {
   gym: fitted, cowgirl: fitted, cowgirlnight: fitted, pirate: fitted, disconight: fitted, midnight: fitted, idolnight: fitted,
   dragon: low, dragonnight: low, cat: low, gal: low, cow: low, galnight: low,
   grease: cargo, apres: canvas, pilates: suit, lowbattery: loose, lowbatterynight: fitted, inkrushnight: denim,
-  bunny: suit, angel: suit, angelnight: suit, aerobics: suit, cyber: suit, devil: suit, succubus: suit, showgirl: suit, wonder: suit, bond: low, tide: low,
+  bunny: low, angel: low, angelnight: low, aerobics: low, cyber: low, devil: low, succubus: low, showgirl: low, wonder: low, bond: low, tide: low,
   ninetails: loose, primeval: cargo, jackpot: suit, solarflarenight: low, blackoutnight: fitted, sugarcircuit: cargo, mirage: loose, acidrain: fitted,
 }
 
@@ -114,6 +115,23 @@ function bind(geometry: T.BufferGeometry, cut: Cut, chain: number[], left: Rails
   }
 }
 
+/** How far from skin the cloth that covers it lies at most, and by how much it wins over that skin, both in metres. */
+const NEAR = 0.0125, CROTCH_LEAD = 0.040
+
+/** Stores for every point of her skin between the legs whether cloth lies on it, as the attribute `covered`. */
+function findCovered(skin: T.BufferGeometry, cloth: T.BufferGeometry): void {
+  const between = ({ position: p }: T.BufferGeometry['attributes'], i: number) => Math.abs(p.getX(i)) < 0.09 && p.getY(i) > 0.79 && p.getY(i) < 1.01
+  const { position: q, normal: m } = cloth.attributes, { position: p, normal: n } = skin.attributes
+  const near = Array.from({ length: q.count }, (_, i) => i).filter(i => between(cloth.attributes, i))
+  const covered = new Uint8Array(p.count)
+  for (let i = 0; i < p.count; i++) {
+    if (!between(skin.attributes, i)) continue
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i)
+    if (near.some(j => (x - q.getX(j)) ** 2 + (y - q.getY(j)) ** 2 + (z - q.getZ(j)) ** 2 < NEAR * NEAR && nx * m.getX(j) + ny * m.getY(j) + nz * m.getZ(j) > 0.3)) covered[i] = 255
+  }
+  skin.setAttribute('covered', new T.BufferAttribute(covered, 1, true))
+}
+
 export class SeatFit {
   private readonly cut: Cut
   private readonly keys: Float32Array
@@ -181,6 +199,12 @@ export class SeatFit {
       const mesh = scene.getObjectByName(part) as T.SkinnedMesh
       bind(mesh.geometry, cut, chain, rails[0], rails[1])
     }
+    findCovered((scene.getObjectByName('limbs') as T.SkinnedMesh).geometry, (scene.getObjectByName('cloth') as T.SkinnedMesh).geometry)
+  }
+
+  /** One leg far forward and the other far back flatten everything between them, as under the briefs in `hold-fit.ts`. */
+  shade(skin: T.Material): void {
+    addRecession(skin, { name: 'crotch', pars: 'attribute float covered;', metres: `${CROTCH_LEAD.toFixed(4)} * covered * (1.0 - smoothstep(0.060, 0.085, abs(position.x)))` })
   }
 
   update(rig: Rig): void {
