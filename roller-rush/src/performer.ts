@@ -700,7 +700,7 @@ export class Performer {
     const slope = Math.atan(Math.tan(run.angle) * METER / HEIGHT)
     this.body.palmRise = run.grounded && Math.abs(this.shown.brace) > 0.002 ? this.lungeFloor(run, yaw, slope) : 0
     // Leaning into a bend moves her over her feet. With a hand on a board that they hold it would pull her off it.
-    this.body.solve(this.shown, this.lean * (1 - Math.max(this.propped, edge)), bounce, this.board?.group, this.stepped, free, edge)
+    this.body.solve(this.shown, this.lean * (1 - Math.max(this.propped, edge && this.held)), bounce, this.board?.group, this.stepped, free, edge)
     this.place(run, s, dt, yaw, slope)
     this.face(run, ready, dt, time)
     if (this.board) this.placeBoard()
