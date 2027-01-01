@@ -67,6 +67,43 @@ button.link:hover:not(:disabled) { background: none; color: var(--ink); text-dec
   padding: 12px 18px;
   border-bottom: 3px double var(--ink);
 }
+.shelf {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 36px;
+  height: 36px;
+  border: var(--rule);
+  color: inherit;
+  font-family: var(--mono);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  text-transform: uppercase;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.shelf:hover { background: var(--ink); color: var(--paper); }
+.shelf:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.shelf svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.shelf span { display: none; }
+/* A running quiz is not saved, so nothing may lead away from it. */
+body:has(.quiz-status) .shelf { visibility: hidden; }
+/* Everywhere else the words would push the tabs into a second row. */
+@media (min-width: 1100px), (min-width: 700px) and (max-width: 900px) and (orientation: landscape) {
+  .shelf { padding: 0 10px; }
+  .shelf span { display: inline; }
+}
+/* With the fruit beside it, the title needs less room here to stay in one row with the rest. */
+@media (min-width: 901px) and (max-width: 950px) {
+  header.topbar { column-gap: 9px; }
+  .topbar .brand { letter-spacing: 0.06em; }
+}
+@media (max-width: 359px), (max-width: 620px) and (orientation: landscape) {
+  header.topbar { column-gap: 7px; }
+  .topbar .brand { font-size: 15px; letter-spacing: 0; white-space: nowrap; }
+}
 .brand {
   font-size: 26px;
   font-weight: 400;
@@ -347,6 +384,7 @@ button.link:hover:not(:disabled) { background: none; color: var(--ink); text-dec
     padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   }
   .topbar { gap: 6px 12px; padding: 6px 10px; }
+  .shelf { min-width: 44px; height: 44px; }
   .brand { font-size: clamp(16px, 4.5vw, 20px); letter-spacing: 0.1em; }
   #map-tabs { display: none; }
   #map-picker {
@@ -421,7 +459,7 @@ button.link:hover:not(:disabled) { background: none; color: var(--ink); text-dec
 }
 
 @media (max-width: 499px) and (max-height: 500px) {
-  .brand { display: none; }
+  .brand, .shelf { display: none; }
   .tabs { width: auto; flex: 1; }
   #map-picker { max-width: 40%; }
   .map-host { max-height: 36dvh; }

@@ -1349,7 +1349,7 @@ document.querySelector('.zoom-controls').addEventListener('click', (event) => {
 document.addEventListener('keydown', (event) => {
   const typing = event.target instanceof HTMLInputElement;
   if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
-  if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) {
+  if (event.key === 'Enter' && !event.target.closest('a, button')) {
     elements.panel.querySelector('[data-primary]:not([disabled])')?.click();
     return;
   }
