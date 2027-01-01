@@ -295,7 +295,7 @@ const contact = /* glsl */`
     return clearLeg(p, offset, radius);
   }
 
-  vec3 drapeLegs(vec3 p, float freedom, float rear) {
+  vec3 drapeLegs(vec3 p, float freedom, float rear, float pressed) {
     // Gather both returning shins first so the thighs can support the result.
     for (int i = 0; i < 2; ++i) {
       vec3 knee = uLegJoint[3*i+1], ankle = uLegJoint[3*i+2];
@@ -312,6 +312,8 @@ const contact = /* glsl */`
       float ahead = dot(offset.xyz, uFront) * inversesqrt(max(dot(offset.xyz, offset.xyz), 1e-8));
       float slim = 0.086 + 0.018 * smoothstep(0.0, 0.8, ahead) + 0.019 * smoothstep(0.0, 0.6, -ahead) * (1.0 - smoothstep(0.0, 0.22, offset.w));
       slim -= 0.026 * smoothstep(0.2, 0.75, offset.w);
+      // Under her hand it lies on the shorts, all the way down.
+      slim = max(slim, mix(slim, 0.098, pressed));
       float radius = mix(slim, mix(0.11, 0.096, smoothstep(0.18, 0.92, offset.w)), uLegRoom[i]);
       radius += clothLayer;
       // The chains lift the cloth over a thigh. Only the hem of a long train still has to be taken along.
@@ -368,9 +370,11 @@ const contact = /* glsl */`
     float rear = smoothstep(0.0, 0.08, position.z) * (1.0 - smoothstep(0.78, 0.88, position.y));
     // Gather a long train earlier so lifting it cannot catch the fingertips.
     float train = 1.0 - smoothstep(0.6, 0.87, position.y);
-    float edge = mix(0.083, 0.22, train);
+    float edge = mix(0.083, 0.22, train), pressed = 0.0;
     for (int pass = 0; pass < 2; ++pass) {
       vec3 start = p;
+      // An arm presses cloth onto her thigh. Any deeper, and the nearest way out again would be anywhere.
+      float free = min(length(legOffset(p, uLegJoint[0], uLegJoint[1]).xyz), length(legOffset(p, uLegJoint[3], uLegJoint[4]).xyz)) - 0.098;
       for (int i = 0; i < 6; ++i) {
         vec4 span = uSleeveSpan[i];
         vec3 delta = p - uSleeveStart[i].xyz;
@@ -380,9 +384,12 @@ const contact = /* glsl */`
         if (depth >= radius) continue;
         float across = length(delta - depth * uInside[i]);
         float weight = 1.0 - smoothstep(radius, radius + edge, across);
-        p += uInside[i] * (weight * (radius - depth));
+        float push = min(weight * (radius - depth), max(free, 0.0));
+        p += uInside[i] * push;
+        free -= push;
+        pressed = max(pressed, weight);
       }
-      p = drapeLegs(p, freedom, rear);
+      p = drapeLegs(p, freedom, rear, pressed);
       if (all(equal(start, p))) break;
     }
     return p;
