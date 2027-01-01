@@ -4,7 +4,7 @@ import type { Outfit } from './outfits.ts'
 import { Underlayer, type Inset } from './underlayer.ts'
 import { hasSkirt, roundSeat } from './skirt-fit.ts'
 import { HoldFit, loadHolds, readFit } from './hold-fit.ts'
-import { recede } from './recede.ts'
+import { addRecession } from './recede.ts'
 import { layOnThighs, MOST } from './thigh-fit.ts'
 
 // The fitted surface has a common set of points across outfits. Each panel point and
@@ -137,17 +137,25 @@ const SKIRT_LEAD = 0.06, SHORTS_LEAD = 0.012
 /** Metres by which a skirt wins over her seat. */
 const SEAT_LEAD = 0.012
 
+/** Metres by which shorts and low cuts win over her belly and sides above them. */
+const WAIST_LEAD = 0.040
+
 /** In a deep bend or in the wind a skirt sinks a few millimetres into her seat, between two of the chains that it hangs on. */
 function coverSeat(material: T.Material): void {
-  const compile = material.onBeforeCompile, key = material.customProgramCacheKey()
-  material.customProgramCacheKey = () => `${key}-seat`
-  material.onBeforeCompile = (shader, renderer) => {
-    compile.call(material, shader, renderer)
+  addRecession(material, {
+    name: 'seat',
     // It fades out toward the thighs, which share an edge with the low cuts, and below the waistbands.
-    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-      float seat = smoothstep(0.0, 0.03, position.z) * smoothstep(0.925, 0.955, position.y) * (1.0 - smoothstep(1.035, 1.060, position.y));
-      ${recede(`${SEAT_LEAD.toFixed(4)} * seat`)}`)
-  }
+    first: 'float seat = smoothstep(0.0, 0.03, position.z) * smoothstep(0.925, 0.955, position.y) * (1.0 - smoothstep(1.035, 1.060, position.y));',
+    metres: `${SEAT_LEAD.toFixed(4)} * seat`,
+  })
+}
+
+/** When she bends to one side, her belly and her side come down over the top of the shorts or the low cuts. */
+function behindWaist(material: T.Material): void {
+  addRecession(material, {
+    name: 'waist',
+    metres: `${WAIST_LEAD.toFixed(4)} * smoothstep(1.02, 1.05, position.y) * (1.0 - smoothstep(1.14, 1.19, position.y)) * step(abs(position.x), 0.20)`,
+  })
 }
 
 export class HipFit {
@@ -239,6 +247,7 @@ export class HipFit {
         .replace('#include <skinning_vertex>', '#include <skinning_vertex>\nif (fitIndex > 0.0) transformed += correction(0);')
     }
     if (surface !== 'briefs' && this.underlayer.thighEnd !== undefined) this.yieldFront(material, surface)
+    if (surface === 'limbs') behindWaist(material)
     if (surface === 'briefs') this.lay(material)
     if (surface !== 'limbs') this.holds.shade(material, surface)
   }
@@ -258,18 +267,17 @@ export class HipFit {
    * the thigh count as further away than they are, and the skirt covers them. The shorts cover the thigh in the same way.
    * Only the front of the thigh comes up there. Behind it, the bow and the other leg are close enough to show through. */
   private yieldFront(material: T.Material, surface: 'limbs' | 'shorts'): void {
-    const compile = material.onBeforeCompile, key = material.customProgramCacheKey(), { underlayer } = this
-    const below = surface === 'limbs' ? SHORTS_LEAD : 0
-    material.customProgramCacheKey = () => `${key}-recede-${surface}`
-    material.onBeforeCompile = (shader, renderer) => {
-      compile.call(material, shader, renderer)
+    const { underlayer } = this, below = surface === 'limbs' ? SHORTS_LEAD : 0
+    addRecession(material, {
+      name: `front-${surface}`,
+      pars: 'uniform float uRecede;',
       // The other cuts share an edge with the thigh, so nothing may move then.
-      shader.uniforms.uRecede = { get value() { return underlayer.clothing === 'shorts' ? 1 : 0 } }
-      shader.vertexShader = 'uniform float uRecede;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      uniforms: { uRecede: { get value() { return underlayer.clothing === 'shorts' ? 1 : 0 } } },
+      first: /* glsl */`
         float front = smoothstep(-0.02, 0.03, -position.z);
-        float receding = uRecede * (${below.toFixed(4)} + ${SKIRT_LEAD.toFixed(4)} * front) * smoothstep(0.76, 0.84, position.y) * (1.0 - smoothstep(1.12, 1.16, position.y)) * step(abs(position.x), 0.20);
-        ${recede('receding')}`)
-    }
+        float receding = uRecede * (${below.toFixed(4)} + ${SKIRT_LEAD.toFixed(4)} * front) * smoothstep(0.76, 0.84, position.y) * (1.0 - smoothstep(1.12, 1.16, position.y)) * step(abs(position.x), 0.20);`,
+      metres: 'receding',
+    })
   }
 
   dispose(): void {
