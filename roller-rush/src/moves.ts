@@ -417,8 +417,8 @@ export type Turn = 'spin' | 'plant' | 'wheel' | 'switch'
 export type BoardSpin = { roll: number; yaw: number; wrap?: number; act: Act }
 /** A board away from her feet. The point `at` on it is in her `hand`, or on the ground below her without one. The angles are its own, in her space. */
 export type Carried = { hand?: 'L' | 'R'; at: readonly [x: number, y: number, z: number]; pitch: number; yaw: number; roll: number }
-/** How she takes the board along, if it does not lie flat below her: away from her feet, or stuck to both soles wherever they are and however they are turned. */
-export type Hold = Carried | 'feet'
+/** How she takes the board along, if it does not lie flat below her: away from her feet, or stuck to both soles wherever they are and however they are turned. By the toe edge her front hand closes around that as well. */
+export type Hold = Carried | 'feet' | 'toe edge'
 /** What she shows for a well-timed tap. One with a trick turns like that trick of a double jump, only faster. `hop` is how many metres she leaves curved track for it, and `down` is the hand that she puts on the road. `legs` is the share of the trick after which her legs have joined in, if that is later than the rest of her. They have the longest way, and they draw light into the air. `far` is how far she has moved on in the `pose` before she goes back, where there is no act. */
 export type Style = { name: string; pose: Pose; turn?: Turn; trick?: Trick; hop?: number; boardSpin?: BoardSpin; hold?: Hold; act?: Act; down?: 'L' | 'R'; legs?: number; far?: Pose }
 /** Her shape at every share of a trick, for one in which she winds up for the `pose` and moves on in it. Without it she holds the pose still. */
@@ -1041,40 +1041,40 @@ export function turning(spin: Omit<BoardSpin, 'act'>, top: Pose, far: Pose): Boa
 /** The arms and the trunk of the grabs are solved so that the holding hand reaches its place on the deck. */
 /** Back hand on the edge at her toes, between her feet. */
 export const INDY = pose({
-  hipX: -0.048, hipY: -0.166, hipZ: -0.035, hipPitch: 36, hipYaw: -78, hipRoll: -3, spinePitch: 52, spineYaw: 53, spineRoll: -20, headPitch: -26,
-  L: { swing: 24, out: 112, elbow: 10, shrug: 8, footY: 0.37, footZ: -0.2, knee: 74 },
-  R: { swing: 54, out: 36, twist: -2, elbow: 0, shrug: 19, wrist: -3, fist: 56, footY: 0.36, footZ: 0.2, knee: 8 },
+  hipX: -0.05, hipY: -0.166, hipZ: -0.033, hipPitch: 36, hipYaw: -76, hipRoll: -3, spinePitch: 52, spineYaw: 53, spineRoll: -23, headPitch: -26,
+  L: { swing: 24, out: 112, elbow: 10, shrug: 8, footX: 0.042, footY: 0.368, footZ: -0.205, footPitch: -1, footYaw: -63, footRoll: -9, knee: 75, kneel: 0.035 },
+  R: { swing: 43, out: 28, twist: -2, elbow: 1, wrist: 2, fist: 56, shrug: 19, footX: -0.027, footY: 0.356, footZ: 0.18, footPitch: 8, footYaw: 103, footRoll: 11, knee: 5 },
 }, BOARD_STANCE)
 /** Front hand on the edge at her heels, the back one thrown high. */
 export const MELON = pose({
-  hipX: -0.051, hipY: -0.164, hipZ: 0.002, hipPitch: -4, hipYaw: -75, hipRoll: 55, spinePitch: 43, spineYaw: 12, spineRoll: 38, headPitch: -20,
-  L: { swing: 7, out: 62, twist: 23, elbow: 38, shrug: 13, wrist: 5, fist: 56, footY: 0.37, footZ: -0.2, knee: 32 },
-  R: { swing: -30, out: 126, elbow: 10, shrug: 10, footY: 0.38, footZ: 0.2, knee: -21 },
+  hipX: -0.051, hipY: -0.161, hipZ: 0.004, hipPitch: -4, hipYaw: -76, hipRoll: 57, spinePitch: 42, spineYaw: 14, spineRoll: 36, headPitch: -20,
+  L: { swing: 5, out: 62, twist: 29, elbow: 42, wrist: 2, fist: 56, shrug: 10, footX: 0.054, footY: 0.358, footZ: -0.219, footPitch: 6, footYaw: -57, footRoll: -3, knee: 36 },
+  R: { swing: -30, out: 126, elbow: 10, shrug: 10, footX: -0.044, footY: 0.359, footZ: 0.196, footPitch: 7, footYaw: 87, footRoll: 3, knee: -21, kneel: 0.07 },
 }, BOARD_STANCE)
 /** A melon pulled up behind her back, with her chest pushed out. */
 export const METHOD = pose({
-  hipX: 0.1, hipY: -0.269, hipPitch: -11, hipRoll: 18, spinePitch: -14, spineYaw: 9, spineRoll: 9, headPitch: 2,
-  L: { swing: -43, out: 32, elbow: 0, fist: 56, footX: 0.2, footY: 0.42, footZ: -0.2 },
-  R: { swing: 10, out: 138, elbow: 8, shrug: 12, footX: -0.2, footY: 0.44, footZ: 0.2 },
+  hipX: 0.102, hipY: -0.251, hipZ: -0.006, hipPitch: -12, hipYaw: -54, hipRoll: 18, spinePitch: -14, spineYaw: 15, spineRoll: 10, headPitch: 2,
+  L: { swing: -30, out: 43, twist: 10, elbow: 0, palm: -19, wrist: -25, fist: 56, shrug: 13, footX: 0.24, footY: 0.341, footZ: -0.193, footPitch: 10, footYaw: -37, footRoll: -30, knee: 88, kneel: 0.156 },
+  R: { swing: 10, out: 138, elbow: 8, shrug: 12, footX: -0.312, footY: 0.456, footZ: 0.154, footPitch: 14, footYaw: 168, footRoll: -13, knee: -45, kneel: -0.053 },
 }, BOARD_STANCE)
 /** Front hand on the nose, which she pulls up to her. */
 const NOSEGRAB = pose({
-  hipX: -0.06, hipY: -0.126, hipZ: 0.068, hipPitch: 13, hipYaw: -92, hipRoll: 20, spinePitch: 28, spineYaw: 21, spineRoll: 16, headPitch: -24,
-  L: { swing: 61, out: 36, elbow: 5, fist: 56, footY: 0.46, footZ: -0.19, knee: 25 },
-  R: { swing: -46, out: 96, elbow: 8, shrug: 6, footY: 0.3, footZ: 0.21, knee: -24 },
+  hipX: -0.06, hipY: -0.124, hipZ: 0.069, hipPitch: 15, hipYaw: -92, hipRoll: 21, spinePitch: 26, spineYaw: 20, spineRoll: 16, headPitch: -24,
+  L: { swing: 56, out: 37, twist: 4, elbow: 7, wrist: -5, fist: 56, shrug: 2, footX: 0.06, footY: 0.456, footZ: -0.204, footPitch: 11, footYaw: -50, footRoll: 9, knee: 26, kneel: 0.096 },
+  R: { swing: -46, out: 96, elbow: 8, shrug: 6, footX: -0.06, footY: 0.279, footZ: 0.188, footPitch: -2, footYaw: 98, footRoll: 9, knee: -29, kneel: 0.066 },
 }, BOARD_STANCE)
 
 /** Back hand behind her back leg, on the edge at her heels. */
 export const STALEFISH = pose({
-  hipX: 0.05, hipY: -0.271, hipZ: -0.016, hipPitch: -17, hipYaw: -64, hipRoll: -27, spinePitch: -14, spineYaw: -47, spineRoll: -31, headPitch: -26,
-  L: { swing: 40, out: 104, elbow: 14, shrug: 8, footY: 0.37, footZ: -0.2, knee: 42 },
-  R: { swing: -47, out: 54, twist: 10, elbow: 30, shrug: 17, wrist: 18, fist: 56, footY: 0.36, footZ: 0.22, knee: -27 },
+  hipX: 0.05, hipY: -0.264, hipZ: -0.014, hipPitch: -17, hipYaw: -69, hipRoll: -28, spinePitch: -10, spineYaw: -43, spineRoll: -31, headPitch: -26,
+  L: { swing: 40, out: 104, elbow: 14, shrug: 8, footX: 0.049, footY: 0.335, footZ: -0.208, footPitch: 23, footYaw: -57, footRoll: -16, knee: 56, kneel: 0.03 },
+  R: { swing: -52, out: 58, twist: 13, elbow: 30, palm: 9, wrist: 29, fist: 56, shrug: 12, footX: -0.088, footY: 0.303, footZ: 0.232, footPitch: 9, footYaw: 119, footRoll: -28, knee: -14, kneel: 0.101 },
 }, BOARD_STANCE)
 /** Front hand on the edge at her toes. */
 const MUTE = pose({
-  hipX: -0.022, hipY: -0.167, hipZ: -0.015, hipPitch: 40, hipYaw: -74, hipRoll: -5, spinePitch: 52, spineYaw: -46, spineRoll: 20, headPitch: -26,
-  L: { swing: 69, out: 20, twist: 2, elbow: 0, palm: -1, wrist: -8, fist: 56, shrug: 22, footY: 0.37, footZ: -0.2, knee: 78 },
-  R: { swing: -34, out: 118, elbow: 12, shrug: 8, footY: 0.36, footZ: 0.2, knee: -24 },
+  hipX: -0.027, hipY: -0.171, hipZ: -0.016, hipPitch: 43, hipYaw: -75, hipRoll: -7, spinePitch: 47, spineYaw: -48, spineRoll: 22, headPitch: -26,
+  L: { swing: 67, out: 22, twist: 1, elbow: 0, palm: -2, wrist: -2, fist: 56, shrug: 18, footX: 0.029, footY: 0.373, footZ: -0.198, footPitch: 13, footYaw: -55, footRoll: -7, knee: 85 },
+  R: { swing: -34, out: 118, elbow: 12, shrug: 8, footX: -0.031, footY: 0.338, footZ: 0.182, footPitch: 7, footYaw: 106, footRoll: 15, knee: -26, kneel: 0.17 },
 }, BOARD_STANCE)
 /**
  * The Japan air, after the photos that gave it its name (TransWorld Skateboarding, February and August 1985): a mute that she pulls up behind her back. Both knees point to the
@@ -1092,84 +1092,149 @@ const JAPAN_FAR = pose({
 }, JAPAN)
 /** Back hand on the tail, front leg pushed down and away. */
 export const TAILGRAB = pose({
-  hipX: -0.085, hipY: -0.234, hipZ: -0.07, hipPitch: 7, hipYaw: -63, hipRoll: -17, spinePitch: 35, spineYaw: -15, spineRoll: -16, headPitch: -26,
-  L: { swing: 52, out: 100, elbow: 8, shrug: 8, footY: 0.28, footZ: -0.22, knee: 33 },
-  R: { swing: 23, out: 57, elbow: 0, wrist: 10, fist: 56, footY: 0.46, footZ: 0.19, knee: -28 },
+  hipX: -0.085, hipY: -0.234, hipZ: -0.067, hipPitch: 4, hipYaw: -61, hipRoll: -17, spinePitch: 38, spineYaw: -20, spineRoll: -16, headPitch: -26,
+  L: { swing: 52, out: 100, elbow: 8, shrug: 8, footX: 0.035, footY: 0.254, footZ: -0.215, footPitch: 17, footYaw: -58, footRoll: -5, knee: 37, kneel: 0.08 },
+  R: { swing: 33, out: 57, twist: 2, elbow: 0, palm: -3, wrist: 2, fist: 56, shrug: 2, footX: -0.047, footY: 0.453, footZ: 0.215, footPitch: 4, footYaw: 101, footRoll: -1, knee: -9 },
 }, BOARD_STANCE)
 /** An indy with the front leg stretched, so that the nose points down the road. */
 export const NOSEBONE = pose({
-  hipX: -0.089, hipY: -0.122, hipZ: 0.037, hipPitch: 37, hipYaw: -47, hipRoll: -10, spinePitch: 48, spineYaw: 61, spineRoll: -24, headPitch: -26,
-  L: { swing: 58, out: 80, elbow: 4, shrug: 8, footY: 0.3, footZ: -0.25, knee: 80 },
-  R: { swing: 54, out: 51, twist: 3, elbow: 0, shrug: 9, wrist: 3, fist: 56, footY: 0.44, footZ: 0.18, knee: 5 },
+  hipX: -0.092, hipY: -0.125, hipZ: 0.039, hipPitch: 39, hipYaw: -49, hipRoll: -8, spinePitch: 47, spineYaw: 64, spineRoll: -23, headPitch: -26,
+  L: { swing: 58, out: 80, elbow: 4, shrug: 8, footX: 0.022, footY: 0.299, footZ: -0.249, footPitch: 10, footYaw: -49, footRoll: -2, knee: 85 },
+  R: { swing: 56, out: 52, twist: 2, elbow: 1, palm: 3, wrist: 0, fist: 56, shrug: 7, footX: -0.028, footY: 0.421, footZ: 0.185, footPitch: 15, footYaw: 58, footRoll: -10, knee: 14 },
 }, BOARD_STANCE)
 /** Both hands on the nose. */
 export const ROCKET = pose({
-  hipX: -0.046, hipY: -0.117, hipZ: 0.071, hipPitch: 16, hipYaw: -89, hipRoll: 28, spinePitch: 49, spineYaw: 66, spineRoll: 9, headPitch: -24,
-  L: { swing: 80, out: 2, twist: 5, elbow: 12, shrug: 10, wrist: -10, fist: 56, footY: 0.46, footZ: -0.19, knee: 11 },
-  R: { swing: 89, out: -16, twist: 0, elbow: 0, wrist: 6, fist: 56, shrug: 4, footY: 0.3, footZ: 0.21, knee: -19 },
+  hipX: -0.052, hipY: -0.124, hipZ: 0.063, hipPitch: 21, hipYaw: -88, hipRoll: 23, spinePitch: 49, spineYaw: 62, spineRoll: 15, headPitch: -24,
+  L: { swing: 83, out: -1, twist: 2, elbow: 9, wrist: -23, fist: 56, shrug: 7, footX: 0.047, footY: 0.456, footZ: -0.209, footPitch: 6, footYaw: -67, footRoll: 8, knee: 21 },
+  R: { swing: 89, out: -13, twist: 0, elbow: 0, palm: 5, wrist: -2, fist: 56, shrug: 1, footX: -0.054, footY: 0.279, footZ: 0.21, footPitch: -1, footYaw: 100, footRoll: -6, knee: -21, kneel: 0.12 },
 }, BOARD_STANCE)
 /** Back hand across to the nose. */
 const CRAIL = pose({
-  hipX: -0.054, hipY: -0.144, hipZ: 0.078, hipPitch: 11, hipYaw: -89, hipRoll: 21, spinePitch: 49, spineYaw: 78, spineRoll: 10, headPitch: -24,
-  L: { swing: -30, out: 112, elbow: 10, footY: 0.46, footZ: -0.19, knee: 19 },
-  R: { swing: 90, out: -8, elbow: 1, fist: 56, shrug: 2, wrist: -9, footY: 0.3, footZ: 0.21, knee: -20 },
+  hipX: -0.055, hipY: -0.14, hipZ: 0.082, hipPitch: 12, hipYaw: -86, hipRoll: 18, spinePitch: 55, spineYaw: 76, spineRoll: 10, headPitch: -24,
+  L: { swing: -30, out: 112, elbow: 10, footX: 0.035, footY: 0.455, footZ: -0.21, footPitch: 15, footYaw: -62, footRoll: 16, knee: 24 },
+  R: { swing: 89, out: -8, twist: 4, elbow: 2, wrist: -7, fist: 56, shrug: 0, footX: -0.061, footY: 0.286, footZ: 0.192, footPitch: -2, footYaw: 99, footRoll: 3, knee: -23, kneel: 0.037 },
 }, BOARD_STANCE)
 /** One hand on each edge. */
 const TRUCK_DRIVER = pose({
-  hipX: -0.017, hipY: -0.236, hipZ: 0.085, hipPitch: 43, hipYaw: -23, hipRoll: -24, spinePitch: 50, spineYaw: -24, spineRoll: 9, headPitch: -26,
-  L: { swing: 82, out: 30, twist: 3, elbow: 0, fist: 56, shrug: 20, wrist: -48, footY: 0.37, footZ: -0.2, knee: 83 },
-  R: { swing: 77, out: -14, twist: -8, elbow: 0, shrug: 20, palm: -2, wrist: -43, fist: 56, footY: 0.36, footZ: 0.2, knee: 19 },
+  hipX: -0.026, hipY: -0.237, hipZ: 0.087, hipPitch: 45, hipYaw: -24, hipRoll: -27, spinePitch: 54, spineYaw: -19, spineRoll: 9, headPitch: -26,
+  L: { swing: 77, out: 30, twist: -6, elbow: 2, palm: -4, wrist: -45, fist: 56, shrug: 20, footX: 0.056, footY: 0.345, footZ: -0.19, footPitch: 30, footYaw: -39, footRoll: -11, knee: 62 },
+  R: { swing: 83, out: -14, twist: 0, elbow: -1, palm: -4, wrist: -37, fist: 56, shrug: 18, footX: -0.025, footY: 0.335, footZ: 0.219, footYaw: 104, footRoll: 1, knee: 33, kneel: -0.04 },
 }, BOARD_STANCE)
 /** Back hand reaches between her knees to the edge at her heels, with the knees wide. */
 const ROASTBEEF = pose({
-  hipX: -0.007, hipY: -0.161, hipZ: 0.152, hipPitch: 38, hipYaw: -18, hipRoll: -33, spinePitch: 51, spineYaw: 76, spineRoll: -38, headPitch: -26,
-  L: { swing: 10, out: 120, elbow: 10, shrug: 8, footY: 0.37, footZ: -0.2, knee: 70 },
-  R: { swing: 50, out: 47, twist: 9, elbow: 0, shrug: 19, palm: 2, wrist: 10, fist: 56, footY: 0.36, footZ: 0.2, knee: 10 },
+  hipX: -0.011, hipY: -0.157, hipZ: 0.162, hipPitch: 42, hipYaw: -15, hipRoll: -34, spinePitch: 47, spineYaw: 77, spineRoll: -36, headPitch: -26,
+  L: { swing: 10, out: 120, elbow: 10, shrug: 8, footX: 0.091, footY: 0.34, footZ: -0.206, footPitch: 7, footYaw: -37, footRoll: -12, knee: 51, kneel: 0.048 },
+  R: { swing: 46, out: 44, twist: 14, elbow: 2, wrist: 19, fist: 56, shrug: 18, footX: -0.035, footY: 0.318, footZ: 0.215, footPitch: 31, footYaw: 102, footRoll: -10, knee: -4, kneel: 0.067 },
+}, BOARD_STANCE)
+
+// Three of them with all wheels on the ground or a wall, where the board cannot tilt with her feet.
+export const INDY_LOW = pose({
+  hipX: -0.048, hipY: -0.166, hipZ: -0.035, hipPitch: 36, hipYaw: -78, hipRoll: -3, spinePitch: 52, spineYaw: 53, spineRoll: -20, headPitch: -26,
+  L: { swing: 24, out: 112, elbow: 10, shrug: 8, footY: 0.37, footZ: -0.2, knee: 74 },
+  R: { swing: 54, out: 36, twist: -2, elbow: 0, shrug: 19, wrist: -3, fist: 56, footY: 0.36, footZ: 0.2, knee: 8 },
+}, BOARD_STANCE)
+export const MELON_LOW = pose({
+  hipX: -0.051, hipY: -0.164, hipZ: 0.002, hipPitch: -4, hipYaw: -75, hipRoll: 55, spinePitch: 43, spineYaw: 12, spineRoll: 38, headPitch: -20,
+  L: { swing: 7, out: 62, twist: 23, elbow: 38, shrug: 13, wrist: 5, fist: 56, footY: 0.37, footZ: -0.2, knee: 32 },
+  R: { swing: -30, out: 126, elbow: 10, shrug: 10, footY: 0.38, footZ: 0.2, knee: -21 },
+}, BOARD_STANCE)
+export const STALEFISH_LOW = pose({
+  hipX: 0.05, hipY: -0.271, hipZ: -0.016, hipPitch: -17, hipYaw: -64, hipRoll: -27, spinePitch: -14, spineYaw: -47, spineRoll: -31, headPitch: -26,
+  L: { swing: 40, out: 104, elbow: 14, shrug: 8, footY: 0.37, footZ: -0.2, knee: 42 },
+  R: { swing: -47, out: 54, twist: 10, elbow: 30, shrug: 17, wrist: 18, fist: 56, footY: 0.36, footZ: 0.22, knee: -27 },
 }, BOARD_STANCE)
 
 /** A turn of her whole body in a double jump, with the grab that holds the board to her feet. */
 export type Grab = { trick: Trick; name: string; pose: Pose; far?: Pose; hold?: Hold }
 // How far she moves on in each of them. The hand stays where it holds the board, so her trunk and that arm are solved for it again.
 /** The front leg pushes the nose down, and the free arm swings up behind her. */
-const INDY_FAR = pose({ hipX: -0.031, hipZ: -0.021, hipYaw: -66, hipRoll: -1, spinePitch: 57, spineYaw: 52, headPitch: -12, L: { swing: -14, out: 138, elbow: 4, footY: 0.3 }, R: { swing: 57, out: 34, twist: -6, wrist: -4, shrug: 21, footY: 0.44 } }, INDY)
+const INDY_FAR = pose({
+  hipX: -0.035, hipY: -0.171, hipZ: -0.024, hipYaw: -69, spinePitch: 61, spineYaw: 55, spineRoll: -19, headPitch: -12,
+  L: { swing: -14, out: 138, elbow: 4, footX: 0.046, footY: 0.318, footZ: -0.213, footPitch: 7, footYaw: -56, footRoll: -12, knee: 73 },
+  R: { swing: 56, out: 34, twist: -5, elbow: 0, palm: 1, wrist: -2, shrug: 16, footX: -0.016, footY: 0.402, footZ: 0.188, footPitch: 13, footYaw: 96, footRoll: 7, knee: 7 },
+}, INDY)
 /** The nose comes up with the front knee, and the back arm swings over her head. */
-const MELON_FAR = pose({ hipX: -0.047, hipY: -0.115, hipRoll: 57, spineYaw: 10, spineRoll: 37, headPitch: -6, L: { out: 60, twist: 21, elbow: 34, wrist: 2, shrug: 17, footY: 0.46 }, R: { swing: 24, out: 142, elbow: 4, footY: 0.34 } }, MELON)
+const MELON_FAR = pose({
+  hipX: -0.046, hipY: -0.112, hipPitch: -3, hipYaw: -73, hipRoll: 58, spinePitch: 44, spineYaw: 7, headPitch: -6,
+  L: { out: 52, twist: 26, elbow: 37, palm: 0, wrist: -3, shrug: 18, footX: 0.056, footY: 0.443, footZ: -0.215, footPitch: 7, footYaw: -56, footRoll: 0, knee: 34 },
+  R: { swing: 24, out: 142, elbow: 4, footY: 0.319, footZ: 0.2, footPitch: 13, footYaw: 91, footRoll: 1, knee: -22, kneel: 0.05 },
+}, MELON)
 /** The board comes further up behind her, and her back bends with it. */
-const METHOD_FAR = pose({ hipX: 0.117, hipY: -0.287, hipZ: 0.005, hipPitch: -2, hipRoll: 12, spinePitch: -20, spineRoll: 6, headPitch: 12, L: { swing: -45, twist: 6, elbow: 3, wrist: -7, footY: 0.46 }, R: { swing: -24, out: 124, footY: 0.48 } }, METHOD)
+const METHOD_FAR = pose({
+  hipX: 0.094, hipY: -0.278, hipZ: 0.005, hipPitch: 1, hipYaw: -53, hipRoll: 10, spinePitch: -18, spineYaw: 5, spineRoll: 7, headPitch: 12,
+  L: { swing: -48, out: 24, twist: -34, elbow: 26, palm: 5, wrist: -22, shrug: 2, footX: 0.25, footY: 0.398, footZ: -0.182, footPitch: -2, footYaw: -24, footRoll: -28, knee: 74, kneel: 0.073 },
+  R: { swing: -24, out: 124, footX: -0.283, footY: 0.484, footZ: 0.188, footPitch: -20, footYaw: 184, footRoll: -15, knee: -70 },
+}, METHOD)
 /** She pulls the nose up to her, and the back arm rises. */
-const NOSEGRAB_FAR = pose({ hipX: -0.007, hipY: -0.076, hipZ: 0.085, hipPitch: 8, hipYaw: -80, hipRoll: 13, spinePitch: 32, spineYaw: 17, spineRoll: 12, headPitch: -12, L: { swing: 55, out: 32, twist: 3, elbow: 4, wrist: -14, shrug: 8, footY: 0.54 }, R: { swing: -10, out: 134, footY: 0.28 } }, NOSEGRAB)
+const NOSEGRAB_FAR = pose({
+  hipX: -0.004, hipY: -0.077, hipZ: 0.09, hipPitch: 7, hipYaw: -79, hipRoll: 13, spinePitch: 35, spineYaw: 13, spineRoll: 14, headPitch: -12,
+  L: { swing: 42, out: 32, twist: -1, elbow: 13, palm: 5, wrist: -10, shrug: -1, footX: 0.079, footY: 0.537, footZ: -0.228, footPitch: 10, footYaw: -49, footRoll: 3, knee: 20, kneel: 0.129 },
+  R: { swing: -10, out: 134, footX: -0.053, footY: 0.257, footZ: 0.174, footPitch: 13, footYaw: 93, footRoll: 1, knee: -18, kneel: 0.072 },
+}, NOSEGRAB)
 /** The front leg stretches, and the back arm swings up and ahead. */
-const MUTE_FAR = pose({ hipX: -0.005, hipZ: 0.016, hipPitch: 44, hipYaw: -60, spinePitch: 54, spineYaw: -43, headPitch: -14, L: { swing: 68, out: 18, twist: 0, elbow: 12, wrist: -13, footY: 0.3 }, R: { swing: 10, out: 142, elbow: 4, footY: 0.44 } }, MUTE)
+const MUTE_FAR = pose({
+  hipX: -0.012, hipY: -0.176, hipZ: 0.01, hipPitch: 44, hipYaw: -65, hipRoll: -2, spinePitch: 55, spineYaw: -47, spineRoll: 24, headPitch: -14,
+  L: { swing: 62, out: 19, twist: -3, elbow: 11, palm: -4, wrist: -11, shrug: 16, footX: 0.032, footY: 0.32, footZ: -0.203, footPitch: 19, footYaw: -53, footRoll: -14, knee: 89 },
+  R: { swing: 10, out: 142, elbow: 4, footY: 0.385, footZ: 0.202, footPitch: 10, footYaw: 116, footRoll: 13, knee: -31, kneel: 0.206 },
+}, MUTE)
 /** The front leg stretches all the way, and the front arm rises against it. */
-const TAILGRAB_FAR = pose({ hipX: -0.063, hipY: -0.147, hipPitch: 9, hipRoll: -20, spineYaw: -19, spineRoll: -9, headPitch: -14, L: { swing: 18, out: 134, footY: 0.2 }, R: { swing: 18, out: 47, twist: 5, elbow: 12, wrist: 0, footY: 0.52 } }, TAILGRAB)
+const TAILGRAB_FAR = pose({
+  hipX: -0.063, hipY: -0.149, hipZ: -0.073, hipPitch: 8, hipYaw: -62, hipRoll: -20, spinePitch: 36, spineYaw: -19, spineRoll: -10, headPitch: -14,
+  L: { swing: 18, out: 134, footX: 0.043, footY: 0.175, footZ: -0.222, footPitch: 21, footYaw: -59, footRoll: -9, knee: 38, kneel: 0.067 },
+  R: { swing: 17, out: 49, twist: 6, elbow: 9, palm: -1, wrist: 3, shrug: -2, footX: -0.05, footY: 0.508, footZ: 0.199, footPitch: 9, footYaw: 96, footRoll: 3, knee: -18, kneel: 0.091 },
+}, TAILGRAB)
 /** The same with the front leg still longer. */
-const NOSEBONE_FAR = pose({ hipX: -0.048, hipY: -0.128, hipZ: 0.052, hipPitch: 39, hipRoll: -18, spinePitch: 50, headPitch: -14, L: { swing: 20, out: 124, footY: 0.22, footZ: -0.28 }, R: { twist: 4, elbow: 4, shrug: 11, footY: 0.5 } }, NOSEBONE)
+const NOSEBONE_FAR = pose({
+  hipX: -0.058, hipY: -0.127, hipZ: 0.049, hipPitch: 41, hipYaw: -47, hipRoll: -19, spinePitch: 50, spineYaw: 63, spineRoll: -24, headPitch: -14,
+  L: { swing: 20, out: 124, footX: 0.018, footY: 0.236, footZ: -0.295, footPitch: 7, footYaw: -53, footRoll: -4, knee: 84 },
+  R: { swing: 54, out: 57, twist: 6, elbow: 4, palm: 0, wrist: 5, shrug: 5, footX: -0.023, footY: 0.444, footZ: 0.206, footPitch: 10, footYaw: 60, footRoll: -6, knee: 13 },
+}, NOSEBONE)
 /** Hardly more than a breath, because this one is right as it is: the free arm rises a little, and her knees ease the nose up. */
-const STALEFISH_FAR = pose({ hipX: 0.044, hipY: -0.278, hipRoll: -30, headPitch: -20, L: { swing: 20, out: 122, footY: 0.41, knee: 47 }, R: { elbow: 36, shrug: 16, footY: 0.335 } }, STALEFISH)
+const STALEFISH_FAR = pose({
+  hipX: 0.046, hipY: -0.273, hipZ: -0.006, hipPitch: -18, hipYaw: -63, spinePitch: -13, spineYaw: -48, spineRoll: -32, headPitch: -20,
+  L: { swing: 20, out: 122, footX: 0.061, footY: 0.343, footZ: -0.213, footYaw: -55, footRoll: -13, knee: 50 },
+  R: { swing: -47, out: 47, twist: 3, elbow: 37, palm: 2, wrist: 14, shrug: 15, footX: -0.076, footY: 0.281, footZ: 0.217, footPitch: 14, footYaw: 120, footRoll: -19, knee: -15, kneel: 0.026 },
+}, STALEFISH)
 /** Both hands pull the nose up while the back leg pushes the tail away. */
-const ROCKET_FAR = pose({ hipX: -0.06, hipY: -0.034, hipZ: 0.113, hipPitch: 6, hipYaw: -76, hipRoll: 29, spinePitch: 45, spineYaw: 69, headPitch: -8, L: { out: -8, twist: -3, elbow: 11, shrug: 5, footY: 0.54 }, R: { swing: 85, out: -6, twist: 2, wrist: 1, shrug: 1, footY: 0.24, knee: -34 } }, ROCKET)
+const ROCKET_FAR = pose({
+  hipY: -0.04, hipZ: 0.128, hipPitch: 8, hipYaw: -72, hipRoll: 30, spinePitch: 46, spineYaw: 69, spineRoll: 6, headPitch: -8,
+  L: { swing: 82, out: -9, twist: 5, elbow: 15, palm: -5, wrist: -2, shrug: 6, footX: 0.055, footY: 0.541, footZ: -0.232, footPitch: 3, footYaw: -54, footRoll: 11, knee: 16 },
+  R: { swing: 83, out: -6, twist: 7, elbow: 1, palm: 3, wrist: 7, shrug: 0, footX: -0.051, footY: 0.258, footZ: 0.193, footPitch: -5, footYaw: 86, footRoll: -5, knee: -16, kneel: 0.104 },
+}, ROCKET)
 /** The nose comes up to the hand, and the front arm sweeps back. */
-const CRAIL_FAR = pose({ hipX: -0.032, hipY: -0.088, hipZ: 0.102, hipPitch: 8, hipRoll: 17, spineYaw: 71, spineRoll: 17, headPitch: -12, L: { swing: -62, out: 128, footY: 0.54 }, R: { out: -17, twist: -3, wrist: -15, footY: 0.28 } }, CRAIL)
+const CRAIL_FAR = pose({
+  hipX: -0.03, hipY: -0.079, hipZ: 0.112, hipPitch: 6, hipYaw: -88, hipRoll: 20, spinePitch: 54, spineRoll: 12, headPitch: -12,
+  L: { swing: -62, out: 128, footX: 0.067, footY: 0.542, footZ: -0.217, footPitch: 7, footYaw: -52, footRoll: 13, knee: 15, kneel: 0.066 },
+  R: { swing: 86, out: -16, twist: -8, wrist: -12, shrug: 4, footX: -0.057, footY: 0.262, footPitch: 6, footYaw: 97, footRoll: -2, knee: -24, kneel: 0.055 },
+}, CRAIL)
 /** Both hands pull the board up, and she turns her knees around it. */
-const TRUCK_DRIVER_FAR = pose({ hipX: 0.005, hipY: -0.182, hipZ: 0.051, hipPitch: 48, hipYaw: -38, hipRoll: -10, spineYaw: -18, spineRoll: 0, headPitch: -12, L: { swing: 69, out: 33, twist: 1, wrist: -54, shrug: 10, footY: 0.46, knee: 94 }, R: { swing: 75, out: -17, twist: -6, wrist: -55, shrug: 17, footY: 0.44, knee: 2 } }, TRUCK_DRIVER)
+const TRUCK_DRIVER_FAR = pose({
+  hipX: -0.007, hipY: -0.18, hipZ: 0.059, hipPitch: 49, hipYaw: -36, hipRoll: -20, spinePitch: 52, spineYaw: -13, spineRoll: 5, headPitch: -12,
+  L: { swing: 70, out: 31, twist: -5, elbow: 0, palm: -9, wrist: -46, shrug: 16, footX: 0.062, footY: 0.435, footZ: -0.214, footPitch: 24, footYaw: -42, footRoll: -21, knee: 72 },
+  R: { swing: 75, out: -16, twist: 6, elbow: 3, palm: -9, wrist: -42, shrug: 10, footX: -0.037, footY: 0.403, footZ: 0.188, footPitch: 3, footYaw: 114, footRoll: 7, knee: 47 },
+}, TRUCK_DRIVER)
 /** The front knee opens, and the front arm swings up behind her. */
-const ROASTBEEF_FAR = pose({ hipY: -0.141, hipPitch: 37, hipRoll: -38, spinePitch: 58, spineRoll: -36, headPitch: -12, L: { swing: -24, out: 138, footY: 0.44, knee: 84 }, R: { swing: 46, out: 49, twist: 17, elbow: 2, wrist: 14, shrug: 22, footY: 0.3 } }, ROASTBEEF)
+const ROASTBEEF_FAR = pose({
+  hipY: -0.144, hipPitch: 39, hipYaw: -20, hipRoll: -37, spinePitch: 60, spineYaw: 83, spineRoll: -39, headPitch: -12,
+  L: { swing: -24, out: 138, footX: 0.119, footY: 0.396, footZ: -0.228, footPitch: 4, footRoll: -9, knee: 61, kneel: 0.032 },
+  R: { swing: 37, out: 40, twist: 20, elbow: 11, palm: 3, wrist: 9, footX: -0.018, footY: 0.279, footZ: 0.205, footPitch: 26, footYaw: 95, footRoll: -8, knee: 12, kneel: 0.03 },
+}, ROASTBEEF)
 export const BOARD_GRABS: readonly Grab[] = [
-  { trick: 'spin', name: 'Indy 360!', pose: INDY, far: INDY_FAR },
-  { trick: 'back', name: 'Method backflip!', pose: METHOD, far: METHOD_FAR },
-  { trick: 'side', name: 'Melon side flip!', pose: MELON, far: MELON_FAR },
-  { trick: 'front', name: 'Nosegrab front flip!', pose: NOSEGRAB, far: NOSEGRAB_FAR },
-  { trick: 'cork', name: 'Stalefish cork 720!', pose: STALEFISH, far: STALEFISH_FAR },
-  { trick: 'pike', name: 'Truck driver flip!', pose: TRUCK_DRIVER, far: TRUCK_DRIVER_FAR },
-  { trick: 'twist', name: 'Mute full twist!', pose: MUTE, far: MUTE_FAR },
-  { trick: 'spire', name: 'Rocket 720!', pose: ROCKET, far: ROCKET_FAR },
-  { trick: 'layout', name: 'Tailgrab backflip!', pose: TAILGRAB, far: TAILGRAB_FAR },
-  { trick: 'flat', name: 'Japan flat spin!', pose: JAPAN, far: JAPAN_FAR, hold: 'feet' },
-  { trick: 'webster', name: 'Roastbeef front flip!', pose: ROASTBEEF, far: ROASTBEEF_FAR },
-  { trick: 'misty', name: 'Crail misty flip!', pose: CRAIL, far: CRAIL_FAR },
-  { trick: 'superman', name: 'Nosebone roll!', pose: NOSEBONE, far: NOSEBONE_FAR },
-  { trick: 'butterfly', name: 'Melon butterfly!', pose: MELON, far: MELON_FAR },
-  { trick: 'gainer', name: 'Indy gainer!', pose: INDY, far: INDY_FAR },
+  { trick: 'spin', name: 'Indy 360!', pose: INDY, far: INDY_FAR, hold: 'feet' },
+  { trick: 'back', name: 'Method backflip!', pose: METHOD, far: METHOD_FAR, hold: 'feet' },
+  { trick: 'side', name: 'Melon side flip!', pose: MELON, far: MELON_FAR, hold: 'feet' },
+  { trick: 'front', name: 'Nosegrab front flip!', pose: NOSEGRAB, far: NOSEGRAB_FAR, hold: 'feet' },
+  { trick: 'cork', name: 'Stalefish cork 720!', pose: STALEFISH, far: STALEFISH_FAR, hold: 'feet' },
+  { trick: 'pike', name: 'Truck driver flip!', pose: TRUCK_DRIVER, far: TRUCK_DRIVER_FAR, hold: 'feet' },
+  { trick: 'twist', name: 'Mute full twist!', pose: MUTE, far: MUTE_FAR, hold: 'feet' },
+  { trick: 'spire', name: 'Rocket 720!', pose: ROCKET, far: ROCKET_FAR, hold: 'feet' },
+  { trick: 'layout', name: 'Tailgrab backflip!', pose: TAILGRAB, far: TAILGRAB_FAR, hold: 'feet' },
+  { trick: 'flat', name: 'Japan flat spin!', pose: JAPAN, far: JAPAN_FAR, hold: 'toe edge' },
+  { trick: 'webster', name: 'Roastbeef front flip!', pose: ROASTBEEF, far: ROASTBEEF_FAR, hold: 'feet' },
+  { trick: 'misty', name: 'Crail misty flip!', pose: CRAIL, far: CRAIL_FAR, hold: 'feet' },
+  { trick: 'superman', name: 'Nosebone roll!', pose: NOSEBONE, far: NOSEBONE_FAR, hold: 'feet' },
+  { trick: 'butterfly', name: 'Melon butterfly!', pose: MELON, far: MELON_FAR, hold: 'feet' },
+  { trick: 'gainer', name: 'Indy gainer!', pose: INDY, far: INDY_FAR, hold: 'feet' },
 ]
 /** How much of a grab she shows, `t` from 0 to 1. */
 export function grabbing(t: number): number {
@@ -1310,9 +1375,9 @@ export const BOARD_APEX_FAR: readonly Pose[] = [
 
 /** Upside down on one hand, with the other on the board. */
 export const INVERT = pose({
-  hipX: 0.061, hipY: 0.216, hipZ: 0.078, hipPitch: 5, hipYaw: -59, hipRoll: 31, spinePitch: 1, spineYaw: -10, spineRoll: 26, headPitch: 14,
-  L: { swing: -35, out: 46, twist: 8, elbow: 23, shrug: 6, wrist: 10, fist: 56, footY: 0.794, footZ: -0.2, knee: 33 },
-  R: { swing: 172, out: 8, elbow: 4, wrist: -60, fist: 0, shrug: 12, footY: 0.804, footZ: 0.2, knee: -16 },
+  hipX: 0.062, hipY: 0.224, hipZ: 0.097, hipPitch: 2, hipYaw: -61, hipRoll: 33, spinePitch: 2, spineYaw: -9, spineRoll: 26, headPitch: 14,
+  L: { swing: -39, out: 45, twist: -13, elbow: 27, shrug: 16, wrist: 4, fist: 56, footY: 0.718, footZ: -0.214, knee: 47, footX: 0.054, footPitch: 24, footYaw: -49, footRoll: 1, kneel: 0.165 },
+  R: { swing: 169, out: 8, elbow: 2, wrist: -46, fist: 0, shrug: 9, footY: 0.747, footZ: 0.169, knee: 3, footX: -0.094, footPitch: 20, footYaw: 55, footRoll: 11, kneel: 0.058, twist: -12, palm: 6 },
 }, BOARD_STANCE)
 /** One hand down on the track, her body stretched out low beside the board. */
 export const BERT = pose({
@@ -1349,12 +1414,16 @@ const COLEMAN_FAR = pose({ hipYaw: 24, hipZ: 0.14, spineYaw: -18, headYaw: 4, L:
 /** The free arm goes on up, and her shoulders turn open around the hand on the wall. */
 const BERT_FAR = pose({ hipX: -0.168, hipY: -0.663, hipZ: 0.016, hipPitch: -24, hipYaw: -50, hipRoll: 28, spinePitch: 8, spineYaw: -7, spineRoll: 34, headPitch: -12, L: { swing: -26, out: 52, twist: 8, elbow: 3, wrist: -48 }, R: { swing: -14, out: 136, elbow: 4, knee: -32 } }, BERT)
 /** The legs change places above her while she stands on the hand. */
-const INVERT_FAR = pose({ hipX: 0.086, hipY: 0.221, hipZ: 0.066, hipPitch: 7, spinePitch: -6, spineYaw: -8, headPitch: 0, L: { out: 35, twist: 11, elbow: 28, wrist: 13, shrug: 11, footY: 0.86, knee: 44 }, R: { swing: 167, twist: -3, wrist: -64, footY: 0.72 } }, INVERT)
-const WALL_STALEFISH = pose({ hipY: STALEFISH.hipY - STALEFISH.footYR, both: { footY: 0 } }, STALEFISH)
+const INVERT_FAR = pose({
+  hipX: 0.086, hipY: 0.23, hipZ: 0.077, hipPitch: 5, hipYaw: -60, hipRoll: 32, spinePitch: -7, spineYaw: -13, spineRoll: 27, headPitch: 0,
+  L: { out: 32, twist: 23, elbow: 34, wrist: 10, shrug: 15, footY: 0.808, knee: 43, footX: 0.08, footZ: -0.201, footPitch: 26, footYaw: -42, footRoll: -8, kneel: 0.091, palm: 9 },
+  R: { swing: 164, twist: -11, footY: 0.66, footX: -0.044, footZ: 0.207, footPitch: 28, footYaw: 77, footRoll: -1, knee: -9, kneel: 0.157, out: 7, elbow: 1, shrug: 4, palm: -7 },
+}, INVERT)
+const WALL_STALEFISH = pose({ hipY: STALEFISH_LOW.hipY - STALEFISH_LOW.footYR, both: { footY: 0 } }, STALEFISH_LOW)
 /** She sits back from the wall on her grip, and the front arm rises. */
 const WALL_STALEFISH_FAR = pose({ hipX: 0.056, hipY: -0.623, hipZ: -0.021, hipPitch: -13, hipYaw: -52, hipRoll: -29, spinePitch: -22, spineYaw: -53, spineRoll: -36, headPitch: -12, L: { swing: 0, out: 138, knee: 54 }, R: { swing: -50, out: 58, twist: 12, elbow: 28, wrist: 16, shrug: 18 } }, WALL_STALEFISH)
 const SLIDE_360 = pose({ hipY: -0.54, hipPitch: 15, hipRoll: -6, spinePitch: 29, L: { swing: 30, out: 104, elbow: 6 }, R: { swing: -20, out: 104, elbow: 6 } }, BOARD_SLIDE)
-const WALL_GRAB = pose({ hipY: INDY.hipY - INDY.footYR, L: { footY: 0 }, R: { footY: 0 } }, INDY)
+const WALL_GRAB = pose({ hipY: INDY_LOW.hipY - INDY_LOW.footYR, L: { footY: 0 }, R: { footY: 0 } }, INDY_LOW)
 /** Standing up tall on the wall before she drops onto the board. */
 const WALL_GRAB_FROM = pose({ hipY: WALL_GRAB.hipY + 0.24, spinePitch: 4, spineYaw: -20, L: { swing: 20, out: 60, elbow: 30 }, R: { swing: -30, out: 88, elbow: 14 } }, WALL_GRAB)
 const WALL_GRAB_FAR = pose({ headPitch: WALL_GRAB.headPitch - 8, L: { swing: WALL_GRAB.swingL - 18, out: WALL_GRAB.outL + 14 } }, WALL_GRAB)
@@ -1374,20 +1443,20 @@ const WOUND = pose({ hipYaw: -40, spineYaw: 34, headYaw: 14, L: { swing: -30, ou
 /** Legs together and straight, arms spread, the board held out to the side in the back hand. */
 const CHRIST = pose({
   hipY: 0.05, hipPitch: -4, spinePitch: -8, spineYaw: 10, headPitch: -8,
-  L: { footX: 0.03, footY: 0.12, footZ: -0.04, footPitch: 50, footYaw: 10, knee: 4, swing: 0, out: 98, elbow: 2, fist: 4, shrug: 4 },
-  R: { footX: 0.03, footY: 0.12, footZ: 0.05, footPitch: 50, footYaw: 10, knee: 4, swing: 0, out: 96, elbow: 2, fist: 60, shrug: 4 },
+  L: { footX: 0.005, footY: 0.127, footZ: -0.048, footPitch: 56, footYaw: -28, knee: 23, swing: 0, out: 98, elbow: 2, fist: 4, shrug: 4 },
+  R: { footX: 0.05, footY: 0.127, footZ: 0.028, footPitch: 56, footYaw: 40, knee: -11, swing: 0, out: 96, elbow: 2, fist: 60, shrug: 4 },
 }, BOARD_STANCE)
 /** The board on its nose in the front hand, while she takes a long step through the air. */
 const AIRWALK = pose({
   hipY: 0.03, hipPitch: 14, hipYaw: -50, spinePitch: 14, spineYaw: 6, headPitch: -14,
-  L: { footX: -0.06, footY: 0.42, footZ: -0.52, footPitch: -8, footYaw: 0, knee: 6, swing: 72, out: 40, elbow: 18, fist: 60 },
-  R: { footX: 0.06, footY: 0.4, footZ: 0.6, footPitch: 60, footYaw: 40, knee: 0, swing: -30, out: 130, elbow: 8, fist: 6, shrug: 10 },
+  L: { footX: -0.046, footY: 0.421, footZ: -0.52, footPitch: -4, footYaw: -21, knee: 16, swing: 72, out: 40, elbow: 18, fist: 60 },
+  R: { footX: 0.035, footY: 0.4, footZ: 0.579, footPitch: 36, footYaw: 102, footRoll: -5, knee: -30, swing: -30, out: 130, elbow: 8, fist: 6, shrug: 10 },
 }, BOARD_STANCE)
 /** The back hand pulls the tail up while the back leg kicks away behind it. Only the front foot stays on the board. */
 const BENIHANA = pose({
   hipX: -0.088, hipY: 0.033, hipZ: -0.146, hipPitch: -4, hipYaw: -69, hipRoll: -20, spinePitch: 29, spineYaw: 23, spineRoll: -1, headPitch: -10,
   L: { footX: 0.001, footY: 0.444, footZ: -0.208, footYaw: -30, footPitch: 20, knee: 27, swing: 115, out: -31, elbow: 4 },
-  R: { footX: 0.3, footY: 0.62, footZ: 0.5, footPitch: 60, footYaw: 40, knee: -3, swing: -23, out: 34, elbow: 12, twist: 36, shrug: 5, wrist: 1, fist: 56 },
+  R: { footX: 0.254, footY: 0.666, footZ: 0.484, footPitch: 12, footYaw: 89, knee: -27, swing: -23, out: 34, elbow: 12, twist: 36, shrug: 5, wrist: 1, fist: 56 },
 }, BOARD_STANCE)
 /** The front leg out of the way, over the heel side, while the board goes around the back foot. */
 const WRAPPING = pose({
@@ -1412,9 +1481,9 @@ const JAPAN_FROM = pose({
 const CHRIST_FROM = pose({ hipY: 0, hipPitch: 20, spinePitch: 34, spineYaw: -10, headPitch: -14, L: { swing: 40, out: 20, elbow: 60 }, R: { swing: 30, out: 20, elbow: 40 } }, CHRIST)
 const CHRIST_FAR = pose({ spinePitch: -16, headPitch: -16, L: { out: 108 }, R: { out: 104 } }, CHRIST)
 const AIRWALK_FROM = pose({ hipYaw: -20, hipPitch: 24, spinePitch: 30, L: { swing: 40, out: 20, elbow: 50 }, R: { swing: 40, out: 40, elbow: 50 } }, AIRWALK)
-const AIRWALK_FAR = pose({ L: { footY: 0.5, footZ: -0.58 }, R: { footY: 0.48, footZ: 0.68, out: 142 } }, AIRWALK)
+const AIRWALK_FAR = pose({ L: { footY: 0.5, footZ: -0.58 }, R: { footY: 0.493, footZ: 0.669, footPitch: 25, out: 142 } }, AIRWALK)
 const BENIHANA_FROM = pose({ hipRoll: 0, spinePitch: 10, spineYaw: -10, L: { swing: -10, out: 50, elbow: 20 }, R: { swing: -30, out: 70, elbow: 20, twist: 0 } }, BENIHANA)
-const BENIHANA_FAR = pose({ L: { swing: 126 }, R: { footX: 0.36, footY: 0.7, footZ: 0.58 } }, BENIHANA)
+const BENIHANA_FAR = pose({ L: { swing: 126 }, R: { footX: 0.353, footY: 0.754, footZ: 0.577, footPitch: 28, footYaw: 66, footRoll: -13, knee: -4 } }, BENIHANA)
 /** A trick in which the board turns below her. `far` is how far she has moved on from the `top` before she reaches for the board, as changes to it. */
 function flipping(name: string, spin: Omit<BoardSpin, 'act'>, top: Pose, far: Values): Style {
   return { name, pose: top, boardSpin: turning(spin, top, pose(far, top)) }
@@ -1449,7 +1518,7 @@ export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Styl
     flipping('hardflip', { roll: 1, yaw: 0.5 }, SCISSORED, {
       hipY: 0.07, hipPitch: 24, hipRoll: 4, spinePitch: 30, L: { footY: 0.52, footZ: -0.21, swing: 38, out: 76 }, R: { footY: 0.58, footZ: 0.22, footPitch: 6, swing: -16, out: 110 },
     }),
-    { name: 'japan air', pose: JAPAN, hold: 'feet', act: acted([0.08, JAPAN_FROM], [0.26, JAPAN], [0.64, JAPAN_FAR]) },
+    { name: 'japan air', pose: JAPAN, hold: 'toe edge', act: acted([0.08, JAPAN_FROM], [0.26, JAPAN], [0.64, JAPAN_FAR]) },
     // Her arms come down wide to hold her shoulders still, while the knees go on up.
     flipping('360 flip', { roll: 1, yaw: -1 }, HIGH, {
       hipY: 0.08, hipYaw: -68, hipPitch: 28, hipRoll: -2, spineYaw: -4, headYaw: 40, L: { footY: 0.65, knee: 56, swing: 46, out: 82, elbow: 12, shrug: 2 }, R: { footY: 0.64, footPitch: 8, swing: -34, out: 90, elbow: 10, shrug: 2 },
@@ -1483,8 +1552,8 @@ export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Styl
     { name: 'benihana', pose: BENIHANA, act: acted([0.1, BENIHANA_FROM], [0.3, BENIHANA], [0.64, BENIHANA_FAR]), hold: { hand: 'R', at: [0, 0, 0.38], pitch: -40, yaw: 0, roll: 0 } },
   ],
   wall: [
-    { name: 'wall grab', pose: WALL_GRAB, act: acted([0.1, WALL_GRAB_FROM], [0.3, WALL_GRAB], [0.64, WALL_GRAB_FAR]) }, { name: 'wall 360', turn: 'spin', pose: INDY, far: INDY_FAR }, { name: 'bert slide', pose: BERT, far: BERT_FAR },
-    { name: 'invert', turn: 'plant', pose: INVERT, far: INVERT_FAR },
+    { name: 'wall grab', pose: WALL_GRAB, act: acted([0.1, WALL_GRAB_FROM], [0.3, WALL_GRAB], [0.64, WALL_GRAB_FAR]) }, { name: 'wall 360', turn: 'spin', pose: INDY, far: INDY_FAR, hold: 'feet' }, { name: 'bert slide', pose: BERT, far: BERT_FAR },
+    { name: 'invert', turn: 'plant', pose: INVERT, far: INVERT_FAR, hold: 'feet' },
     flipping('wall kickflip', { roll: 1, yaw: 0 }, BOARD_FLIP_POSE, KICKFLIP_FAR),
     { name: 'wall stalefish', pose: WALL_STALEFISH, far: WALL_STALEFISH_FAR },
   ],
@@ -1495,9 +1564,9 @@ export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Styl
     { name: 'coffin', pose: COFFIN, hold: { at: [0, -0.103, 0], pitch: 0, yaw: 78, roll: 0 }, act: acted([0.1, COFFIN_FROM], [0.31, COFFIN], [0.64, COFFIN_FAR]) },
   ],
   loop: [
-    { name: 'indy backflip', trick: 'back', hop: 1, pose: INDY, far: INDY_FAR }, { name: 'invert', turn: 'plant', hop: 0.7, pose: INVERT, far: INVERT_FAR }, { name: 'stalefish 720', trick: 'cork', hop: 1.1, pose: STALEFISH, far: STALEFISH_FAR },
-    { name: 'nosebone roll', trick: 'superman', hop: 1.1, pose: NOSEBONE, far: NOSEBONE_FAR }, { name: 'melon side flip', trick: 'side', hop: 1.1, pose: MELON, far: MELON_FAR }, { name: 'japan flat spin', trick: 'flat', hop: 1.1, pose: JAPAN, far: JAPAN_FAR, hold: 'feet' },
-    { name: 'nosegrab front flip', trick: 'webster', hop: 1, pose: NOSEGRAB, far: NOSEGRAB_FAR }, { name: 'rocket 720', trick: 'spire', hop: 0.7, pose: ROCKET, far: ROCKET_FAR }, { name: 'mute misty', trick: 'misty', hop: 1.15, pose: MUTE, far: MUTE_FAR },
+    { name: 'indy backflip', trick: 'back', hop: 1, pose: INDY, far: INDY_FAR, hold: 'feet' }, { name: 'invert', turn: 'plant', hop: 0.7, pose: INVERT, far: INVERT_FAR, hold: 'feet' }, { name: 'stalefish 720', trick: 'cork', hop: 1.1, pose: STALEFISH, far: STALEFISH_FAR, hold: 'feet' },
+    { name: 'nosebone roll', trick: 'superman', hop: 1.1, pose: NOSEBONE, far: NOSEBONE_FAR, hold: 'feet' }, { name: 'melon side flip', trick: 'side', hop: 1.1, pose: MELON, far: MELON_FAR, hold: 'feet' }, { name: 'japan flat spin', trick: 'flat', hop: 1.1, pose: JAPAN, far: JAPAN_FAR, hold: 'toe edge' },
+    { name: 'nosegrab front flip', trick: 'webster', hop: 1, pose: NOSEGRAB, far: NOSEGRAB_FAR, hold: 'feet' }, { name: 'rocket 720', trick: 'spire', hop: 0.7, pose: ROCKET, far: ROCKET_FAR, hold: 'feet' }, { name: 'mute misty', trick: 'misty', hop: 1.15, pose: MUTE, far: MUTE_FAR, hold: 'feet' },
   ],
 }
 
@@ -1506,7 +1575,7 @@ export const BIG_SPIN = turning({ roll: 1, yaw: 0 }, FROG, pose({ hipY: 0.07, sp
 
 /** What time stops for on the board. */
 export const BOARD_ULTIMATES: readonly Style[] = [
-  { name: 'Method', hop: 1.25, pose: METHOD, far: METHOD_FAR }, { name: 'Japan air', hop: 1.1, pose: JAPAN, far: JAPAN_FAR, hold: 'feet' }, { name: 'Rocket air', trick: 'superman', hop: 1.15, pose: ROCKET, far: ROCKET_FAR },
+  { name: 'Method', hop: 1.25, pose: METHOD, far: METHOD_FAR, hold: 'feet' }, { name: 'Japan air', hop: 1.1, pose: JAPAN, far: JAPAN_FAR, hold: 'toe edge' }, { name: 'Rocket air', trick: 'superman', hop: 1.15, pose: ROCKET, far: ROCKET_FAR, hold: 'feet' },
 ]
 
 /** The rare ones for which time stops. Big shapes that look good from every side, high above whatever she skates on, and none upside down, because she stays in them for seconds. */

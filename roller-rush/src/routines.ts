@@ -1,7 +1,7 @@
 import type { Figure, Passage, Routine, Turns } from './chain.ts'
 import type { Shape } from './course.ts'
 import {
-  BERT, BIG_SPIN, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, BUTTERFLY, DUCK, FLYING, FROG, GRAB, INDY, INVERT, LAYBACK, MANUAL, MELON, METHOD, mix, NOSE_MANUAL, NOSEBONE, PENCIL, PIKE, pose, ROCKET, SPIRE, SPLIT, SPREAD, STALEFISH,
+  BERT, BIG_SPIN, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, BUTTERFLY, DUCK, FLYING, FROG, GRAB, INDY, INDY_LOW, INVERT, LAYBACK, MANUAL, MELON, MELON_LOW, METHOD, mix, NOSE_MANUAL, NOSEBONE, PENCIL, PIKE, pose, ROCKET, SPIRE, SPLIT, SPREAD, STALEFISH, STALEFISH_LOW,
   STRADDLE, STYLES, TAILGRAB, TUCK, ULTIMATES, type Pose, type Style,
 } from './moves.ts'
 import type { Ride } from './ride.ts'
@@ -99,6 +99,10 @@ function boarded(name: string): Figure {
   const { pose, hold } = BOARD_STYLES.air.find(style => style.name === name)!
   return { name, pose, hold }
 }
+/** A grab in the air, in which the board tilts with her feet. */
+function grabbed(name: string, pose: Pose, lies?: Partial<Turns>): Figure {
+  return { name, pose, lies, hold: 'feet' }
+}
 /** A grab with all wheels on the ground, squatting. */
 function low(name: string, grab: Pose): Figure {
   return { name, pose: pose({ hipY: grab.hipY - grab.footYR, both: { footY: 0 } }, grab) }
@@ -117,10 +121,10 @@ const TRE_FLIP = flipped('360 flip')
 const BODY_FLIP: Passage = { name: 'big spin', through: FROG, least: { spin: 1 }, boardSpin: BIG_SPIN }
 
 const BOARD_FLIGHTS: readonly Routine[] = [
-  { links: [{ figure: figure('method', METHOD), by: BOARD_SPIN }, { figure: figure('indy', INDY, INVERTED), by: BOARD_BACK }, { figure: { ...boarded('japan air'), name: 'japan' }, by: BOARD_BACK }], out: BOARD_SPIN },
-  { links: [{ figure: figure('melon', MELON), by: BOARD_SPIN }, { figure: boarded('christ air'), by: KICKFLIP }, { figure: figure('stalefish', STALEFISH), by: BOARD_CORK }], out: TRE_FLIP },
-  { links: [{ figure: figure('nosebone', NOSEBONE), by: BOARD_SPIN }, { figure: boarded('airwalk'), by: BOARD_SPIN }, { figure: figure('tailgrab', TAILGRAB), by: BOARD_FRONT }], out: KICKFLIP },
-  { links: [{ figure: figure('rocket', ROCKET), by: BOARD_SPIN }, { figure: boarded('benihana'), by: BODY_FLIP }, { figure: figure('method', METHOD, INVERTED), by: BOARD_BACK }], out: BOARD_BACK },
+  { links: [{ figure: grabbed('method', METHOD), by: BOARD_SPIN }, { figure: grabbed('indy', INDY, INVERTED), by: BOARD_BACK }, { figure: { ...boarded('japan air'), name: 'japan' }, by: BOARD_BACK }], out: BOARD_SPIN },
+  { links: [{ figure: grabbed('melon', MELON), by: BOARD_SPIN }, { figure: boarded('christ air'), by: KICKFLIP }, { figure: grabbed('stalefish', STALEFISH), by: BOARD_CORK }], out: TRE_FLIP },
+  { links: [{ figure: grabbed('nosebone', NOSEBONE), by: BOARD_SPIN }, { figure: boarded('airwalk'), by: BOARD_SPIN }, { figure: grabbed('tailgrab', TAILGRAB), by: BOARD_FRONT }], out: KICKFLIP },
+  { links: [{ figure: grabbed('rocket', ROCKET), by: BOARD_SPIN }, { figure: boarded('benihana'), by: BODY_FLIP }, { figure: grabbed('method', METHOD, INVERTED), by: BOARD_BACK }], out: BOARD_BACK },
 ]
 
 const BOARD_GOLDEN: readonly Routine[] = [
@@ -137,14 +141,14 @@ const HANDPLANT: Passage = { ...WALKOVER, name: 'handplant', through: BOARD_TUCK
 const BOARD_CURVES: readonly Routine[] = [
   {
     links: [
-      { figure: figure('manual', MANUAL), by: PIVOT }, { figure: low('indy', INDY), by: POP_TRE_FLIP }, { figure: figure('nose manual', NOSE_MANUAL), by: POP_BACK }, { figure: figure('bert', BERT), by: PIVOT },
-      { figure: low('stalefish', STALEFISH), by: POP_CORK }, { figure: low('melon', MELON), by: POP_KICKFLIP }, { figure: figure('layback', LAYBACK), by: PIVOT },
+      { figure: figure('manual', MANUAL), by: PIVOT }, { figure: low('indy', INDY_LOW), by: POP_TRE_FLIP }, { figure: figure('nose manual', NOSE_MANUAL), by: POP_BACK }, { figure: figure('bert', BERT), by: PIVOT },
+      { figure: low('stalefish', STALEFISH_LOW), by: POP_CORK }, { figure: low('melon', MELON_LOW), by: POP_KICKFLIP }, { figure: figure('layback', LAYBACK), by: PIVOT },
     ], out: POP_KICKFLIP, round: true,
   },
   {
     links: [
-      { figure: low('indy', INDY), by: POP_KICKFLIP }, { figure: { ...figure('invert', INVERT, INVERTED), plant: true }, by: HANDPLANT }, { figure: figure('manual', MANUAL), by: HANDPLANT },
-      { figure: low('stalefish', STALEFISH), by: POP_TRE_FLIP }, { figure: figure('bert', BERT), by: PIVOT }, { figure: low('melon', MELON), by: POP_CORK }, { figure: figure('nose manual', NOSE_MANUAL), by: POP_BACK },
+      { figure: low('indy', INDY_LOW), by: POP_KICKFLIP }, { figure: { ...grabbed('invert', INVERT, INVERTED), plant: true }, by: HANDPLANT }, { figure: figure('manual', MANUAL), by: HANDPLANT },
+      { figure: low('stalefish', STALEFISH_LOW), by: POP_TRE_FLIP }, { figure: figure('bert', BERT), by: PIVOT }, { figure: low('melon', MELON_LOW), by: POP_CORK }, { figure: figure('nose manual', NOSE_MANUAL), by: POP_BACK },
     ], out: PIVOT, round: true,
   },
 ]

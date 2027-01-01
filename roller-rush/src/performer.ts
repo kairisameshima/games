@@ -472,8 +472,8 @@ export class Performer {
     steer(board, direction * this.lean / 21, direction * this.body.wheelSpin)
     if (this.over > 0) upend(smooth(0, 1, this.over), UPEND_LIFT * Math.sin(Math.PI * this.over), position, quaternion)
     if (this.flipped < 1 && this.style.boardSpin) flipOver(this.style.boardSpin, this.flipped, position, quaternion, this.body.spread)
-    if (this.hold && this.hold !== 'feet' && this.held > 0.001) carry(this.hold, this.hold.hand ? this.rig.position(`middle${this.hold.hand}`) : this.holder.set(0, 0, 0), this.held, position, quaternion)
-    if (this.hold === 'feet' && this.held > GRIPS) {
+    if (this.hold && typeof this.hold !== 'string' && this.held > 0.001) carry(this.hold, this.hold.hand ? this.rig.position(`middle${this.hold.hand}`) : this.holder.set(0, 0, 0), this.held, position, quaternion)
+    if (this.hold === 'toe edge' && this.held > GRIPS) {
       // The front hand on the edge at her toes, beside the front foot.
       const normal = this.point.copy(Y).applyQuaternion(quaternion), along = this.point2.copy(X).applyQuaternion(quaternion)
       this.body.press(this.shown, 'L', this.holder.copy(TOE_EDGE).applyQuaternion(quaternion).add(position), normal, along, smooth(GRIPS, 1, this.held), false, true)
@@ -690,7 +690,7 @@ export class Performer {
         this.flipped = Math.min(1, this.flipped + dt / this.flipping)
         if (this.flipped === 1 && this.style.boardSpin && !Number.isInteger(this.style.boardSpin.yaw)) this.reversed = !this.reversed
       }
-      edge = this.hold === 'feet' ? this.held : 0
+      edge = typeof this.hold === 'string' ? this.held : 0
       free = Math.max(this.held - edge, smooth(0, 0.2, Math.min(this.flipped, 1 - this.flipped)))
     }
     const bounce = Math.min(0, this.bounce) * give + 0.4 * Math.max(0, this.bounce)

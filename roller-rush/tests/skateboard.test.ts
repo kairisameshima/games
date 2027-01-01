@@ -9,7 +9,7 @@ import { ROUTINES } from '../src/routines.ts'
 import { Run, STEP } from '../src/run.ts'
 import { carry, DECK_HEIGHT, DECK_LENGTH, DECK_WIDTH, flipOver, flipTime } from '../src/skateboard.ts'
 import { Strands } from '../src/strands.ts'
-import { skeleton } from './skeleton.ts'
+import { ankle, skeleton } from './skeleton.ts'
 
 const body = new Body(skeleton())
 
@@ -23,7 +23,7 @@ function sole(side: 'L' | 'R'): Vector3 {
 /** Where the board and both feet are in a shape. A foot is given on the board: beside its middle line, above its grip, and along it. */
 function stand(shape: Pose, stepped: number, hold?: Hold): { position: Vector3; quaternion: Quaternion; front: Vector3; back: Vector3; backSole: Vector3 } {
   const position = new Vector3(), quaternion = new Quaternion()
-  body.solve(shape, 0, 0, { position, quaternion }, stepped, 0, hold === 'feet' ? 1 : 0)
+  body.solve(shape, 0, 0, { position, quaternion }, stepped, 0, typeof hold === 'string' ? 1 : 0)
   const onBoard = (point: Vector3): Vector3 => point.sub(position).applyQuaternion(quaternion.clone().invert())
   const back = sole('R')
   return { position, quaternion, front: onBoard(sole('L')), back: onBoard(back.clone()), backSole: back }
@@ -159,7 +159,7 @@ test('an impossible takes the board once around her back foot, clear of her sole
 
 test('a board in her hand touches it, and in a benihana her front foot too', () => {
   for (const { name, pose: shape, hold } of BOARD_STYLES.air) {
-    if (!hold || hold === 'feet') continue
+    if (!hold || typeof hold === 'string') continue
     const position = new Vector3(), quaternion = new Quaternion()
     body.solve(shape, 0, 0, { position, quaternion }, 0, 1)
     const hand = body.rig.position(`middle${hold.hand}`)
@@ -220,6 +220,22 @@ test('in a Japan air both knees point to the ground, the board is on edge behind
     for (const { x, y } of [front, back]) assert.ok(Math.abs(y) < 0.012 && Math.abs(x) < DECK_WIDTH / 4, `${name}: a sole is off the grip`)
     const hand = rig.position('middleL').clone().sub(position).applyQuaternion(inverse)
     assert.ok(Math.hypot(hand.x - DECK_WIDTH / 2, hand.y) < 0.04 && hand.z > -0.3 && hand.z < 0.1, `${name}: the hand is at ${hand.toArray().map(v => Math.round(v * 1000))} mm`)
+  }
+})
+
+test('no grab bends an ankle or a knee further than they go', () => {
+  const grabs = [...BOARD_GRABS, ...BOARD_ULTIMATES, ...Object.values(BOARD_STYLES).flat()].filter(({ hold }) => hold)
+  for (const { name, pose: shape, far = shape, hold } of grabs) {
+    if (name === 'coffin') continue
+    for (const held of [shape, mix(shape, far, 0.5), far]) {
+      if (typeof hold === 'string') stand(held, 0, hold)
+      else body.solve(held, 0, 0, { position: new Vector3(), quaternion: new Quaternion() }, 0, 1)
+      for (const side of SIDES) {
+        const { up, over, twist } = ankle(body.rig, side), [hip, knee, foot] = ['thigh', 'shin', 'foot'].map(joint => body.rig.position(`${joint}${side}`).clone())
+        const bend = knee.clone().sub(hip).angleTo(foot.sub(knee)) * 180 / Math.PI, is = `${name}: foot ${side} is ${up.toFixed()}° up, ${over.toFixed()}° over and ${twist.toFixed()}° around, the knee bends ${bend.toFixed()}°`
+        assert.ok(up < 50 && up > -70 && Math.abs(over) < 33 && Math.abs(twist) < 45 && bend < 155, is)
+      }
+    }
   }
 })
 
