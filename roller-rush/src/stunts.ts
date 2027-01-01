@@ -100,6 +100,13 @@ const SWEEP = pose({
   R: { footX: 0.86, footY: 0.03, footZ: -0.12, footPitch: 10, footYaw: 40, knee: 30, swing: -30, out: 96, elbow: 10, fist: 6 },
 })
 
+/** On her knees: shoulders wound up the other way, arms pulled in through the turn, and thrown open at its end. */
+const KNEE_SPINNING = acted(
+  [0.09, pose({ spineYaw: -26, spineRoll: -8, headYaw: 16, L: { swing: 34, out: 88 }, R: { swing: -52, out: 74 } }, SLIDES[1].pose)],
+  [0.36, pose({ hipPitch: -22, spinePitch: -8, headPitch: 6, both: { swing: 44, out: 20, elbow: 124, twist: 40, fist: 60, wrist: 0, shrug: 8 } }, SLIDES[1].pose)],
+  [0.76, pose({ both: { swing: 6, out: 128, elbow: 6, fist: 0, wrist: -26, shrug: 12 } }, SLIDES[1].far)],
+)
+
 export const STUNTS: Readonly<Record<Stage, readonly Style[]>> = {
   air: [
     { name: 'flying kick', pose: FLYING_KICK, act: KICKING },
@@ -133,7 +140,7 @@ export const STUNTS: Readonly<Record<Stage, readonly Style[]>> = {
     { name: 'wall spin', turn: 'wheel', pose: WHEELING },
   ],
   slide: [
-    { name: 'knee spin', turn: 'spin', pose: SLIDES[1].pose },
+    { name: 'knee spin', turn: 'spin', pose: SLIDES[1].pose, act: KNEE_SPINNING },
     { name: 'limbo', pose: LIMBO },
     { name: 'leg sweep', turn: 'spin', pose: SWEEP },
   ],

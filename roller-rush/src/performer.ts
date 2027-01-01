@@ -4,8 +4,8 @@ import { facing, newSpot, spotAt } from './coils.ts'
 import { Body } from './motion.ts'
 import { Chain } from './chain.ts'
 import {
-  APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRABS, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_POP, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_THROW, BOARD_ULTIMATES, BOARD_WIND_UP,
-  balancing, boardFlipShape, boardGrabShape, boardPush, boardPushTime, pushing, CARVE_RIGHT, CHANNELS, DUCK, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, showing, smooth, STAND, stride, strideTime, STYLES, THROW, TRICK_NAMES, TRICKS, trickShape, trickTurn, TWIRL, quick, ULTIMATES, waver, WIND_UP,
+  acting, APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRABS, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_POP, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_SLIDE_FAR, BOARD_STANCE, BOARD_STYLES, BOARD_THROW, BOARD_ULTIMATES, BOARD_WIND_UP,
+  balancing, boardFlipShape, boardGrabShape, boardPush, boardPushTime, pushing, CARVE_RIGHT, CHANNELS, DUCK, DUCK_FAR, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, REACH, RIDE_RIGHT, showing, slideInto, smooth, STAND, stride, strideTime, STYLES, THROW, TRICK_NAMES, TRICKS, trickShape, trickTurn, TWIRL, quick, ULTIMATES, waver, WIND_UP,
   type Channel, type Grab, type Hold, type Pose, type Style, type Trick,
 } from './moves.ts'
 import type { Outfit } from './outfits.ts'
@@ -191,6 +191,8 @@ export class Performer {
   /** Rails that she has landed on, and seconds since she landed on the last one. */
   private grinds = 0
   private railTime = 0
+  /** Seconds since she began to crouch. */
+  private ducked = 0
   /** She rides the rail with her back to where it leads. */
   private backward = false
   private facing = Math.PI
@@ -626,6 +628,7 @@ export class Performer {
       }
     }
     this.railTime += dt
+    this.ducked = run.crouch > 0 ? this.ducked + dt : 0
     this.over = clamp(this.over + (this.upended(run) ? dt : -dt) / UPEND_TIME)
     if (run.grounded) this.spent = false
     else if (run.spin > 0) this.spent = true
@@ -748,7 +751,8 @@ export class Performer {
     let out = mix(boardPush(this.phase, drive), BOARD_CROUCH, 0.75 * drive * (1 - Math.max(pushing(this.phase, drive), balancing(this.phase, drive))))
     out = mix(out, run.lean > 0 ? BOARD_CARVE_RIGHT : BOARD_CARVE_LEFT, this.turning(run))
     if (this.landing < LANDING_TIME) out = mix(out, BOARD_LAND, smooth(-0.03, 0.07, this.landing) * (1 - smooth(0.13, LANDING_TIME, this.landing)) * clamp(0.35 + this.impact * 0.75))
-    return mix(mix(out, BOARD_WIND_UP, this.climbing(run)), BOARD_SLIDE, smooth(0.05, 0.9, run.crouch))
+    out = mix(out, BOARD_WIND_UP, this.climbing(run))
+    return run.crouch > 0 ? slideInto(out, BOARD_SLIDE, BOARD_SLIDE_FAR, run.crouch, this.ducked) : out
   }
 
   private boardAir(run: Run): Pose {
@@ -774,7 +778,7 @@ export class Performer {
     const share = showing(this.style, this.styled) * this.flair
     if (share === 0) return base
     const { boardSpin, act } = this.style, pose = act ? act(this.styled) : boardSpin ? boardFlipShape(this.style.pose, boardSpin, this.flipped) : this.style.pose
-    return mix(base, this.hand > 0 ? pose : mirror(pose), share)
+    return acting(base, this.hand > 0 ? pose : mirror(pose), this.style, this.styled, share)
   }
 
   private ground(run: Run, drive: number): Pose {
@@ -787,7 +791,7 @@ export class Performer {
       out = mix(out, this.jump % 2 ? LAND : mirror(LAND), sunk * clamp(0.35 + this.impact * 0.75))
     }
     out = mix(out, WIND_UP, this.climbing(run))
-    if (run.crouch > 0) out = mix(out, this.jump % 2 ? DUCK : mirror(DUCK), smooth(0.05, 0.9, run.crouch))
+    if (run.crouch > 0) out = this.jump % 2 ? slideInto(out, DUCK, DUCK_FAR, run.crouch, this.ducked) : slideInto(out, mirror(DUCK), mirror(DUCK_FAR), run.crouch, this.ducked)
     return out
   }
 

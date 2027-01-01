@@ -8,6 +8,8 @@ type Limb = (typeof LIMBS)[number]
 export type Channel = (typeof BODY)[number] | `${Limb}${'L' | 'R'}`
 export type Pose = Record<Channel, number>
 export const CHANNELS = [...BODY, ...LIMBS.flatMap(limb => [`${limb}L`, `${limb}R`] as const)] as readonly Channel[]
+const LEGS = CHANNELS.filter(channel => /^(foot|knee|hoist)/.test(channel))
+const HIPS = CHANNELS.filter(channel => channel.startsWith('hip'))
 /** Untracked controls: a hoist leads a skate behind the head (+1) or ahead (-1), a brace puts weight on the left (-1) or right (+1) palm. */
 export const TRACKS = CHANNELS.filter(channel => channel !== 'hoistL' && channel !== 'hoistR' && channel !== 'brace')
 
@@ -109,6 +111,23 @@ export function waver(out: Pose, time: number, amount: number): Pose {
   out.swingL += drift * 9 * amount
   out.swingR -= drift * 9 * amount
   out.headRoll -= wobble * 4 * amount
+  return out
+}
+
+/** Seconds in which her legs get to where a slide has them, and her hips between them. The legs go first, or a knee would have to swing through under her. */
+const SINKS = { legs: 0.09, hips: 0.125 }
+/** Seconds from one end of a held slide to the other. */
+const ROCKS = 0.62
+/** Down into a slide from `base`, `since` seconds after she began. It goes on from `low` to `far` and back for as long as it lasts. */
+export function slideInto(base: Pose, low: Pose, far: Pose, crouch: number, since: number): Pose {
+  const all = smooth(0.05, 0.9, crouch)
+  if (all === 0) return base
+  const out = mix(base, mix(low, far, 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, since - SINKS.hips) / ROCKS)), all)
+  // A lunge comes in around the hand that carries it, all at once.
+  if (low.brace || since >= SINKS.hips) return out
+  const legs = Math.min(1, smooth(0, SINKS.legs, since) / all), hips = Math.min(1, smooth(0, SINKS.hips, since) / all)
+  for (const channel of LEGS) out[channel] = base[channel] + (out[channel] - base[channel]) * legs
+  for (const channel of HIPS) out[channel] = base[channel] + (out[channel] - base[channel]) * hips
   return out
 }
 
@@ -292,6 +311,12 @@ export const DUCK = pose({
   R: { footX: 0.099, footY: 0.103, footZ: -0.689, footPitch: -21, footYaw: 4, knee: 9, swing: 35, out: 66, elbow: 60, twist: 33, shrug: 2, palm: -1, wrist: 46, fist: 44 },
 })
 
+/** Further on in that slide: lower, twisted toward the long leg, the free arm swung out wide for balance. */
+export const DUCK_FAR = pose({
+  hipX: -0.045, hipY: -0.575, hipZ: 0.19, hipPitch: 8, hipYaw: 1, hipRoll: 10, spinePitch: 36, spineYaw: 22, spineRoll: -13, headPitch: -32, headYaw: -20, headRoll: -10,
+  L: { swing: 6, out: 122, elbow: 12, wrist: -14, shrug: 6 }, R: { footY: 0.17, footZ: -0.7, swing: 52, out: 68, twist: 21, elbow: 55, wrist: 51 },
+}, DUCK)
+
 /** Legs apart and a hand on each shin, for the flip over the shoulder. */
 export const STRADDLE = pose({
   hipY: 0.02, hipPitch: -1, spinePitch: 31, headPitch: -8,
@@ -373,8 +398,8 @@ export type Turn = 'spin' | 'plant' | 'wheel' | 'switch'
 export type BoardSpin = { roll: number; yaw: number; wrap?: number }
 /** A board away from her feet. The point `at` on it is in her `hand`, or on the ground below her without one. The angles are its own, in her space. */
 export type Hold = { hand?: 'L' | 'R'; at: readonly [x: number, y: number, z: number]; pitch: number; yaw: number; roll: number }
-/** What she shows for a well-timed tap. One with a trick turns like that trick of a double jump, only faster. `hop` is how many metres she leaves curved track for it, and `down` is the hand that she puts on the road. */
-export type Style = { name: string; pose: Pose; turn?: Turn; trick?: Trick; hop?: number; boardSpin?: BoardSpin; hold?: Hold; act?: Act; down?: 'L' | 'R' }
+/** What she shows for a well-timed tap. One with a trick turns like that trick of a double jump, only faster. `hop` is how many metres she leaves curved track for it, and `down` is the hand that she puts on the road. In an act, `legs` is the share of it after which her legs have joined in. They draw light into the air, so they go there in one sweep. */
+export type Style = { name: string; pose: Pose; turn?: Turn; trick?: Trick; hop?: number; boardSpin?: BoardSpin; hold?: Hold; act?: Act; down?: 'L' | 'R'; legs?: number }
 /** Her shape at every share of a trick, for one in which she winds up for the `pose` and moves on in it. Without it she holds the pose still. */
 export type Act = (t: number) => Pose
 /** An act that leads through these poses at these shares of the trick. */
@@ -389,6 +414,14 @@ export function acted(...keys: readonly (readonly [at: number, pose: Pose])[]): 
 /** How much of its trick she shows, `t` of the way (0..1) through it. An act has all of her sooner, because it begins with the wind-up, and lets go of her sooner, because she has further to go back. */
 export function showing({ act }: Style, t: number): number {
   return act ? smooth(0, 0.09, t) * (1 - smooth(0.6, 1, t)) : smooth(0, 0.2, t) * (1 - smooth(0.68, 1, t))
+}
+/** Her shape `t` of the way through an act that begins and ends in `base`. */
+export function acting(base: Pose, shape: Pose, { act, legs = 0 }: Style, t: number, share: number): Pose {
+  const out = mix(base, shape, share)
+  if (!act || t >= legs) return out
+  const late = share * smooth(0, legs, t) / smooth(0, 0.09, t)
+  for (const channel of LEGS) out[channel] = base[channel] + (shape[channel] - base[channel]) * late
+  return out
 }
 
 const TWIRLING: Style = {
@@ -739,6 +772,12 @@ export const BOARD_SLIDE = pose({
   L: { footX: 0.215, footZ: 0.0, footYaw: 14, knee: 14, swing: 58, out: 52, elbow: 22, wrist: -14, fist: 8 },
   R: { footX: 0.215, footZ: 0.0, footYaw: 8, knee: 16, swing: -46, out: 46, elbow: 6, wrist: -36, fist: 4 },
 }, BOARD_STANCE)
+
+/** Leaning harder against it, both arms out. */
+export const BOARD_SLIDE_FAR = pose({
+  hipY: -0.565, hipZ: 0.24, hipPitch: 33, hipYaw: 2, spinePitch: 20, spineYaw: -14, spineRoll: 8, headPitch: -38, headYaw: 12,
+  L: { swing: 10, out: 122, elbow: 12 }, R: { swing: -10, out: 72, elbow: 24, wrist: -18 },
+}, BOARD_SLIDE)
 
 /** The pop of an ollie: the tail is down, the nose comes up, and her arms fly. */
 export const BOARD_POP = pose({
@@ -1172,7 +1211,7 @@ export const ULTIMATES: readonly Style[] = [
 ]
 /** Those that need neither a turn nor a hop, for jumps that end too soon for one. */
 export function quick(styles: readonly Style[]): readonly Style[] {
-  return styles.filter(({ trick }) => !trick).map(({ name, pose, act }) => ({ name, pose, act }))
+  return styles.filter(({ trick }) => !trick).map(({ name, pose, act, legs }) => ({ name, pose, act, legs }))
 }
 
 /** When she turns in the flips that start with a wind-up: as shares of the trick, and how far she first leans the other way, as a share of the turn. */

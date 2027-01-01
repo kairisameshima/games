@@ -71,31 +71,43 @@ export const SIDE_LEAP = pose({
   R: { footX: 0.32, footY: 0.2, footZ: -0.24, footPitch: 8, footYaw: 6, knee: 18, swing: -34, out: 50, elbow: 50, fist: 16, wrist: -10 },
 })
 
-/** Ways to get under something. In those with `handed` the hand on the side of the bent leg is on the ground, and those with `kicks` go into boxes feet first. One with `rolls` begins with a roll over her shoulder, and she comes out of it in the pose. */
-export const SLIDES: readonly { pose: Pose; handed?: true; kicks?: true; rolls?: true }[] = [
+/** A pose and what it turns into. */
+function both(values: Parameters<typeof pose>[0], further: Parameters<typeof pose>[0]): { pose: Pose; far: Pose } {
+  const near = pose(values)
+  return { pose: near, far: pose(further, near) }
+}
+
+/** Ways to get under something. In those with `handed` the hand on the side of the bent leg is on the ground, and those with `kicks` go into boxes feet first. One with `rolls` begins with a roll over her shoulder, and she comes out of it in the pose. For as long as it lasts she goes from the pose to what `far` makes of it, and back. */
+export const SLIDES: readonly { pose: Pose; far: Pose; handed?: true; kicks?: true; rolls?: true }[] = [
   // On one hip, a leg long ahead and the other bent, a hand on the ground behind her.
-  { handed: true, kicks: true, pose: pose({
+  { handed: true, kicks: true, ...both({
     hipX: 0.02, hipY: -0.72, hipZ: 0.16, hipPitch: -30, hipYaw: 10, hipRoll: -8, spinePitch: 2, spineYaw: 6, spineRoll: 8, headPitch: 22, headYaw: -10,
     L: { footX: 0.13, footY: 0, footZ: -0.24, footPitch: 0, footYaw: 14, knee: 26, swing: -42, out: 42, elbow: 14, wrist: 40, fist: 0, shrug: 6 },
     R: { footX: 0.06, footY: 0.03, footZ: -0.68, footPitch: -24, footYaw: 4, knee: 6, swing: 58, out: 46, elbow: 34, fist: 10, wrist: -16 },
+  }, {
+    hipRoll: -15, hipPitch: -36, spinePitch: -8, spineYaw: 14, spineRoll: 16, headPitch: 30, headYaw: -18, headRoll: -6,
+    L: { knee: 32 }, R: { footY: 0.13, footPitch: -34, swing: 34, out: 104, elbow: 14, wrist: -24 },
   }) },
   // On both knees, leaning back with open arms.
-  { pose: pose({
+  { ...both({
     hipY: -0.52, hipZ: 0.02, hipPitch: -36, spinePitch: -26, headPitch: 28,
     both: { footX: 0.13, footY: 0.0, footZ: 0.44, footPitch: 92, footYaw: 6, knee: 12, swing: -22, out: 92, elbow: 10, fist: 4, wrist: -14, shrug: 4 },
-  }) },
+  }, { hipPitch: -27, hipY: -0.5, spinePitch: -12, headPitch: 6, both: { swing: 14, out: 122, elbow: 16, wrist: -24, shrug: 10 } }) },
   // A dive roll, and up from it onto one foot.
-  { rolls: true, pose: pose({
+  { rolls: true, ...both({
     hipX: 0, hipY: -0.47, hipZ: 0.04, hipPitch: 38, hipYaw: 8, spinePitch: 22, spineYaw: -12, headPitch: -46,
     L: { footX: 0.09, footY: 0, footZ: 0.42, footPitch: 62, knee: 8, swing: 34, out: 40, elbow: 34, wrist: -10, fist: 10 },
     R: { footX: 0.1, footY: 0, footZ: -0.24, footPitch: 0, footYaw: 6, knee: 16, swing: -30, out: 46, elbow: 40, fist: 14, wrist: -10 },
+  }, {
+    hipY: -0.5, hipPitch: 46, spinePitch: 16, spineYaw: 8, headPitch: -50,
+    L: { swing: -6, out: 58, elbow: 24 }, R: { swing: 16, out: 62, elbow: 30 },
   }) },
   // Turn the bent knee out behind the supporting arm so the shoulder can come down over the palm.
-  { kicks: true, pose: pose({
+  { kicks: true, ...both({
     brace: -1, hipY: -0.565, hipZ: 0.1, hipPitch: 50, hipYaw: 42, hipRoll: 10, spinePitch: 40, spineYaw: -42, spineRoll: 27, headPitch: -28, headYaw: -31, headRoll: -6,
     L: { footX: 0.08, footY: 0.0025, footZ: 0.7, footPitch: 32, footYaw: 22, knee: 35, swing: 12, out: 51, twist: -20, elbow: 27, wrist: 9, shrug: -6 },
     R: { footX: 0.02, footY: 0.0015, footZ: -0.73, footPitch: -12, footYaw: -30, knee: -10, swing: -34, out: 56, elbow: 20, fist: 6, wrist: -6, shrug: 8 },
-  }) },
+  }, { hipY: -0.59, hipZ: 0.065, hipRoll: 5, headPitch: -36, headYaw: -18, headRoll: 2, R: { swing: -72, out: 74, elbow: 8, wrist: -20 } }) },
 ]
 
 /** Ways along a rail on both soles. She takes them in turn with running along it. */
