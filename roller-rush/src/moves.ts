@@ -1001,8 +1001,8 @@ export const BOARD_RIDE_LEFT_LOW = pose({ hipX: -0.119, hipY: -0.457, hipZ: -0.0
 
 /** Pressed into her knees all the way around a loop. */
 export const BOARD_LOOPING = pose({
-  hipX: -0.073, hipY: -0.304, hipPitch: 23, hipYaw: -62, hipRoll: 1, spinePitch: 21, spineYaw: 21, headPitch: -26,
-  L: { swing: 14, out: 78, elbow: 18, knee: 37 }, R: { swing: -14, out: 78, elbow: 20, knee: -25 },
+  hipX: -0.082, hipY: -0.292, hipZ: -0.006, hipPitch: 21, hipYaw: -65, hipRoll: 1, spinePitch: 26, spineYaw: 23, headPitch: -26,
+  L: { swing: 14, out: 78, elbow: 18, knee: 39 }, R: { swing: -14, out: 78, elbow: 20, knee: -18, kneel: -0.098 },
 }, BOARD_STANCE)
 
 /** Both feet high above the board while it turns below them, arms out and eyes on it. */
