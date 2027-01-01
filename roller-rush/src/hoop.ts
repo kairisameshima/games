@@ -9,7 +9,7 @@ export type Timing = typeof TIMINGS[number]
 
 /** Metres from her middle to the rim of the hoop, half the thickness of that, and the number of lamps on it. */
 const RADIUS = 0.95
-const THICK = 0.027
+const THICK = 0.043
 const LAMPS = 48
 /** With the camera right behind her a hoop as wide would leave the picture of an upright phone. */
 const SNUG = 0.78

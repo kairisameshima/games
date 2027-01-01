@@ -35,15 +35,15 @@ void main() {
   float r = length(vAt), a = atan(vAt.y, vAt.x);
   // Four gaps in the ring that stays make it a target and not a halo.
   float gaps = smoothstep(0.06, 0.1, abs(fract(a / 1.5707963 + 0.5) - 0.5));
-  float target = ring(r, ${RADIUS.toFixed(2)}, 0.015) * gaps * 1.8;
-  float closing = ring(r, ${RADIUS.toFixed(2)} + max(uLeft, 0.0) * ${CLOSING.toFixed(2)}, 0.016 + 0.012 * clamp(uLeft, 0.0, 1.0));
+  float target = ring(r, ${RADIUS.toFixed(2)}, 0.024) * gaps * 1.8;
+  float closing = ring(r, ${RADIUS.toFixed(2)} + max(uLeft, 0.0) * ${CLOSING.toFixed(2)}, 0.027 + 0.02 * clamp(uLeft, 0.0, 1.0));
   // Turns to gold exactly while a tap would be perfect.
   float now = (1.0 - smoothstep(0.05, 0.1, abs(uLeft)));
   vec3 color = mix(uTint, vec3(3.4, 2.1, 0.5), now) * (target * 0.55 + closing) * uShow;
   // The answer rushes in to her, because a ring that opens looks like the next prompt: a ring for a good tap, rays as well for a
   // perfect one, and for a miss a grey ring that only fades. The first two stay wide and fade fast, or they would hide the trick that they are for.
   float spread = 1.0 - (1.0 - uAnswer) * (1.0 - uAnswer), fade = pow(1.0 - uAnswer, uGrade > 0.75 ? 4.0 : 2.0) * step(0.001, uGrade);
-  float wave = ring(r, ${RADIUS.toFixed(2)} - spread * (uGrade > 1.5 ? 0.35 : uGrade > 0.5 ? 0.25 : 0.0), (uGrade > 0.75 ? 0.012 : 0.022) * (1.0 - uAnswer) + 0.003);
+  float wave = ring(r, ${RADIUS.toFixed(2)} - spread * (uGrade > 1.5 ? 0.35 : uGrade > 0.5 ? 0.25 : 0.0), 0.022 * (1.0 - uAnswer) + 0.003);
   // As wide at every distance, in two lengths.
   float turn = a / 6.2831853 * 14.0, across = (fract(turn) - 0.5) * 6.2831853 * r / 14.0, longer = 0.16 * mod(floor(turn), 2.0);
   float from = 1.05 - spread * 0.42 + longer, until = from + 0.55 * (1.0 - spread) + 0.06;
