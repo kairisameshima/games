@@ -9,6 +9,7 @@ import { HEIGHT, LANE_WIDTH, PUSH } from '../src/course.ts'
 import { BALL } from '../src/feet.ts'
 import { gripAt, holdAt, measure, type Grip } from '../src/grip.ts'
 import { Body } from '../src/motion.ts'
+import { BOARD_GRINDS, PENCIL, STYLES, TWIRL } from '../src/moves.ts'
 import { SIDES } from '../src/rig.ts'
 import { VENUES } from '../src/route.ts'
 import { ROUTINES } from '../src/routines.ts'
@@ -19,9 +20,6 @@ import { cadence, contact, sprint, trail } from '../src/sprint.ts'
 import { MARVELS, STUNTS } from '../src/stunts.ts'
 import { fitting, HIGHEST, VAULTS, vaultShape } from '../src/vaults.ts'
 import { ankle, skeleton } from './skeleton.ts'
-
-/** Folded down over a foot on the ground, which bends that ankle as far as it goes. */
-const CROUCHED = ['leg sweep']
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 
@@ -229,7 +227,7 @@ test('between two figures in the air she comes down once, on her feet or on her 
 test('in a kick and over a thing the foot goes on in line with the leg, no further turned than an ankle can', () => {
   const body = new Body(skeleton(), true), at = [0.15, 0.3, 0.45, 0.6, 0.7]
   const shapes = [
-    ...[...Object.values(STUNTS).flat(), ...MARVELS].filter(({ name }) => !CROUCHED.includes(name)).map(({ name, pose, act }) => [name, at.map(t => act?.(t) ?? pose)] as const),
+    ...[...Object.values(STUNTS).flat(), ...MARVELS].map(({ name, pose, act }) => [name, at.map(t => act?.(t) ?? pose)] as const),
     ...VAULTS.map(vault => [vault.name, [...at, 0.9].map(t => vaultShape(vault, Math.min(1, 2 * t), Math.max(0, 2 * t - 1), 1))] as const),
   ]
   for (const [name, poses] of shapes) for (const pose of poses) {
@@ -251,5 +249,30 @@ test('the fists stay clear of the kicking leg', () => {
       const at = body.rig.position(hand), gap = Math.min(...[['thighR', 'shinR'], ['shinR', 'footR']].map(([from, to]) => leg.set(body.rig.position(from), body.rig.position(to)).closestPointToPoint(at, true, new T.Vector3()).distanceTo(at)))
       assert.ok(gap > 0.09, `${name} at ${t.toFixed(2)}: ${hand} is ${Math.round(gap * 1000)} mm from the middle of the leg`)
     }
+  }
+})
+
+test('down on one foot for the leg sweep, the knee that carries her does not fold past what a knee can', () => {
+  const body = new Body(skeleton(), true), { rig } = body, sweep = STUNTS.slide.find(({ name }) => name === 'leg sweep')!
+  for (let t = 0; t <= 1; t += 0.03) {
+    body.solve(sweep.act!(t), 0, 0)
+    const [hip, knee, foot] = ['thighL', 'shinL', 'footL'].map(joint => rig.position(joint).clone()), bend = knee.clone().sub(hip).angleTo(foot.sub(knee)) * 180 / Math.PI
+    assert.ok(bend < 150, `at ${t.toFixed(2)} the knee bends ${bend.toFixed()}°`)
+  }
+})
+
+test('crossed arms are in front of her chest and not in each other', () => {
+  const body = new Body(skeleton()), { rig } = body, along = new T.Line3(), from = new T.Vector3(), at = new T.Vector3()
+  const coffin = STYLES.slide.find(({ name }) => name === 'coffin')!.pose, darkslide = BOARD_GRINDS.find(({ name }) => name === 'darkslide')!.tap.pose
+  for (const [name, shape] of Object.entries({ PENCIL, TWIRL, coffin, darkslide })) {
+    body.solve(shape, 0, 0)
+    const upright = rig.turn('chest').clone().invert()
+    for (const side of SIDES) assert.ok(from.copy(rig.position(`hand${side}`)).sub(rig.position('chest')).applyQuaternion(upright).z < -0.18, `${name}: wrist ${side} is only ${(-from.z * 1000).toFixed()} mm in front of her chest`)
+    let gap = 1
+    for (let i = 0; i <= 10; i++) {
+      from.lerpVectors(rig.position('foreL'), rig.position('handL'), i / 10)
+      gap = Math.min(gap, along.set(rig.position('foreR'), rig.position('handR')).closestPointToPoint(from, true, at).distanceTo(from))
+    }
+    assert.ok(gap > 0.055, `${name}: her forearms are ${(gap * 1000).toFixed()} mm apart`)
   }
 })

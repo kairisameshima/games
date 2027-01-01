@@ -1,5 +1,5 @@
 import { SLIDES } from './feet.ts'
-import { acted, BUTTERFLY, GAINER, GRAB, LAYOUT, mirror, mix, pose, SPIRE, SPLIT, SPREAD, STRADDLE, TUCK, type Style } from './moves.ts'
+import { acted, BUTTERFLY, FOLDED_ARMS, GAINER, GRAB, LAYOUT, mirror, mix, pose, SPIRE, SPLIT, SPREAD, STRADDLE, TUCK, type Style } from './moves.ts'
 import type { Stage } from './run.ts'
 
 // What she shows on foot for a well-timed tap. To add a trick, add it to the list for where she does it.
@@ -105,22 +105,22 @@ const LIMBO = pose({
 })
 /** Low over one foot and one hand, the other leg sweeping around her. */
 const SWEEP = pose({
-  hipX: -0.04, hipY: -0.723, hipPitch: 33, hipRoll: -9, spinePitch: 20, spineRoll: 22, headPitch: -34,
-  L: { footX: 0.1, footZ: -0.02, footPitch: 26, knee: 50, swing: 18, out: -7, elbow: 10, wrist: -82, fist: 0, twist: -2, palm: 49, shrug: -7 },
+  hipX: -0.035, hipY: -0.695, hipZ: 0.022, hipPitch: 39, hipRoll: -8, spinePitch: 23, spineRoll: 21, headPitch: -34,
+  L: { footX: 0.106, footZ: -0.191, footPitch: 30, footYaw: -2, knee: 47, swing: 23, out: -6, elbow: 14, wrist: -83, fist: 0, palm: 48, shrug: -6 },
   R: { footX: 0.93, footY: 0.086, footZ: -0.158, footPitch: -22, footYaw: 24, footRoll: -40, knee: 29, swing: -30, out: 96, elbow: 10, fist: 6 },
 })
 
 /** On her knees: shoulders wound up the other way, arms pulled in through the turn, and thrown open at its end. */
 const KNEE_SPINNING = acted(
   [0.09, pose({ spineYaw: -26, spineRoll: -8, headYaw: 16, L: { swing: 34, out: 88 }, R: { swing: -52, out: 74 } }, SLIDES[1].pose)],
-  [0.36, pose({ hipPitch: -22, spinePitch: -8, headPitch: 6, both: { swing: 44, out: 20, elbow: 124, twist: 40, fist: 60, wrist: 0, shrug: 8 } }, SLIDES[1].pose)],
+  [0.36, pose({ hipPitch: -22, spinePitch: -8, headPitch: 6, ...FOLDED_ARMS, both: { fist: 60 } }, SLIDES[1].pose)],
   [0.76, pose({ both: { swing: 6, out: 128, elbow: 6, fist: 0, wrist: -26, shrug: 12 } }, SLIDES[1].far)],
 )
 
 /** Crouched over both feet and wound up against the turn. */
 const SWEEP_FROM = pose({
-  hipY: -0.52, spineYaw: -38, headYaw: 16,
-  L: { footY: 0.08, footZ: -0.09, swing: 44, out: 20, elbow: 30, wrist: -30 }, R: { footX: 0.26, footY: 0, footZ: -0.08, footPitch: -22, footYaw: 40, footRoll: 0, knee: 24, swing: 20, out: 60, elbow: 40 },
+  hipY: -0.49, hipZ: 0, hipPitch: 37, spinePitch: 22, spineYaw: -38, headYaw: 16,
+  L: { footY: 0.05, footZ: -0.14, swing: 34, out: 20, elbow: 30, wrist: -30 }, R: { footX: 0.26, footY: 0, footZ: -0.08, footPitch: -22, footYaw: 40, footRoll: 0, knee: 24, swing: 20, out: 60, elbow: 40 },
 }, SWEEP)
 /** The leg still swings on, ahead of her shoulders. */
 const SWEEP_FAR = pose({ spineYaw: 12, R: { footX: 0.975, footY: 0.077, footZ: -0.374, footPitch: -27, footYaw: 15, footRoll: -39, swing: -44, out: 112 } }, SWEEP)
