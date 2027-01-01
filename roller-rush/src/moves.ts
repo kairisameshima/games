@@ -185,17 +185,17 @@ export const LAUNCH = pose({
 
 /** Apex shapes, one per jump, so repeated jumps never look stamped. */
 export const APEX: readonly Pose[] = [
-  // Stag: lead knee high, back heel kicked up.
+  // Stag: one knee high and out to the side with that skate tucked in, the other leg long behind her.
   pose({
-    hipY: 0.02, hipPitch: 14, hipYaw: -8, spinePitch: 14, spineYaw: 14, headPitch: -14,
-    L: { footX: 0.14, footY: 0.36, footZ: 0.42, footPitch: 62, footYaw: 14, knee: 10, swing: 58, out: 52, elbow: 34, fist: 10, wrist: -20 },
-    R: { footX: 0.09, footY: 0.43, footZ: -0.26, footPitch: -6, footYaw: 4, knee: 4, swing: -38, out: 62, elbow: 26, fist: 10, wrist: -18 },
+    hipY: 0.03, hipPitch: 16, hipYaw: -8, hipRoll: -4, spinePitch: 6, spineYaw: 14, spineRoll: 6, headPitch: -12,
+    L: { footX: 0.2, footY: 0.3, footZ: 0.5, footPitch: 62, footYaw: 14, knee: 10, swing: 34, out: 136, elbow: 10, fist: 6, wrist: -12, shrug: 10 },
+    R: { footX: 0.22, footY: 0.46, footZ: -0.08, footPitch: 20, footYaw: 26, knee: 55, swing: -16, out: 72, elbow: 12, fist: 6, wrist: -18 },
   }),
-  // Tuck with one hand reaching for the skates.
+  // Tuck with both knees high and wide, one hand at a skate and the other arm thrown up.
   pose({
-    hipX: 0.079, hipY: -0.015, hipZ: -0.037, hipPitch: 12, hipYaw: 5, hipRoll: 31, spinePitch: 29, spineRoll: 11, spineYaw: 5, headPitch: -20,
-    L: { footX: 0.12, footY: 0.42, footZ: -0.1, footPitch: 12, knee: 2, swing: 28, out: 40, twist: 33, elbow: 21, shrug: 2, fist: 60, palm: 5, wrist: 11 },
-    R: { footX: 0.12, footY: 0.4, footZ: -0.04, footPitch: 16, knee: 21, swing: 28, out: 108, elbow: 18, fist: 8, wrist: -24, shrug: 8 },
+    hipX: 0.07, hipY: 0, hipZ: -0.02, hipPitch: 0, hipYaw: 5, hipRoll: 26, spinePitch: 10, spineRoll: 21, spineYaw: 5, headPitch: -12,
+    L: { footX: 0.27, footY: 0.53, footZ: 0.105, footPitch: 24, footYaw: 20, knee: 28, swing: 6, out: 17, twist: -50, elbow: 5, shrug: 2, fist: 60, palm: 5, wrist: 11 },
+    R: { footX: 0.27, footY: 0.485, footZ: 0.16, footPitch: 30, footYaw: 20, knee: 21, swing: 28, out: 108, elbow: 18, fist: 8, wrist: -24, shrug: 8 },
   }),
   // Wide star, legs apart, chest proud.
   pose({
