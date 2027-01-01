@@ -233,10 +233,10 @@ export class Effects {
     }
   }
 
-  /** A pop that is left behind as the skater moves on. */
-  burst(at: T.Vector3, travel: T.Vector3, color: T.Color, count: number): void {
+  /** A pop that is left behind as the skater moves on. `flash` is the size of the light in the middle of it. */
+  burst(at: T.Vector3, travel: T.Vector3, color: T.Color, count: number, flash = 0.24): void {
     const drift = travel.clone().multiplyScalar(0.55)
-    this.emit('glint', at, drift, color, 0.24, 0.18)
+    this.emit('glint', at, drift, color, flash, 0.18)
     for (let i = 0; i < count; i++) {
       const v = new T.Vector3().randomDirection().multiplyScalar(1.4 + Math.random() * 2.6).add(drift)
       if (i % 3) this.emit('spark', at, v, color, 0.008, 0.2 + Math.random() * 0.22, drift)

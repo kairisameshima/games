@@ -481,7 +481,8 @@ export class ChaseView {
       const perfect = cue === 'perfect'
       performer.strike(run, perfect)
       this.answer(perfect ? 2 : 1)
-      effects.burst(middle, travel, perfect ? GOLD : TEAL, perfect ? 22 : 8)
+      // Small, because it is right in front of the pose that the tap brings.
+      effects.burst(middle, travel, perfect ? GOLD : TEAL, perfect ? 11 : 4, 0.12)
       performer.cheer(perfect ? 1 : 0.6)
     } else if (cue === 'ultimate') {
       performer.excel(run)
