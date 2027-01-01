@@ -1053,9 +1053,9 @@ export const MELON = pose({
 }, BOARD_STANCE)
 /** A melon pulled up behind her back, with her chest pushed out. */
 export const METHOD = pose({
-  hipX: 0.102, hipY: -0.251, hipZ: -0.006, hipPitch: -12, hipYaw: -54, hipRoll: 18, spinePitch: -14, spineYaw: 15, spineRoll: 10, headPitch: 2,
-  L: { swing: -30, out: 43, twist: 10, elbow: 0, palm: -19, wrist: -25, fist: 56, shrug: 13, footX: 0.24, footY: 0.341, footZ: -0.193, footPitch: 10, footYaw: -37, footRoll: -30, knee: 88, kneel: 0.156 },
-  R: { swing: 10, out: 138, elbow: 8, shrug: 12, footX: -0.312, footY: 0.456, footZ: 0.154, footPitch: 14, footYaw: 168, footRoll: -13, knee: -45, kneel: -0.053 },
+  hipX: 0.099, hipY: -0.241, hipZ: -0.004, hipPitch: -10, hipYaw: -65, hipRoll: 24, spinePitch: -21, spineYaw: 14, spineRoll: -2, headPitch: 2,
+  L: { swing: -47, out: 31, twist: 8, elbow: 0, palm: -3, wrist: -18, fist: 56, shrug: -2, footX: 0.25, footY: 0.346, footZ: -0.164, footPitch: 24, footYaw: -24, footRoll: -18, knee: 56, kneel: -0.008 },
+  R: { swing: 10, out: 138, elbow: 8, shrug: 12, footX: -0.203, footY: 0.454, footZ: 0.091, footPitch: 95, footYaw: 112, footRoll: 78, knee: 14, kneel: -0.076 },
 }, BOARD_STANCE)
 /** Front hand on the nose, which she pulls up to her. */
 const NOSEGRAB = pose({
@@ -1161,9 +1161,9 @@ const MELON_FAR = pose({
 }, MELON)
 /** The board comes further up behind her, and her back bends with it. */
 const METHOD_FAR = pose({
-  hipX: 0.094, hipY: -0.278, hipZ: 0.005, hipPitch: 1, hipYaw: -53, hipRoll: 10, spinePitch: -18, spineYaw: 5, spineRoll: 7, headPitch: 12,
-  L: { swing: -48, out: 24, twist: -34, elbow: 26, palm: 5, wrist: -22, shrug: 2, footX: 0.25, footY: 0.398, footZ: -0.182, footPitch: -2, footYaw: -24, footRoll: -28, knee: 74, kneel: 0.073 },
-  R: { swing: -24, out: 124, footX: -0.283, footY: 0.484, footZ: 0.188, footPitch: -20, footYaw: 184, footRoll: -15, knee: -70 },
+  hipX: 0.106, hipY: -0.278, hipZ: 0.009, hipPitch: -2, hipYaw: -55, hipRoll: 8, spinePitch: -17, spineYaw: 10, spineRoll: 11, headPitch: 12,
+  L: { swing: -49, out: 39, twist: 11, elbow: 19, palm: 13, wrist: -31, shrug: 2, footX: 0.243, footY: 0.404, footZ: -0.169, footPitch: 4, footYaw: -12, footRoll: -17, knee: 52, kneel: 0.023 },
+  R: { swing: -24, out: 124, footX: -0.198, footY: 0.504, footZ: 0.068, footPitch: 119, footYaw: 109, footRoll: 90, knee: -27, kneel: -0.023 },
 }, METHOD)
 /** She pulls the nose up to her, and the back arm rises. */
 const NOSEGRAB_FAR = pose({

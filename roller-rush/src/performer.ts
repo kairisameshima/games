@@ -399,8 +399,8 @@ export class Performer {
     if (this.ride === 'board') {
       // Her left foot is always in front.
       this.hand = 1
-      // The board does all of it, or she would miss it.
-      if (this.style.boardSpin || this.style.hold) this.flair = 1
+      // The board does all of it, or she would miss it. One that only tilts with her feet does as much as she does.
+      if (this.style.boardSpin || this.style.hold && this.style.hold !== 'feet') this.flair = 1
       if (this.style.boardSpin) {
         this.flipping = flipTime(this.remaining(run))
         this.flipped = 0
@@ -506,6 +506,7 @@ export class Performer {
       return this.grab.hold ? grabbing(1 - run.spin) : 0
     }
     if (this.style.hold) this.hold = this.style.hold
+    if (this.style.hold === 'feet') return showing(this.style, this.styled) * this.flair
     return this.style.hold ? smooth(0.02, 0.24, this.styled) * (1 - smooth(0.6, 0.9, this.styled)) : 0
   }
 
@@ -698,7 +699,8 @@ export class Performer {
     const yaw = this.courseYaw + this.facing - run.lean * (running ? RUN_YAW : 0.2) * (run.grounded ? 1 : 0.4)
     const slope = Math.atan(Math.tan(run.angle) * METER / HEIGHT)
     this.body.palmRise = run.grounded && Math.abs(this.shown.brace) > 0.002 ? this.lungeFloor(run, yaw, slope) : 0
-    this.body.solve(this.shown, this.lean * (1 - this.propped), bounce, this.board?.group, this.stepped, free, edge)
+    // Leaning into a bend moves her over her feet. With a hand on a board that they hold it would pull her off it.
+    this.body.solve(this.shown, this.lean * (1 - Math.max(this.propped, edge)), bounce, this.board?.group, this.stepped, free, edge)
     this.place(run, s, dt, yaw, slope)
     this.face(run, ready, dt, time)
     if (this.board) this.placeBoard()
