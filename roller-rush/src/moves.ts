@@ -1404,8 +1404,11 @@ const COFFIN = pose({
 const COFFIN_FROM = pose({ hipX: 0.04, hipY: -0.62, hipZ: 0.1, hipPitch: 6, hipYaw: 40, spinePitch: 34, headPitch: -16, L: { footX: 0.26, footY: 0.03, footZ: -0.02, footPitch: 0, swing: 40, out: 50, elbow: 40 }, R: { footX: 0.2, footY: 0.03, footZ: 0, footPitch: 0, footYaw: 0, knee: 0, swing: -40, out: 40, elbow: 20 } }, COFFIN)
 const COFFIN_FAR = pose({ headPitch: 12, L: { footY: 0.18 }, R: { footX: -0.33, swing: 24, out: 30 } }, COFFIN)
 
-/** Folded up over the board, the front arm already back beside the knee that it has to go around. */
-const JAPAN_FROM = pose({ spinePitch: 34, spineYaw: 8, spineRoll: 16, headPitch: -10, L: { swing: -34, out: 34, twist: 8, elbow: 4, wrist: 20, palm: 20, shrug: 6 }, R: { swing: 30, out: 84, elbow: 30 } }, MUTE)
+/** The knees come up below her while she stays at the height she has, and the front arm is already back beside the knee that it has to go around. */
+const JAPAN_FROM = pose({
+  hipX: 0.02, hipY: 0, hipZ: 0.05, hipPitch: 8, hipYaw: -82, hipRoll: -6, spinePitch: 14, spineYaw: 10, spineRoll: 14, headPitch: -6,
+  L: { swing: -38, out: 36, twist: 8, elbow: 4, wrist: 20, palm: 20, shrug: 6, footY: 0.5, footZ: -0.2, knee: 80 }, R: { swing: 20, out: 88, elbow: 24, footY: 0.49, footZ: 0.2, knee: -10 },
+}, MUTE)
 const CHRIST_FROM = pose({ hipY: 0, hipPitch: 20, spinePitch: 34, spineYaw: -10, headPitch: -14, L: { swing: 40, out: 20, elbow: 60 }, R: { swing: 30, out: 20, elbow: 40 } }, CHRIST)
 const CHRIST_FAR = pose({ spinePitch: -16, headPitch: -16, L: { out: 108 }, R: { out: 104 } }, CHRIST)
 const AIRWALK_FROM = pose({ hipYaw: -20, hipPitch: 24, spinePitch: 30, L: { swing: 40, out: 20, elbow: 50 }, R: { swing: 40, out: 40, elbow: 50 } }, AIRWALK)
