@@ -7,6 +7,7 @@ import { APEX, BOARD_GRINDS, mirror, mix, pose, REACH, stride, STYLES, TUCK } fr
 import { SIDES, sideSign } from '../src/rig.ts'
 import { LegSupport } from '../src/skirt-fit.ts'
 import { Strands } from '../src/strands.ts'
+import { STUNTS } from '../src/stunts.ts'
 import { skeleton } from './skeleton.ts'
 
 const WHEEL_RADIUS = 0.031
@@ -178,6 +179,22 @@ test('lifting either skate behind the head carries the knee and hip support arou
       lastTurn.copy(turn)
     }
     assert.ok(lastKnee.z > rig.position(`thigh${side}`).z + 0.2, `${style.name} knee must finish behind the hip`)
+  }
+})
+
+test('no thigh spins around its own length on the way into the trick of a tap', () => {
+  // A straight leg has two ways to bend its knee, and half a turn lies between them.
+  const across = new Vector3()
+  for (const [body, styles] of [[new Body(skeleton()), STYLES], [new Body(skeleton(), true), STUNTS]] as const) for (const { name, pose } of Object.values(styles).flat()) for (const base of [REACH, ...APEX]) {
+    const last = { L: new Vector3(), R: new Vector3() }
+    for (let step = 0; step <= 200; step++) {
+      body.solve(mix(base, pose, step / 200), 0, 0)
+      for (const side of SIDES) {
+        across.set(1, 0, 0).applyQuaternion(body.rig.turn(`thigh${side}`))
+        if (step) assert.ok(across.angleTo(last[side]) * DEGREES < 30, `${side} thigh turns ${(across.angleTo(last[side]) * DEGREES).toFixed(0)} degrees at once in the ${name}, ${step / 2}% into it`)
+        last[side].copy(across)
+      }
+    }
   }
 })
 
