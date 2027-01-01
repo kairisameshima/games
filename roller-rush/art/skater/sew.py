@@ -61,7 +61,9 @@ def settle_waist(obj: bpy.types.Object) -> None:
         obj.vertex_groups.new(name='hips')
         names.append('hips')
     table, co = rig.weights(obj), rig.positions(obj.data)
-    grip = rig.smoothstep(1.1, 0.985, co[:, 2]) * (np.abs(co[:, 0]) < 0.19)
+    # At rest the elbows hang beside the hem, and the hips must not hold a sleeve.
+    arms = table[:, [i for i, name in enumerate(names) if name[:-1] in ('arm', 'armTwist', 'fore', 'foreTwist', 'hand')]].sum(1)
+    grip = rig.smoothstep(1.1, 0.985, co[:, 2]) * (np.abs(co[:, 0]) < 0.19) * (1 - arms)
     table *= (1 - grip)[:, None]
     table[:, names.index('hips')] += grip
     rig.assign(obj, names, table)

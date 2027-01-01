@@ -2,6 +2,7 @@ import * as T from 'three'
 import { SIDES, type Rig } from './rig.ts'
 import type { Outfit } from './outfits.ts'
 import { Underlayer, type Inset } from './underlayer.ts'
+import { roundSeat } from './skirt-fit.ts'
 import { HoldFit, loadHolds, readFit } from './hold-fit.ts'
 
 // The fitted surface has a common set of points across outfits. Each panel point and
@@ -165,6 +166,8 @@ export class HipFit {
     this.holds = holds
     this.underlayer = underlayer
     this.shorts = drape ??= data.surfaces[0].drape(underlayer.shorts.geometry, data)
+    // The field above is bound to the surface as it was modelled.
+    roundSeat(underlayer.shorts.geometry, 'fitted')
     underlayer.shorts.geometry.setAttribute('fitIndex', new T.BufferAttribute(this.shorts.indices, 1))
     const rows = Math.ceil((1 + data.panel + data.skin + this.shorts.count) / PER_ROW)
     this.pixels = new Float32Array(rows * PER_ROW * 8)
