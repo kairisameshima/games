@@ -3,7 +3,7 @@ import test from 'node:test'
 import { Line3, Quaternion, Vector3 } from 'three'
 import { Body } from '../src/motion.ts'
 import { GRINDS } from '../src/clips.ts'
-import { APEX, BOARD_GRINDS, mirror, mix, pose, REACH, stride, STYLES, TUCK } from '../src/moves.ts'
+import { APEX, BOARD_GRINDS, LAND, mirror, mix, pose, REACH, stride, STYLES, TUCK } from '../src/moves.ts'
 import { SIDES, sideSign } from '../src/rig.ts'
 import { LegSupport } from '../src/skirt-fit.ts'
 import { Strands } from '../src/strands.ts'
@@ -116,6 +116,31 @@ test('a pleat crossing a returning shin folds toward the waist without sliding a
     for (const width of [-0.04, 0.04]) {
       const end = centre.clone().addScaledVector(fold, width)
       assert.ok(Math.abs(end.sub(knee).dot(across) - 0.3) < 0.001, `${name}: fold slipped along ${side} shin`)
+    }
+  }
+})
+
+test('a skirt slides off a raised thigh over several pictures instead of jumping within one', () => {
+  const rig = skeleton('egirl'), body = new Body(rig), facing = new Quaternion(), still = new Vector3()
+  const hems = rig.names.filter(name => /^skirt\d+_4$/.test(name)), waists = hems.map(name => name.replace(/4$/, '1'))
+  // A picture lasts a sixtieth of a second, however often she is moved in between.
+  for (const steps of [1, 2]) for (const { name, pose: shape } of STYLES.air) {
+    const strands = new Strands(rig)
+    let before: Vector3[] | null = null, pace: Vector3[] | null = null
+    for (let frame = -20; frame < 26; frame++) {
+      for (let step = 1; step <= steps; step++) {
+        body.solve(mix(shape, LAND, Math.min(1, Math.max(0, (frame + step / steps) / 7))), 0, 0)
+        strands.update(1 / 60 / steps, facing, still, still)
+      }
+      const back = rig.turn('hips').clone().invert()
+      const now = hems.map((hem, i) => rig.position(hem).clone().sub(rig.position(waists[i])).applyQuaternion(back))
+      const moved = before && now.map((place, i) => place.clone().sub(before![i]).multiplyScalar(60))
+      if (moved && pace) for (const [i, way] of moved.entries()) {
+        const jump = way.distanceTo(pace[i])
+        assert.ok(jump < 15, `${hems[i]} changes its pace by ${jump.toFixed(0)} m/s in picture ${frame} after the ${name}`)
+      }
+      before = now
+      pace = moved
     }
   }
 })

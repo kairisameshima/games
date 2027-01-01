@@ -86,6 +86,8 @@ type Strand = {
   turns: T.Quaternion[]
   /** How each segment is turned. */
   bent: T.Quaternion[]
+  /** Where each node of a skirt was in the last picture, from its root and in the space of her hips, and how fast it got there. Below zero is a new start. */
+  seen: { at: T.Vector3; pace: number }[]
 }
 
 /** The cloth between two neighbouring chains. */
@@ -161,9 +163,12 @@ const LIFT_FULL = 0.2
 const WAIST_RISE = 0.13
 // How far a thigh points up, as a sine, before the cloth at the corner of the hip has to rise with it.
 const STEEP = 0.5
+// Seen from her hips, cloth may always move at this pace, in metres a second, and may gain this much more every second.
+const EASY_PACE = 4
+const QUICKENS = 480
 const CHEST_ROOM = 0.17
 // Maximum turn from straight down, including the flare already cut into each skirt.
-const SKIRT_LIFT = 2
+const SKIRT_LIFT = 2.3
 // Tight hems need their full flare for clearance. Wider cuts can drape down over a raised knee.
 const HEM_CLEARANCE = Math.sin(Math.PI / 12)
 const HEM_DROP = 0.36
@@ -396,6 +401,7 @@ export class Strands {
     if (this.fresh) {
       this.fresh = false
       for (const strand of this.all) this.settle(strand)
+      for (const { seen } of skirt.chains) for (const last of seen) last.pace = -1
       // A paused first frame has no integration step. Start at rest outside
       // the body, without converting the correction to velocity on resume.
       if (!dt) {
@@ -417,8 +423,30 @@ export class Strands {
       this.fitSkirt(deck, facing)
       this.last = substep
     }
+    if (dt > 0) this.ease(facing, dt)
     const inverse = facing.clone().invert()
     for (const strand of this.all) this.pose(strand, inverse)
+  }
+
+  /** A thigh can push a panel out on its other side within one step. Seen from her hips, the cloth gathers speed for that and slows down again. */
+  private ease(facing: T.Quaternion, dt: number): void {
+    const { way, spot } = this, turn = this.rotation.multiplyQuaternions(facing, this.rig.turn('hips')), back = this.transport.copy(turn).invert()
+    const near = 1 - 0.5 ** (dt * 60)
+    for (const { nodes, previous, seen } of this.skirt.chains) for (let i = 1; i < nodes.length; i++) {
+      const last = seen[i]
+      way.subVectors(nodes[i], nodes[0]).applyQuaternion(back)
+      const gap = spot.subVectors(way, last.at).length(), step = Math.min(gap, Math.max(EASY_PACE * dt, gap * near), (last.pace + QUICKENS * dt) * dt)
+      if (last.pace >= 0 && step < gap) {
+        // Keep the swing it has. Only the push is spread over the next pictures.
+        spot.multiplyScalar(step / gap - 1).applyQuaternion(turn)
+        nodes[i].add(spot)
+        previous[i].add(spot)
+      }
+      last.pace = last.pace < 0 ? 0 : Math.min(step, gap) / dt
+    }
+    // An arm that presses the cloth down holds it at once.
+    if (this.arms.length) this.pressSleeves()
+    for (const { nodes, seen } of this.skirt.chains) for (let i = 1; i < nodes.length; i++) seen[i].at.subVectors(nodes[i], nodes[0]).applyQuaternion(back)
   }
 
   private fitSkirt(deck: Deck | null, facing: T.Quaternion): void {
