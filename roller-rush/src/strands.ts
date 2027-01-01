@@ -726,11 +726,13 @@ export class Strands {
     rotation.multiplyQuaternions(facing, quaternion)
     upright.copy(rotation).invert()
     way.copy(position).applyQuaternion(facing)
-    const above = this.hang.set(0, 1, 0).applyQuaternion(rotation)
+    // In a darkslide the board lies upside down under her, and its other side is the one that holds the cloth up.
+    const side = spot.copy(this.rig.position('hips')).applyQuaternion(facing).sub(way).applyQuaternion(upright).y < 0 ? -1 : 1
+    const above = this.hang.set(0, side, 0).applyQuaternion(rotation)
     for (const { nodes } of chains) {
       for (let link = 1; link < nodes.length; link++) {
         spot.subVectors(nodes[link], way).applyQuaternion(upright)
-        const sunk = DECK_ROOM - spot.y
+        const sunk = DECK_ROOM - side * spot.y
         if (sunk <= 0 || sunk > DECK_DEPTH) continue
         const beside = Math.max(Math.abs(spot.x) - DECK_WIDTH / 2, Math.abs(spot.z) - DECK_LENGTH / 2)
         nodes[link].addScaledVector(above, sunk * (1 - T.MathUtils.smoothstep(beside, 0, DECK_EDGE)))
