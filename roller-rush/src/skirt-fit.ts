@@ -87,10 +87,12 @@ function skirtMoves({ geometry: { index, attributes: { position, skinIndex, skin
   const moves = new Float32Array(filled.length)
   for (let way = 0; way < FIT_WAYS; way++) {
     const turn = way / FIT_WAYS * 2 * Math.PI
-    let above = 0
+    let above = 0, radius = 0
     for (let r = FIT_ROWS - 1; r >= 0; r--) {
-      const i = r * FIT_WAYS + way, radius = filled[i], y = FIT_BOTTOM + FIT_ROW * r
-      if (radius === Infinity) continue
+      const i = r * FIT_WAYS + way, y = FIT_BOTTOM + FIT_ROW * r
+      if (filled[i] === Infinity) continue
+      // A petticoat that begins further down lies inside of this, and the skirt over it goes on as it was.
+      radius = Math.max(radius, filled[i])
       const least = hipGirth(Math.sin(turn), y, -Math.cos(turn)) + SEAT_GAP
       const drawn = radius - TAKE_IN * smoothstep(1.095 - y, 0, 0.045) * smoothstep(y, 0.80, 0.95)
       // Cloth that hangs from the widest point of her hips does not turn back in to her below it.
