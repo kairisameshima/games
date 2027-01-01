@@ -481,10 +481,18 @@ export class Strands {
   /** A thigh can push a panel out on its other side within one step. Seen from her hips, the cloth gathers speed for that and slows down again. */
   private ease(facing: T.Quaternion, dt: number): void {
     const { way, spot } = this, turn = this.rotation.multiplyQuaternions(facing, this.rig.turn('hips')), back = this.transport.copy(turn).invert()
-    const near = 1 - 0.5 ** (dt * 60)
-    for (const { nodes, previous, seen } of this.skirt.chains) for (let i = 1; i < nodes.length; i++) {
+    const near = 1 - 0.5 ** (dt * 60), calms = CALMS ** (dt * 60)
+    for (const { nodes, previous, seen, carried } of this.skirt.chains) for (let i = 1; i < nodes.length; i++) {
       const last = seen[i]
       way.subVectors(nodes[i], nodes[0]).applyQuaternion(back)
+      if (carried && last.pace >= 0) {
+        // On a raised thigh it lies, and does not tremble.
+        spot.subVectors(last.at, way).multiplyScalar(carried * calms)
+        way.add(spot)
+        spot.applyQuaternion(turn)
+        nodes[i].add(spot)
+        previous[i].add(spot)
+      }
       const gap = spot.subVectors(way, last.at).length(), step = Math.min(gap, Math.max(EASY_PACE * dt, gap * near), (last.pace + QUICKENS * dt) * dt)
       if (last.pace >= 0 && step < gap) {
         // Keep the swing it has. Only the push is spread over the next pictures.
