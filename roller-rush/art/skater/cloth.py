@@ -117,6 +117,12 @@ def jacket() -> bpy.types.Object:
         elbow, wrist = bones['fore' + side][1], bones['foreTwist' + side][2]
         planes.append((elbow.lerp(wrist, CUFF_AT), (elbow - wrist).normalized()))
     obj = cut_from_body('jacket', (rig.CHEST, rig.BELLY, rig.SHOULDER, rig.UPPER_ARM, rig.FOREARM), planes)
+    # Taken while the cloth still lies on the skin. Once the jacket hangs loose, its sides are closer to the arms than to her ribs,
+    # and the painter and the seams could not tell sleeve from side either.
+    obj.data.attributes.new('lying', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', rig.positions(obj.data).astype(np.float32).ravel())
+    carry_weights(obj, 5)
+    names, table = [g.name for g in obj.vertex_groups], rig.weights(obj)
+    obj.vertex_groups.clear()
     edges, degree, border = neighbours(obj.data)
     co = rig.positions(obj.data)
     x, z = np.abs(co[:, 0]), co[:, 2]
@@ -144,6 +150,7 @@ def jacket() -> bpy.types.Object:
     upper = rig.smoothstep(0.118, 0.07, np.abs(co[:, 0])) * rig.smoothstep(armpit + 0.13, armpit + 0.05, z)
     hull_out(obj, np.where(torso, np.where(z < armpit, 1, upper), 0), trunk, fullness, hang=0.12)
     drape(obj, np.where(border, 1.0, 0.0), 0.06, 0.9, 2.2, 44)
+    rig.assign(obj, names, table)
     subdivide(obj, 1)
     return obj
 
@@ -211,8 +218,8 @@ def main() -> None:
     body.collision.cloth_friction = 12
     garments = [jacket(), shorts()]
     body.modifiers.remove(collision)
-    for obj, rounds in zip(garments, (14, 8)):
-        carry_weights(obj, rounds)
+    carry_weights(garments[1], 8)
+    for obj in garments:
         obj.parent = armature
         obj.modifiers.new('rig', 'ARMATURE').object = armature
         co = rig.positions(obj.data)

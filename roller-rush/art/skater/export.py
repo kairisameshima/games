@@ -552,7 +552,7 @@ def main() -> None:
             member.modifiers.clear()
             member.data.materials.clear()
             member.data.materials.append(bpy.data.materials.get(name) or bpy.data.materials.new(name))
-            for attribute in [a.name for a in member.data.attributes if a.name in ('coat', 'part', 'region', 'jaw', 'loose', 'sheer', 'source', '.sculpt_face_set', '.sculpt_mask', 'crease_edge')]:
+            for attribute in [a.name for a in member.data.attributes if a.name in ('coat', 'part', 'region', 'jaw', 'loose', 'sheer', 'source', 'lying', '.sculpt_face_set', '.sculpt_mask', 'crease_edge')]:
                 member.data.attributes.remove(member.data.attributes[attribute])
         joined = parts.join(name, members)
         joined.data.polygons.foreach_set('material_index', np.zeros(len(joined.data.polygons), dtype=np.int32))

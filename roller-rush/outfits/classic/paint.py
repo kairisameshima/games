@@ -29,7 +29,7 @@ def sunset(color: np.ndarray, x: np.ndarray, z: np.ndarray) -> tuple[np.ndarray,
     """Winged sun low on the back, clear of the ponytail when she leans into a turn."""
     ax = np.abs(x)
     wing = np.full_like(x, -1)
-    for i, reach in enumerate((0.139, 0.122, 0.101)):
+    for i, reach in enumerate((0.112, 0.107, 0.098)):
         field = capsule(ax, z, np.array([0.035, 0.014 - i * 0.021]), np.array([reach, 0.066 - i * 0.038]), 0.015, 0.0025)
         wing = np.maximum(wing, field)
     radius = np.hypot(x, z)
@@ -54,10 +54,11 @@ def sunset(color: np.ndarray, x: np.ndarray, z: np.ndarray) -> tuple[np.ndarray,
 
 
 def paint_jacket(atlas: Atlas) -> None:
-    at, p, _, _ = atlas.select('jacket')
+    at, p, _, c = atlas.select('jacket')
     x, y, z = p.T
     ax = np.abs(x)
-    armhole = (ax - 0.128) * 0.93 + (z - 1.2) * 0.36
+    # Measured on the cut, because the loose sleeve lies against the side of the jacket.
+    armhole = c[:, 0]
     sleeve = armhole > 0
     arm = hoops(p)
     front = (y < -0.020) & ~sleeve
@@ -73,7 +74,7 @@ def paint_jacket(atlas: Atlas) -> None:
     color = blend(color, CREAM, line(band, 0.033) * stripe)
     color = blend(color, CORAL, line(band + 0.048, 0.004) * stripe)
     color = blend(color, TEAL, line(band + 0.070, 0.003) * stripe)
-    arm_seam = line(armhole, 0.0025) * step(1.116, 1.157, z)
+    arm_seam = line(armhole, 0.0025)
     color = blend(color, NAVY, arm_seam)
     height = 0.0006 * arm_seam + 0.00045 * line(np.abs(band) - 0.033, 0.0018) * stripe
 

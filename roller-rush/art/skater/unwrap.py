@@ -63,7 +63,10 @@ def nearest(co: np.ndarray, pool: np.ndarray, target: tuple) -> int:
 
 
 def jacket_seams(obj: bpy.types.Object) -> set[int]:
-    mesh, co, links = obj.data, rig.positions(obj.data), graph(obj.data)
+    mesh, links = obj.data, graph(obj.data)
+    lying = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    mesh.attributes['lying'].data.foreach_get('vector', lying)
+    co = lying.reshape(-1, 3).astype(float)
     loops = parts.border_loops(obj)
     hem = next(l for l in loops if co[l][:, 2].mean() < 1.03 and abs(co[l][:, 0].mean()) < 0.1)
     neck = max(loops, key=lambda l: co[l][:, 2].mean())
@@ -87,6 +90,8 @@ def jacket_seams(obj: bpy.types.Object) -> set[int]:
         seams.update(cut_line(mesh, links, co, lowest, under, off * 60))
         seams.update(cut_line(mesh, links, co, lowest, nearest(co, hem, (sign, 0.0, None)), np.abs(co[:, 1] - co[lowest, 1] * 0.5) * 40))
         seams.update(cut_line(mesh, links, co, highest, nearest(co, neck, (sign, None, None)), np.zeros(len(co))))
+    corner = np.array([loop.vertex_index for loop in mesh.loops])
+    mesh.attributes['coat'].data.foreach_set('vector', np.repeat(armhole(co)[corner], 3).astype(np.float32))
     return seams
 
 
@@ -105,12 +110,14 @@ def vest_seams(obj: bpy.types.Object) -> set[int]:
     return seams
 
 
+def armhole(co: np.ndarray) -> np.ndarray:
+    """Metres from a tilted plane through the shoulder and armpit, positive on the sleeves."""
+    return (np.abs(co[:, 0]) - 0.128) * 0.93 + (co[:, 2] - 1.2) * 0.36
+
+
 def sleeve_ring(co: np.ndarray, sign: int) -> np.ndarray:
-    """Armhole outline: where a tilted plane through the shoulder and armpit meets the cloth."""
-    point = np.array([sign * 0.128, 0.0, 1.2])
-    normal = np.array([sign * 0.93, 0, 0.36])
-    distance = (co - point) @ normal
-    band = co[(np.abs(distance) < 0.007) & (co[:, 0] * sign > 0.06) & (co[:, 2] > 1.09)]
+    """Armhole outline: where the plane of `armhole` meets the cloth."""
+    band = co[(np.abs(armhole(co)) < 0.007) & (co[:, 0] * sign > 0.06) & (co[:, 2] > 1.09)]
     middle = band.mean(0)
     up = np.array([-sign * 0.36, 0, 0.93])
     angle = np.arctan2(band[:, 1] - middle[1], (band - middle) @ up)
