@@ -5,7 +5,7 @@ import { Body } from './motion.ts'
 import { CAUGHT, Chain } from './chain.ts'
 import {
   acting, APEX, BOARD_APEX, BOARD_APEX_FAR, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRABS, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_POP, BOARD_RIDE_LEFT, BOARD_RIDE_LEFT_LOW, BOARD_RIDE_RIGHT, BOARD_RIDE_RIGHT_LOW, BOARD_SLIDE, BOARD_SLIDE_FAR, BOARD_STANCE, BOARD_STYLES, BOARD_THROW, BOARD_ULTIMATES, BOARD_WIND_UP,
-  balancing, boardGrabShape, boardPush, boardPushTime, pushing, CARVE_RIGHT, CHANNELS, DUCK, DUCK_FAR, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, movedOn, REACH, RIDE_RIGHT, SAILING, showing, slideInto, smooth, STAND, stride, strideTime, STYLES, THROW, TRICK_NAMES, TRICKS, trickShape, trickTurn, TWIRL, quick, ULTIMATES, waver, WIND_UP,
+  balancing, boardGrabShape, boardPush, boardPushTime, pushing, CARVE_RIGHT, CHANNELS, DUCK, DUCK_FAR, grabbing, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, movedOn, REACH, RIDE_RIGHT, SAILING, showing, slideInto, smooth, STAND, stride, strideTime, STYLES, THROW, TRICK_NAMES, TRICKS, trickShape, trickTurn, TWIRL, quick, ULTIMATES, waver, WIND_UP,
   type Channel, type Grab, type Hold, type Pose, type Style, type Trick,
 } from './moves.ts'
 import type { Outfit } from './outfits.ts'
@@ -64,6 +64,9 @@ const BACK_ON_FEET = 0.14
 const MISSED = 0.3
 /** Share of that time after which she is back on curved track from a hop. */
 const HOPPED = 0.82
+/** Where the palm lies on a board that sticks to her feet, with the fingers around the edge, and how far along she has to be before the hand closes on it. */
+const TOE_EDGE = new T.Vector3(0.084, 0, -0.1)
+const GRIPS = 0.5
 /** Radians per second of the pump along a wall on the board. */
 const PUMP = 4.4
 /** Angle between where she faces and the rail to her side. */
@@ -469,7 +472,12 @@ export class Performer {
     steer(board, direction * this.lean / 21, direction * this.body.wheelSpin)
     if (this.over > 0) upend(smooth(0, 1, this.over), UPEND_LIFT * Math.sin(Math.PI * this.over), position, quaternion)
     if (this.flipped < 1 && this.style.boardSpin) flipOver(this.style.boardSpin, this.flipped, position, quaternion, this.body.spread)
-    if (this.hold && this.held > 0.001) carry(this.hold, this.hold.hand ? this.rig.position(`middle${this.hold.hand}`) : this.holder.set(0, 0, 0), this.held, position, quaternion)
+    if (this.hold && this.hold !== 'feet' && this.held > 0.001) carry(this.hold, this.hold.hand ? this.rig.position(`middle${this.hold.hand}`) : this.holder.set(0, 0, 0), this.held, position, quaternion)
+    if (this.hold === 'feet' && this.held > GRIPS) {
+      // The front hand on the edge at her toes, beside the front foot.
+      const normal = this.point.copy(Y).applyQuaternion(quaternion), along = this.point2.copy(X).applyQuaternion(quaternion)
+      this.body.press(this.shown, 'L', this.holder.copy(TOE_EDGE).applyQuaternion(quaternion).add(position), normal, along, smooth(GRIPS, 1, this.held), false, true)
+    }
     if (this.reversed) board.group.rotateY(Math.PI)
   }
 
@@ -491,8 +499,12 @@ export class Performer {
   }
 
   /** How far the trick on show takes the board from her feet. They are back on it well before it ends. */
-  private carrying(): number {
+  private carrying(run: Run): number {
     if (this.chain.active) return this.chain.figure!.hold ? this.chain.showing : 0
+    if (this.state === 'trick') {
+      if (this.grab.hold) this.hold = this.grab.hold
+      return this.grab.hold ? grabbing(1 - run.spin) : 0
+    }
     if (this.style.hold) this.hold = this.style.hold
     return this.style.hold ? smooth(0.02, 0.24, this.styled) * (1 - smooth(0.6, 0.9, this.styled)) : 0
   }
@@ -670,22 +682,23 @@ export class Performer {
     this.look(run, s, ready, gaze, dt, time)
     // Knees that are bent all the way have nothing left to give on impact.
     const give = 1 - Math.max(run.crouch, run.grinding || this.chain.active || this.styled < 1 ? smooth(0.3, 0.6, -this.shown.hipY) : 0)
-    let free = 0
+    let free = 0, edge = 0
     if (this.board) {
       this.stepped = T.MathUtils.damp(this.stepped, this.stepping(run), 120, dt)
-      this.held = T.MathUtils.damp(this.held, this.carrying(), 60, dt)
+      this.held = T.MathUtils.damp(this.held, this.carrying(run), 60, dt)
       if (this.flipped < 1) {
         this.flipped = Math.min(1, this.flipped + dt / this.flipping)
         if (this.flipped === 1 && this.style.boardSpin && !Number.isInteger(this.style.boardSpin.yaw)) this.reversed = !this.reversed
       }
-      free = Math.max(this.held, smooth(0, 0.2, Math.min(this.flipped, 1 - this.flipped)))
+      edge = this.hold === 'feet' ? this.held : 0
+      free = Math.max(this.held - edge, smooth(0, 0.2, Math.min(this.flipped, 1 - this.flipped)))
     }
     const bounce = Math.min(0, this.bounce) * give + 0.4 * Math.max(0, this.bounce)
     this.courseYaw = heading(s)
     const yaw = this.courseYaw + this.facing - run.lean * (running ? RUN_YAW : 0.2) * (run.grounded ? 1 : 0.4)
     const slope = Math.atan(Math.tan(run.angle) * METER / HEIGHT)
     this.body.palmRise = run.grounded && Math.abs(this.shown.brace) > 0.002 ? this.lungeFloor(run, yaw, slope) : 0
-    this.body.solve(this.shown, this.lean * (1 - this.propped), bounce, this.board?.group, this.stepped, free)
+    this.body.solve(this.shown, this.lean * (1 - this.propped), bounce, this.board?.group, this.stepped, free, edge)
     this.place(run, s, dt, yaw, slope)
     this.face(run, ready, dt, time)
     if (this.board) this.placeBoard()

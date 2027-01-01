@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { FOOT_SPREAD, type BoardSpin, type Hold } from './moves.ts'
+import { FOOT_SPREAD, type BoardSpin, type Carried } from './moves.ts'
 
 /** Grip height above the road with all four wheels down. */
 export const DECK_HEIGHT = 0.103
@@ -99,7 +99,7 @@ export function upend(over: number, lift: number, position: T.Vector3, quaternio
 }
 
 /** Moves a board from below her feet to where her hand or the road holds it, `share` of the way. */
-export function carry({ at, pitch, yaw, roll }: Hold, holder: T.Vector3, share: number, position: T.Vector3, quaternion: T.Quaternion): void {
+export function carry({ at, pitch, yaw, roll }: Carried, holder: T.Vector3, share: number, position: T.Vector3, quaternion: T.Quaternion): void {
   turned.setFromEuler(tilt.set(pitch * DEG, yaw * DEG, roll * DEG, 'YXZ'))
   position.lerp(basisX.copy(holder).sub(basisY.set(...at).applyQuaternion(turned)), share)
   quaternion.slerp(turned, share)

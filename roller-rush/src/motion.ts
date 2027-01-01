@@ -150,8 +150,8 @@ export class Body {
     this.arms = { L: parts('L'), R: parts('R') }
   }
 
-  /** `lean` tips the whole body into a turn while the skates stay flat. Positive leans left. */
-  solve(p: Pose, lean: number, bounce: number, deck?: Deck, stepped = 0, free = 0): void {
+  /** `lean` tips the whole body into a turn while the skates stay flat. Positive leans left. `free` lets go of the board, and `edge` turns it with her soles instead of keeping it level. */
+  solve(p: Pose, lean: number, bounce: number, deck?: Deck, stepped = 0, free = 0, edge = 0): void {
     const { rig } = this
     const weight = Math.min(1, Math.abs(p.brace)), support = p.brace < 0 ? 'L' : 'R'
     // Pass above the knee on the way in and out. Once loaded, a turn must not pull the shoulder off the hand.
@@ -171,7 +171,7 @@ export class Body {
     this.torso.copy(rig.turn('chest'))
     this.trunk.subVectors(rig.position('neck'), hips).normalize()
     for (const side of SIDES) this.leg(p, side, pelvis)
-    if (deck) this.plant(deck, stepped, free)
+    if (deck) this.plant(deck, stepped, free, edge)
     const up = arc.copy(Y).applyQuaternion(pelvis)
     let rise = -1
     for (const side of SIDES) {
@@ -251,8 +251,8 @@ export class Body {
     const outward = (p[`knee${side}`] + 56 * kick + p[`footYaw${side}`] * 0.5) * DEGREES
     knee.set(sign * Math.sin(outward), 0, -1)
     knee.applyQuaternion(q2.setFromAxisAngle(Y, facing)).normalize()
-    // Close to a straight-forward leg the pole and the leg line up, so lift the pole.
-    knee.y += 0.35
+    // Close to a straight-forward leg the pole and the leg line up, so lift the pole. Only on her knees they point down.
+    knee.y += 0.35 - p[`kneel${side}`]
     const target = this.ankles[side], hip = rig.position(`thigh${side}`)
     // A straight blend to a skate behind the head goes through the hip and
     // reverses the knee. Swing low and out first, then follow the lifted boot.
@@ -319,8 +319,8 @@ export class Body {
   }
 
   /** Keep the authored contact points, but align each sneaker to their common plane before solving the knees. */
-  private plant(deck: Deck, stepped: number, free: number): void {
-    const { legs, ankles, ankleHeight, normal } = this
+  private plant(deck: Deck, stepped: number, free: number, edge: number): void {
+    const { legs, ankles, ankleHeight, normal } = this, height = ankleHeight + WHEEL_RADIUS - DECK_HEIGHT
     for (const side of SIDES) {
       const { sole, foot } = legs[side]
       sole.set(0, -ankleHeight, FOOT_CENTRE).applyQuaternion(foot).add(ankles[side])
@@ -328,15 +328,27 @@ export class Body {
     }
     this.spread = legs.L.sole.distanceTo(legs.R.sole) / 2
     plantedPose(legs.L.sole, legs.R.sole, stepped, deck.position, deck.quaternion)
+    if (edge > 0) {
+      // Across the middle between both soles, along the line from one to the other.
+      const front = this.under('L', height, v3), back = this.under('R', height, v4), along = span.subVectors(back, front).normalize()
+      normal.copy(Y).applyQuaternion(legs.L.foot).add(v1.copy(Y).applyQuaternion(legs.R.foot))
+      normal.addScaledVector(along, -normal.dot(along)).normalize()
+      deck.position.lerp(front.add(back).multiplyScalar(0.5).addScaledVector(normal, -CUP), edge)
+      deck.quaternion.slerp(q1.setFromRotationMatrix(matrix.makeBasis(arc.crossVectors(normal, along), normal, along)), edge)
+    }
     normal.copy(Y).applyQuaternion(deck.quaternion)
-    const height = ankleHeight + WHEEL_RADIUS - DECK_HEIGHT
     for (const side of SIDES) {
       const { sole, foot } = legs[side], target = ankles[side]
       const onGrip = (1 - free) * (side === 'L' ? 1 : 1 - stepped)
       const flat = q1.setFromUnitVectors(v1.copy(Y).applyQuaternion(foot), normal).multiply(foot)
-      foot.slerp(flat, onGrip)
       sole.y += DECK_HEIGHT
-      sole.addScaledVector(normal, CUP).sub(v1.set(0, -height, FOOT_CENTRE).applyQuaternion(flat))
+      sole.addScaledVector(normal, CUP)
+      if (edge > 0) {
+        const on = this.under(side, height, v3)
+        sole.lerp(on.addScaledVector(normal, CUP - v4.subVectors(on, deck.position).dot(normal)), edge)
+      }
+      foot.slerp(flat, onGrip)
+      sole.sub(v1.set(0, -height, FOOT_CENTRE).applyQuaternion(flat))
       target.lerp(sole, onGrip)
       if (side === 'R' && stepped > 0) {
         // The end of a sneaker reaches beyond the old axle. Rock from heel to toe without sinking into the road.
@@ -347,6 +359,11 @@ export class Body {
         target.y = Math.max(target.y, height * up - lowest + 0.002)
       }
     }
+  }
+
+  /** Below the middle of a sneaker on the board. */
+  private under(side: Side, height: number, out: T.Vector3): T.Vector3 {
+    return out.set(0, -height, FOOT_CENTRE).applyQuaternion(this.legs[side].foot).add(this.ankles[side])
   }
 
   /** Swing the whole reach out from the shoulder, retaining the elbow bend and
@@ -413,15 +430,15 @@ export class Body {
   /**
    * Puts a hand flat onto something after the rest of her is posed. All in her own space: `at` is the place below her palm, `normal` points away from the surface, and
    * `along` is where her fingers point. `share` is how much of that she does already. In `passing` her arm swings past the place from ahead to behind: then the elbow stays out to
-   * the side, as one that bends the way the arm points would flip over on the way.
+   * the side, as one that bends the way the arm points would flip over on the way. One that `grips` closes its fingers around the edge behind the place.
    */
-  press(p: Pose, side: Side, at: T.Vector3, normal: T.Vector3, along: T.Vector3, share: number, passing = false): void {
+  press(p: Pose, side: Side, at: T.Vector3, normal: T.Vector3, along: T.Vector3, share: number, passing = false, grips = false): void {
     if (share <= 0) return
     const wrist = v2.copy(this.rig.position(`hand${side}`)).lerp(v1.copy(at).addScaledVector(normal, WRIST).addScaledVector(along, -PALM), share)
-    this.placeHand(p, side, wrist, normal, along, share, false, passing)
+    this.placeHand(p, side, wrist, normal, along, share, false, passing, grips)
   }
 
-  private placeHand(p: Pose, side: Side, target: T.Vector3, normal: T.Vector3, along: T.Vector3, share: number, brace: boolean, passing = false): void {
+  private placeHand(p: Pose, side: Side, target: T.Vector3, normal: T.Vector3, along: T.Vector3, share: number, brace: boolean, passing = false, grips = false): void {
     const { rig } = this, sign = sideSign(side), [arm, fore, hand] = [`arm${side}`, `fore${side}`, `hand${side}`]
     const { upper, fore: lower } = this.arms[side]
     // Interpolating the wrist across the knee flips the elbow through straight. Blend the two arm rotations instead.
@@ -447,7 +464,7 @@ export class Body {
     const turned = q1.copy(rig.turn(fore)).invert().multiply(held), length = v1.subVectors(rig.rest(fore), rig.rest(hand)).normalize()
     const twist = 2 * Math.atan2(turned.x * length.x + turned.y * length.y + turned.z * length.z, turned.w)
     rig.orient(`foreTwist${side}`, held.copy(rig.turn(fore)).multiply(q2.setFromAxisAngle(length, Math.atan2(Math.sin(twist), Math.cos(twist)) / 2)))
-    this.fingers(side, p[`fist${side}`] * (1 - share), brace && !this.gloved ? share : 0)
+    this.fingers(side, p[`fist${side}`] * (grips ? 1 : 1 - share), brace && !this.gloved ? share : 0)
   }
 
   private point(upper: string, lower: string, frame: T.Quaternion): void {

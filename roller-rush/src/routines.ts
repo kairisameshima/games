@@ -1,7 +1,7 @@
 import type { Figure, Passage, Routine, Turns } from './chain.ts'
 import type { Shape } from './course.ts'
 import {
-  BERT, BIG_SPIN, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, BUTTERFLY, DUCK, FLYING, FROG, GRAB, INDY, INVERT, JAPAN, LAYBACK, MANUAL, MELON, METHOD, mix, NOSE_MANUAL, NOSEBONE, PENCIL, PIKE, pose, ROCKET, SPIRE, SPLIT, SPREAD, STALEFISH,
+  BERT, BIG_SPIN, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, BUTTERFLY, DUCK, FLYING, FROG, GRAB, INDY, INVERT, LAYBACK, MANUAL, MELON, METHOD, mix, NOSE_MANUAL, NOSEBONE, PENCIL, PIKE, pose, ROCKET, SPIRE, SPLIT, SPREAD, STALEFISH,
   STRADDLE, STYLES, TAILGRAB, TUCK, ULTIMATES, type Pose, type Style,
 } from './moves.ts'
 import type { Ride } from './ride.ts'
@@ -38,7 +38,8 @@ const FLIGHTS: readonly Routine[] = [
 
 /** The big shapes for which time stops, so that the camera can go around her. None is upside down, because she stays in them for seconds. */
 function marvel(name: string, styles: readonly Style[], lies?: Partial<Turns>): Figure {
-  return { name: name.toLowerCase(), pose: styles.find(style => style.name === name)!.pose, lies }
+  const { pose, hold } = styles.find(style => style.name === name)!
+  return { name: name.toLowerCase(), pose, hold, lies }
 }
 const GOLDEN: readonly Routine[] = [
   { links: [{ figure: marvel('Supernova', ULTIMATES), by: SPIN }, { figure: marvel('Comet', ULTIMATES, DIVING), by: BACK }, { figure: marvel('Falling star', ULTIMATES), by: BACK_TWIST }], out: SPIN },
@@ -116,7 +117,7 @@ const TRE_FLIP = flipped('360 flip')
 const BODY_FLIP: Passage = { name: 'big spin', through: FROG, least: { spin: 1 }, boardSpin: BIG_SPIN }
 
 const BOARD_FLIGHTS: readonly Routine[] = [
-  { links: [{ figure: figure('method', METHOD), by: BOARD_SPIN }, { figure: figure('indy', INDY, INVERTED), by: BOARD_BACK }, { figure: figure('japan', JAPAN), by: BOARD_BACK }], out: BOARD_SPIN },
+  { links: [{ figure: figure('method', METHOD), by: BOARD_SPIN }, { figure: figure('indy', INDY, INVERTED), by: BOARD_BACK }, { figure: { ...boarded('japan air'), name: 'japan' }, by: BOARD_BACK }], out: BOARD_SPIN },
   { links: [{ figure: figure('melon', MELON), by: BOARD_SPIN }, { figure: boarded('christ air'), by: KICKFLIP }, { figure: figure('stalefish', STALEFISH), by: BOARD_CORK }], out: TRE_FLIP },
   { links: [{ figure: figure('nosebone', NOSEBONE), by: BOARD_SPIN }, { figure: boarded('airwalk'), by: BOARD_SPIN }, { figure: figure('tailgrab', TAILGRAB), by: BOARD_FRONT }], out: KICKFLIP },
   { links: [{ figure: figure('rocket', ROCKET), by: BOARD_SPIN }, { figure: boarded('benihana'), by: BODY_FLIP }, { figure: figure('method', METHOD, INVERTED), by: BOARD_BACK }], out: BOARD_BACK },
