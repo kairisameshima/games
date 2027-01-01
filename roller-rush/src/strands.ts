@@ -128,7 +128,7 @@ type Solid = Obstacle & {
 type Limb = {
   joint: string; end: string; radius: number; beside: readonly [all: number, none: number]
   from: T.Vector3; along: T.Vector3; back: T.Vector3; inverseLengthSq: number
-  /** How much cloth gives way to it, 0 to 1. What hangs from her head is cut to clear a lowered arm, and only a raised one has to lift it. */
+  /** How much cloth gives way to it, 0 to 1. What hangs from her head is cut to clear a lowered arm, and only one that she spreads or raises has to lift it. */
   lifts: number
 }
 /** Cloth is much wider than its chain. It gives way fully this far beside a limb, and not at all from there on, in metres. */
@@ -138,6 +138,8 @@ const BESIDE = [0.025, 0.1] as const
 const YIELDS = 0.004
 /** Share of its speed that a chain loses in every step in which it touches a limb. */
 const RUBS = 0.3
+/** Share of the way back to the last picture that cloth on a limb keeps, at 60 pictures a second. */
+const CALMS = 0.7
 
 /** Her arms, with room for a thick ear, and for thin cloth that is sewn to them. */
 const ARMS = [['arm', 'fore', 0.056], ['fore', 'hand', 0.05]] as const, SLEEVED = [['arm', 'fore', 0.046], ['fore', 'hand', 0.046]] as const
@@ -525,9 +527,9 @@ export class Strands {
     for (const { nodes, seen } of this.skirt.chains) for (let i = 1; i < nodes.length; i++) seen[i].at.subVectors(nodes[i], nodes[0]).applyQuaternion(back)
   }
 
-  /** Cloth that is caught between limbs never comes to rest. Half the way to where it was in the last picture, seen from what it hangs on, settles it. */
+  /** Cloth that is caught between limbs never comes to rest. It settles if it keeps part of the way to where it was in the last picture, seen from what it hangs on. */
   private calm(strand: Strand, facing: T.Quaternion, dt: number): void {
-    const { way } = this, { nodes, previous, seen } = strand, turn = this.rotation.multiplyQuaternions(facing, this.rig.turn(strand.base)), back = this.transport.copy(turn).invert(), stays = 0.5 ** (dt * 60)
+    const { way } = this, { nodes, previous, seen } = strand, turn = this.rotation.multiplyQuaternions(facing, this.rig.turn(strand.base)), back = this.transport.copy(turn).invert(), stays = CALMS ** (dt * 60)
     for (let i = 1; i < nodes.length; i++) {
       const last = seen[i]
       if (strand.touched && last.pace >= 0) {
@@ -599,7 +601,7 @@ export class Strands {
       along.copy(this.rig.position(end)).sub(from)
       part.inverseLengthSq = 1 / along.lengthSq()
       back.set(0, 0, 1).applyQuaternion(this.rig.turn(joint === 'hips' ? joint : base ?? `armTwist${joint.at(-1)}`))
-      if (base === 'head') part.lifts = T.MathUtils.smoothstep(this.spot.set(0, 1, 0).applyQuaternion(this.rig.turn('head')).dot(along) * Math.sqrt(part.inverseLengthSq), 0, 0.35)
+      if (base === 'head') part.lifts = T.MathUtils.smoothstep(this.spot.set(0, 1, 0).applyQuaternion(this.rig.turn('head')).dot(along) * Math.sqrt(part.inverseLengthSq), -0.4, 0)
       // Over a knee that is bent back, it lies on the calf.
       if (joint.startsWith('shin')) back.add(this.spot.set(0, 0, 1).applyQuaternion(this.rig.turn(joint)))
       back.addScaledVector(along, -back.dot(along) * part.inverseLengthSq).normalize().applyQuaternion(facing)
