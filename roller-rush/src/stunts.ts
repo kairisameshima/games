@@ -30,7 +30,7 @@ export const TORNADO = pose({
   R: { footX: 0.945, footY: 1.084, footZ: -0.157, footPitch: -19, footYaw: 29, footRoll: -58, knee: 40, swing: 34, out: 24, twist: 20, elbow: 122, fist: 90 },
 })
 const SPINNING_KICK = acted(
-  [0.09, pose({ hipYaw: -14, hipRoll: -6, spinePitch: 16, spineYaw: -36, spineRoll: 10, headYaw: 24, L: { swing: 50, out: 66, elbow: 40 }, R: { swing: -48, out: 66, elbow: 36 } }, TORNADO)],
+  [0.09, pose({ hipYaw: -14, hipRoll: -6, spinePitch: 16, spineYaw: -36, spineRoll: 10, headYaw: 24, L: { swing: 50, out: 66, elbow: 40 }, R: { swing: -20, out: 100, elbow: 36 } }, TORNADO)],
   [0.3, TORNADO],
   [0.64, pose({ hipRoll: 32, spineRoll: -14, R: { footX: 0.94, footY: 1.264, footZ: -0.059, footPitch: -20, footYaw: 31, footRoll: -70, knee: 28 } }, TORNADO)],
 )
