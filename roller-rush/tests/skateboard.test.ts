@@ -3,13 +3,13 @@ import test from 'node:test'
 import { Line3, Quaternion, Vector3 } from 'three'
 import { Chain } from '../src/chain.ts'
 import { Body } from '../src/motion.ts'
-import { APEX, BOARD_APEX, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_GRABS, BOARD_GRIND, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_RIDE_LEFT, BOARD_RIDE_RIGHT, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, REACH, STYLES, TRICKS, ULTIMATES, balancing, boardGrabShape, boardPush, mix, pushing, type Pose } from '../src/moves.ts'
+import { APEX, BOARD_APEX, BOARD_APEX_FAR, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BIG_SPIN, BOARD_GRABS, BOARD_GRIND, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_RIDE_LEFT, BOARD_RIDE_LEFT_LOW, BOARD_RIDE_RIGHT, BOARD_RIDE_RIGHT_LOW, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, REACH, STYLES, TRICKS, ULTIMATES, balancing, boardGrabShape, boardPush, boardPushTime, mix, pushing, type Hold, type Pose } from '../src/moves.ts'
 import { SIDES } from '../src/rig.ts'
 import { ROUTINES } from '../src/routines.ts'
 import { Run, STEP } from '../src/run.ts'
 import { carry, DECK_HEIGHT, DECK_LENGTH, DECK_WIDTH, flipOver, flipTime } from '../src/skateboard.ts'
 import { Strands } from '../src/strands.ts'
-import { skeleton } from './skeleton.ts'
+import { ankle, skeleton } from './skeleton.ts'
 
 const body = new Body(skeleton())
 
@@ -21,9 +21,9 @@ function sole(side: 'L' | 'R'): Vector3 {
 }
 
 /** Where the board and both feet are in a shape. A foot is given on the board: beside its middle line, above its grip, and along it. */
-function stand(shape: Pose, stepped: number): { position: Vector3; quaternion: Quaternion; front: Vector3; back: Vector3; backSole: Vector3 } {
+function stand(shape: Pose, stepped: number, hold?: Hold): { position: Vector3; quaternion: Quaternion; front: Vector3; back: Vector3; backSole: Vector3 } {
   const position = new Vector3(), quaternion = new Quaternion()
-  body.solve(shape, 0, 0, { position, quaternion }, stepped)
+  body.solve(shape, 0, 0, { position, quaternion }, stepped, 0, typeof hold === 'string' ? 1 : 0)
   const onBoard = (point: Vector3): Vector3 => point.sub(position).applyQuaternion(quaternion.clone().invert())
   const back = sole('R')
   return { position, quaternion, front: onBoard(sole('L')), back: onBoard(back.clone()), backSole: back }
@@ -159,21 +159,9 @@ test('an impossible takes the board once around her back foot, clear of her sole
 
 test('a board in her hand touches it, and in a benihana her front foot too', () => {
   for (const { name, pose: shape, hold } of BOARD_STYLES.air) {
-    if (!hold) continue
+    if (!hold || typeof hold === 'string') continue
     const position = new Vector3(), quaternion = new Quaternion()
     body.solve(shape, 0, 0, { position, quaternion }, 0, 1)
-    if (!hold.hand) {
-      // Her feet hold it, away from where it lies in a stance, and the front hand pulls at its edge.
-      carry(hold, new Vector3(), 1, position, quaternion)
-      const inverse = quaternion.clone().invert(), onBoard = (at: Vector3) => at.clone().sub(position).applyQuaternion(inverse)
-      for (const side of SIDES) {
-        const foot = onBoard(sole(side))
-        assert.ok(Math.abs(foot.x) < 0.06 && Math.abs(foot.y) < 0.05 && Math.abs(foot.z) < 0.3, `${name}: foot ${side} is at ${foot.toArray().map(v => Math.round(v * 1000))} mm on the board`)
-      }
-      const front = onBoard(body.rig.position('middleL'))
-      assert.ok(Math.abs(front.x - DECK_WIDTH / 2) < 0.05 && Math.abs(front.y) < 0.05, `${name}: the hand is at ${front.toArray().map(v => Math.round(v * 1000))} mm`)
-      continue
-    }
     const hand = body.rig.position(`middle${hold.hand}`)
     carry(hold, hand, 1, position, quaternion)
     assert.ok(new Vector3(...hold.at).applyQuaternion(quaternion).add(position).distanceTo(hand) < 1e-6, name)
@@ -194,8 +182,8 @@ test('manuals roll on one pair of wheels, and never replace the first push', () 
 })
 
 test('in every grab a hand is on the board, and stays there while she moves on in it', () => {
-  for (const { name, pose: grab, far = grab, trick } of BOARD_GRABS) for (const shape of [grab, mix(grab, far, 0.5), far]) {
-    const { position, quaternion } = stand(shape, 0)
+  for (const { name, pose: grab, far = grab, trick, hold } of BOARD_GRABS) for (const shape of [grab, mix(grab, far, 0.5), far]) {
+    const { position, quaternion } = stand(shape, 0, hold)
     const inverse = quaternion.clone().invert()
     const hands = SIDES.map(side => body.rig.position(`middle${side}`).clone().sub(position).applyQuaternion(inverse))
     const gaps = hands.map(hand => hand.distanceTo(new Vector3(Math.max(-DECK_WIDTH / 2, Math.min(DECK_WIDTH / 2, hand.x)), 0, Math.max(-0.4, Math.min(0.4, hand.z)))))
@@ -220,11 +208,73 @@ test('the 50-50 tap keeps the torso over the rail while the back hand grips the 
   }
 })
 
-test('the Japan grab drops both knees instead of pulling the hips into a split', () => {
-  stand(BOARD_STYLES.loop.find(s => s.name === 'japan flat spin')!.pose, 0)
-  const thigh = (side: string) => body.rig.position(`shin${side}`).clone().sub(body.rig.position(`thigh${side}`))
-  const left = thigh('L'), right = thigh('R')
-  assert.ok(left.y < 0 && right.y < 0 && left.angleTo(right) < 2 * Math.PI / 3)
+test('in a Japan air both knees point to the ground, the board is on edge behind her back, and the front hand is on its toe edge', () => {
+  const air = BOARD_STYLES.air.find(({ name }) => name === 'japan air')!
+  const japans = [air, BOARD_GRABS.find(({ trick }) => trick === 'flat')!, BOARD_STYLES.loop.find(({ name }) => name === 'japan flat spin')!, BOARD_ULTIMATES.find(({ name }) => name === 'Japan air')!]
+  for (const { name, pose: shape, far, hold } of japans) for (const held of [shape, far ?? air.act!(0.64)]) {
+    const { position, quaternion, front, back } = stand(held, 0, hold), { rig } = body, inverse = quaternion.clone().invert()
+    for (const side of SIDES) assert.ok(rig.position(`shin${side}`).clone().sub(rig.position(`thigh${side}`)).normalize().y < -0.6, `${name}: knee ${side} does not point down`)
+    const behind = position.clone().sub(rig.position('hips')).applyQuaternion(rig.turn('hips').clone().invert())
+    assert.ok(behind.z > 0.25, `${name}: the board is ${behind.z.toFixed(2)} m behind her`)
+    assert.ok(Math.abs(new Vector3(0, 1, 0).applyQuaternion(quaternion).y) < 0.4, `${name}: the board is not on edge`)
+    for (const { x, y } of [front, back]) assert.ok(Math.abs(y) < 0.012 && Math.abs(x) < DECK_WIDTH / 4, `${name}: a sole is off the grip`)
+    const hand = rig.position('middleL').clone().sub(position).applyQuaternion(inverse)
+    assert.ok(Math.hypot(hand.x - DECK_WIDTH / 2, hand.y) < 0.04 && hand.z > -0.3 && hand.z < 0.1, `${name}: the hand is at ${hand.toArray().map(v => Math.round(v * 1000))} mm`)
+  }
+})
+
+/** That both ankles and knees of her are where those of a human can be. */
+function bendsLikeOne(name: string): void {
+  for (const side of SIDES) {
+    const { up, over, twist } = ankle(body.rig, side), [hip, knee, foot] = ['thigh', 'shin', 'foot'].map(joint => body.rig.position(`${joint}${side}`).clone())
+    const bend = knee.clone().sub(hip).angleTo(foot.sub(knee)) * 180 / Math.PI, is = `${name}: foot ${side} is ${up.toFixed()}° up, ${over.toFixed()}° over and ${twist.toFixed()}° around, the knee bends ${bend.toFixed()}°`
+    assert.ok(up < 50 && up > -70 && Math.abs(over) < 33 && Math.abs(twist) < 45 && bend < 155, is)
+  }
+}
+
+test('no grab bends an ankle or a knee further than they go', () => {
+  const grabs = [...BOARD_GRABS, ...BOARD_ULTIMATES, ...Object.values(BOARD_STYLES).flat()].filter(({ hold }) => hold)
+  for (const { name, pose: shape, far = shape, hold } of grabs) {
+    if (name === 'coffin') continue
+    for (const held of [shape, mix(shape, far, 0.5), far]) {
+      if (typeof hold === 'string') stand(held, 0, hold)
+      else body.solve(held, 0, 0, { position: new Vector3(), quaternion: new Quaternion() }, 0, 1)
+      bendsLikeOne(name)
+    }
+  }
+})
+
+test('above a turning board her feet hang from the legs as they can', () => {
+  for (const { name, boardSpin } of [...BOARD_STYLES.air, ...BOARD_STYLES.wall, { name: 'big spin', boardSpin: BIG_SPIN }]) for (let t = 0.2; boardSpin && t < 0.82; t += 0.05) {
+    body.solve(boardSpin.act(t), 0, 0, { position: new Vector3(), quaternion: new Quaternion() }, 0, 1)
+    bendsLikeOne(`${name} at ${t.toFixed(2)}`)
+  }
+})
+
+test('the foot that pushes goes on in line with its leg, and comes back onto the board without a snap', () => {
+  const step = 1 / 60, last = new Quaternion()
+  for (const round of [0, 2]) for (let t = 0; t < boardPushTime(round, 0); t += step) {
+    const phase = round + t / boardPushTime(round, 0)
+    stand(boardPush(phase, 0), pushing(phase, 0))
+    bendsLikeOne(`push ${round} after ${t.toFixed(2)} s`)
+    const foot = body.rig.turn('footR')
+    if (t > 0) assert.ok(foot.angleTo(last) < 0.2, `push ${round}: the foot turns ${(foot.angleTo(last) * 180 / Math.PI).toFixed()}° in a picture after ${t.toFixed(2)} s`)
+    last.copy(foot)
+  }
+})
+
+test('standing low on the board she shares the bend between hips, knees and ankles', () => {
+  const at = [0.15, 0.3, 0.45, 0.6, 0.7]
+  const shapes: (readonly [string, readonly Pose[]])[] = [
+    ['tuck', BOARD_APEX], ['later in the air', BOARD_APEX_FAR], ['landing', [BOARD_LAND]], ['crouch', [BOARD_CROUCH]], ['loop', [BOARD_LOOPING]], ['wall', [BOARD_RIDE_LEFT, BOARD_RIDE_LEFT_LOW, BOARD_RIDE_RIGHT, BOARD_RIDE_RIGHT_LOW]],
+    ...BOARD_GRINDS.map(({ name, pose: shape }) => [name, [shape]] as const),
+    ...[...BOARD_GRINDS.map(({ tap }) => tap), ...BOARD_STYLES.slide, ...BOARD_STYLES.wall].filter(({ hold, boardSpin }) => !hold && !boardSpin)
+      .map(({ name, pose: shape, far = shape, act }) => [`${name} tapped`, at.map(t => act?.(t) ?? mix(shape, far, t))] as const),
+  ]
+  for (const [name, poses] of shapes) for (const held of poses) {
+    stand(held, 0)
+    bendsLikeOne(name)
+  }
 })
 
 test('a hand touches down in the slides that lean on it', () => {
@@ -236,8 +286,8 @@ test('a hand touches down in the slides that lean on it', () => {
 })
 
 test('both feet stay on the board in every grind and grab', () => {
-  for (const [name, shape] of [...BOARD_GRINDS.flatMap(({ name, pose: shape, tap }) => [[name, shape], [name, tap.pose], [`${name} later`, tap.far ?? tap.pose]] as const), ...[...BOARD_GRABS, ...BOARD_STYLES.wall.filter(style => !style.boardSpin), ...BOARD_STYLES.slide.filter(style => !style.hold), ...BOARD_STYLES.loop].flatMap(({ name, pose: shape, far = shape }) => [[name, shape], [`${name} later`, far]] as const)]) {
-    const { front, back } = stand(shape, 0)
+  for (const [name, shape, hold] of [...BOARD_GRINDS.flatMap(({ name, pose: shape, tap }): (readonly [string, Pose, Hold?])[] => [[name, shape], [name, tap.pose], [`${name} later`, tap.far ?? tap.pose]]), ...[...BOARD_GRABS, ...BOARD_STYLES.wall.filter(style => !style.boardSpin), ...BOARD_STYLES.slide.filter(style => !style.hold), ...BOARD_STYLES.loop].flatMap(({ name, pose: shape, far = shape, hold }) => [[name, shape, hold], [`${name} later`, far, hold]] as const)]) {
+    const { front, back } = stand(shape, 0, hold)
     for (const { x, y, z } of [front, back]) assert.ok(Math.abs(y) < 0.012 && Math.abs(x) < DECK_WIDTH / 3 && Math.abs(z) > 0.14 && Math.abs(z) < 0.32, `${name}: a foot is at ${[x, y, z].map(v => Math.round(v * 1000))} mm on the board`)
   }
 })

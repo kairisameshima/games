@@ -19,8 +19,8 @@ const still = new T.Vector3(), facing = new T.Quaternion()
 const board = { position: new T.Vector3(), quaternion: new T.Quaternion() }
 
 // Remove the translation and rotation of the whole pelvis, not the motion of a leg within it.
-function solve(pose: Pose, lean: number, riding = false, free = false) {
-  body.solve(pose, lean, 0, riding ? board : undefined, 0, free ? 1 : 0)
+function solve(pose: Pose, lean: number, riding = false, free = false, edge = false) {
+  body.solve(pose, lean, 0, riding ? board : undefined, 0, free ? 1 : 0, edge ? 1 : 0)
   strands.update(0, facing, still, still)
   const inverse = rig.turn('hips').clone().invert()
   return joints.map(name => {
@@ -31,9 +31,9 @@ function solve(pose: Pose, lean: number, riding = false, free = false) {
 }
 
 const frames: { name: string; mirrored: boolean; matrices: number[][] }[] = []
-function hold(name: string, pose: Pose, lean = 0, free = false) {
+function hold(name: string, pose: Pose, lean = 0, free = false, edge = false) {
   const riding = name.startsWith('board-')
-  frames.push({ name, mirrored: false, matrices: solve(pose, lean, riding, free) })
+  frames.push({ name, mirrored: false, matrices: solve(pose, lean, riding, free, edge) })
   if (!riding) frames.push({ name, mirrored: true, matrices: solve(mirror(pose), -lean) })
 }
 
@@ -79,9 +79,9 @@ for (const { name, pose, tap } of BOARD_GRINDS) {
   hold(`board-${name}`, pose)
   hold(`board-${name} tap`, tap.pose)
 }
-for (const [stage, styles] of Object.entries(BOARD_STYLES)) for (const style of styles) hold(`board-${stage}-${style.name}`, style.pose, 0, !!(style.hold || style.boardSpin))
-for (const grab of BOARD_GRABS) hold('board-grab-' + grab.trick, grab.pose)
-for (const style of BOARD_ULTIMATES) hold('board-ultimate-' + style.name, style.pose)
+for (const [stage, styles] of Object.entries(BOARD_STYLES)) for (const style of styles) hold(`board-${stage}-${style.name}`, style.pose, 0, !!(style.hold || style.boardSpin) && typeof style.hold !== 'string', typeof style.hold === 'string')
+for (const grab of BOARD_GRABS) hold('board-grab-' + grab.trick, grab.pose, 0, false, typeof grab.hold === 'string')
+for (const style of BOARD_ULTIMATES) hold('board-ultimate-' + style.name, style.pose, 0, false, typeof style.hold === 'string')
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 async function load(file: string) {

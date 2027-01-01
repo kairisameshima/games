@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { Bone, Object3D } from 'three'
-import { Rig } from '../src/rig.ts'
+import { Bone, Euler, MathUtils, Object3D, Quaternion, Vector3 } from 'three'
+import { Rig, type Side } from '../src/rig.ts'
 
 type Node = { name: string; children?: number[]; translation?: number[]; rotation?: number[] }
 
@@ -20,4 +20,11 @@ export function skeleton(outfit = 'classic'): Rig {
     return node
   }
   return new Rig(build(model.scenes[0].nodes[0]), bones)
+}
+
+/** How a foot stands against its shin, in degrees from standing upright: `up` toward the shin or pointed, `over` toward her middle or outward, and `twist` with the toes out or in. */
+export function ankle(rig: Rig, side: Side): { up: number; over: number; twist: number } {
+  const sign = side === 'L' ? 1 : -1, toesOut = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), sign * Math.atan2(0.029, 0.108))
+  const turn = new Euler().setFromQuaternion(rig.turn(`shin${side}`).clone().invert().multiply(rig.turn(`foot${side}`)).multiply(toesOut), 'YZX')
+  return { up: turn.x * MathUtils.RAD2DEG, over: -sign * turn.z * MathUtils.RAD2DEG, twist: sign * turn.y * MathUtils.RAD2DEG }
 }
