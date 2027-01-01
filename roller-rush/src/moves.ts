@@ -618,9 +618,9 @@ const SHOOTING_DUCK_FAR = pose({ L: { footY: 0.31, swing: 94 }, R: { swing: 94 }
 
 /** Round once, sunk down over one skate with the other leg long beside her, so that the turn has a hand like a clock. */
 const AROUND_WALL = pose({
-  hipX: -0.1, hipY: -0.52, hipPitch: 26, hipRoll: 8, spinePitch: 24, spineRoll: 14, headPitch: -24, headRoll: -10,
+  hipX: -0.1, hipY: -0.42, hipPitch: 16, hipRoll: 8, spinePitch: 24, spineRoll: 14, headPitch: -24, headRoll: -10,
   L: { footX: 0.18, footZ: -0.16, footYaw: 14, knee: 30, swing: 20, out: 140, elbow: 12, fist: 6, shrug: 12 },
-  R: { footX: 0.76, footZ: 0.04, footYaw: 30, knee: 34, swing: 16, out: 36, elbow: 6, fist: 4, wrist: -30 },
+  R: { footX: 0.72, footZ: 0.04, footYaw: 30, knee: 34, swing: 16, out: 36, elbow: 6, fist: 4, wrist: -30 },
 })
 /** Wound up the other way, standing tall. */
 const AROUND_WALL_FROM = pose({ hipY: -0.16, hipRoll: 0, spinePitch: 12, spineYaw: -40, spineRoll: -6, L: { swing: 50, out: 40, elbow: 50 }, R: { swing: -40, out: 70, elbow: 20 } }, AROUND_WALL)
@@ -1212,12 +1212,12 @@ export const BOARD_GRINDS: readonly RailRide[] = [
   railRide('tailslide', TAILSLIDE, { hipY: -0.42, hipPitch: 6, spinePitch: -14, spineRoll: 12, headPitch: -4, both: { swing: 150, out: 66, elbow: 118, twist: 30, fist: 20, shrug: 8 } }, {
     lead: { hipPitch: 24, spinePitch: 30, headPitch: -20, both: { swing: 20, out: 60, elbow: 20, twist: 0, shrug: 0 } }, far: { spinePitch: -20, spineRoll: 18, both: { out: 74 } },
   }),
-  // Back hand on the tail that is up in the air, the front arm long and low before her.
+  // Back hand on the tail that is up in the air, the front arm straight out before her.
   railRide('nosegrind', NOSEGRIND, {
     hipX: -0.105, hipY: -0.555, hipZ: -0.054, hipPitch: 10, hipYaw: -61, hipRoll: -8, spinePitch: 24, spineYaw: 1, spineRoll: -27, headPitch: -26,
-    L: { knee: 30, swing: 100, out: -9, elbow: 4 }, R: { knee: -30, swing: -10, out: 58, elbow: 17, twist: 14, shrug: 7, palm: 8, wrist: -7, fist: 56 },
+    L: { knee: 30, swing: 118, out: -14, elbow: 4 }, R: { knee: -30, swing: -16, out: 67, elbow: 26, twist: 40, shrug: 8, palm: 8, wrist: -7, fist: 56 },
   }, {
-    lead: { spinePitch: 4, spineRoll: 8, L: { swing: -20, out: 90, twist: 0, elbow: 10 }, R: { swing: -30, out: 90, twist: 0 } }, far: { headPitch: -32, L: { swing: 110 } },
+    lead: { spinePitch: 4, spineRoll: 8, L: { swing: -20, out: 90, twist: 0, elbow: 10 }, R: { swing: -30, out: 90, twist: 0 } }, far: { headPitch: -32, L: { swing: 126 } },
   }),
   // Chest out and one arm high, the other trailing.
   railRide('smith grind', SMITH, { hipY: -0.42, hipPitch: 4, spinePitch: -14, headPitch: -4, L: { swing: 20, out: 150, elbow: 6, shrug: 12 }, R: { swing: -50, out: 60, elbow: 6 } }, {
