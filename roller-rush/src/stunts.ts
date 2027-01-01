@@ -51,7 +51,7 @@ const DASHING = acted(
 export const STAG = pose({
   hipY: 0.05, hipPitch: 6, hipYaw: 45, spinePitch: 1, spineYaw: -22, spineRoll: -8, hipRoll: 12, headRoll: 0, headPitch: -14, headYaw: -20,
   L: { footX: 0.479, footY: 0.554, footZ: -0.112, footPitch: 30, footYaw: 60, knee: 51, swing: 125, out: 36, twist: 2, elbow: 4, fist: 4 },
-  R: { footX: 0.585, footY: 1.35, footZ: 0.436, footPitch: 120, footYaw: -34, knee: 10, hoist: 1, swing: 74, out: -42, twist: -6, elbow: 4, fist: 20 },
+  R: { footX: 0.585, footY: 1.35, footZ: 0.436, footPitch: 120, footYaw: -34, knee: 10, swing: 74, out: -42, twist: -6, elbow: 4, fist: 20 },
 })
 
 /** Arms up like wings and the back arched, one foot drawn up. */
@@ -65,7 +65,7 @@ export const PHOENIX = pose({
 export const METEOR = pose({
   hipY: 0.06, hipPitch: 104, hipYaw: 1, hipRoll: 67, spinePitch: 4, spineYaw: 38, spineRoll: 34, headRoll: 41, headPitch: -68,
   L: { footX: -0.481, footY: 0.508, footZ: 0.287, footPitch: 50, knee: -45, swing: -21, out: 17, elbow: 58, fist: 110, twist: -49 },
-  R: { footX: 0.572, footY: 1.37, footZ: 0.693, footPitch: 90, knee: 50, hoist: 1, swing: 129, out: 59, twist: -34, elbow: 4, fist: 110, shrug: 4 },
+  R: { footX: 0.572, footY: 1.37, footZ: 0.693, footPitch: 90, knee: 50, swing: 129, out: 59, twist: -34, elbow: 4, fist: 110, shrug: 4 },
 })
 
 /** Straight up over her hands, which are on the ground halfway through a turn. */
@@ -131,12 +131,15 @@ const SOUL_SLIDE_FAR = pose({ R: { swing: -74, out: 108 } }, SOUL_SLIDE)
 /** Sunk down with both wings folded. */
 const CRANE_FROM = pose({ hipY: -0.24, hipPitch: 20, hipRoll: 8, spinePitch: 22, spineRoll: -14, headPitch: -18, both: { swing: 30, out: 16, elbow: 70, wrist: 30, shrug: 0 } }, CRANE)
 const CRANE_FAR = pose({ spinePitch: -12, L: { footY: 0.66, out: 130, wrist: 84 }, R: { out: 130, wrist: 84 } }, CRANE)
+/** The same two for a tap, which brings the rear leg up around her side: straight up from a stride it would turn over. In a row of tricks she comes to them folded up, and there the straight way is the calm one. */
+const METEOR_TAP = pose({ R: { hoist: 1 } }, METEOR)
+const STAG_TAP = pose({ R: { hoist: 1 } }, STAG)
 /** The fist drawn up behind her head. */
-const METEOR_FROM = pose({ hipPitch: 6, hipRoll: -10, spinePitch: -14, spineYaw: 30, headPitch: -6, L: { swing: 50, out: 40, elbow: 30 }, R: { swing: 150, out: 30, elbow: 90 } }, METEOR)
-const METEOR_FAR = pose({ hipPitch: 109, L: { footY: 0.58 }, R: { footY: 1.44 } }, METEOR)
+const METEOR_FROM = pose({ hipPitch: 6, hipRoll: -10, spinePitch: -14, spineYaw: 30, headPitch: -6, L: { swing: 50, out: 40, elbow: 30 }, R: { swing: 150, out: 30, elbow: 90 } }, METEOR_TAP)
+const METEOR_FAR = pose({ hipPitch: 109, L: { footY: 0.58 }, R: { footY: 1.44 } }, METEOR_TAP)
 /** Curled up over her knees. */
-const STAG_FROM = pose({ hipPitch: 30, hipYaw: 20, spinePitch: 30, spineYaw: -6, spineRoll: 0, headPitch: -20, L: { swing: 30, out: 20, elbow: 50 }, R: { swing: -20, out: 40, elbow: 40 } }, STAG)
-const STAG_FAR = pose({ spinePitch: -8, headPitch: -22, L: { footY: 0.64, swing: 135, out: 42 }, R: { footY: 1.42, swing: 64 } }, STAG)
+const STAG_FROM = pose({ hipPitch: 30, hipYaw: 20, spinePitch: 30, spineYaw: -6, spineRoll: 0, headPitch: -20, L: { swing: 30, out: 20, elbow: 50 }, R: { swing: -20, out: 40, elbow: 40 } }, STAG_TAP)
+const STAG_FAR = pose({ spinePitch: -8, headPitch: -22, L: { footY: 0.64, swing: 135, out: 42 }, R: { footY: 1.42, swing: 64 } }, STAG_TAP)
 /** Hunched forward over her knees, before she throws herself back. */
 const LIMBO_FROM = pose({ hipY: -0.5, hipPitch: 14, spinePitch: 34, headPitch: -20, both: { swing: 50, out: 20, elbow: 30 } }, LIMBO)
 const LIMBO_FAR = pose({ hipRoll: 6, spineRoll: 14, L: { swing: -74, out: 60 }, R: { swing: -44, out: 34 } }, LIMBO)
@@ -152,11 +155,11 @@ export const STUNTS: Readonly<Record<Stage, readonly Style[]>> = {
     { name: 'aerial', trick: 'side', pose: STRADDLE },
     { name: 'tornado kick', turn: 'spin', pose: TORNADO, legs: 0.32, act: SPINNING_KICK },
     { name: 'gainer', trick: 'gainer', pose: GAINER },
-    { name: 'stag leap', pose: STAG, legs: 0.48, act: acted([0.1, STAG_FROM], [0.31, STAG], [0.64, STAG_FAR]) },
+    { name: 'stag leap', pose: STAG_TAP, legs: 0.48, act: acted([0.1, STAG_FROM], [0.31, STAG_TAP], [0.64, STAG_FAR]) },
     { name: 'butterfly twist', trick: 'butterfly', pose: BUTTERFLY },
     { name: 'phoenix', pose: PHOENIX, legs: 0.34, act: acted([0.08, PHOENIX_FROM], [0.26, PHOENIX], [0.64, PHOENIX_FAR]) },
     { name: 'cork', trick: 'misty', pose: mix(TUCK, GRAB, 0.35) },
-    { name: 'meteor', pose: METEOR, legs: 0.48, act: acted([0.1, METEOR_FROM], [0.31, METEOR], [0.64, METEOR_FAR]) },
+    { name: 'meteor', pose: METEOR_TAP, legs: 0.48, act: acted([0.1, METEOR_FROM], [0.31, METEOR_TAP], [0.64, METEOR_FAR]) },
     { name: 'front tuck', trick: 'front', pose: TUCK },
     { name: '360 leap', turn: 'spin', pose: SPIRE, legs: 0.3, act: acted([0.08, SPIRE_FROM], [0.26, SPIRE], [0.64, SPIRE_FAR]) },
     { name: 'layout', trick: 'layout', pose: LAYOUT },
