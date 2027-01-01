@@ -77,6 +77,8 @@ type Strand = {
   phase: number
   /** Her arms, for a loose piece that hangs beside them. */
   limbs: readonly Limb[] | null
+  /** Whether it met a limb since the last picture. */
+  touched: boolean
   /** A skirt panel lifts about its own hemline, on the outside of the bent torso. */
   panel: Panel | null
   /** That side in this frame, in world axes, and how much a raised thigh carries the cloth, 0 to 1. */
@@ -133,11 +135,12 @@ type Limb = {
 const BESIDE = [0.025, 0.1] as const
 
 /** How far contact moves a loose piece each time, in metres. */
-const YIELDS = 0.008
-/** Share of its speed that cloth loses on a limb, in each of the `SOLVES`. */
-const RUBS = 0.5
+const YIELDS = 0.004
+/** Share of its speed that a chain loses in every step in which it touches a limb. */
+const RUBS = 0.3
 
-const ARMS = [['arm', 'fore', 0.056], ['fore', 'hand', 0.05]] as const
+/** Her arms, with room for a thick ear, and for thin cloth that is sewn to them. */
+const ARMS = [['arm', 'fore', 0.056], ['fore', 'hand', 0.05]] as const, SLEEVED = [['arm', 'fore', 0.046], ['fore', 'hand', 0.046]] as const
 
 function limbs(parts: readonly (readonly [joint: string, end: string, radius: number, beside?: Limb['beside']])[]): readonly Limb[] {
   return SIDES.flatMap(side => parts.map(([joint, end, radius, beside = BESIDE.map(more => radius + more) as [number, number]]) => (
@@ -358,7 +361,7 @@ export class Strands {
       nodes.push(points.at(-1)!.clone().add(segments.at(-1)!))
       const turn = new T.Quaternion()
       const panel = side && hung(points[0], segments, side)
-      return { joints, base, segments, nodes, previous: nodes.map(p => p.clone()), stiffness, feel, girth, phase, limbs: null, panel, out: new T.Vector3(), carried: 0, turn, turns: joints.map(() => side ? new T.Quaternion() : turn), bent: joints.map(() => new T.Quaternion()), round: { much: 0, beside: 0, grows: 0 }, seen: nodes.map(() => ({ at: new T.Vector3(), pace: -1 })) }
+      return { joints, base, segments, nodes, previous: nodes.map(p => p.clone()), stiffness, feel, girth, phase, limbs: null, touched: false, panel, out: new T.Vector3(), carried: 0, turn, turns: joints.map(() => side ? new T.Quaternion() : turn), bent: joints.map(() => new T.Quaternion()), round: { much: 0, beside: 0, grows: 0 }, seen: nodes.map(() => ({ at: new T.Vector3(), pace: -1 })) }
     }
     const tie = (left: Strand, right: Strand): Tie => (
       { left, right, gaps: right.nodes.map((node, link) => node.distanceTo(left.nodes[link])), spots: right.nodes.map(() => []) }
@@ -403,7 +406,7 @@ export class Strands {
         return []
       }
       const hangs = strand(joints, null, hold, i * 0.7, base.toLowerCase() as Strand['base'], feel, null, girth)
-      if (hangs.base !== 'hips') hangs.limbs = limbs(ARMS)
+      if (hangs.base !== 'hips') hangs.limbs = limbs(name.includes('_sleeve') ? SLEEVED : ARMS)
       return [hangs]
     })
     // A split dress has two separate sheets. Joining their sides would close the slits.
@@ -468,7 +471,7 @@ export class Strands {
     if (this.fresh) {
       this.fresh = false
       for (const strand of this.all) this.settle(strand)
-      for (const { seen } of skirt.chains) for (const last of seen) last.pace = -1
+      for (const { seen } of this.all) for (const last of seen) last.pace = -1
       // A paused first frame has no integration step. Start at rest outside
       // the body, without converting the correction to velocity on resume.
       if (!dt) {
@@ -492,7 +495,11 @@ export class Strands {
       this.fitSkirt(deck, facing)
       this.last = substep
     }
-    if (dt > 0) this.ease(facing, dt)
+    if (dt > 0) {
+      this.ease(facing, dt)
+      for (const strand of cape.chains) this.calm(strand, facing, dt)
+      for (const strand of loose) if (strand.limbs) this.calm(strand, facing, dt)
+    }
     const inverse = facing.clone().invert()
     for (const strand of this.all) this.pose(strand, inverse)
   }
@@ -516,6 +523,22 @@ export class Strands {
     // An arm that presses the cloth down holds it at once.
     if (this.cuffs.length) this.pressSleeves()
     for (const { nodes, seen } of this.skirt.chains) for (let i = 1; i < nodes.length; i++) seen[i].at.subVectors(nodes[i], nodes[0]).applyQuaternion(back)
+  }
+
+  /** Cloth that is caught between limbs never comes to rest. Half the way to where it was in the last picture, seen from what it hangs on, settles it. */
+  private calm(strand: Strand, facing: T.Quaternion, dt: number): void {
+    const { way } = this, { nodes, previous, seen } = strand, turn = this.rotation.multiplyQuaternions(facing, this.rig.turn(strand.base)), back = this.transport.copy(turn).invert(), stays = 0.5 ** (dt * 60)
+    for (let i = 1; i < nodes.length; i++) {
+      const last = seen[i]
+      if (strand.touched && last.pace >= 0) {
+        way.copy(last.at).applyQuaternion(turn).add(nodes[0]).sub(nodes[i]).multiplyScalar(stays)
+        nodes[i].add(way)
+        previous[i].add(way)
+      }
+      last.pace = 0
+      last.at.subVectors(nodes[i], nodes[0]).applyQuaternion(back)
+    }
+    strand.touched = false
   }
 
   private fitSkirt(deck: Deck | null, facing: T.Quaternion): void {
@@ -834,6 +857,7 @@ export class Strands {
       nodes[i].add(velocity).addScaledVector(this.force, substep * (substep + this.last) / 2)
     }
     const { hang, direction, before, way } = this
+    let touched = false
     for (let solve = 0; solve < SOLVES; solve++) {
       for (const [i, segment] of segments.entries()) {
         const a = nodes[i], b = nodes[i + 1]
@@ -849,10 +873,10 @@ export class Strands {
         for (const solid of solids) if (wayOut(b, solid, way, girth)) b.add(way)
         if (parts) {
           // A narrow limb fits between two nodes. The middle of the segment moves half as far as its end.
-          const { spot } = this, between = this.fallBehind(spot.addVectors(a, b).divideScalar(2), parts)
+          const { spot } = this
+          touched = this.fallBehind(spot.addVectors(a, b).divideScalar(2), parts) || touched
           b.copy(spot.multiplyScalar(2).sub(a))
-          // It lies against the limb and does not bounce off.
-          if (this.fallBehind(b, parts) || between) previous[i + 1].lerp(b, RUBS)
+          touched = this.fallBehind(b, parts) || touched
         }
         direction.subVectors(b, a).normalize()
         keepWithin(direction, hang.normalize(), feel.swing)
@@ -866,6 +890,10 @@ export class Strands {
         before.copy(direction)
       }
     }
+    // It lies against the limb and does not bounce off.
+    if (!touched) return
+    for (let i = 1; i < nodes.length; i++) previous[i].lerp(nodes[i], RUBS)
+    strand.touched = true
   }
 
   /** Keeps neighbouring chains from drifting apart or bunching up. */
