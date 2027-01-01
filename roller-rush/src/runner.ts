@@ -84,7 +84,7 @@ export class Runner {
   gripOf: (hazard: Hazard, x: number) => Grip | null = () => null
   private phase = 0.1
   /** The leg that goes first: 1 is the right one. */
-  private side: 1 | -1 = 1
+  side: 1 | -1 = 1
   private leaps = 0
   private slides = 0
   /** Rails so far, and whether she slides along this one on her soles. */

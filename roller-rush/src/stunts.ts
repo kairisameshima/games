@@ -1,15 +1,27 @@
 import { SLIDES } from './feet.ts'
-import { BUTTERFLY, GAINER, GRAB, LAYOUT, mix, pose, SPIRE, SPLIT, SPREAD, STRADDLE, TUCK, type Style } from './moves.ts'
+import { acted, BUTTERFLY, GAINER, GRAB, LAYOUT, mix, pose, SPIRE, SPLIT, SPREAD, STRADDLE, TUCK, type Style } from './moves.ts'
 import type { Stage } from './run.ts'
 
 // What she shows on foot for a well-timed tap. To add a trick, add it to the list for where she does it.
 
-/** Side on, one leg driven straight ahead and the other tucked below her. */
+/** Leaning away from it, one leg driven straight out ahead and to the side with the fist above it, the other leg tucked below her. */
 export const FLYING_KICK = pose({
-  hipY: 0.03, hipPitch: -14, hipYaw: 30, hipRoll: 14, spinePitch: 6, spineYaw: -14, headPitch: 2, headYaw: -14,
-  L: { footX: 0.1, footY: 0.5, footZ: 0.14, footPitch: 52, knee: 30, swing: -44, out: 52, elbow: 34, fist: 100 },
-  R: { footX: 0.4, footY: 0.94, footZ: -0.68, footPitch: -58, footYaw: 24, knee: 14, swing: 34, out: 34, elbow: 62, fist: 100, shrug: 6 },
+  hipY: 0.03, hipPitch: -14, hipYaw: 14, hipRoll: 30, spinePitch: 2, spineYaw: -14, spineRoll: -2, headPitch: 2, headYaw: -18, headRoll: -14,
+  L: { footX: 0, footY: 0.52, footZ: 0.22, footPitch: 58, knee: 30, swing: -34, out: 62, twist: 20, elbow: 118, fist: 100 },
+  R: { footX: 0.7, footY: 1.04, footZ: -0.5, footPitch: -24, footYaw: 44, knee: 24, swing: 6, out: 100, elbow: 6, fist: 100, shrug: 6 },
 })
+/** The knee at her chest and the fist at her ribs, before both shoot out and after they are drawn back. */
+const CHAMBERED = pose({
+  hipY: 0.02, hipPitch: 10, hipYaw: -8, hipRoll: 6, spinePitch: 20, spineYaw: 20, spineRoll: 2, headPitch: -18, headYaw: -8,
+  L: { footX: 0.06, footY: 0.24, footZ: 0.4, footPitch: 62, knee: 6, swing: 62, out: 16, elbow: 84, fist: 90 },
+  R: { footX: 0.14, footY: 0.64, footZ: -0.2, footPitch: 12, footYaw: 10, knee: 20, swing: -34, out: 30, elbow: 108, fist: 100 },
+})
+/** Leaning further back behind the kick. */
+const KICKED_THROUGH = pose({
+  hipPitch: -20, hipYaw: 8, hipRoll: 36, spineYaw: -20, spineRoll: -8, headRoll: -16,
+  L: { footY: 0.5, footZ: 0.17, footPitch: 54, knee: 34, swing: -48, out: 70 }, R: { footX: 0.68, footY: 1.1, footZ: -0.53, swing: -10, out: 108 },
+}, FLYING_KICK)
+const KICKING = acted([0.09, CHAMBERED], [0.26, FLYING_KICK], [0.66, KICKED_THROUGH], [0.96, CHAMBERED])
 
 /** Around herself with one leg swung out to the side at the height of her hip. */
 export const TORNADO = pose({
@@ -90,7 +102,7 @@ const SWEEP = pose({
 
 export const STUNTS: Readonly<Record<Stage, readonly Style[]>> = {
   air: [
-    { name: 'flying kick', pose: FLYING_KICK },
+    { name: 'flying kick', pose: FLYING_KICK, act: KICKING },
     { name: 'webster', trick: 'webster', pose: SPLIT },
     { name: 'shinobi', pose: SHINOBI },
     { name: 'aerial', trick: 'side', pose: STRADDLE },
@@ -139,5 +151,5 @@ export const STUNTS: Readonly<Record<Stage, readonly Style[]>> = {
 
 /** What time stops for on foot. None is upside down, because she stays in them for seconds. */
 export const MARVELS: readonly Style[] = [
-  { name: 'Dragon kick', hop: 1.2, pose: FLYING_KICK }, { name: 'Phoenix', hop: 1.25, pose: PHOENIX }, { name: 'Shadow dash', hop: 1.1, pose: SHINOBI },
+  { name: 'Dragon kick', hop: 1.2, pose: FLYING_KICK, act: KICKING }, { name: 'Phoenix', hop: 1.25, pose: PHOENIX }, { name: 'Shadow dash', hop: 1.1, pose: SHINOBI },
 ]

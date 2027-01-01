@@ -379,7 +379,9 @@ export class Performer {
     const styles = SHOWN[this.ride][stage]
     const hasty = stage === 'air' && flipTime(this.remaining(run)) < DOUBLE_FLIP_TIME
     this.style = !styles ? this.boardGrind.tap : this.following(styles, style => (roomy || !style.trick) && !(hasty && this.ride === 'board' && slow(style)))
-    this.hand = run.riding?.side ?? (run.grinding ? this.grindSide : this.jump % 2 ? 1 : -1)
+    // A kick comes from the leg that already leads.
+    const leads = stage === 'air' && this.ride === 'parkour' && this.style.act ? this.runner.side : this.jump % 2 ? 1 : -1
+    this.hand = run.riding?.side ?? (run.grinding ? this.grindSide : leads)
     this.styled = 0
     this.lasting = held && this.style.trick ? LEAVING_TIME : STYLE_TIMES[stage]
     this.flair = perfect ? 1 : HALF_STYLE
