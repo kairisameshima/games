@@ -236,6 +236,17 @@ test('a skirt hangs free above a board that lies upside down under her in a dark
   assert.ok(Math.abs(lowest[0] - lowest[1]) < 0.005, `the hem hangs at ${lowest[1]} m instead of ${lowest[0]} m`)
 })
 
+test('in a powerslide the skirt falls between and behind her thighs, and stays there until she gets up', () => {
+  const rig = skeleton('egirl'), rider = new Body(rig), cloth = new Strands(rig), facing = new Quaternion(), still = new Vector3()
+  const deck = { position: new Vector3(), quaternion: new Quaternion() }, hems = rig.names.filter(name => /^skirt\d+_4$/.test(name))
+  for (let frame = 0; frame <= 80; frame++) {
+    rider.solve(mix(BOARD_STANCE, BOARD_SLIDE, Math.min(1, frame / 10, (80 - frame) / 10)), 0, 0, deck)
+    cloth.update(frame ? 1 / 60 : 0, facing, still, still, deck)
+    if (frame < 20 || frame > 70) continue
+    for (const hem of hems) assert.ok(rig.position(hem).y < rig.position('hips').y, `${hem} lies on a thigh in picture ${frame}`)
+  }
+})
+
 test('sleeves and hands clear the moving skirt all the way into and out of a grab', () => {
   const rig = skeleton('egirl'), rider = new Body(rig), cloth = new Strands(rig)
   const deck = { position: new Vector3(), quaternion: new Quaternion() }

@@ -114,7 +114,11 @@ type Sheet = {
 /** A ball, or a rod with round ends if it goes `to` somewhere. Both ends are relative to the joint. */
 type Obstacle = { joint: string; offset: T.Vector3; to?: T.Vector3; radius: number; slim?: number }
 /** An obstacle where it is in this frame, in world axes. A leg that hangs straight down is `slim`, if it says so, and grows to `full` as it lifts. */
-type Solid = Obstacle & { full: number; from: T.Vector3; along: T.Vector3; inverseLengthSq: number }
+type Solid = Obstacle & {
+  full: number; from: T.Vector3; along: T.Vector3; inverseLengthSq: number
+  /** Set on a thigh whose cloth has to fall behind it: the way up from it, square to the thigh. */
+  crest: T.Vector3 | null
+}
 
 /** What hair and capes slide over. */
 const BODY: readonly Obstacle[] = [
@@ -187,25 +191,38 @@ const SPENT = 0.75
 /** Beyond this angle, in radians, cloth would fall over her back, and the shape of the cut holds it instead. */
 const FALL_HOLDS = 1.1
 const FALL_ENDS = 2.2
+/** On her board, with both knees pulled up this far, in radians, this wide apart and bent this much, cloth falls between and behind the thighs until she stands up again past the lower angle. */
+const SQUAT = { from: 2.02, until: 1.7, apart: 0.45, bent: 0.3 }
+/** Seconds for that change. */
+const SQUAT_TIME = 0.07
 /** Share of the wind that the whole skirt leans into. */
 const TRAIL = 0.35
 /** Seconds that a skirt lags behind when she turns, brakes or takes off. */
 const FALL_DELAY = 0.12
 
 /** Sets `way` to the shortest way out of a solid. False if the point is outside already. */
-function wayOut(point: T.Vector3, { from, along, inverseLengthSq, radius: solid }: Solid, way: T.Vector3, girth = 0): boolean {
+function wayOut(point: T.Vector3, { from, along, inverseLengthSq, radius: solid, crest }: Solid, way: T.Vector3, girth = 0): boolean {
   const radius = solid + girth
   way.subVectors(point, from)
-  if (inverseLengthSq) way.addScaledVector(along, -T.MathUtils.clamp(way.dot(along) * inverseLengthSq, 0, 1))
+  const share = way.dot(along) * inverseLengthSq
+  if (inverseLengthSq) way.addScaledVector(along, -T.MathUtils.clamp(share, 0, 1))
   const distanceSq = way.lengthSq()
   if (distanceSq >= radius * radius) return false
+  // Cloth on her seat touches the end of the thigh at the hip, and stays behind it.
+  const above = crest && share > 0.15 ? way.dot(crest) : 0
+  if (above > 0) {
+    // Out at the bottom, as far to the side as it is now.
+    const aside = Math.sqrt(Math.max(0, distanceSq - above * above))
+    way.copy(crest!).multiplyScalar(-above - Math.sqrt(Math.max(0, radius * radius - aside * aside)))
+    return true
+  }
   way.multiplyScalar(radius / Math.max(Math.sqrt(distanceSq), 1e-4) - 1)
   return true
 }
 
 function solids(obstacles: readonly Obstacle[]): readonly Solid[] {
   return obstacles.map(obstacle => ({
-    ...obstacle, full: obstacle.radius, from: new T.Vector3(), along: new T.Vector3(),
+    ...obstacle, crest: null, full: obstacle.radius, from: new T.Vector3(), along: new T.Vector3(),
     inverseLengthSq: obstacle.to ? 1 / obstacle.offset.distanceToSquared(obstacle.to) : 0,
   }))
 }
@@ -279,6 +296,10 @@ export class Strands {
   private readonly taken = new T.Quaternion()
   private readonly flat = new T.Quaternion()
   private readonly edge = new T.Quaternion()
+  /** Whether she squats with her knees apart, and how far the cloth has gone down behind her thighs for it, 0 to 1. */
+  private squats = false
+  private squat = 0
+  private readonly crests = [new T.Vector3(), new T.Vector3()]
   /** How much of the cloth lies on both thighs, 0 to 1. */
   private spent = 0
   private readonly supports = SIDES.map(side => ({
@@ -400,7 +421,16 @@ export class Strands {
     if (this.rig.has('briefL')) this.fitBriefs()
     if (skirt.chains.length) {
       this.pull.set(0, -GRAVITY, 0).addScaledVector(push, -SKIRT.jolt).addScaledVector(wind, SKIRT.drag * TRAIL).divideScalar(GRAVITY)
+      if (this.fresh) this.squats = false
       this.placeSkirt(facing, this.fresh ? 1 : 1 - Math.exp(-dt / FALL_DELAY))
+      this.squats &&= deck !== null
+      this.squat = this.fresh ? Number(this.squats) : T.MathUtils.clamp(this.squat + (this.squats ? dt : -dt) / SQUAT_TIME, 0, 1)
+      // Once it goes down, a thigh lets cloth out behind it and no longer on top.
+      for (const leg of legs) {
+        if (!leg.joint.startsWith('thigh')) continue
+        const crest = leg.joint.endsWith('L') ? this.crests[0] : this.crests[1]
+        leg.crest = this.squat > 0.3 ? crest.copy(this.up).addScaledVector(leg.along, -this.up.dot(leg.along) / leg.along.lengthSq()).normalize() : null
+      }
     }
     for (const strand of this.all) {
       if (strand.panel && !this.fresh) this.carry(strand, facing)
@@ -532,11 +562,15 @@ export class Strands {
     if (lean.lengthSq() > 1e-8) lean.setLength(fall)
     this.leaning.lerp(lean, sooner)
     this.spent = 1
+    let deep = Math.PI, apart = Math.PI, bent = Math.PI
     for (const support of this.supports) {
       const { side, thigh, elbow } = support
       thigh.copy(DOWN).applyQuaternion(rig.turn(`thigh${side}`)).applyQuaternion(upright)
       support.angle = DOWN.angleTo(thigh)
       this.spent *= T.MathUtils.smoothstep(support.angle, 0.3, 1.4)
+      deep = Math.min(deep, support.angle)
+      apart = Math.min(apart, Math.atan2(thigh.x * support.sign, -thigh.z))
+      bent = Math.min(bent, way.copy(DOWN).applyQuaternion(rig.turn(`shin${side}`)).applyQuaternion(upright).angleTo(thigh) - Math.PI / 2)
       const room = legRoom(support.angle), seat = seatRoom(support.angle)
       for (const leg of legs) if (leg.slim && Math.sign(leg.offset.x) === support.sign) leg.radius = T.MathUtils.lerp(leg.slim, leg.full, leg.joint === 'hips' ? seat : room)
       // A knee pointing straight up has no preferred side.
@@ -554,6 +588,7 @@ export class Strands {
       // Release it altogether where the arm is pinned to the leg.
       support.pressure = 0.42 * T.MathUtils.smoothstep((elbow.lengthSq() + gap) / 2, 0.205 ** 2, 0.225 ** 2)
     }
+    this.squats = this.squats ? deep > SQUAT.until : deep > SQUAT.from && apart > SQUAT.apart && bent > SQUAT.bent
   }
 
   private wave(sheet: Sheet, wind: T.Vector3, push: T.Vector3, solids: readonly Solid[], substep: number): void {
@@ -600,7 +635,7 @@ export class Strands {
     normal.addScaledVector(up, -slope).normalize()
     wall.constant = -normal.dot(root)
     // In her lap the thigh comes up to the belt. At the corner of her hip it hardly does.
-    this.liftWaist(root, normal, 1 - 0.9 * T.MathUtils.smoothstep(Math.abs(covers.x), 0.5, 0.85))
+    if (this.squat < 1) this.liftWaist(root, normal, 1 - 0.9 * T.MathUtils.smoothstep(Math.abs(covers.x), 0.5, 0.85))
     // Sample each panel halfway out from the belt, where a rolled-up fold meets the sleeve.
     spot.copy(covers).multiplyScalar(0.23).setY(0.15)
     let lift = 0, press = 0, innermost = -Math.PI, run = Infinity
@@ -613,7 +648,7 @@ export class Strands {
       innermost = Math.max(innermost, T.MathUtils.lerp(-Math.PI, along, T.MathUtils.smoothstep(near, 0.2, 0.45) * (1 - T.MathUtils.smoothstep(angle, 0.5, 1))))
       // On the inside a panel lies along the thigh. On the outside it crosses it, and falls where the thigh ends below it.
       const ahead = thigh.dot(covers), beside = sign * (thigh.x * covers.z - thigh.z * covers.x), outer = beside > 0 ? 1 : 0
-      const onto = angle * near * T.MathUtils.smoothstep(ahead, outer ? 0.25 : 0.6, outer ? 0.7 : 0.97)
+      const onto = (1 - this.squat) * angle * near * T.MathUtils.smoothstep(ahead, outer ? 0.25 : 0.6, outer ? 0.7 : 0.97)
       lift += onto
       if (outer && onto > 0.05) {
         const off = beside * panel.out - 0.08 * Math.abs(thigh.z)
@@ -683,7 +718,7 @@ export class Strands {
       // Slide up the outside of the torso, not back through the stomach.
       const travel = rise / Math.max(0.35, slide.dot(crest))
       // Pulled up steeply, a thigh takes the whole waist with it. Otherwise the cloth would slip behind it.
-      lift = Math.max(lift, contact * Math.min(WAIST_RISE, travel) * T.MathUtils.lerp(share, 1, T.MathUtils.smoothstep(slope, STEEP, STEEP + 0.2)))
+      lift = Math.max(lift, contact * Math.min(WAIST_RISE, travel) * (1 - this.squat) * T.MathUtils.lerp(share, 1, T.MathUtils.smoothstep(slope, STEEP, STEEP + 0.2)))
     }
     node.addScaledVector(slide, lift)
   }
