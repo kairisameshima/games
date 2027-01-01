@@ -23,19 +23,29 @@ const KICKED_THROUGH = pose({
 }, FLYING_KICK)
 const KICKING = acted([0.09, CHAMBERED], [0.26, FLYING_KICK], [0.66, KICKED_THROUGH], [0.96, CHAMBERED])
 
-/** Around herself with one leg swung out to the side at the height of her hip. */
+/** Around herself with one leg swung out level to the side, both fists in front of her chest. */
 export const TORNADO = pose({
   hipX: -0.03, hipY: 0.04, hipPitch: 0, hipRoll: 24, spinePitch: 4, spineRoll: -6, spineYaw: 14, headPitch: -6, headRoll: -10,
-  L: { footX: 0.05, footY: 0.34, footZ: 0.22, footPitch: 58, knee: 14, swing: 26, out: 34, elbow: 104, fist: 90 },
-  R: { footX: 0.86, footY: 0.98, footZ: -0.14, footPitch: 24, footYaw: 62, knee: 40, swing: -26, out: 62, elbow: 30, fist: 90 },
+  L: { footX: 0.05, footY: 0.34, footZ: 0.22, footPitch: 58, knee: 14, swing: 40, out: 24, elbow: 116, fist: 90 },
+  R: { footX: 0.86, footY: 0.98, footZ: -0.14, footPitch: 24, footYaw: 62, knee: 40, swing: 34, out: 24, twist: 20, elbow: 122, fist: 90 },
 })
+const SPINNING_KICK = acted(
+  [0.09, pose({ hipYaw: -14, hipRoll: -6, spinePitch: 16, spineYaw: -36, spineRoll: 10, headYaw: 24, L: { swing: 50, out: 66, elbow: 40 }, R: { swing: -48, out: 66, elbow: 36 } }, TORNADO)],
+  [0.3, TORNADO],
+  [0.64, pose({ hipRoll: 32, spineRoll: -14, R: { footY: 1.14, footZ: -0.04 } }, TORNADO)],
+)
 
-/** Chest low and both arms straight behind her, the way that ninjas leap from roof to roof. */
+/** A dash through the air, side on: chest low over the front knee, the other leg and both arms streaming out behind her to one side. */
 export const SHINOBI = pose({
-  hipY: 0.04, hipPitch: 34, hipYaw: 6, spinePitch: 14, spineYaw: -4, headPitch: -44,
-  L: { footX: 0.09, footY: 0.62, footZ: 0.68, footPitch: 88, knee: 4, swing: -54, out: 20, elbow: 2, wrist: 10, fist: 0, shrug: 4 },
-  R: { footX: 0.09, footY: 0.5, footZ: -0.2, footPitch: 22, knee: 6, swing: -48, out: 22, elbow: 2, wrist: 10, fist: 0, shrug: 4 },
+  hipY: 0.04, hipPitch: 30, hipYaw: 46, hipRoll: 18, spinePitch: 26, spineYaw: 14, spineRoll: 20, headPitch: -36, headYaw: -40,
+  L: { footX: 0.12, footY: 0.56, footZ: -0.14, footPitch: 20, knee: 14, swing: -41, out: 14, elbow: 11, wrist: 6, fist: 0, shrug: 4, twist: 11 },
+  R: { footX: 0.78, footY: 0.5, footZ: 0.36, footPitch: 60, footYaw: 40, knee: 20, swing: -52, out: 2, elbow: 6, wrist: 6, fist: 0, shrug: 4, twist: 7 },
 })
+const DASHING = acted(
+  [0.09, pose({ hipPitch: 10, hipYaw: -12, hipRoll: -8, spinePitch: 34, spineYaw: -20, spineRoll: -14, headPitch: -20, headYaw: 10, L: { swing: 6, out: 62, elbow: 50, fist: 60 }, R: { swing: 44, out: 20, elbow: 90, fist: 60 } }, SHINOBI)],
+  [0.28, SHINOBI],
+  [0.64, pose({ hipRoll: 24, spinePitch: 32, L: { swing: -54, out: 22 }, R: { footX: 0.84, footY: 0.62, swing: -66, out: 10 } }, SHINOBI)],
+)
 
 /** One knee high ahead of her, the other leg long behind, one arm to the sky and the chest open. */
 export const STAG = pose({
@@ -119,9 +129,9 @@ export const STUNTS: Readonly<Record<Stage, readonly Style[]>> = {
   air: [
     { name: 'flying kick', pose: FLYING_KICK, act: KICKING },
     { name: 'webster', trick: 'webster', pose: SPLIT },
-    { name: 'shinobi', pose: SHINOBI },
+    { name: 'shinobi', pose: SHINOBI, legs: 0.32, act: DASHING },
     { name: 'aerial', trick: 'side', pose: STRADDLE },
-    { name: 'tornado kick', turn: 'spin', pose: TORNADO },
+    { name: 'tornado kick', turn: 'spin', pose: TORNADO, legs: 0.32, act: SPINNING_KICK },
     { name: 'gainer', trick: 'gainer', pose: GAINER },
     { name: 'stag leap', pose: STAG },
     { name: 'butterfly twist', trick: 'butterfly', pose: BUTTERFLY },
@@ -166,5 +176,5 @@ export const STUNTS: Readonly<Record<Stage, readonly Style[]>> = {
 
 /** What time stops for on foot. None is upside down, because she stays in them for seconds. */
 export const MARVELS: readonly Style[] = [
-  { name: 'Dragon kick', hop: 1.2, pose: FLYING_KICK, act: KICKING }, { name: 'Phoenix', hop: 1.25, pose: PHOENIX }, { name: 'Shadow dash', hop: 1.1, pose: SHINOBI },
+  { name: 'Dragon kick', hop: 1.2, pose: FLYING_KICK, act: KICKING }, { name: 'Phoenix', hop: 1.25, pose: PHOENIX }, { name: 'Shadow dash', hop: 1.1, pose: SHINOBI, legs: 0.32, act: DASHING },
 ]

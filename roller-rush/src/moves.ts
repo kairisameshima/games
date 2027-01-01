@@ -443,13 +443,19 @@ export function acting(base: Pose, shape: Pose, { act, legs = 0 }: Style, t: num
   return out
 }
 
+/** Up on one skate, the other at the knee, arms in a ring over her head. */
+const PIROUETTING = pose({
+  hipY: 0.04, hipPitch: -2, spinePitch: -8, headPitch: -12,
+  L: { footX: 0.05, footY: 0.04, footZ: 0.02, footPitch: 44, knee: 4, swing: 147, out: 2, elbow: 37, fist: 8, shrug: 12, twist: 28 },
+  R: { footX: 0.12, footY: 0.42, footZ: -0.02, footPitch: 30, footYaw: 40, knee: 52, swing: 148, out: 4, elbow: 38, fist: 8, shrug: 12, twist: 34 },
+})
 const TWIRLING: Style = {
-  // Arms over her head, one foot at the knee.
-  name: 'twirl', turn: 'spin', pose: pose({
-    hipY: 0.04, hipPitch: -2, spinePitch: -8, headPitch: -12,
-    L: { footX: 0.05, footY: 0.04, footZ: 0.02, footPitch: 44, knee: 4, swing: 166, out: 18, elbow: 34, fist: 8, shrug: 12 },
-    R: { footX: 0.12, footY: 0.42, footZ: -0.02, footPitch: 30, footYaw: 40, knee: 52, swing: 166, out: 18, elbow: 34, fist: 8, shrug: 12 },
-  }),
+  // She winds her shoulders up against the turn with wide, low arms, and the ring over her head opens as the turn runs out.
+  name: 'twirl', turn: 'spin', legs: 0.3, pose: PIROUETTING, act: acted(
+    [0.1, pose({ hipYaw: -10, spinePitch: 8, spineYaw: -34, headPitch: -6, headYaw: 20, L: { swing: 34, out: 76, elbow: 16, shrug: 0 }, R: { swing: -40, out: 72, elbow: 10, shrug: 0 } }, PIROUETTING)],
+    [0.28, PIROUETTING],
+    [0.64, pose({ spinePitch: -14, both: { out: 26, elbow: 24 }, R: { footX: 0.2, footY: 0.5, knee: 64 } }, PIROUETTING)],
+  ),
 }
 const SUPERSTAR: Style = {
   // Fist to the sky, one knee up.
@@ -475,6 +481,16 @@ const SWAYED = pose({
 /** The same hold, a little wider still, with the free arm swept back. */
 const TWEAKED_FAR = pose({ L: { swing: -16, out: 150, wrist: -26 } }, TWEAKED)
 
+/** Splits from her front left to her back right, each arm against its leg. */
+const STRIDING = pose({
+  hipY: 0.03, hipPitch: 6, spinePitch: 2, headPitch: -10,
+  L: { footX: 0.6, footY: 0.84, footZ: -0.5, footPitch: -10, footYaw: 24, knee: 14, swing: -46, out: 26, elbow: 34, fist: 8, wrist: -12 },
+  R: { footX: 0.52, footY: 0.3, footZ: 0.6, footPitch: 62, footYaw: 24, knee: 14, swing: 62, out: 62, elbow: 10, fist: 8, wrist: -12 },
+})
+/** Closed like scissors first: bent over, arms crossed in front of her. */
+const STRIDING_FROM = pose({ hipPitch: 20, hipYaw: 12, spinePitch: 24, spineYaw: -18, headPitch: -18, L: { swing: 62, out: -14, elbow: 34 }, R: { swing: 34, out: -12, elbow: 50 } }, STRIDING)
+const STRIDING_FAR = pose({ hipYaw: -8, spinePitch: -6, spineYaw: 14, L: { footX: 0.62, footY: 0.92, swing: -62, out: 32 }, R: { footX: 0.58, footY: 0.36, footZ: 0.64, swing: 74, out: 74 } }, STRIDING)
+
 /** On both knees, chest up, arms flung open. */
 const KNEELING = pose({
   hipY: -0.62, hipZ: 0.02, hipPitch: -14, spinePitch: -16, headPitch: -4,
@@ -499,11 +515,7 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
     { name: 'backflip', trick: 'back', pose: TUCK },
     TWIRLING,
     // Splits from her front left to her back right, so that the camera behind her sees both legs.
-    { name: 'daffy', pose: pose({
-      hipY: 0.03, hipPitch: 6, spinePitch: 2, headPitch: -10,
-      L: { footX: 0.44, footY: 0.52, footZ: -0.58, footPitch: -10, footYaw: 24, knee: 14, swing: -30, out: 66, elbow: 10, fist: 8, wrist: -12 },
-      R: { footX: 0.46, footY: 0.48, footZ: 0.52, footPitch: 62, footYaw: 24, knee: 14, swing: 62, out: 62, elbow: 10, fist: 8, wrist: -12 },
-    }) },
+    { name: 'daffy', pose: STRIDING, legs: 0.34, act: acted([0.09, STRIDING_FROM], [0.3, STRIDING], [0.64, STRIDING_FAR]) },
     { name: 'side flip', trick: 'side', pose: STRADDLE },
     // Knees to her chest, both arms around them.
     { name: 'cannonball', turn: 'spin', pose: pose({
@@ -640,7 +652,7 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
       R: { footX: 0.023, footY: 0.267, footZ: -0.593, footPitch: -23, footYaw: 5, knee: 42, hoist: -1, swing: 126, out: 0, elbow: 42, twist: 56, palm: 2, wrist: -31, fist: 40 },
     }) },
     // On both knee pads, leaning back, arms wide.
-    { name: 'knee slide', legs: 0.45, pose: KNEELING, act: acted([0.18, KNEES_OPEN], [0.37, KNEELING], [0.6, KNEELING_FAR], [0.8, KNEES_OPEN]) },
+    { name: 'knee slide', legs: 0.42, pose: KNEELING, act: acted([0.17, KNEES_OPEN], [0.35, KNEELING], [0.6, KNEELING_FAR], [0.8, KNEES_OPEN]) },
     // Laid back until she is almost flat, arms crossed over her chest.
     { name: 'coffin', pose: pose({
       hipY: -0.7, hipZ: 0.2, hipPitch: -66, spinePitch: -12, headPitch: 30,
@@ -1135,12 +1147,19 @@ const LAYBACK_FROM = pose({
 }, BOARD_SLIDE)
 /** Around the hand on the road, the free arm sweeping over her. */
 const LAYBACK_FAR = pose({ hipZ: 0.375, hipYaw: -16, headYaw: 6, headRoll: 16, L: { swing: 56, out: 126, elbow: 12, knee: 18 }, R: { knee: 14 } }, LAYBACK)
-/** A powerslide with the back hand planted behind the board. */
+/** A powerslide with the back hand planted behind the board and the other one stretched out the other way, as low as the rest of her. */
 const COLEMAN = pose({
   hipX: 0, hipY: -0.69, hipZ: 0.17, hipPitch: -12, hipYaw: 14, hipRoll: -35, spinePitch: -7, spineYaw: -11, spineRoll: -33, headPitch: -34, headYaw: -14,
-  L: { swing: 80, out: 88, elbow: 22, wrist: -14, fist: 8, footX: 0.215, footZ: 0, footYaw: 14, knee: 14 },
+  L: { swing: 29, out: 23, elbow: 4, wrist: -14, fist: 8, footX: 0.215, footZ: 0, footYaw: 14, knee: 14, twist: -49 },
   R: { swing: -69, out: 59, elbow: 11, wrist: -69, fist: 0, footX: 0.215, footZ: 0, footYaw: 8, knee: 16, twist: -10, palm: -28 },
 }, BOARD_STANCE)
+/** Reaching over the nose, before she throws herself back onto the hand. */
+const COLEMAN_FROM = pose({
+  hipX: -0.04, hipY: -0.5, hipZ: -0.06, hipPitch: 30, hipYaw: -16, spinePitch: 34, spineYaw: -30, spineRoll: 8, headPitch: -34, headYaw: 10,
+  L: { swing: 66, out: 58, elbow: 12 }, R: { swing: 40, out: 46, elbow: 34, wrist: -20 },
+}, BOARD_SLIDE)
+/** Pushing the board further out ahead of the hand. */
+const COLEMAN_FAR = pose({ hipYaw: 24, hipZ: 0.14, spineYaw: -18, headYaw: 4, L: { swing: 14, out: 40, footZ: -0.02, knee: 20 }, R: { knee: 10 } }, COLEMAN)
 const [FLICKED, WALL_GRAB] = [{ roll: 1, yaw: 0 }, pose({ hipY: INDY.hipY - INDY.footYR, L: { footY: 0 }, R: { footY: 0 } }, INDY)]
 
 // Shapes above a turning board. Both feet stay at least as high as in the first one, or it would hit them.
@@ -1213,7 +1232,7 @@ export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Styl
   ],
   slide: [
     { name: 'layback', pose: LAYBACK, down: 'R', act: acted([0.09, LAYBACK_FROM], [0.28, LAYBACK], [0.62, LAYBACK_FAR]) },
-    { name: 'coleman slide', pose: COLEMAN, down: 'R' },
+    { name: 'coleman slide', pose: COLEMAN, down: 'R', act: acted([0.09, COLEMAN_FROM], [0.28, COLEMAN], [0.62, COLEMAN_FAR]) },
     { name: 'slide 360', turn: 'spin', pose: pose({ hipY: -0.54, hipPitch: 15, hipRoll: -6, spinePitch: 29, L: { swing: 30, out: 104, elbow: 6 }, R: { swing: -20, out: 104, elbow: 6 } }, BOARD_SLIDE) },
     { name: 'coffin', pose: COFFIN, hold: { at: [0, -0.103, 0], pitch: 0, yaw: 0, roll: 0 } },
   ],
