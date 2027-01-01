@@ -198,6 +198,15 @@ test('no thigh spins around its own length on the way into the trick of a tap', 
   }
 })
 
+test('both hands are on the ankles in a toe touch', () => {
+  const body = new Body(skeleton()), { rig } = body
+  body.solve(STYLES.air.find(s => s.name === 'toe touch')!.pose, 0, 0)
+  for (const side of SIDES) {
+    const gap = new Line3(rig.position(`shin${side}`), rig.position(`foot${side}`)).closestPointToPoint(rig.position(`middle${side}`), true, new Vector3()).distanceTo(rig.position(`middle${side}`))
+    assert.ok(gap < 0.075, `the ${side} palm is ${Math.round(gap * 1000)} mm from the middle of the leg`)
+  }
+})
+
 test('the hand holds on to the skates for as long as she shows the method', () => {
   const body = new Body(skeleton()), { rig } = body, { act } = STYLES.air.find(s => s.name === 'method')!
   for (let t = 0.3; t <= 0.6; t += 0.02) {

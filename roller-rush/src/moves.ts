@@ -432,7 +432,7 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
     // Sitting back in the air with her chest up. The straight legs come up to the hands, which hold the ankles.
     { name: 'toe touch', pose: pose({
       hipY: 0.02, hipPitch: 13, spinePitch: 39, headPitch: -40,
-      both: { footX: 0.56, footY: 1.191, footZ: -0.73, footPitch: -76, footYaw: 51, knee: 8, hoist: -1, swing: 115, out: 59, elbow: 22, twist: 18, palm: 42, wrist: -6, fist: 30 },
+      both: { footX: 0.56, footY: 1.191, footZ: -0.73, footPitch: -76, footYaw: 51, knee: 14, hoist: -1, swing: 90, out: 56, elbow: 12, twist: 27, palm: 56, wrist: -8, fist: 30 },
     }) },
     { name: 'backflip', trick: 'back', pose: TUCK },
     TWIRLING,
