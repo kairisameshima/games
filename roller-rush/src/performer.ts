@@ -66,7 +66,7 @@ const MISSED = 0.3
 const HOPPED = 0.82
 /** Where the palm lies on a board that sticks to her feet, with the fingers around the edge, and how far along she has to be before the hand closes on it. */
 const TOE_EDGE = new T.Vector3(0.084, 0, -0.1)
-const GRIPS = 0.5
+const GRIPS = 0.2
 /** Radians per second of the pump along a wall on the board. */
 const PUMP = 4.4
 /** Angle between where she faces and the rail to her side. */
