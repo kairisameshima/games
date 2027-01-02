@@ -1,5 +1,5 @@
 import { clamp } from './course.ts'
-import { through, type Key } from './curve.ts'
+import { evenly, through, type Key } from './curve.ts'
 import type { Stage } from './run.ts'
 import type { Take } from './take.ts'
 import { TAKES } from './takes.ts'
@@ -437,8 +437,8 @@ export const TRICK_NAMES: Readonly<Record<Trick, string>> = {
 
 /** How the whole body turns in a trick: around itself, over the hands with a stop upside down, sideways like a wheel, or half around on a rail to go on backward. */
 export type Turn = 'spin' | 'plant' | 'wheel' | 'switch'
-/** How the board turns below her, in whole turns: `roll` around its length, backward in a heelflip, `yaw` upright, half a turn in a shove-it, and `wrap` around her back foot. `act` is her shape at every share of that. */
-export type BoardSpin = { roll: number; yaw: number; wrap?: number; act: Act }
+/** How the board turns below her, in whole turns: `roll` around its length, backward in a heelflip, `yaw` upright, half a turn in a shove-it, and `wrap` around her back foot. `act` is her shape at every share of that, and `take` the video in which the board flies like that. */
+export type BoardSpin = { roll: number; yaw: number; wrap?: number; act: Act; take?: Take }
 /** A board away from her feet. The point `at` on it is in her `hand`, or on the ground below her without one. The angles are its own, in her space. */
 export type Carried = { hand?: 'L' | 'R'; at: readonly [x: number, y: number, z: number]; pitch: number; yaw: number; roll: number }
 /** How she takes the board along, if it does not lie flat below her: away from her feet, or stuck to both soles wherever they are and however they are turned. By the toe edge her front hand closes around that as well. */
@@ -1553,6 +1553,10 @@ const BENIHANA_FAR = pose({ L: { swing: 126 }, R: { footX: 0.353, footY: 0.754, 
 function flipping(name: string, spin: Omit<BoardSpin, 'act'>, top: Pose, far: Values): Style {
   return { name, pose: top, boardSpin: turning(spin, top, pose(far, top)) }
 }
+/** One that was read from a video, with the flight of the board. */
+function filmed(name: string, pose: Pose, { roll, yaw }: { roll: number; yaw: number }, take: Take): Style {
+  return { name, pose, boardSpin: { roll, yaw, take, act: t => take.shape(t, STAND) } }
+}
 /** The front foot that has flicked comes back in over its truck, and the shoulders open. */
 const KICKFLIP_FAR: Values = {
   hipY: 0.06, hipYaw: -46, spinePitch: 32, spineYaw: 2, headYaw: 28,
@@ -1562,10 +1566,10 @@ const KICKFLIP_FAR: Values = {
 export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Style[]>> = {
   // She rides with her left foot ahead, so the tail that she scoops behind her makes the board turn clockwise, seen from above.
   air: [
-    { name: 'kickflip', pose: BOARD_FLIP_POSE, boardSpin: { roll: 1, yaw: 0, act: t => TAKES.kickflip.shape(t, STAND) } },
-    { name: 'pop shove-it', pose: FROG, boardSpin: { roll: 0, yaw: -0.5, act: t => TAKES.popShoveIt.shape(t, STAND) } },
-    { name: 'heelflip', pose: KICKED, boardSpin: { roll: -1, yaw: 0, act: t => TAKES.heelflip.shape(t, STAND) } },
-    { name: 'varial kickflip', pose: WOUND, boardSpin: { roll: 1, yaw: -0.5, act: t => TAKES.varialKickflip.shape(t, STAND) } },
+    filmed('kickflip', BOARD_FLIP_POSE, { roll: 1, yaw: 0 }, TAKES.kickflip),
+    filmed('pop shove-it', FROG, { roll: 0, yaw: -0.5 }, TAKES.popShoveIt),
+    filmed('heelflip', KICKED, { roll: -1, yaw: 0 }, TAKES.heelflip),
+    filmed('varial kickflip', WOUND, { roll: 1, yaw: -0.5 }, TAKES.varialKickflip),
     // The shoulders that were wound up against the board unwind: the back arm swings behind her and the front one ahead, while the foot that scooped comes up behind.
     flipping('frontside shove-it', { roll: 0, yaw: 0.5 }, WOUND, {
       hipY: 0.07, hipYaw: -70, spineYaw: -4, headYaw: 44, L: { footY: 0.52, footZ: -0.2, knee: 52, swing: 38, out: 72, elbow: 14 }, R: { swing: -16, out: 96, elbow: 12, footX: -0.018, footY: 0.561, footZ: 0.31, footPitch: 17, footYaw: 94, footRoll: 0, knee: -31 },
@@ -1575,7 +1579,7 @@ export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Styl
       hipY: 0.07, hipPitch: 24, hipRoll: 4, spinePitch: 30, L: { footY: 0.52, footZ: -0.21, swing: 38, out: 76 }, R: { swing: -16, out: 110, footX: -0.02, footY: 0.603, footZ: 0.217, footPitch: 32, footYaw: 81, footRoll: 9, knee: -28 },
     }),
     { name: 'japan air', pose: JAPAN, hold: 'toe edge', act: acted([0.08, JAPAN_FROM], [0.26, JAPAN], [0.64, JAPAN_FAR]) },
-    { name: '360 flip', pose: HIGH, boardSpin: { roll: 1, yaw: -1, act: t => TAKES.flip360.shape(t, STAND) } },
+    filmed('360 flip', HIGH, { roll: 1, yaw: -1 }, TAKES.flip360),
     // The front heel goes on kicking out over the nose, and she leans away from it.
     flipping('inward heelflip', { roll: -1, yaw: -0.5 }, SCISSORED, {
       hipX: -0.09, hipPitch: -4, hipYaw: -72, spinePitch: 10, headPitch: 16, L: { footX: -0.06, footY: 0.6, footZ: -0.38, footPitch: -16, swing: 34, out: 104 }, R: { swing: -14, out: 116, elbow: 20, footX: -0.034, footY: 0.55, footZ: 0.236, footPitch: 17, footYaw: 91, footRoll: 4, knee: -29 },
@@ -1649,8 +1653,13 @@ const WHIPS: Partial<Record<Trick, { from: number; to: number; windUp: number }>
   gainer: { from: 0.1, to: 0.96, windUp: 0.02 },
 }
 
+/** Spins in which she holds on to her board and keeps her shape, and the share in which they get going. */
+const HELD_SPINS: readonly Trick[] = ['spin', 'cork', 'spire']
+const GETS_GOING = 0.2
+
 /** How much of its turn a trick has done, `t` of the way (0..1) through it. */
 export function trickTurn(trick: Trick, t: number): number {
+  if (HELD_SPINS.includes(trick)) return evenly(t, GETS_GOING)
   const whip = WHIPS[trick]
   if (!whip) return 0.5 - 0.5 * Math.cos(Math.PI * clamp(t * 1.03) ** 0.92)
   const { from, to, windUp } = whip, wound = clamp(t / (from * 1.6)), turned = clamp((t - from) / (to - from))

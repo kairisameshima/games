@@ -77,7 +77,7 @@ const TOE_ROOM = 0.035
 const TOES_DOWN = 28 * DEG
 
 /** Moves a board that lies below her feet to where it is at the share `t` of a flip. At the end it lies there again, both of its ends being alike. `spread` is how far each foot is from its middle right now. */
-export function flipOver({ roll, yaw, wrap }: Omit<BoardSpin, 'act'>, t: number, position: T.Vector3, quaternion: T.Quaternion, spread = FOOT_SPREAD): void {
+export function flipOver({ roll, yaw, wrap, take }: Omit<BoardSpin, 'act'>, t: number, position: T.Vector3, quaternion: T.Quaternion, spread = FOOT_SPREAD): void {
   if (wrap) {
     const { smoothstep, lerp } = T.MathUtils
     // Her front foot steps aside, so only the back one still says where the board is. The nose comes up once the other has left it.
@@ -89,9 +89,16 @@ export function flipOver({ roll, yaw, wrap }: Omit<BoardSpin, 'act'>, t: number,
     position.sub(basisY.set(0, WRAPPED.y + TOE_ROOM * alone, lerp(spread, FOOT_SPREAD, alone)).applyQuaternion(quaternion))
     return
   }
-  position.addScaledVector(basisY.copy(UP).applyQuaternion(quaternion), -FLIP_GAP * Math.sin(Math.PI * t) ** 0.6 - FLIP_ROOM * T.MathUtils.smoothstep(t, 0.5, 0.78) * (1 - T.MathUtils.smoothstep(t, 0.78, 1)))
-  const angle = 2 * Math.PI * T.MathUtils.smoothstep(t, 0, 1)
+  // Off her feet it flies on its own, whatever her legs do meanwhile.
+  if (take) take.carry(t, position, quaternion)
+  else position.addScaledVector(basisY.copy(UP).applyQuaternion(quaternion), -FLIP_GAP * Math.sin(Math.PI * t) ** 0.6 - FLIP_ROOM * T.MathUtils.smoothstep(t, 0.5, 0.78) * (1 - T.MathUtils.smoothstep(t, 0.78, 1)))
+  const angle = 2 * Math.PI * (take ? take.turned(t) : T.MathUtils.smoothstep(t, 0, 1))
   quaternion.multiply(turned.setFromAxisAngle(UP, yaw * angle)).multiply(turned.setFromAxisAngle(ALONG, roll * angle))
+}
+
+/** How far her feet are off the board at the share `t` of a flip, from 0 to 1. */
+export function offFeet({ take }: Pick<BoardSpin, 'take'>, t: number): number {
+  return take ? take.loose(t) : T.MathUtils.smoothstep(Math.min(t, 1 - t), 0, 0.2)
 }
 
 /** Turns a board that lies below her feet upside down, `over` of the way (0..1). She stands on its belly then, and `lift` is how far her feet are above it meanwhile. */

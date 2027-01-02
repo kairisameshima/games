@@ -7,7 +7,7 @@ import { APEX, BOARD_APEX, BOARD_APEX_FAR, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, 
 import { SIDES } from '../src/rig.ts'
 import { ROUTINES } from '../src/routines.ts'
 import { Run, STEP } from '../src/run.ts'
-import { carry, DECK_HEIGHT, DECK_LENGTH, DECK_WIDTH, flipOver, flipTime, THICKNESS } from '../src/skateboard.ts'
+import { carry, DECK_HEIGHT, DECK_LENGTH, DECK_WIDTH, flipOver, flipTime, offFeet, THICKNESS } from '../src/skateboard.ts'
 import { Strands } from '../src/strands.ts'
 import { ankle, skeleton } from './skeleton.ts'
 
@@ -71,7 +71,8 @@ test('each flip of the board clears her soles and ends where it began, turned as
       rolled += 2 * Math.asin(step.z)
       turned += 2 * Math.asin(new Vector3(0, 0, 1).applyQuaternion(last).cross(new Vector3(0, 0, 1).applyQuaternion(quaternion)).y / 2)
       last = quaternion.clone()
-      for (const x of [-1, 1]) for (const z of [-1, 1]) {
+      // One that flies on its own is measured against her moving legs below.
+      if (!boardSpin.take) for (const x of [-1, 1]) for (const z of [-1, 1]) {
         const { y } = new Vector3(x * DECK_WIDTH / 2, 0, z * 0.25).applyQuaternion(quaternion).add(position)
         assert.ok(y < 0.02, `${name}: an edge is ${(y * 1000).toFixed(0)} mm above her soles at ${t.toFixed(2)}`)
       }
@@ -79,16 +80,35 @@ test('each flip of the board clears her soles and ends where it began, turned as
     const up = new Vector3(0, 1, 0).applyQuaternion(last), along = new Vector3(0, 0, 1).applyQuaternion(last)
     assert.ok(up.y > 0.999 && Math.abs(along.z) > 0.999, `${name}: she lands on a board that is not flat below her`)
     if (yaw === 0) assert.ok(Math.abs(rolled / (2 * Math.PI) - roll) < 0.02, `${name} rolls ${(rolled / 2 / Math.PI).toFixed(2)} times`)
-    assert.ok(Math.abs(turned / (2 * Math.PI) - yaw) < 0.02, `${name} turns ${(turned / 2 / Math.PI).toFixed(2)} times`)
+    // With its nose up a board seems to turn a little less.
+    assert.ok(Math.abs(turned / (2 * Math.PI) - yaw) < (boardSpin.take ? 0.08 : 0.02), `${name} turns ${(turned / 2 / Math.PI).toFixed(2)} times`)
   }
 })
 
 test('her feet are out of the way of a turning board', () => {
   for (const { name, boardSpin } of BOARD_STYLES.air) if (boardSpin && !boardSpin.wrap) for (const t of [0.5, 0.6, 0.7, 0.8]) {
     const position = new Vector3(), quaternion = new Quaternion()
-    body.solve(boardSpin.act(t), 0, 0, { position, quaternion }, 0, smooth(0, 0.2, Math.min(t, 1 - t)))
+    body.solve(boardSpin.act(t), 0, 0, { position, quaternion }, 0, offFeet(boardSpin, t))
     flipOver(boardSpin, t, position, quaternion, body.spread)
     assert.ok(insideLegs(position, quaternion) < 2, `${name} at ${t}`)
+  }
+})
+
+test('a board that she kicked off flies on without a shake', () => {
+  for (const { name, boardSpin } of BOARD_STYLES.air) {
+    const { take } = boardSpin ?? {}
+    if (!boardSpin || !take) continue
+    const way: Vector3[] = []
+    for (let t = 0.24; t < 0.8; t += 0.02) {
+      const position = new Vector3(), quaternion = new Quaternion()
+      body.solve(boardSpin.act(t), 0, 0, { position, quaternion }, 0, offFeet(boardSpin, t))
+      flipOver(boardSpin, t, position, quaternion, body.spread)
+      way.push(position)
+    }
+    for (let i = 2; i < way.length; i++) {
+      const bend = way[i].clone().add(way[i - 2]).addScaledVector(way[i - 1], -2).length() * 1000
+      assert.ok(bend < 2.5, `${name}: the board swerves by ${bend.toFixed(1)} mm`)
+    }
   }
 })
 
@@ -177,7 +197,7 @@ test('no trick takes the board through her legs', () => {
       body.solve(take.shape(t, STAND), 0, 0, deck, 0, take.loose(t), 1)
       take.carry(t, position, quaternion)
     } else if (boardSpin) {
-      body.solve(boardSpin.act(t), 0, 0, deck, 0, smooth(0, 0.2, Math.min(t, 1 - t)))
+      body.solve(boardSpin.act(t), 0, 0, deck, 0, offFeet(boardSpin, t))
       flipOver(boardSpin, t, position, quaternion, body.spread)
     } else if (hold && typeof hold !== 'string') {
       const held = smooth(0.02, 0.24, t) * (1 - smooth(0.6, 0.9, t))

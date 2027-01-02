@@ -19,7 +19,7 @@ import type { Skater } from './skater.ts'
 import type { Clothing } from './underlayer.ts'
 import type { Ride } from './ride.ts'
 import { Runner } from './runner.ts'
-import { carry, flipOver, flipTime, Flyaway, REAR_WHEELS, steer, upend, type RideModel } from './skateboard.ts'
+import { carry, flipOver, flipTime, Flyaway, offFeet, REAR_WHEELS, steer, upend, type RideModel } from './skateboard.ts'
 import { Strands } from './strands.ts'
 import { MARVELS, STUNTS } from './stunts.ts'
 import type { Take } from './take.ts'
@@ -42,6 +42,8 @@ const TWIRL_TIME = 0.72
 const FULL_TURN = Math.PI * 2
 /** Angle by which she lies down in the air to fly. */
 const FLAT = 80 * Math.PI / 180
+/** How far the axis of a cork leans from upright, in radians. Halfway round she is tipped over by twice as much. */
+const CORK_LEAN = 0.52
 /** Seconds from touching down to skating on. */
 const LANDING_TIME = 0.46
 /** Seconds that a board needs for two rolls or a whole turn upright. Any faster is a blur. */
@@ -712,7 +714,7 @@ export class Performer {
         if (this.flipped === 1 && this.style.boardSpin && !Number.isInteger(this.style.boardSpin.yaw)) this.reversed = !this.reversed
       }
       edge = typeof this.hold === 'string' ? smooth(0, 0.2, this.held) : 0
-      free = Math.max(this.held - edge, smooth(0, 0.2, Math.min(this.flipped, 1 - this.flipped)), filmed?.take.loose(filmed.share) ?? 0)
+      free = Math.max(this.held - edge, this.flipped < 1 ? offFeet(this.style.boardSpin ?? {}, this.flipped) : 0, filmed?.take.loose(filmed.share) ?? 0)
     }
     const bounce = Math.min(0, this.bounce) * give + 0.4 * Math.max(0, this.bounce)
     this.courseYaw = heading(s)
@@ -1141,8 +1143,8 @@ export class Performer {
       const lies = smooth(0, 0.25, t) * (1 - smooth(0.72, 0.98, t))
       return new T.Quaternion().setFromAxisAngle(Y, side * ACROSS * lies).multiply(new T.Quaternion().setFromAxisAngle(X, -FLAT * lies)).multiply(twist)
     }
-    const tilt = Math.sin(Math.PI * clamp(t)) * 1.05
-    return new T.Quaternion().setFromAxisAngle(Z, side * tilt).multiply(new T.Quaternion().setFromAxisAngle(Y, side * turned * 2)).multiply(new T.Quaternion().setFromAxisAngle(X, -0.35 * Math.sin(Math.PI * t)))
+    // Twice round an axis that leans and stays where it is, as of anything that turns freely.
+    return new T.Quaternion().setFromAxisAngle(new T.Vector3(-side * Math.sin(CORK_LEAN), Math.cos(CORK_LEAN), 0), side * turned * 2)
   }
 
   /** Turn of the whole body in a row of tricks. */
