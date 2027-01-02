@@ -25,7 +25,9 @@ function eased(x: number): number {
 
 /** Shares of a take by which she is all in it, and from which on she goes back to what she was doing. */
 const TAKEN = 0.12
-const LEAVES = 0.86
+export const LEAVES = 0.86
+/** How much of her own way up is left where she counts as upside down, or nearly so. */
+const TIPPED = 0.2
 /** Share of a take in which the board goes over from her feet to her hand, or back. It lies the same in both at that moment, so this only hides what is left of a gap. */
 const HANDED = 0.005
 /** Share of a flip in which the board leaves her feet. */
@@ -39,6 +41,8 @@ const TURN = new Quaternion()
 /** Plays a move that was read from a video. */
 export class Take {
   readonly seconds: number
+  /** Whether it takes her over her head, or at least flat through the air. */
+  readonly upends: boolean
   private readonly shaped: readonly (readonly [Channel, Curve])[]
   private readonly spun: readonly Curve[]
   private readonly moved: readonly Curve[]
@@ -48,6 +52,7 @@ export class Take {
 
   constructor({ seconds, at, pose, turn, moved, board, off, caught }: Reading) {
     this.seconds = seconds
+    this.upends = turn?.some(([x, , z]) => 1 - 2 * (x * x + z * z) < TIPPED) ?? false
     const curve = (values: readonly number[]): Curve => through(at.map((share, i) => [share, values[i]] as const))
     this.shaped = (Object.entries(pose) as [Channel, readonly number[]][]).map(([channel, values]) => [channel, curve(values)] as const)
     this.spun = turn ? [0, 1, 2, 3].map(i => curve(turn.map(q => q[i]))) : []
@@ -57,9 +62,9 @@ export class Take {
     this.caught = caught ?? null
   }
 
-  /** How much of it shows, from 0 to 1, or she would jump into it and out of it. */
-  shown(share: number): number {
-    return eased(share / TAKEN) * (1 - eased((share - LEAVES) / (1 - LEAVES)))
+  /** How much of it shows, from 0 to 1, or she would jump into it and out of it. From `leaves` on she goes back. */
+  shown(share: number, leaves = LEAVES): number {
+    return eased(share / TAKEN) * (1 - eased((share - leaves) / (1 - leaves)))
   }
 
   /** Her shape at a share of it. `base` has what the take does not say. */

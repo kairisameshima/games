@@ -71,7 +71,7 @@ export class SlowMotion {
   }
 }
 
-/** Whether a trick gets the long one: at the top of a jump, on a wall, and anywhere on curved track. */
-function deserves({ loop, struck, vy }: Run): boolean {
-  return loop !== null || struck === 'wall' || struck === 'air' && Math.abs(vy) < LEVEL
+/** Whether a trick gets the long one: at the moment of a jump that is meant for one, on a wall, and anywhere on curved track. */
+function deserves({ loop, struck, vy, trickTime }: Run): boolean {
+  return loop !== null || struck === 'wall' || struck === 'air' && (trickTime === 'early' || Math.abs(vy) < LEVEL)
 }

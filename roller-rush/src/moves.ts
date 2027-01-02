@@ -1302,9 +1302,9 @@ export const BOARD_GRABS: readonly Grab[] = [
 export function grabbing(t: number): number {
   return smooth(0, 0.18, t) * (1 - smooth(0.78, 1, t))
 }
-/** Her shape in one of them, `t` from 0 to 1. */
-export function boardGrabShape({ pose: grab, far, take }: Grab, t: number): Pose {
-  if (take) return mix(t < 0.5 ? BOARD_TUCK : BOARD_EXTEND, take.shape(t, STAND), take.shown(t))
+/** Her shape in one of them, `t` from 0 to 1. One from a video goes back to her own shape from `leaves` on. */
+export function boardGrabShape({ pose: grab, far, take }: Grab, t: number, leaves?: number): Pose {
+  if (take) return mix(t < 0.5 ? BOARD_TUCK : BOARD_EXTEND, take.shape(t, STAND), take.shown(t, leaves))
   return mix(mix(BOARD_TUCK, movedOn(grab, far, t), smooth(0, 0.18, t)), BOARD_EXTEND, smooth(0.78, 1, t))
 }
 
@@ -1670,10 +1670,10 @@ export function trickTurn(trick: Trick, t: number): number {
 /** Those that were taken from a video. Each also turns her the way that it was done there. */
 export const TRICK_TAKES: Partial<Record<Trick, Take>> = { front: TAKES.front, back: TAKES.back, side: TAKES.side, twist: TAKES.twist, misty: TAKES.misty, cork: TAKES.cork, flat: TAKES.flat, butterfly: TAKES.butterfly, spire: TAKES.spire, pike: TAKES.pike, spin: TAKES.spin, superman: TAKES.superman, gainer: TAKES.gainer, layout: TAKES.layout, webster: TAKES.webster }
 
-/** Shape of the body `t` of the way (0..1) through a trick. */
-export function trickShape(trick: Trick, t: number): Pose {
+/** Shape of the body `t` of the way (0..1) through a trick. One from a video goes back to her own shape from `leaves` on. */
+export function trickShape(trick: Trick, t: number, leaves?: number): Pose {
   const take = TRICK_TAKES[trick]
-  if (take) return mix(REACH, take.shape(t, STAND), take.shown(t))
+  if (take) return mix(REACH, take.shape(t, STAND), take.shown(t, leaves))
   const held = smooth(0.02, 0.2, t) * (1 - smooth(0.72, 0.96, t))
   if (trick === 'spin') return mix(REACH, GRAB, held)
   if (trick === 'back') {

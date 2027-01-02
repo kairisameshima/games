@@ -15,7 +15,7 @@ import { element } from './page.ts'
 import { Report } from './report.ts'
 import { VENUES, VENUE_NAMES, type Venue } from './route.ts'
 import { clamp } from './course.ts'
-import { comboStage, POINTS, Run, STEP, type Crash, type Cue } from './run.ts'
+import { comboStage, POINTS, Run, TRICK_TIMES, type TrickTime, STEP, type Crash, type Cue } from './run.ts'
 import { Scores } from './scores.ts'
 import { Selector } from './selector.ts'
 import { SlowMotion, type Strength, STRENGTHS } from './slow-motion.ts'
@@ -106,10 +106,12 @@ const shelf = element('#shelf')
 const ANGLE_NAMES: Record<Angle, string> = { wide: 'Far', close: 'Near', low: 'Low' }
 const STRENGTH_NAMES: Record<Strength, string> = { off: 'Off', original: 'Original', strong: 'Strong', extreme: 'Extreme' }
 const TIMING_NAMES: Record<Timing, string> = { original: 'Original', hoop: 'Hoop' }
+const TRICK_TIME_NAMES: Record<TrickTime, string> = { top: 'Classic', early: 'Early' }
 const clothingRow = element('#clothing')
 const lens = new Selector(element('#lens'), ANGLE_NAMES, chooseCamera)
 const slowness = new Selector(element('#slowness'), STRENGTH_NAMES, chooseStrength)
 const timing = new Selector(element('#timing'), TIMING_NAMES, chooseTiming)
+const trickTime = new Selector(element('#trick-time'), TRICK_TIME_NAMES, chooseTrickTime)
 const cut = new Selector(clothingRow, CLOTHING, chooseClothing)
 const wrap = element('#wrap')
 const tunes = element('#tunes')
@@ -385,6 +387,20 @@ function chooseTiming(choice: Timing): void {
   sounds.swish()
 }
 
+/** Counts from the next jump on, also in a run that is paused. */
+function chooseTrickTime(choice: TrickTime): void {
+  run.trickTime = choice
+  save('trick-time', choice)
+  trickTime.show(choice)
+  sounds.unlock()
+  sounds.swish()
+}
+
+/** When air tricks are due, as the player likes it. */
+function wantedTrickTime(): TrickTime {
+  return TRICK_TIMES.find(name => name === recall('trick-time')) ?? 'early'
+}
+
 function resize(): void {
   view.resize()
   frameTitle()
@@ -580,6 +596,7 @@ function enter(next: Mode): void {
 /** Sets up a new run, behind the title or right away. */
 function begin(title: boolean, chill = false): void {
   run = new Run(Math.floor(Math.random() * 4294967296), venue, chill)
+  run.trickTime = wantedTrickTime()
   run.course.placeAt = leg => view.placeAt(leg)
   document.body.classList.toggle('chill', chill)
   view.reset(title)
@@ -1189,6 +1206,7 @@ wrap.addEventListener('click', () => {
 })
 view.timing = TIMINGS.find(name => name === recall('timing')) ?? view.timing
 timing.show(view.timing)
+trickTime.show(wantedTrickTime())
 begin(true)
 await view.compile(run)
 venues.mark(venue, 'ready')

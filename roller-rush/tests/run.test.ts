@@ -394,6 +394,39 @@ test('a tap right after a push changes nothing, because it was meant for what ca
   assert.deepEqual([run.events.at(-1), run.streak], ['perfect', 1])
 })
 
+test('an early trick is due soon after the push and has the rest of the jump', () => {
+  const run = flat()
+  run.trickTime = 'early'
+  run.jump()
+  run.step()
+  const { left } = run.opening!
+  assert.ok(left > 0.2 && left < 0.3, `due after ${left.toFixed(2)} s`)
+  while (run.opening!.left > 0) run.step()
+  assert.ok(run.airLeft > 0.55, `only ${run.airLeft.toFixed(2)} s are left`)
+  run.tap()
+  assert.equal(run.events.at(-1), 'perfect')
+})
+
+test('with early tricks the flip of a double jump lasts until just before she lands', () => {
+  const idle = (['top', 'early'] as const).map(trickTime => {
+    const run = flat()
+    run.trickTime = trickTime
+    run.jump()
+    while (run.airborne < 0.4) run.step()
+    run.jump()
+    run.step()
+    assert.ok(run.spin > 0.9)
+    let flipped = run.elapsed
+    while (!run.grounded) {
+      if (run.spin > 0) flipped = run.elapsed
+      run.step()
+    }
+    return run.elapsed - flipped
+  })
+  assert.ok(idle[0] > 0.3, `a classic flip is over ${idle[0].toFixed(2)} s before`)
+  assert.ok(idle[1] > 0 && idle[1] < 0.1, `an early one ${idle[1].toFixed(2)} s before`)
+})
+
 test('a trick in the air is due at the top, whatever took her up', () => {
   const seen = new Set<string>()
   for (let seed = 0; seed < 40; seed++) {

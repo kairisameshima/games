@@ -63,6 +63,15 @@ const FIRST_BEAT = 0.6
 const MEANT = 0.36
 /** Seconds after a push in which a tap was still meant for what came before it, and changes nothing. */
 const AFTER_PUSH = 0.14
+/** When the extra trick of a jump is due: at its top, or early, which leaves the rest of the jump for it. */
+export const TRICK_TIMES = ['top', 'early'] as const
+export type TrickTime = typeof TRICK_TIMES[number]
+/** Seconds after a push at which an early trick is due. */
+const EARLY = 0.25
+/** Seconds of the flip in a double jump. With early tricks it lasts until so long before she lands, and never less than this share of its time. */
+const FLIP_TIME = 0.51
+const FLIP_ENDS = 0.05
+const FLIP_HASTE = 0.8
 /** The shortest slide. It lasts until a late tap for its trick has passed. */
 const SLIDE_TIME = 0.75
 /** What a well-timed trick adds to the combo. */
@@ -201,6 +210,8 @@ export class Run {
   private gilded = false
   /** When the trick of this jump is due, which is at its top. There is one for every push that lasts long enough. */
   private airDue = -Infinity
+  /** Counts from the next push on. */
+  trickTime: TrickTime = 'top'
   /** When she pushed off last. */
   private pushed = -Infinity
   /** Where the last tap was made that had something to time. */
@@ -256,6 +267,26 @@ export class Run {
     // On a hill the height depends on the place, and a few rounds bring the two together.
     for (let i = 0; i < 4; i++) x = this.landingX(groundAt(deck, clamp(x, deck.start, deck.end)))
     return x
+  }
+
+  /** Seconds until she touches whatever is below, one at the most. */
+  get airLeft(): number {
+    let best = 1
+    for (const deck of this.course.decks) {
+      const x = this.landing(deck)
+      if (x >= deck.start - 40 && x <= deck.end) best = Math.min(best, (x - this.x) / Math.max(this.speed, 1))
+    }
+    for (const rail of this.course.rails) {
+      const x = this.landingX(rail.y)
+      if (x >= rail.start && x <= rail.end && Math.abs(rail.lane - this.targetLane) < 0.3) best = Math.min(best, (x - this.x) / Math.max(this.speed, 1))
+    }
+    return best
+  }
+
+  /** Seconds until the flip of a double jump is over. */
+  get flipLeft(): number {
+    const plain = FLIP_TIME * this.spin
+    return this.trickTime === 'top' || this.flight ? plain : Math.max(plain * FLIP_HASTE, this.airLeft - FLIP_ENDS)
   }
 
   /** Something happened that is worth something. */
@@ -432,7 +463,7 @@ export class Run {
     this.slideTime -= seconds
     this.grace -= seconds
     this.reachTime -= seconds
-    if (this.spin > 0) this.spin = Math.max(0, this.spin - seconds / 0.51)
+    if (this.spin > 0) this.spin = Math.max(0, this.spin * (1 - seconds / this.flipLeft))
     if (!this.flight && !this.loop) this.board()
     this.sliding = !this.riding && !this.flight && !this.loop && (this.slideHeld || this.slideTime > 0 || this.x < this.gateEnd)
     this.crouch = clamp(this.crouch + (this.sliding ? 17 : -8) * seconds)
@@ -597,7 +628,7 @@ export class Run {
     this.slammed = false
     const rise = force / GRAVITY
     this.pushed = this.elapsed
-    this.airDue = rise < MEANT ? -Infinity : this.elapsed + rise
+    this.airDue = rise < MEANT ? -Infinity : this.elapsed + (this.trickTime === 'early' ? EARLY : rise)
     this.jumps++
     this.grace = 0
     this.jumpBuffer = 0
