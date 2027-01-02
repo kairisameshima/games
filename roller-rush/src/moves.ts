@@ -1251,7 +1251,7 @@ export const BOARD_GRABS: readonly Grab[] = [
   { trick: 'front', name: 'Nosegrab front flip!', pose: NOSEGRAB, far: NOSEGRAB_FAR, hold: 'feet' },
   { trick: 'cork', name: 'Stalefish cork 720!', pose: STALEFISH, far: STALEFISH_FAR, hold: 'feet' },
   { trick: 'pike', name: 'Truck driver flip!', pose: TRUCK_DRIVER, far: TRUCK_DRIVER_FAR, hold: 'feet' },
-  { trick: 'twist', name: 'Mute full twist!', pose: MUTE, far: MUTE_FAR, hold: 'feet' },
+  { trick: 'twist', name: 'McTwist!', pose: MUTE, far: MUTE_FAR, hold: 'feet', take: TAKES.mctwist },
   { trick: 'spire', name: 'Rocket 720!', pose: ROCKET, far: ROCKET_FAR, hold: 'feet' },
   { trick: 'layout', name: 'Tailgrab backflip!', pose: TAILGRAB, far: TAILGRAB_FAR, hold: 'feet' },
   { trick: 'flat', name: 'Japan flat spin!', pose: JAPAN, far: JAPAN_FAR, hold: 'toe edge' },
