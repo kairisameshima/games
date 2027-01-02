@@ -1,5 +1,5 @@
 import { SLIDES } from './feet.ts'
-import { acted, BUTTERFLY, GAINER, GRAB, LAYOUT, mirror, mix, pose, SPIRE, SPLIT, SPREAD, STRADDLE, TUCK, type Style } from './moves.ts'
+import { acted, BUTTERFLY, GAINER, GRAB, LAYOUT, mix, pose, SPIRE, SPLIT, SPREAD, STRADDLE, TUCK, type Style } from './moves.ts'
 import type { Stage } from './run.ts'
 import { TAKES } from './takes.ts'
 
@@ -19,17 +19,12 @@ export const TORNADO = pose({
   R: { swing: -29, out: 6, twist: -12, elbow: 26, fist: 60, footX: 0.836, footY: 0.787, footZ: -0.201, footPitch: -17, footYaw: 18, footRoll: -26, knee: -13, kneel: 0.198 },
 })
 
-/** A dash through the air, side on: chest low over the front knee, the other leg long behind her and both arms streaming out above it like blades. The long leg is the one that does not lead, on the other side than in the flying kick. */
-export const SHINOBI = mirror(pose({
-  hipY: 0.04, hipPitch: 30, hipYaw: 46, hipRoll: 18, spinePitch: 26, spineYaw: 14, spineRoll: 20, headPitch: -36, headYaw: -40,
-  L: { footX: 0.09, footY: 0.526, footZ: -0.104, footPitch: 40, footYaw: 20, footRoll: 20, knee: 4, swing: -41, out: 14, twist: 11, elbow: 11, wrist: 6, fist: 0, shrug: 4 },
-  R: { footX: 0.758, footY: 0.571, footZ: 0.31, footPitch: 41, footYaw: 66, footRoll: -69, knee: 9, swing: -52, out: 2, twist: 7, elbow: 6, wrist: 6, fist: 0, shrug: 4 },
-}))
-const DASHING = acted(
-  [0.09, pose({ hipPitch: 10, hipYaw: 12, hipRoll: 8, spinePitch: 34, spineYaw: 20, spineRoll: 14, headPitch: -20, headYaw: -10, L: { footX: 0.771, footY: 0.566, footZ: 0.28, footPitch: 17, footYaw: 62, footRoll: -22, knee: 5, swing: 44, out: 20, elbow: 90, fist: 60 }, R: { swing: 6, out: 62, elbow: 50, fist: 60 } }, SHINOBI)],
-  [0.28, SHINOBI],
-  [0.64, pose({ hipRoll: -24, spinePitch: 32, L: { footX: 0.863, footY: 0.714, footZ: 0.307, footPitch: 25, footYaw: 57, footRoll: -59, knee: 0, swing: -66, out: 10 }, R: { swing: -54, out: 22 } }, SHINOBI)],
-)
+/** A split leap as ballet dancers do it: one leg long ahead, the other long behind her, her back upright and both arms round over her head. */
+export const SHINOBI = pose({
+  hipX: 0.008, hipY: -0.151, hipPitch: 4, hipYaw: 13, hipRoll: -14, spinePitch: -10, spineYaw: -12, spineRoll: 19, headPitch: 5, headRoll: 3,
+  L: { swing: 170, out: 17, twist: 63, elbow: 45, shrug: 3, footX: 0.501, footY: 0.526, footZ: 0.718, footPitch: 7, footYaw: 80, footRoll: -13, knee: -5, kneel: 0.515 },
+  R: { swing: -6, out: 149, twist: -91, elbow: 67, shrug: 3, footX: 0.46, footY: 0.198, footZ: -0.637, footPitch: -8, footYaw: 31, footRoll: 21, knee: 25 },
+})
 
 /** The front thigh level with the knee folded under it, the other leg long behind her, her chest up and both arms in a V. */
 export const STAG = pose({
@@ -125,7 +120,7 @@ export const STUNTS: Readonly<Record<Stage, readonly Style[]>> = {
   air: [
     { name: 'flying kick', pose: FLYING_KICK, take: TAKES.flyingkick },
     { name: 'webster', trick: 'webster', pose: SPLIT },
-    { name: 'shinobi', pose: SHINOBI, legs: 0.32, act: DASHING },
+    { name: 'shinobi', pose: SHINOBI, take: TAKES.splitleap },
     { name: 'aerial', pose: STRADDLE, take: TAKES.aerial },
     { name: 'tornado kick', pose: TORNADO, take: TAKES.tornado },
     { name: 'gainer', trick: 'gainer', pose: GAINER },
@@ -172,5 +167,5 @@ export const STUNTS: Readonly<Record<Stage, readonly Style[]>> = {
 
 /** What time stops for on foot. None is upside down, because she stays in them for seconds. */
 export const MARVELS: readonly Style[] = [
-  { name: 'Dragon kick', hop: 1.2, pose: FLYING_KICK, take: TAKES.flyingkick }, { name: 'Phoenix', hop: 1.25, pose: PHOENIX }, { name: 'Shadow dash', hop: 1.1, pose: SHINOBI, legs: 0.32, act: DASHING },
+  { name: 'Dragon kick', hop: 1.2, pose: FLYING_KICK, take: TAKES.flyingkick }, { name: 'Phoenix', hop: 1.25, pose: PHOENIX }, { name: 'Shadow dash', hop: 1.1, pose: SHINOBI, take: TAKES.splitleap },
 ]
