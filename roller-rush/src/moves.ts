@@ -307,9 +307,9 @@ export const GRIND = pose({
 // The rail runs 1.2 rad to her left, so a skate that is `d` metres along it is 0.932 `d` to the left and 0.362 `d` ahead.
 /** The back skate lies across the rail, the front one points along it, and she sits deep between them. */
 const SOUL = pose({
-  hipX: -0.064, hipY: -0.272, hipZ: 0.154, hipPitch: -11, hipYaw: -104, hipRoll: -12, spinePitch: 19, spineYaw: -3, headPitch: 24, headYaw: -8, headRoll: 9,
-  L: { swing: -9, out: 3, twist: 35, elbow: 100, wrist: -3, palm: 11, fist: 8, shrug: 1, footX: -0.144, footY: -0.001, footZ: 0.009, footPitch: 15, footYaw: -95, footRoll: -1, knee: 43, kneel: 0.045 },
-  R: { swing: 7, out: -4, twist: 25, elbow: 92, palm: 5, fist: 8, shrug: 9, footX: -0.034, footY: 0.08, footZ: 0.053, footPitch: 19, footYaw: 95, footRoll: 11, knee: 22 },
+  hipX: 0, hipY: -0.36, hipZ: 0.04, hipPitch: 20, hipYaw: 26, spinePitch: 16, spineYaw: 16, headYaw: 26, headPitch: -14,
+  L: { footX: 0.296, footZ: -0.156, footYaw: 66, knee: 4, swing: 34, out: 76, elbow: 16, fist: 8, wrist: -14 },
+  R: { footX: 0.17, footZ: 0.066, footYaw: 16, knee: 30, swing: -34, out: 84, elbow: 14, fist: 8, wrist: -14, shrug: 4 },
 })
 /** All her weight on one bent leg, sat deep into it, the other skate held low and just clear of the rail. */
 const MAKIO = pose({
@@ -639,9 +639,9 @@ const BIELLMANN_FAR = pose({ spinePitch: -45, headPitch: -28, L: { footY: 1.79 }
 
 /** Sitting on one heel, the other leg and both arms straight ahead. */
 const SHOOTING_DUCK = pose({
-  hipX: 0.033, hipY: -0.523, hipZ: -0.069, hipPitch: -6, hipYaw: 90, hipRoll: 4, spinePitch: 50, spineYaw: 12, spineRoll: -3, headPitch: -26, headYaw: 29, headRoll: 9,
-  L: { swing: 82, out: 29, twist: 18, elbow: 9, wrist: -20, fist: 10, shrug: 12, footX: 0.105, footY: 0.004, footZ: -0.083, footPitch: 10, footYaw: 85, footRoll: 3, knee: -43 },
-  R: { swing: 59, out: 1, twist: 34, elbow: 14, wrist: 46, palm: -1, fist: 44, footX: -0.695, footY: 0.099, footZ: -0.291, footPitch: -47, footYaw: -73, footRoll: 14, knee: 49, kneel: 0.002 },
+  hipX: -0.008, hipY: -0.55, hipZ: 0.173, hipPitch: 9, hipRoll: -2, spinePitch: 29, spineRoll: -1, headPitch: -34, headYaw: 20,
+  L: { footX: 0.07, footY: 0.194, footZ: -0.708, footPitch: -28, footYaw: 5, knee: 9, hoist: -1, swing: 82, out: 29, elbow: 0, shrug: 2, fist: 6 },
+  R: { footX: 0, footZ: 0, footYaw: 4, knee: 18, swing: 79, out: 38, elbow: 0, shrug: 2, fist: 6 },
 })
 /** Up tall with both arms swung back. */
 const SHOOTING_DUCK_FROM = pose({ hipY: -0.12, hipZ: 0.04, spinePitch: 14, headPitch: -14, both: { swing: -56, out: 30 } }, SHOOTING_DUCK)
