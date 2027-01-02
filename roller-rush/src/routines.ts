@@ -1,16 +1,20 @@
 import type { Figure, Passage, Routine, Turns } from './chain.ts'
 import type { Shape } from './course.ts'
 import {
-  BERT, BIG_SPIN, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, BUTTERFLY, DUCK, FLYING, FROG, GRAB, INDY, INDY_LOW, INVERT, LAYBACK, MANUAL, MELON, MELON_LOW, METHOD, mix, NOSE_MANUAL, NOSEBONE, PENCIL, PIKE, pose, ROCKET, SPIRE, SPLIT, SPREAD, STALEFISH, STALEFISH_LOW,
-  STRADDLE, STYLES, TAILGRAB, TUCK, ULTIMATES, type Pose, type Style,
+  BERT, BIG_SPIN, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, DUCK, FLYING, FROG, GRAB, INDY, INDY_LOW, INVERT, LAYBACK, MANUAL, MELON, MELON_LOW, METHOD, mix, NOSE_MANUAL, NOSEBONE, PENCIL, PIKE, pose, ROCKET, SPIRE, SPLIT, SPREAD, STALEFISH, STALEFISH_LOW,
+  STAND, STRADDLE, STYLES, TAILGRAB, TUCK, ULTIMATES, type Pose, type Style,
 } from './moves.ts'
 import type { Ride } from './ride.ts'
 import type { Stage } from './run.ts'
 import { FLYING_KICK, HANDS_DOWN, MARVELS, PHOENIX, PUNCHING, SHINOBI, STAG, STEPPING, TORNADO, WALKING_OVER, WHEELING } from './stunts.ts'
+import { TAKES } from './takes.ts'
 
-/** A pose of one of the single tricks, as a figure. */
+/** Share of a trick taken from a video at which it is at its widest. */
+const WIDEST = 0.45
+/** One of the single tricks as a figure: what a person does in the middle of it, or the pose she holds. */
 function from(stage: Stage, name: string, lies?: Partial<Turns>): Figure {
-  return { name, pose: STYLES[stage].find(style => style.name === name)!.pose, lies }
+  const { pose, take } = STYLES[stage].find(style => style.name === name)!
+  return { name, pose: take?.shape(WIDEST, STAND) ?? pose, lies }
 }
 function figure(name: string, pose: Pose, lies?: Partial<Turns>): Figure {
   return { name, pose, lies }
@@ -26,13 +30,19 @@ const SPIN: Passage = { name: 'spin', through: SPIRE, least: { spin: 1 }, more: 
 const WHEEL: Passage = { name: 'side flip', through: STRADDLE, least: { roll: 1 }, more: 'roll' }
 const BARREL: Passage = { name: 'barrel roll', through: PENCIL, least: { twist: 1 }, more: 'twist' }
 
+/** A swan dive as a diver does it: chest down, both arms wide like wings, legs apart. */
+const SWAN = pose({
+  hipX: -0.017, hipY: -0.107, hipZ: -0.009, spinePitch: 15, spineYaw: -2, spineRoll: 1, headPitch: -2, headYaw: -6, headRoll: 5,
+  L: { swing: -91, out: 46, twist: -2, wrist: 2, palm: 1, footX: 0.572, footY: 0.091, footZ: 0.421, footPitch: 31, footYaw: 41, footRoll: 7, knee: -22, kneel: 0.303 },
+  R: { swing: -95, out: 56, twist: -1, wrist: -1, palm: -3, footX: 0.821, footY: 0.305, footZ: 0.105, footPitch: 1, footYaw: 44, footRoll: 6, knee: -18, kneel: 0.486 },
+})
 /** Lying in the air, as shares of a turn backward: on her back, upside down, and face down with her head ahead. */
 const [ON_BACK, INVERTED, DIVING] = [{ flip: 0.22 }, { flip: 0.5 }, { flip: 0.78 }]
 
 const FLIGHTS: readonly Routine[] = [
   { links: [{ figure: from('air', 'eagle'), by: SPIN }, { figure: from('air', 'iron cross', INVERTED), by: BACK }, { figure: figure('superman', FLYING, DIVING), by: BACK_TWIST }], out: BARREL },
   { links: [{ figure: from('air', 'daffy'), by: SPIN }, { figure: from('air', 'superstar'), by: FRONT_PIKE }, { figure: from('air', 'toe touch'), by: CORK }], out: SPIN },
-  { links: [{ figure: from('air', 'method'), by: SPIN }, { figure: figure('swan dive', BUTTERFLY, DIVING), by: FRONT }, { figure: figure('star', SPREAD, ON_BACK), by: BACK_TWIST }], out: BACK },
+  { links: [{ figure: from('air', 'method'), by: SPIN }, { figure: figure('swan dive', SWAN, DIVING), by: FRONT }, { figure: figure('star', SPREAD, ON_BACK), by: BACK_TWIST }], out: BACK },
   { links: [{ figure: from('air', 'scorpion'), by: SPIN }, { figure: from('air', 'russian split'), by: WHEEL }, { figure: figure('split leap', SPLIT), by: BACK }], out: SPIN },
 ]
 
@@ -59,9 +69,9 @@ const AXEL_SPIN = pose({
 const AXEL: Passage = { name: 'axel', through: AXEL_SPIN, least: { spin: 1 }, more: 'spin', hop: 0.8 }
 const HOP_CORK: Passage = { ...CORK, hop: 1.1 }
 const HOP_BACK: Passage = { name: 'backflip', through: TUCK, least: { flip: 0.9 }, hop: 1.1 }
-const HOP_FRONT: Passage = { name: 'webster', through: SPLIT, least: { flip: -0.9 }, hop: 1 }
+const HOP_FRONT: Passage = { name: 'webster', through: TAKES.webster.shape(0.5, STAND), least: { flip: -0.9 }, hop: 1 }
 const HOP_WHEEL: Passage = { ...WHEEL, hop: 1.05 }
-const WALKOVER: Passage = { name: 'walkover', through: SPLIT, least: { flip: -0.4 } }
+const WALKOVER: Passage = { name: 'walkover', through: TAKES.walkover.shape(0.5, STAND), least: { flip: -0.4 } }
 
 /** Both skates in one line with their heels together, so she glides sideways with her chest open. */
 const SPREAD_EAGLE = figure('spread eagle', pose({
@@ -185,7 +195,7 @@ const FOOT_FLIGHTS: readonly Routine[] = [
   { links: [{ figure: figure('shinobi', SHINOBI), by: SPIN }, { figure: figure('star', SPREAD, ON_BACK), by: BACK }, { figure: figure('flying punch', PUNCHING), by: BACK_TWIST }], out: BACK },
   { links: [{ figure: figure('tornado kick', TORNADO), by: SPIN }, { figure: from('air', 'daffy', INVERTED), by: BACK }, { figure: figure('phoenix', PHOENIX), by: BACK_TWIST }], out: CORK },
   { links: [{ figure: figure('stag leap', STAG), by: SPIN }, { figure: figure('flying kick', FLYING_KICK), by: FRONT_PIKE }, { figure: from('air', 'russian split'), by: CORK }], out: WHEEL },
-  { links: [{ figure: figure('flying kick', FLYING_KICK), by: SPIN }, { figure: figure('swan dive', BUTTERFLY, DIVING), by: FRONT }, { figure: figure('phoenix', PHOENIX), by: BACK }], out: SPIN },
+  { links: [{ figure: figure('flying kick', FLYING_KICK), by: SPIN }, { figure: figure('swan dive', SWAN, DIVING), by: FRONT }, { figure: figure('phoenix', PHOENIX), by: BACK }], out: SPIN },
 ]
 
 const FOOT_GOLDEN: readonly Routine[] = [

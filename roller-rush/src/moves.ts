@@ -381,12 +381,8 @@ export const PENCIL = pose({
   R: { footX: 0.05, footY: 0.05, footZ: 0.02, footPitch: 52, ...FOLDED_ARMS.R },
 })
 
-/** Flying: arms ahead, legs long behind. */
-export const FLYING = pose({
-  hipY: 0.02, hipPitch: -6, spinePitch: -16, headPitch: -34,
-  L: { footX: 0.07, footY: 0.06, footZ: 0.1, footPitch: 62, swing: 168, out: 8, elbow: 8, fist: 90, shrug: 12 },
-  R: { footX: 0.09, footY: 0.2, footZ: 0.16, footPitch: 60, knee: 6, swing: 150, out: 22, elbow: 20, fist: 90, shrug: 10 },
-})
+/** Stretched out long in the air with both arms wide, after a stuntman. */
+export const FLYING = TAKES.superman.shape(0.3, STAND)
 
 /** Folded flat over straight legs, a hand on each shin. */
 export const PIKE = pose({
@@ -400,12 +396,8 @@ export const LAYOUT = pose({
   both: { footX: 0.05, footY: 0.05, footZ: 0.18, footPitch: 62, knee: 2, swing: -8, out: 96, elbow: 4, fist: 6, wrist: -8, shrug: 4 },
 })
 
-/** The leg that kicked over reaches far behind her, the one she jumped from trails in front, arms swept back. */
-export const SPLIT = pose({
-  hipY: 0.03, hipPitch: 14, spinePitch: 16, headPitch: 6,
-  L: { footX: 0.12, footY: 0.42, footZ: -0.5, footPitch: 24, footYaw: 6, knee: 8, swing: -44, out: 58, elbow: 14, fist: 10, wrist: -10 },
-  R: { footX: 0.12, footY: 0.62, footZ: 0.66, footPitch: 84, footYaw: 6, knee: 4, swing: -44, out: 58, elbow: 14, fist: 10, wrist: -10 },
-})
+/** A split leap at its widest, after a dancer: one leg long ahead, the other long behind her, both arms round over her head. */
+export const SPLIT = TAKES.splitleap.shape(0.42, STAND)
 
 /** Lying on her back in the air with everything spread out. */
 export const SPREAD = pose({
