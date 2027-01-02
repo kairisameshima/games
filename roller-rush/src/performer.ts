@@ -1092,6 +1092,8 @@ export class Performer {
       if (filmed) {
         filmed.take.away(filmed.share, way).multiplyScalar(filmed.shown)
         way.x *= filmed.side
+        // In a slide on foot she already lies on the floor with whatever part of her comes first.
+        if (running) way.y *= 1 - this.runner.floored
       }
       way.y += hop * 4 * t * (1 - t)
       this.root.position.add(way.applyQuaternion(spin).multiplyScalar(this.flair))
