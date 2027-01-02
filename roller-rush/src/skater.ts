@@ -12,7 +12,7 @@ import type { Dye, Outfit } from './outfits.ts'
 import type { Room } from './moves.ts'
 import { Rig, SIDES } from './rig.ts'
 import { SeatFit, seatCuts } from './seat-fit.ts'
-import { oneSeat } from './seat.ts'
+import { oneSeat, softenHem } from './seat.ts'
 import type * as SkateShop from './skate-shop.ts'
 import type { Ride } from './ride.ts'
 import type { RideModel } from './skateboard.ts'
@@ -196,7 +196,10 @@ export class Skater {
         gloved = index!.array.some(i => attributes.skinIndex.getX(i) === middle)
       }
       if (fit && !skirted && (kind === 'cloth' || kind === 'gear' || kind === 'shell')) fitWaist(node.geometry)
-      if (fit && !skirted && kind === 'cloth') drawInBelts(node)
+      if (fit && !skirted && kind === 'cloth') {
+        drawInBelts(node)
+        softenHem(node, fit.underlayer.seatShorts)
+      }
       if (fit && kind === 'cloth' && outfit.garters) easeGarters(node)
       // The diver's straps and the clear rain covers leave with the skates.
       const covers = kind === 'cloth' && base === 'wetwild'

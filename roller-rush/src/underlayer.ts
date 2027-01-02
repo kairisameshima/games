@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { weather } from './atmosphere.ts'
 import { addLightSurface, castLightly, detailReady, type Counts, type Detail } from './detail.ts'
+import { handheld } from './device.ts'
 import { loadModel } from './library.ts'
 import { joinBelly } from './seam.ts'
 import { layShorts, loadShortsOnSeat, oneSeat, type ShortsOnSeat } from './seat.ts'
@@ -42,7 +43,7 @@ function sharedSkin(outfit: Outfit): Promise<T.Data3DTexture> {
 }
 
 async function load(): Promise<Patterns> {
-  const [{ scene }, laid] = await Promise.all([loadModel('spats'), loadShortsOnSeat(), detailReady])
+  const [{ scene }, laid] = await Promise.all([loadModel('spats'), loadShortsOnSeat(handheld), detailReady])
   function pattern(name: string): Pattern {
     const { geometry, skeleton } = scene.getObjectByName(name) as T.SkinnedMesh
     geometry.computeBoundingBox()

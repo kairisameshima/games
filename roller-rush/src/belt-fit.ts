@@ -9,7 +9,7 @@ const WAYS = 24, ROW = 0.02, ROWS = Math.ceil((HIGH - LOW) / ROW) + 1
 const ROOM = 0.006, MOST = 0.030
 
 /** The pieces of a mesh that are not joined to each other, as the number of one of its points for each point. Points in the same place count as one. */
-function piecesOf({ attributes: { position }, index }: T.BufferGeometry): Int32Array {
+export function piecesOf({ attributes: { position }, index }: T.BufferGeometry): Int32Array {
   const first = new Map<string, number>(), above = new Int32Array(position.count)
   for (let i = 0; i < above.length; i++) {
     const place = `${position.getX(i)},${position.getY(i)},${position.getZ(i)}`
