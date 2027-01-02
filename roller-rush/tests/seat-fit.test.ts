@@ -7,7 +7,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { GRINDS } from '../src/clips.ts'
 import { Body } from '../src/motion.ts'
 import { BOARD_GRABS, BOARD_GRINDS, mirror, STYLES, type Pose } from '../src/moves.ts'
-import type { BaseId } from '../src/outfits.ts'
+import { ORIGINALS, type BaseId } from '../src/outfits.ts'
 import { Rig, SIDES, sideSign } from '../src/rig.ts'
 import { seatCuts, SeatFit } from '../src/seat-fit.ts'
 
@@ -56,6 +56,23 @@ function distorted(mesh: T.SkinnedMesh): number {
   }
   return pinched / total
 }
+
+/** The joints and meshes that a model file lists, without unpacking its points. */
+function namesIn(file: URL): Set<string> {
+  const bytes = readFileSync(file), length = bytes.readUInt32LE(12)
+  const { nodes } = JSON.parse(bytes.toString('utf8', 20, 20 + length)) as { nodes: { name?: string }[] }
+  return new Set(nodes.flatMap(({ name }) => name ?? []))
+}
+
+// Without a fit her thighs come through the clothes in a deep bend. With both, the cloth would be bent twice.
+test('the hips of every outfit are fitted in exactly one way, by the panel in its model or by a cut in seatCuts', () => {
+  const wrong: string[] = []
+  for (const { id } of ORIGINALS) for (const tier of ['', '_lite']) {
+    const panel = namesIn(new URL(`../outfits/${id}/skater_${id}${tier}.glb`, import.meta.url)).has('briefL'), cut = seatCuts[id] !== undefined
+    if (panel === cut) wrong.push(`${id}${tier} ${panel ? 'has both' : 'has neither: add it to seatCuts in src/seat-fit.ts'}`)
+  }
+  assert.deepEqual(wrong, [])
+})
 
 test('the seat neither collapses into a deep board grab nor stretches across a split', async () => {
   const split = STYLES.air.find(s => s.name === 'russian split')!.pose
