@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { recede, tellDepth } from './recede.ts'
+import { SEAM } from './seam.ts'
 import type { Rig } from './rig.ts'
 
 // art/skater/holds.py: two hip-relative thigh matrices, six handles per side,
@@ -200,7 +201,9 @@ const cage = /* glsl */`
       shift.y -= 0.009 * highKnee * smoothstep(0.950, 1.072, p.y);
       // Only a deep bend needs room as far down as the thigh. In a stride that would dent it.
       squeeze *= mix(smoothstep(0.0, 0.38, pivot), smoothstep(0.22, 0.65, pivot), striding(alignment, p)) * (1.0 + 0.24 * highKnee);
-      float bone = aside * exp(-squareFit((p.y - 1.018) / 0.062)) * smoothstep(-0.060, 0.010, p.z);
+      // Straight ahead it does the same.
+      float ahead = 1.0 * smoothstep(0.20, 0.60, dot(hip[2], hinge)) * smoothstep(0.085, 0.135, abs(p.x));
+      float bone = max(aside, ahead) * exp(-squareFit((p.y - 1.018) / 0.062)) * smoothstep(-0.060, 0.010, p.z);
       return vec3(bend.x * squeeze + sign(p.x) * HIP_BONE * bone, arc.x + 0.35 * HIP_BONE * bone, arc.y + bend.y * squeeze);
     }
   #endif
@@ -306,7 +309,7 @@ const inlay = /* glsl */`
     float rear = smoothstep(0.4, 0.6, normal.z) * (1.0 - smoothstep(0.064, 0.098, abs(position.x)));
     float lap = mix(0.0028, mix(0.00075, -0.002, rear), smoothstep(0.853, 0.874, position.y));
     // Move the waist tuck above the binding while standing.
-    float waist = smoothstep(1.067, 1.101, position.y) - smoothstep(1.084, 1.123, position.y);
+    float waist = (smoothstep(1.067, 1.101, position.y) - smoothstep(1.084, 1.123, position.y)) * (1.0 - smoothstep(${SEAM.from.toFixed(4)}, ${SEAM.to.toFixed(4)}, position.y));
     transformed += normal * (lip + 0.011 * upright * waist + lap * (1.0 - smoothstep(0.874, 0.920, position.y)));
   }
   vec3 insetRest = transformed;

@@ -2,6 +2,7 @@ import * as T from 'three'
 import { weather } from './atmosphere.ts'
 import { addLightSurface, castLightly, detailReady, type Counts, type Detail } from './detail.ts'
 import { loadModel } from './library.ts'
+import { joinBelly } from './seam.ts'
 import { roundSeat } from './skirt-fit.ts'
 import type { Outfit } from './outfits.ts'
 
@@ -213,6 +214,7 @@ export class Underlayer {
       const { material, select } = inset(skin)
       const mesh = bind(source.inset, cloth, 'inset', material)
       roundSeat(mesh.geometry, 'fitted')
+      joinBelly(mesh, cloth.parent!.getObjectByName('limbs') as T.SkinnedMesh)
       mesh.geometry.setAttribute('stocking', new T.BufferAttribute(this.stockings!, 1, true))
       return { mesh, select }
     }
