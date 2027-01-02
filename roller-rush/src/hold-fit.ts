@@ -100,6 +100,8 @@ const cage = /* glsl */`
   uniform vec3 uShape[10];
   uniform vec2 uThigh;
   #ifdef HOLD_INSET
+    #define HIP_EASE 1.0
+    #define HIP_BONE 0.022
     uniform bool uBriefs;
     uniform float uSnug;
     varying float vSeatShade;
@@ -188,7 +190,9 @@ const cage = /* glsl */`
 
       // Ease the inside of the bend about the thigh pivot. A hard cutoff
       // in the pressure folds triangles as one knee passes the waist.
-      vec2 bend = vec2(0.66 * dot(hip[0], hinge), dot(hip[2], hinge));
+      // A thigh that is raised to the side brings the hip bone and the muscle over it out there, where the blend of the two would leave a dent.
+      float aside = smoothstep(0.10, 0.50, -sign(p.x) * dot(hip[0], hinge)) * smoothstep(0.055, 0.115, abs(p.x));
+      vec2 bend = vec2(0.66 * (1.0 - HIP_EASE * aside) * dot(hip[0], hinge), dot(hip[2], hinge));
       vec2 radius = p.xz - vec2(0.080 * (2.0 * side - 1.0), -0.012);
       float pressure = -dot(radius, bend);
       float squeeze = 0.25 * (pressure + sqrt(squareFit(pressure) + squareFit(0.040)));
@@ -196,7 +200,8 @@ const cage = /* glsl */`
       shift.y -= 0.009 * highKnee * smoothstep(0.950, 1.072, p.y);
       // Only a deep bend needs room as far down as the thigh. In a stride that would dent it.
       squeeze *= mix(smoothstep(0.0, 0.38, pivot), smoothstep(0.22, 0.65, pivot), striding(alignment, p)) * (1.0 + 0.24 * highKnee);
-      return vec3(bend.x * squeeze, arc.x, arc.y + bend.y * squeeze);
+      float bone = aside * exp(-squareFit((p.y - 1.018) / 0.062)) * smoothstep(-0.060, 0.010, p.z);
+      return vec3(bend.x * squeeze + sign(p.x) * HIP_BONE * bone, arc.x + 0.35 * HIP_BONE * bone, arc.y + bend.y * squeeze);
     }
   #endif
 

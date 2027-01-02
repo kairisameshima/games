@@ -50,8 +50,8 @@ const DASHING = acted(
 /** The front thigh level with the knee folded under it, the other leg long behind her, her chest up and both arms in a V. */
 export const STAG = pose({
   hipY: 0.05, hipPitch: 34, hipYaw: 30, hipRoll: 2, spinePitch: -38, spineYaw: -14, spineRoll: -3, headPitch: 2, headYaw: -14,
-  L: { footX: 0.05, footY: 0.56, footZ: 0.10, footPitch: 96, knee: 12, swing: 6, out: 98, twist: 4, elbow: 8, wrist: -14, fist: 4 },
-  R: { footX: 0.06, footY: 0.68, footZ: 1.05, footPitch: 146, footYaw: 8, knee: 14, swing: 150, out: 20, twist: -4, elbow: 6, wrist: -14, fist: 4 },
+  L: { footX: 0.05, footY: 0.56, footZ: 0.10, footPitch: 82, knee: 12, swing: 6, out: 98, twist: 4, elbow: 8, wrist: -14, fist: 4 },
+  R: { footX: 0.06, footY: 0.68, footZ: 1.05, footPitch: 142, footYaw: 4, knee: 14, swing: 150, out: 20, twist: -4, elbow: 6, wrist: -14, fist: 4 },
 })
 
 /** Arms up like wings and the back arched, one foot drawn up. */
