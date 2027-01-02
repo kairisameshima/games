@@ -1,6 +1,5 @@
-import { aside, mix, pose, smooth, STAND, type Pose } from './moves.ts'
+import { aside, mix, pose, smooth, type Pose } from './moves.ts'
 import { sprint } from './sprint.ts'
-import { TAKES } from './takes.ts'
 
 // Poses in sneakers. The right foot is the one that pushed off and lands first, and the mirrored ones do the same with the left.
 // To add a way to leap, to slide or to get along a rail, add it to its list. She goes through each of them in turn.
@@ -31,9 +30,6 @@ function opening(from: Pose, more: Parameters<typeof pose>[0]): (time: number) =
   return time => mix(from, open, smooth(0.05, 0.5, time))
 }
 
-/** Seconds from one foot to the other over a hurdle. */
-const HURDLED = 0.56
-
 /** Ways to be in the air, one per leap, by the seconds since it began. */
 export const LEAPS: readonly ((time: number) => Pose)[] = [
   // A long stride through the air, one leg far ahead and the other far behind, turned a little aside so that both are seen.
@@ -53,8 +49,12 @@ export const LEAPS: readonly ((time: number) => Pose)[] = [
     L: { footX: 0.12, footY: 0.56, footZ: 0.0, footPitch: 18, knee: 14, swing: 62, out: 34, elbow: 34, fist: 8, wrist: -16 },
     R: { footX: 0.12, footY: 0.5, footZ: -0.14, footPitch: 10, knee: 14, swing: 50, out: 44, elbow: 30, fist: 8, wrist: -16 },
   }), { spinePitch: 26, both: { footY: 0.6 }, L: { swing: 74 }, R: { swing: 64 } }),
-  // Over a hurdle: her chest dives after the straight leg, and the other knee comes around the side.
-  time => TAKES.hurdle.shape(Math.min(1, time / HURDLED), STAND),
+  // Over a hurdle: one leg straight ahead, the other folded out to the side.
+  opening(pose({
+    hipY: 0.03, hipPitch: 26, hipYaw: 6, spinePitch: 18, spineYaw: -16, headPitch: -28,
+    L: { footX: 0.4, footY: 0.52, footZ: 0.3, footPitch: 60, footYaw: 66, knee: 66, swing: 92, out: 12, elbow: 20, fist: 8 },
+    R: { footX: 0.09, footY: 0.6, footZ: -0.68, footPitch: -12, knee: 0, swing: -46, out: 38, elbow: 46, fist: 12 },
+  }), { spineYaw: -24, L: { swing: 104 }, R: { footY: 0.68, swing: -58, out: 48 } }),
 ]
 
 /** Ready to meet the ground with the right foot. */
