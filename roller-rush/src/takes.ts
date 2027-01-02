@@ -1,6 +1,6 @@
 import { Take } from './take.ts'
 
-// Written by art/moves/maketakes.ts from videos of real people. Change a job there and run it again instead of editing this.
+// Each take is a real person in a video, read still by still and fitted to her body. The link and the seconds stand above it. These numbers come out of that, so read the video again instead of changing them by hand.
 export const TAKES = {
   // Aerial: https://www.youtube.com/watch?v=Oele22EWjc4 7.45 to 8.98 s
   aerial: new Take({
