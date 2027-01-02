@@ -704,14 +704,12 @@ const SCORPION = aside(pose({
 const SCORPION_FROM = pose({ hipPitch: 30, spinePitch: 30, headPitch: -16, L: { swing: 40, out: 30, elbow: 40 }, R: { swing: 30, out: 20, elbow: 40, twist: 0 } }, SCORPION)
 const SCORPION_FAR = pose({ spinePitch: -43, headPitch: -40, L: { footY: 1.54 } }, SCORPION)
 
-/** Folded forward between wide straight legs, a hand on each skate. */
+/** Both legs straight out to the sides at the height of her hips, and her arms wide. */
 const RUSSIAN = pose({
-  hipY: 0.04, hipPitch: 34, spinePitch: 62, headPitch: -50,
-  both: { footX: 0.633, footY: 0.826, footZ: -0.67, footPitch: -39, footYaw: 44, knee: 40, hoist: -1, swing: 153, out: 63, elbow: 0, twist: 15, fist: 14 },
+  hipY: -0.123, hipZ: 0.151, hipPitch: 17, hipYaw: 7, hipRoll: -5, spinePitch: 27, spineYaw: 1, spineRoll: -4, headPitch: -38, headYaw: -4, headRoll: -6,
+  L: { swing: 84, out: 74, twist: 18, elbow: 18, wrist: 14, palm: 1, shrug: 3, footX: 0.937, footY: 0.762, footZ: -0.25, footPitch: -53, footYaw: 13, footRoll: 15, knee: 12 },
+  R: { swing: 31, out: 65, twist: -9, elbow: 16, wrist: 8, palm: -6, shrug: 3, footX: 0.912, footY: 0.446, footZ: -0.259, footPitch: -40, footYaw: 31, footRoll: 23, knee: 5 },
 })
-/** Arched back with both arms up. */
-const RUSSIAN_FROM = pose({ hipPitch: -10, spinePitch: -14, headPitch: -6, both: { swing: 160, out: 30, elbow: 10 } }, RUSSIAN)
-const RUSSIAN_FAR = pose({ headPitch: -60, hipPitch: 30, both: { footY: 0.86 } }, RUSSIAN)
 
 function onRail(shape: Pose): Pose {
   return pose({ R: { footX: 0.02, footY: 0, footZ: 0, footPitch: 0 } }, shape)
@@ -748,7 +746,7 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
     { name: 'misty flip', trick: 'misty', pose: mix(TUCK, GRAB, 0.35) },
     { name: 'scorpion', legs: 0.42, pose: SCORPION, act: acted([0.1, SCORPION_FROM], [0.31, SCORPION], [0.64, SCORPION_FAR]) },
     { name: 'gainer', trick: 'gainer', pose: GAINER },
-    { name: 'russian split', legs: 0.42, pose: RUSSIAN, act: acted([0.09, RUSSIAN_FROM], [0.3, RUSSIAN], [0.64, RUSSIAN_FAR]) },
+    { name: 'russian split', pose: RUSSIAN, take: TAKES.russian },
     { name: 'butterfly twist', trick: 'butterfly', pose: BUTTERFLY },
   ],
   rail: [
@@ -1593,7 +1591,7 @@ export const ULTIMATES: readonly Style[] = [
 ]
 /** Those that need neither a turn nor a hop, for jumps that end too soon for one. */
 export function quick(styles: readonly Style[]): readonly Style[] {
-  return styles.filter(({ trick }) => !trick).map(({ name, pose, act, legs }) => ({ name, pose, act, legs }))
+  return styles.filter(({ trick }) => !trick).map(({ name, pose, act, take, legs }) => ({ name, pose, act, take, legs }))
 }
 
 /** When she turns in the flips that start with a wind-up: as shares of the trick, and how far she first leans the other way, as a share of the turn. */

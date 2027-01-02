@@ -9,7 +9,7 @@ import { HEIGHT, LANE_WIDTH, PUSH } from '../src/course.ts'
 import { BALL } from '../src/feet.ts'
 import { gripAt, holdAt, measure, type Grip } from '../src/grip.ts'
 import { Body } from '../src/motion.ts'
-import { BOARD_GRINDS, PENCIL } from '../src/moves.ts'
+import { BOARD_GRINDS, PENCIL, STAND } from '../src/moves.ts'
 import { SIDES } from '../src/rig.ts'
 import { VENUES } from '../src/route.ts'
 import { ROUTINES } from '../src/routines.ts'
@@ -243,8 +243,8 @@ test('in a kick and over a thing the foot goes on in line with the leg, no furth
 
 test('the fists stay clear of the kicking leg', () => {
   const body = new Body(skeleton(), true), leg = new T.Line3()
-  for (const { name, act } of STUNTS.air.filter(({ name }) => name.endsWith('kick'))) for (let t = 0; t <= 1; t += 0.03) {
-    body.solve(act!(t), 0, 0)
+  for (const { name, act, take } of STUNTS.air.filter(({ name }) => name.endsWith('kick'))) for (let t = 0; t <= 1; t += 0.03) {
+    body.solve(take ? take.shape(t, STAND) : act!(t), 0, 0)
     for (const hand of ['handL', 'handR', 'middleL', 'middleR']) {
       const at = body.rig.position(hand), gap = Math.min(...[['thighR', 'shinR'], ['shinR', 'footR']].map(([from, to]) => leg.set(body.rig.position(from), body.rig.position(to)).closestPointToPoint(at, true, new T.Vector3()).distanceTo(at)))
       assert.ok(gap > 0.09, `${name} at ${t.toFixed(2)}: ${hand} is ${Math.round(gap * 1000)} mm from the middle of the leg`)
