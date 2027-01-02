@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { HIPS_Z, hipGirth, SEAT_BOTTOM, SEAT_DEPTH, SEAT_TOP, seatFullness } from './hips.ts'
-import { SIDES, type Rig } from './rig.ts'
+import { SIDES, sideSign, type Rig } from './rig.ts'
 
 const SKIRT_BOTTOM = 0.815, SKIRT_TOP = 1.157, SKIRT_WIDTH = 5
 
@@ -272,6 +272,9 @@ export class LegSupport {
   }
 }
 
+/** Where her seat stops cloth that an arm presses on: the middle of its left half, seen from her hips, and how far from there the cloth stays. */
+export const SEAT = { x: 0.07, y: -0.03, z: 0.024, room: 0.108 }
+
 // A ruffle can reach well past its last bone. Fit the actual skinned surface
 // without driving the entire panel down or pushing a fold through a bent leg.
 const contact = /* glsl */`
@@ -287,6 +290,7 @@ const contact = /* glsl */`
   uniform vec4 uSleeveSpan[6];  // axis and inverse squared length
   uniform vec3 uInside[6];
   uniform vec3 uLegJoint[6];
+  uniform vec3 uSeat[2];
   uniform vec4 uShinFold[2];
   uniform vec3 uShinAcross[2];
 
@@ -395,6 +399,9 @@ const contact = /* glsl */`
       vec3 start = p;
       // An arm presses cloth onto her thigh. Any deeper, and the nearest way out again would be anywhere.
       float free = min(length(legOffset(p, uLegJoint[0], uLegJoint[1]).xyz), length(legOffset(p, uLegJoint[3], uLegJoint[4]).xyz)) - 0.098;
+      free = min(free, min(distance(p, uSeat[0]), distance(p, uSeat[1])) - ${SEAT.room.toFixed(3)});
+      // Below the belt it lies on her hips already.
+      free = min(free, mix(1.0, 0.004, smoothstep(0.93, 0.99, position.y)));
       for (int i = 0; i < 6; ++i) {
         vec4 span = uSleeveSpan[i];
         vec3 delta = p - uSleeveStart[i].xyz;
@@ -470,6 +477,7 @@ export class SkirtFit {
   private readonly starts = new Float32Array(6 * 4)
   private readonly spans = new Float32Array(6 * 4)
   private readonly joints = new Float32Array(6 * 3)
+  private readonly seat = SIDES.map(() => new T.Vector3())
   private readonly waist = new T.Vector3()
   private readonly room = new T.Vector2()
   private readonly front = new T.Vector3()
@@ -519,6 +527,7 @@ export class SkirtFit {
       shader.uniforms.uSleeveSpan = { value: this.spans }
       shader.uniforms.uInside = { value: this.parts.map(part => part.inside) }
       shader.uniforms.uLegJoint = { value: this.joints }
+      shader.uniforms.uSeat = { value: this.seat }
       shader.uniforms.uShinFold = { value: this.legs.map(leg => leg.support.shin) }
       shader.uniforms.uShinAcross = { value: this.legs.map(leg => leg.support.across) }
       shader.vertexShader = contact + shader.vertexShader.replace('#include <project_vertex>', `
@@ -547,6 +556,7 @@ export class SkirtFit {
     this.side.set(1, 0, 0).applyQuaternion(turn)
     for (let i = 0; i < this.legs.length; i++) {
       const leg = this.legs[i]
+      this.seat[i].set(SEAT.x * sideSign(SIDES[i]), SEAT.y, SEAT.z).applyQuaternion(turn).add(this.waist)
       const hip = rig.position(leg.hip), knee = rig.position(leg.knee), ankle = rig.position(leg.ankle)
       hip.toArray(this.joints, 9 * i)
       knee.toArray(this.joints, 9 * i + 3)

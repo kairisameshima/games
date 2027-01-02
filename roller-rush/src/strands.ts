@@ -2,7 +2,7 @@ import * as T from 'three'
 import { halfHipTurn, SIDES, sideSign, type Rig } from './rig.ts'
 import { HIPS_Z, hipGirth } from './hips.ts'
 import { DECK_LENGTH, DECK_WIDTH } from './skateboard.ts'
-import { legRoom, placeSleeves, seatRoom, sleeves } from './skirt-fit.ts'
+import { legRoom, placeSleeves, SEAT, seatRoom, sleeves } from './skirt-fit.ts'
 
 /** Seconds of the longest substep. In slow motion they are shorter than that, or hair would hang still and jump. */
 const SUBSTEP = 1 / 120
@@ -179,7 +179,7 @@ const TAKEN = 0.6
 const LEGS: readonly Obstacle[] = SIDES.flatMap(side => {
   const sign = sideSign(side), calf = new T.Vector3(0.007 * sign, -0.159, 0.028)
   return [
-    { joint: 'hips', offset: new T.Vector3(0.07 * sign, -0.03, 0.002), radius: 0.090, slim: 0.065 },
+    { joint: 'hips', offset: new T.Vector3(SEAT.x * sign, SEAT.y, 0.002), radius: 0.090, slim: 0.065 },
     { joint: `thigh${side}`, offset: new T.Vector3(0.006 * sign, -0.18, -0.018), to: new T.Vector3(0.003 * sign, -0.381, -0.012), radius: 0.092, slim: 0.072 },
     { joint: `shin${side}`, offset: new T.Vector3(0, 0, -0.004), to: calf, radius: 0.077 },
     { joint: `shin${side}`, offset: calf, to: new T.Vector3(0.008 * sign, -0.422, 0.022), radius: 0.077 },
@@ -296,6 +296,7 @@ export class Strands {
   private readonly all: readonly Strand[]
   private readonly body = solids(BODY)
   private readonly thighs: readonly Solid[]
+  private readonly seat: readonly Solid[]
   private readonly legs: readonly Solid[]
   private readonly cuffs: ReturnType<typeof sleeves>
   /** What a cape falls behind. */
@@ -402,10 +403,11 @@ export class Strands {
     this.skirt = { chains: skirt, ties: seams, bunch: 0.6, stretch: 1.5 }
     this.thighs = skirt.length ? solids(THIGHS) : []
     this.legs = skirt.length ? [...this.thighs, ...solids(LEGS)] : []
+    this.seat = this.legs.filter(({ joint }) => joint === 'hips')
     // Follow the fitted seat with the rear contacts only. The shared thigh
     // capsules still support the front of the skirt at the original pivots.
     if (rig.has('briefL')) {
-      for (const solid of this.legs) if (solid.joint === 'hips') solid.offset = solid.offset.clone().setZ(0.024)
+      for (const solid of this.seat) solid.offset = solid.offset.clone().setZ(SEAT.z)
     }
     // A wide, flared hem only yields at the point of contact. Pulling the
     // whole supporting chain inward would collapse the flare onto the leg.
@@ -537,12 +539,13 @@ export class Strands {
   /** Gather the free rows under an arm, feathering pressure across adjacent
    * pleats. Leave the waistband sewn in place and the knees supporting it. */
   private pressSleeves(): boolean {
-    const { cuffs, skirt, way, gather, thighs } = this
+    const { cuffs, skirt, way, gather, thighs, seat } = this
     let pressed = false
     for (const { nodes } of skirt.chains) for (let i = 1; i < nodes.length; i++) {
       const node = nodes[i]
-      // A hand on her hip presses the cloth onto her thigh and not into it.
+      // A hand on her hip presses the cloth onto her thigh and her seat and not into them.
       let free = Infinity
+      for (const { from } of seat) free = Math.min(free, node.distanceTo(from) - SEAT.room)
       for (const { from, along, inverseLengthSq } of thighs) {
         way.subVectors(node, from)
         free = Math.min(free, way.addScaledVector(along, -T.MathUtils.clamp(way.dot(along) * inverseLengthSq, 0, 1)).length() - THIGH)
