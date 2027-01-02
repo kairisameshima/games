@@ -263,10 +263,13 @@ export class Body {
     const behind = T.MathUtils.smoothstep(y + ankleHeight - hip.y, -0.3, 0.05) * T.MathUtils.smoothstep(z - hip.z, 0.2, 0.5)
     const raised = Math.max(behind, T.MathUtils.smoothstep(hoist, 0.18, 0.48))
     if (raised > 0) knee.lerp(v1.set(0, 0, -1).applyQuaternion(level), raised)
-    if (shod) {
-      // The pole nearly lines up with a leg that is folded behind her, and what is left of it would throw the knee far out to the side.
-      const leg = v4.set(sign * x, y + ankleHeight, z).sub(hip).normalize(), lined = T.MathUtils.smoothstep(-leg.dot(knee.normalize()), 0.5, 0.8)
-      if (lined > 0) knee.lerp(ahead(leg, facing, sign * outward), lined)
+    if (shod || hoist > 0) {
+      const leg = v4.set(sign * x, y + ankleHeight, z)
+      if (sweep) leg.set(leg.x + sweep * (hip.x + sign * 0.14 - leg.x), leg.y + drop * (Math.max(ankleHeight + 0.05, hip.y - 0.36) - leg.y), leg.z + sweep * (hip.z + 0.52 - leg.z))
+      leg.sub(hip).normalize()
+      // The pole nearly lines up with a leg that is folded behind her, and what is left of it would throw the knee far out to the side. Nor can a skate that goes up behind her lead its knee: it lines up with the leg on its way.
+      const lined = shod ? T.MathUtils.smoothstep(-leg.dot(knee.normalize()), 0.5, 0.8) : T.MathUtils.smoothstep(hoist, 0, 0.3)
+      if (lined > 0) knee.normalize().lerp(ahead(leg, facing, sign * outward), lined)
     }
     // The boot leans with the shin, and where the shin goes depends on how the boot leans.
     let roll = 0
