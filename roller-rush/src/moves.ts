@@ -1507,25 +1507,16 @@ export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Styl
   // She rides with her left foot ahead, so the tail that she scoops behind her makes the board turn clockwise, seen from above.
   air: [
     { name: 'kickflip', pose: BOARD_FLIP_POSE, boardSpin: { roll: 1, yaw: 0, act: t => TAKES.kickflip.shape(t, STAND) } },
-    // Her knees open wider, and her hands come up from between them, against the turn of the board.
-    flipping('pop shove-it', { roll: 0, yaw: -0.5 }, FROG, {
-      hipY: 0.07, spinePitch: 16, spineYaw: 30, headPitch: 16, headYaw: 12, L: { footY: 0.56, knee: 66, swing: 8, out: 86, elbow: 12 }, R: { swing: -12, out: 98, elbow: 14, footX: 0.04, footY: 0.551, footZ: 0.231, footPitch: 3, footYaw: 88, knee: -57 },
-    }),
+    { name: 'pop shove-it', pose: FROG, boardSpin: { roll: 0, yaw: -0.5, act: t => TAKES.popShoveIt.shape(t, STAND) } },
     { name: 'heelflip', pose: KICKED, boardSpin: { roll: -1, yaw: 0, act: t => TAKES.heelflip.shape(t, STAND) } },
     { name: 'varial kickflip', pose: WOUND, boardSpin: { roll: 1, yaw: -0.5, act: t => TAKES.varialKickflip.shape(t, STAND) } },
-    // The shoulders that were wound up against the board unwind: the back arm swings behind her and the front one ahead, while the foot that scooped comes up behind.
-    flipping('frontside shove-it', { roll: 0, yaw: 0.5 }, WOUND, {
-      hipY: 0.07, hipYaw: -70, spineYaw: -4, headYaw: 44, L: { footY: 0.52, footZ: -0.2, knee: 52, swing: 38, out: 72, elbow: 14 }, R: { swing: -16, out: 96, elbow: 12, footX: -0.018, footY: 0.561, footZ: 0.31, footPitch: 17, footYaw: 94, footRoll: 0, knee: -31 },
-    }),
+    { name: 'frontside shove-it', pose: WOUND, boardSpin: { roll: 0, yaw: 0.5, act: t => TAKES.frontsideShoveIt.shape(t, STAND) } },
     // The scissors close behind the board: front foot down, back knee up, and her arms change places.
     flipping('hardflip', { roll: 1, yaw: 0.5 }, SCISSORED, {
       hipY: 0.07, hipPitch: 24, hipRoll: 4, spinePitch: 30, L: { footY: 0.52, footZ: -0.21, swing: 38, out: 76 }, R: { swing: -16, out: 110, footX: -0.02, footY: 0.603, footZ: 0.217, footPitch: 32, footYaw: 81, footRoll: 9, knee: -28 },
     }),
     { name: 'japan air', pose: JAPAN, hold: 'toe edge', act: acted([0.08, JAPAN_FROM], [0.26, JAPAN], [0.64, JAPAN_FAR]) },
-    // Her arms come down wide to hold her shoulders still, while the knees go on up.
-    flipping('360 flip', { roll: 1, yaw: -1 }, HIGH, {
-      hipY: 0.08, hipYaw: -68, hipPitch: 28, hipRoll: -2, spineYaw: -4, headYaw: 40, L: { footY: 0.65, knee: 56, swing: 46, out: 82, elbow: 12, shrug: 2 }, R: { swing: -34, out: 90, elbow: 10, shrug: 2, footX: -0.042, footY: 0.656, footZ: 0.231, footPitch: 19, knee: -35 },
-    }),
+    { name: '360 flip', pose: HIGH, boardSpin: { roll: 1, yaw: -1, act: t => TAKES.flip360.shape(t, STAND) } },
     // The front heel goes on kicking out over the nose, and she leans away from it.
     flipping('inward heelflip', { roll: -1, yaw: -0.5 }, SCISSORED, {
       hipX: -0.09, hipPitch: -4, hipYaw: -72, spinePitch: 10, headPitch: 16, L: { footX: -0.06, footY: 0.6, footZ: -0.38, footPitch: -16, swing: 34, out: 104 }, R: { swing: -14, out: 116, elbow: 20, footX: -0.034, footY: 0.55, footZ: 0.236, footPitch: 17, footYaw: 91, footRoll: 4, knee: -29 },
