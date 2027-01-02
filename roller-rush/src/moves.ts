@@ -831,7 +831,7 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
   wall: [
     { name: 'wall 360', turn: 'spin', legs: 0.3, pose: AROUND_WALL, act: acted([0.09, AROUND_WALL_FROM], [0.28, AROUND_WALL], [0.64, AROUND_WALL_FAR]) },
     // Upside down on both hands, one leg straight and one bent.
-    { name: 'handplant', turn: 'plant', pose: pose({
+    { name: 'handplant', take: TAKES.handplant, pose: pose({
       hipY: 0.03, hipPitch: -8, spinePitch: -12, headPitch: -30,
       L: { footX: 0.1, footY: -0.02, footZ: 0.06, footPitch: 56, knee: 6, swing: 174, out: 10, elbow: 4, wrist: -60, shrug: 14 },
       R: { footX: 0.24, footY: 0.42, footZ: -0.06, footPitch: 40, footYaw: 40, knee: 60, swing: 174, out: 10, elbow: 4, wrist: -60, shrug: 14 },
