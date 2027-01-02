@@ -1423,8 +1423,12 @@ export const BOARD_GRINDS: readonly RailRide[] = [
   }),
 ]
 
-/** An ollie with the front leg stretched out ahead. */
-const BONED = pose({ hipX: -0.065, hipY: 0.029, hipZ: 0.05, hipYaw: -66, spinePitch: 33, spineYaw: 22, spineRoll: 3, L: { swing: 60, out: 70, footY: 0.27, footZ: -0.25 }, R: { swing: -30, out: 112, footY: 0.38, footZ: 0.18, knee: -37 } }, BOARD_TUCK)
+/** An ollie with the front leg stretched out ahead and the back one folded, after Chris Haslam, as far as ankles go with both soles flat on the board. */
+const BONED = pose({
+  hipX: -0.112, hipY: -0.086, hipZ: 0.057, hipPitch: 0, hipYaw: -73, hipRoll: -12, spinePitch: 43, spineYaw: 5, spineRoll: 18, headPitch: -8, headYaw: 12, headRoll: 7,
+  L: { swing: 32, out: 28, twist: -2, elbow: 28, wrist: -13, palm: 2, shrug: 14, footX: -0.097, footY: 0.386, footZ: -0.593, footPitch: 13, footYaw: -20, footRoll: -2, knee: 88, kneel: 0.442 },
+  R: { swing: 39, out: 58, twist: 15, elbow: 45, wrist: -10, palm: 5, shrug: 3, footX: -0.079, footY: 0.441, footZ: -0.182, footPitch: -9, footYaw: 64, footRoll: 9, knee: -55, kneel: 0.135 },
+}, BOARD_TUCK)
 /** An ollie in which she twists the board across and back, against her shoulders. */
 const SHIFTY = pose({ hipX: -0.065, hipY: 0.028, hipZ: 0.009, hipPitch: 27, hipYaw: -35, spinePitch: 30, spineYaw: -11, headYaw: 38, L: { footX: 0.14, footZ: -0.13, footYaw: -18, knee: 39 }, R: { footX: 0.1, footZ: 0.14, footYaw: 46, knee: -30 } }, BOARD_TUCK)
 /** Tops of her ollies, in turn. */
@@ -1432,7 +1436,11 @@ export const BOARD_APEX: readonly Pose[] = [BOARD_TUCK, BONED, SHIFTY]
 /** And where each has got to when her legs begin to reach for the road: the front foot has pushed the nose down level and the back knee has followed, or the twist has come back, and her arms have sunk. */
 export const BOARD_APEX_FAR: readonly Pose[] = [
   pose({ hipX: -0.071, hipY: 0.064, hipPitch: 25, hipYaw: -64, spinePitch: 35, spineYaw: 9, spineRoll: 1, L: { swing: 8, out: 104, footY: 0.38, footZ: -0.24, knee: 37 }, R: { swing: 26, out: 92, footY: 0.4, knee: -20 } }, BOARD_TUCK),
-  pose({ hipX: -0.074, hipY: 0.058, hipPitch: 25, spinePitch: 36, spineYaw: 24, spineRoll: 0, L: { swing: 10, out: 112, footY: 0.24, footZ: -0.27, knee: 51, kneel: -0.049 }, R: { swing: -66, out: 76, footY: 0.47, knee: -40 } }, BONED),
+  pose({
+    hipX: -0.11, hipY: -0.062, hipZ: 0.036, hipPitch: 3, hipYaw: -84, hipRoll: -11, spinePitch: 44, spineYaw: 7, spineRoll: 19, headPitch: -9, headYaw: 19, headRoll: 12,
+    L: { swing: 28, out: 31, twist: -14, elbow: 30, wrist: -13, palm: 2, shrug: 12, footX: 0.011, footY: 0.341, footZ: -0.557, footPitch: 4, footYaw: -22, footRoll: -17, knee: 88, kneel: 0.535 },
+    R: { swing: 7, out: 61, twist: 6, elbow: 46, wrist: -9, palm: 5, shrug: 3, footX: -0.032, footY: 0.345, footZ: -0.108, footPitch: 1, footYaw: 50, footRoll: 6, knee: -50, kneel: 0.152 },
+  }, BOARD_TUCK),
   pose({ hipX: -0.075, hipY: 0.073, hipPitch: 24, hipYaw: -61, spinePitch: 39, spineYaw: 22, spineRoll: 4, headYaw: 36, L: { swing: 18, out: 104, footX: 0.08, footY: 0.38, footZ: -0.19, footYaw: -38, knee: 43 }, R: { swing: 20, out: 98, footX: 0.001, footY: 0.4, footZ: 0.19, footYaw: 68 } }, SHIFTY),
 ]
 
