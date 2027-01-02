@@ -109,8 +109,8 @@ function riseAt(run: Run, deck: Deck, along: number, cosine: number, sine: numbe
   return ((run.y - y) / HEIGHT + along * sine) * cosine
 }
 
-/** A move taken from a video, how far she is in it, and -1 as `side` if she does it the other way round. `tap` is one for a well-timed tap, the others are double jumps. */
-type Filmed = { take: Take; share: number; side: number; tap: boolean }
+/** A move taken from a video, how far she is in it, how much of it shows, and -1 as `side` if she does it the other way round. `tap` is one for a well-timed tap, the others are double jumps. */
+type Filmed = { take: Take; share: number; shown: number; side: number; tap: boolean }
 
 /** Whether a trick with the board needs more than the shortest jump. */
 function slow({ boardSpin, hold }: Style): boolean {
@@ -397,9 +397,9 @@ export class Performer {
     const held = run.grinding || run.riding, roomy = run.loop !== null || (held ? run.holdsFor > LEAVING_TIME * HOPPED : run.spin === 0 && this.remaining(run) > STYLE_TIMES[stage] * TURNED)
     const styles = SHOWN[this.ride][stage]
     const hasty = stage === 'air' && flipTime(this.remaining(run)) < DOUBLE_FLIP_TIME
-    this.style = !styles ? this.boardGrind.tap : this.following(styles, style => (roomy || !style.trick && !style.take) && !(hasty && this.ride === 'board' && slow(style)))
+    this.style = !styles ? this.boardGrind.tap : this.following(styles, style => (roomy || stage === 'slide' || !style.trick && !style.take) && !(hasty && this.ride === 'board' && slow(style)))
     // A kick comes from the leg that already leads.
-    const leads = stage === 'air' && this.ride === 'parkour' && this.style.act ? this.runner.side : this.jump % 2 ? 1 : -1
+    const leads = stage === 'air' && this.ride === 'parkour' && (this.style.act || this.style.take) ? this.runner.side : this.jump % 2 ? 1 : -1
     this.hand = run.riding?.side ?? (run.grinding ? this.grindSide : leads)
     this.styled = 0
     this.lasting = held && this.style.trick ? LEAVING_TIME : STYLE_TIMES[stage]
@@ -674,8 +674,8 @@ export class Performer {
     if (!this.chain.active) this.styled = Math.min(1, this.styled + dt / this.lasting)
     this.goOn(run, dt)
 
-    // A trick in a slide ends with the ground. Only a turn goes on, or she would snap around.
-    if (!run.grounded && !this.style.turn && this.stage === 'slide') this.styled = 1
+    // A trick in a slide ends with the ground. Only a turn goes on, or she would snap around, and one from a video fades out.
+    if (!run.grounded && !this.style.turn && !this.style.take && this.stage === 'slide') this.styled = 1
     // On curved track the ground goes by at a pace of its own.
     const pace = run.loop ? this.velocity.length() : speed
     if (running && !ready) this.runner.update(run, dt, pace, this.remaining(run), this.body, this.chain)
@@ -776,11 +776,12 @@ export class Performer {
     const onBoard = this.ride === 'board'
     if (run.spin > 0 && !this.absorbed) {
       const take = onBoard ? this.grab.take : TRICK_TAKES[this.trick]
-      return take ? { take, share: 1 - run.spin, side: onBoard ? 1 : this.turnsTo, tap: false } : null
+      return take ? { take, share: 1 - run.spin, shown: take.shown(1 - run.spin), side: onBoard ? 1 : this.turnsTo, tap: false } : null
     }
     if (this.styled === 1) return null
     const { trick, take = trick && !onBoard ? TRICK_TAKES[trick] : undefined } = this.style
-    return take ? { take, share: this.styled, side: this.hand, tap: true } : null
+    // She gets up from the ground as quickly as from any slide.
+    return take ? { take, share: this.styled, shown: take.shown(this.styled) * (this.stage === 'slide' ? smooth(0, 1, run.crouch) : 1), side: this.hand, tap: true } : null
   }
 
   /** Her shape in the trick of a double jump. One from a video is not the same on both sides. */
@@ -855,8 +856,8 @@ export class Performer {
   private styling(base: Pose): Pose {
     if (this.chain.active) return this.chain.shape(base)
     if (this.filmed?.tap) {
-      const { take, share, side } = this.filmed, shape = take.shape(share, STAND)
-      return mix(base, side > 0 ? shape : mirror(shape), take.shown(share) * this.flair)
+      const { take, share, shown, side } = this.filmed, shape = take.shape(share, STAND)
+      return mix(base, side > 0 ? shape : mirror(shape), shown * this.flair)
     }
     const share = showing(this.style, this.styled) * this.flair
     if (share === 0) return base
@@ -1089,7 +1090,7 @@ export class Performer {
       // Up from the track, which can be any direction.
       const { hop = 0 } = this.style, t = clamp(this.styled / HOPPED), way = new T.Vector3()
       if (filmed) {
-        filmed.take.away(filmed.share, way).multiplyScalar(filmed.take.shown(filmed.share))
+        filmed.take.away(filmed.share, way).multiplyScalar(filmed.shown)
         way.x *= filmed.side
       }
       way.y += hop * 4 * t * (1 - t)
@@ -1111,8 +1112,8 @@ export class Performer {
   }
 
   /** How a take turns her, from how she stands into it and back again. */
-  private taken({ take, share, side }: Filmed): T.Quaternion {
-    const out = take.turn(share, new T.Quaternion()), shown = take.shown(share)
+  private taken({ take, share, shown, side }: Filmed): T.Quaternion {
+    const out = take.turn(share, new T.Quaternion())
     if (side < 0) out.set(out.x, -out.y, -out.z, out.w)
     // After a whole flip she stands again, and turning on to that is the short way.
     return shown < 1 ? new T.Quaternion(0, 0, 0, out.w < 0 ? -1 : 1).slerp(out, shown) : out

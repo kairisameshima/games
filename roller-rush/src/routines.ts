@@ -6,7 +6,7 @@ import {
 } from './moves.ts'
 import type { Ride } from './ride.ts'
 import type { Stage } from './run.ts'
-import { FLYING_KICK, HANDS_DOWN, MARVELS, METEOR, PHOENIX, SHINOBI, STAG, STEPPING, TORNADO, WALKING_OVER, WHEELING } from './stunts.ts'
+import { FLYING_KICK, HANDS_DOWN, MARVELS, PHOENIX, PUNCHING, SHINOBI, STAG, STEPPING, TORNADO, WALKING_OVER, WHEELING } from './stunts.ts'
 
 /** A pose of one of the single tricks, as a figure. */
 function from(stage: Stage, name: string, lies?: Partial<Turns>): Figure {
@@ -168,14 +168,14 @@ const ON_FOOT: readonly Routine[] = [
   },
   {
     links: [
-      { figure: aloft('shinobi', SHINOBI), by: CARTWHEEL }, { figure: { ...from('air', 'toe touch'), air: LEAP }, by: FLIC }, { figure: aloft('flying kick', FLYING_KICK), by: SWING }, { figure: aloft('meteor', METEOR), by: HANDSPRING },
+      { figure: aloft('shinobi', SHINOBI), by: CARTWHEEL }, { figure: { ...from('air', 'toe touch'), air: LEAP }, by: FLIC }, { figure: aloft('flying kick', FLYING_KICK), by: SWING }, { figure: aloft('flying punch', PUNCHING), by: HANDSPRING },
       { figure: { ...from('air', 'superstar'), air: LEAP }, by: SWING }, { figure: aloft('phoenix', PHOENIX), by: FLIC }, { figure: aloft('tornado kick', TORNADO), by: SWING }, { figure: aloft('stag leap', STAG), by: CARTWHEEL },
     ], out: FLIC, round: true,
   },
 ]
 
 const FOOT_FLIGHTS: readonly Routine[] = [
-  { links: [{ figure: figure('shinobi', SHINOBI), by: SPIN }, { figure: figure('star', SPREAD, ON_BACK), by: BACK }, { figure: figure('meteor', METEOR, DIVING), by: BACK_TWIST }], out: BACK },
+  { links: [{ figure: figure('shinobi', SHINOBI), by: SPIN }, { figure: figure('star', SPREAD, ON_BACK), by: BACK }, { figure: figure('flying punch', PUNCHING), by: BACK_TWIST }], out: BACK },
   { links: [{ figure: figure('tornado kick', TORNADO), by: SPIN }, { figure: from('air', 'daffy', INVERTED), by: BACK }, { figure: figure('phoenix', PHOENIX), by: BACK_TWIST }], out: CORK },
   { links: [{ figure: figure('stag leap', STAG), by: SPIN }, { figure: figure('flying kick', FLYING_KICK), by: FRONT_PIKE }, { figure: from('air', 'russian split'), by: CORK }], out: WHEEL },
   { links: [{ figure: figure('flying kick', FLYING_KICK), by: SPIN }, { figure: figure('swan dive', BUTTERFLY, DIVING), by: FRONT }, { figure: figure('phoenix', PHOENIX), by: BACK }], out: SPIN },

@@ -543,13 +543,6 @@ const KNEELING = pose({
   both: { footX: 0.16, footY: 0.05, footZ: 0.48, footPitch: 76, knee: 4, swing: -61, out: 20, elbow: 8, fist: 20 },
   L: { twist: 34 }, R: { twist: -25 },
 })
-/** Bending back further over her heels. */
-const KNEELING_FAR = pose({ hipPitch: 1, hipY: -0.64, spinePitch: -40, headPitch: -36, both: { swing: -56, out: 24 } }, KNEELING)
-/** Low over both skates with open knees and crossed arms, on the way down to them and up again. Straight from one to the other, a knee would swing through under her. */
-const KNEES_OPEN = pose({
-  hipY: -0.6, hipPitch: 14, spinePitch: 26, headPitch: -20,
-  both: { footX: 0.4, footY: 0, footZ: 0.24, footPitch: -2, knee: 29, swing: 58, out: 4, elbow: 66, fist: 30 },
-}, KNEELING)
 
 /** Leaning back over one skate, the other leg kicked up high in front of her, where the camera sees it beside the rail, and both arms down behind. */
 const ONE_FOOT = pose({
@@ -798,7 +791,7 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
   slide: [
     { name: 'hydroblade', down: 'R', pose: HYDROBLADING, act: acted([0.1, HYDROBLADING_FROM], [0.3, HYDROBLADING], [0.64, HYDROBLADING_FAR]), legs: 0.34 },
     { name: 'sit spin', turn: 'spin', legs: 0.36, pose: SIT_SPIN, act: acted([0.09, SIT_SPIN_FROM], [0.29, SIT_SPIN], [0.64, SIT_SPIN_FAR]) },
-    { name: 'knee slide', legs: 0.42, pose: KNEELING, act: acted([0.17, KNEES_OPEN], [0.35, KNEELING], [0.6, KNEELING_FAR], [0.8, KNEES_OPEN]) },
+    { name: 'knee slide', pose: KNEELING, take: TAKES.kneeslide },
     { name: 'coffin', pose: LAID_OUT, legs: 0.3, act: acted([0.1, LAID_OUT_FROM], [0.31, LAID_OUT], [0.64, LAID_OUT_FAR]) },
   ],
   loop: [

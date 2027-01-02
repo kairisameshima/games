@@ -42,7 +42,8 @@ const TAP_GROUPS: Record<Stage, string> = { air: 'Tap tricks', rail: 'Rail trick
 /** The trick of a tap. She holds the pose, and for one in which she or the board turns or moves on the bar below runs through it. The floor stands in for the wall. */
 function tapped(stage: Stage, style: Style): Move {
   const id = `${stage === 'air' ? '' : `${stage}-`}${slug(style.name)}`, name = titled(style.name), { act, turn, trick, far, boardSpin } = style, take = style.take ?? (trick && TRICK_TAKES[trick]), seconds = take ? take.seconds : TRICK_SECONDS
-  const moving = take ? (share: number) => take.shape(share, STAND) : act ?? (boardSpin ? (share: number) => boardSpin.act(turnedBoard(share)) : far && ((share: number) => movedOn(style.pose, far, share)))
+  // Her height and her turn come and go with a take, so what she does before and after it has to show as well.
+  const moving = take ? (share: number) => stage === 'slide' ? mix(DUCK, take.shape(share, STAND), take.shown(share)) : take.shape(share, STAND) : act ?? (boardSpin ? (share: number) => boardSpin.act(turnedBoard(share)) : far && ((share: number) => movedOn(style.pose, far, share)))
   return {
     ...held(id, name, TAP_GROUPS[stage], style.pose, { style }), ...(turn || trick || moving ? { seconds } : {}),
     ...(moving ? { shape: (time: number) => moving(time / seconds) } : {}),
