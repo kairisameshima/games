@@ -41,7 +41,7 @@ const [ON_BACK, INVERTED, DIVING] = [{ flip: 0.22 }, { flip: 0.5 }, { flip: 0.78
 
 const FLIGHTS: readonly Routine[] = [
   { links: [{ figure: from('air', 'eagle'), by: SPIN }, { figure: from('air', 'iron cross', INVERTED), by: BACK }, { figure: figure('superman', FLYING, DIVING), by: BACK_TWIST }], out: BARREL },
-  { links: [{ figure: from('air', 'daffy'), by: SPIN }, { figure: from('air', 'superstar'), by: FRONT_PIKE }, { figure: from('air', 'toe touch'), by: CORK }], out: SPIN },
+  { links: [{ figure: from('air', 'daffy'), by: SPIN }, { figure: from('air', 'attitude'), by: FRONT_PIKE }, { figure: from('air', 'toe touch'), by: CORK }], out: SPIN },
   { links: [{ figure: from('air', 'method'), by: SPIN }, { figure: figure('swan dive', SWAN, DIVING), by: FRONT }, { figure: figure('star', SPREAD, ON_BACK), by: BACK_TWIST }], out: BACK },
   { links: [{ figure: from('air', 'scorpion'), by: SPIN }, { figure: from('air', 'russian split'), by: WHEEL }, { figure: figure('split leap', SPLIT), by: BACK }], out: SPIN },
 ]
@@ -85,12 +85,12 @@ const ON_DECK: readonly Routine[] = [
   {
     links: [
       { figure: from('wall', 'spiral'), by: AXEL }, { figure: from('rail', 'biellmann'), by: PIROUETTE }, { figure: figure('shoot the duck', DUCK), by: SIT_SPIN }, { figure: SPREAD_EAGLE, by: HOP_CORK },
-      { figure: from('rail', 'superstar'), by: HOP_BACK }, { figure: from('slide', 'hydroblade'), by: SIT_SPIN }, { figure: from('wall', 'layback'), by: HOP_WHEEL }, { figure: from('rail', 'fishbrain'), by: PIROUETTE },
+      { figure: from('rail', 'attitude'), by: HOP_BACK }, { figure: from('slide', 'hydroblade'), by: SIT_SPIN }, { figure: from('wall', 'layback'), by: HOP_WHEEL }, { figure: from('rail', 'fishbrain'), by: PIROUETTE },
     ], out: AXEL, round: true,
   },
   {
     links: [
-      { figure: SPREAD_EAGLE, by: PIROUETTE }, { figure: from('wall', 'spiral'), by: HOP_FRONT }, { figure: HANDSTAND, by: WALKOVER }, { figure: from('rail', 'superstar'), by: WALKOVER },
+      { figure: SPREAD_EAGLE, by: PIROUETTE }, { figure: from('wall', 'spiral'), by: HOP_FRONT }, { figure: HANDSTAND, by: WALKOVER }, { figure: from('rail', 'attitude'), by: WALKOVER },
       { figure: from('rail', 'biellmann'), by: PIROUETTE }, { figure: from('wall', 'layback'), by: HOP_WHEEL }, { figure: figure('shoot the duck', DUCK), by: HOP_BACK }, { figure: from('slide', 'hydroblade'), by: SIT_SPIN },
     ], out: PIROUETTE, round: true,
   },
@@ -100,12 +100,12 @@ const ON_RAIL: readonly Routine[] = [
   {
     links: [
       { figure: from('rail', 'arabesque'), by: AXEL }, { figure: from('rail', 'shoot the duck'), by: HOP_BACK }, { figure: from('rail', 'biellmann'), by: PIROUETTE }, { figure: from('rail', 'fishbrain'), by: SIT_SPIN },
-      { figure: from('rail', 'superstar'), by: HOP_WHEEL }, { figure: from('rail', 'one foot'), by: HOP_CORK },
+      { figure: from('rail', 'attitude'), by: HOP_WHEEL }, { figure: from('rail', 'makio grind'), by: HOP_CORK },
     ], out: AXEL, round: true,
   },
   {
     links: [
-      { figure: from('rail', 'one foot'), by: PIROUETTE }, { figure: HANDSTAND, by: WALKOVER }, { figure: from('rail', 'superstar'), by: WALKOVER }, { figure: from('rail', 'shoot the duck'), by: SIT_SPIN },
+      { figure: from('rail', 'makio grind'), by: PIROUETTE }, { figure: HANDSTAND, by: WALKOVER }, { figure: from('rail', 'attitude'), by: WALKOVER }, { figure: from('rail', 'shoot the duck'), by: SIT_SPIN },
       { figure: from('rail', 'biellmann'), by: HOP_BACK }, { figure: from('rail', 'fishbrain'), by: HOP_CORK },
     ], out: HOP_WHEEL, round: true,
   },
@@ -171,7 +171,7 @@ const LEAP = 1.15
 function aloft(name: string, pose: Pose): Figure {
   return { name, pose, air: LEAP }
 }
-const HANDSPRING: Passage = { name: 'handspring', through: WALKING_OVER, least: { flip: -1 } }
+const FRONT_WALKOVER: Passage = { name: 'front walkover', through: WALKING_OVER, least: { flip: -1 } }
 const FLIC: Passage = { name: 'back handspring', through: HANDS_DOWN, least: { flip: 1 } }
 const CARTWHEEL: Passage = { name: 'cartwheel', through: WHEELING, least: { flip: -1 }, halfway: { twist: 0.25 } }
 const SWING: Passage = { name: '540', through: STEPPING, least: { spin: 1 } }
@@ -179,23 +179,23 @@ const SWING: Passage = { name: '540', through: STEPPING, least: { spin: 1 } }
 const ON_FOOT: readonly Routine[] = [
   {
     links: [
-      { figure: aloft('stag leap', STAG), by: SWING }, { figure: aloft('tornado kick', TORNADO), by: SWING }, { figure: aloft('phoenix', PHOENIX), by: HANDSPRING }, { figure: aloft('flying kick', FLYING_KICK), by: SWING },
-      { figure: aloft('split leap', SPLIT), by: CARTWHEEL }, { figure: { ...from('air', 'eagle'), air: LEAP }, by: FLIC }, { figure: aloft('shinobi', SHINOBI), by: HANDSPRING },
-    ], out: HANDSPRING, round: true,
+      { figure: aloft('stag leap', STAG), by: SWING }, { figure: aloft('tornado kick', TORNADO), by: SWING }, { figure: aloft('scorpion', PHOENIX), by: FRONT_WALKOVER }, { figure: aloft('flying kick', FLYING_KICK), by: SWING },
+      { figure: { ...from('air', 'toe touch'), air: LEAP }, by: CARTWHEEL }, { figure: { ...from('air', 'eagle'), air: LEAP }, by: FLIC }, { figure: aloft('split leap', SHINOBI), by: FRONT_WALKOVER },
+    ], out: FRONT_WALKOVER, round: true,
   },
   {
     links: [
-      { figure: aloft('shinobi', SHINOBI), by: CARTWHEEL }, { figure: { ...from('air', 'toe touch'), air: LEAP }, by: FLIC }, { figure: aloft('flying kick', FLYING_KICK), by: SWING }, { figure: aloft('flying punch', PUNCHING), by: HANDSPRING },
-      { figure: { ...from('air', 'superstar'), air: LEAP }, by: SWING }, { figure: aloft('phoenix', PHOENIX), by: FLIC }, { figure: aloft('tornado kick', TORNADO), by: SWING }, { figure: aloft('stag leap', STAG), by: CARTWHEEL },
+      { figure: aloft('split leap', SHINOBI), by: CARTWHEEL }, { figure: { ...from('air', 'toe touch'), air: LEAP }, by: FLIC }, { figure: aloft('flying kick', FLYING_KICK), by: SWING }, { figure: aloft('flying punch', PUNCHING), by: FRONT_WALKOVER },
+      { figure: { ...from('air', 'attitude'), air: LEAP }, by: SWING }, { figure: aloft('scorpion', PHOENIX), by: FLIC }, { figure: aloft('tornado kick', TORNADO), by: SWING }, { figure: aloft('stag leap', STAG), by: CARTWHEEL },
     ], out: FLIC, round: true,
   },
 ]
 
 const FOOT_FLIGHTS: readonly Routine[] = [
-  { links: [{ figure: figure('shinobi', SHINOBI), by: SPIN }, { figure: figure('star', SPREAD, ON_BACK), by: BACK }, { figure: figure('flying punch', PUNCHING), by: BACK_TWIST }], out: BACK },
-  { links: [{ figure: figure('tornado kick', TORNADO), by: SPIN }, { figure: from('air', 'daffy', INVERTED), by: BACK }, { figure: figure('phoenix', PHOENIX), by: BACK_TWIST }], out: CORK },
+  { links: [{ figure: figure('split leap', SHINOBI), by: SPIN }, { figure: figure('star', SPREAD, ON_BACK), by: BACK }, { figure: figure('flying punch', PUNCHING), by: BACK_TWIST }], out: BACK },
+  { links: [{ figure: figure('tornado kick', TORNADO), by: SPIN }, { figure: from('air', 'daffy', INVERTED), by: BACK }, { figure: figure('scorpion', PHOENIX), by: BACK_TWIST }], out: CORK },
   { links: [{ figure: figure('stag leap', STAG), by: SPIN }, { figure: figure('flying kick', FLYING_KICK), by: FRONT_PIKE }, { figure: from('air', 'russian split'), by: CORK }], out: WHEEL },
-  { links: [{ figure: figure('flying kick', FLYING_KICK), by: SPIN }, { figure: figure('swan dive', SWAN, DIVING), by: FRONT }, { figure: figure('phoenix', PHOENIX), by: BACK }], out: SPIN },
+  { links: [{ figure: figure('flying kick', FLYING_KICK), by: SPIN }, { figure: figure('swan dive', SWAN, DIVING), by: FRONT }, { figure: figure('scorpion', PHOENIX), by: BACK }], out: SPIN },
 ]
 
 const FOOT_GOLDEN: readonly Routine[] = [

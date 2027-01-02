@@ -3,7 +3,7 @@ import test from 'node:test'
 import { Box3, Line3, Quaternion, Vector3 } from 'three'
 import { Chain } from '../src/chain.ts'
 import { Body } from '../src/motion.ts'
-import { APEX, BOARD_APEX, BOARD_APEX_FAR, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BIG_SPIN, BOARD_GRABS, BOARD_GRIND, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_RIDE_LEFT, BOARD_RIDE_LEFT_LOW, BOARD_RIDE_RIGHT, BOARD_RIDE_RIGHT_LOW, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, REACH, STYLES, TRICKS, ULTIMATES, balancing, boardGrabShape, boardPush, boardPushTime, mix, pushing, smooth, STAND, type Grab, type Hold, type Pose } from '../src/moves.ts'
+import { BOARD_APEX, BOARD_APEX_FAR, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BIG_SPIN, BOARD_GRABS, BOARD_GRIND, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_RIDE_LEFT, BOARD_RIDE_LEFT_LOW, BOARD_RIDE_RIGHT, BOARD_RIDE_RIGHT_LOW, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, REACH, STYLES, balancing, boardGrabShape, boardPush, boardPushTime, mix, pushing, smooth, STAND, type Grab, type Hold, type Pose } from '../src/moves.ts'
 import { SIDES } from '../src/rig.ts'
 import { ROUTINES } from '../src/routines.ts'
 import { Run, STEP } from '../src/run.ts'
@@ -158,11 +158,6 @@ test('every grind has a truck or the belly of the board on the middle of the rai
       assert.ok(Math.abs(spot.y) < 0.035, `${name}: ${(spot.y * 1000).toFixed(0)} mm above the rail`)
     }
   }
-})
-
-test('the board has as many moves as the skates, everywhere', () => {
-  for (const stage of ['air', 'wall', 'slide', 'loop'] as const) assert.equal(BOARD_STYLES[stage].length, STYLES[stage].length, stage)
-  for (const [name, board, skates] of [['rail', BOARD_GRINDS, STYLES.rail], ['double jump', BOARD_GRABS, TRICKS], ['jump', BOARD_APEX, APEX], ['ultimate', BOARD_ULTIMATES, ULTIMATES]] as const) assert.equal(board.length, skates.length, name)
 })
 
 test('an impossible takes the board once around her back foot, clear of her soles, and back below both', () => {

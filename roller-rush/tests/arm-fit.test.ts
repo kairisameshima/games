@@ -7,13 +7,13 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { armRoom } from '../src/arm-fit.ts'
 import { fitBust } from '../src/bust-fit.ts'
 import { Body } from '../src/motion.ts'
-import { BOARD_GRINDS, mirror, STYLES } from '../src/moves.ts'
+import { BOARD_GRINDS, mirror, TWIRL } from '../src/moves.ts'
 import { Rig } from '../src/rig.ts'
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 
 test('crossed arms rest just in front of thin and thick tops, with her bust as it is in the game', async () => {
-  const coffin = STYLES.slide.find(({ name }) => name === 'coffin')!.pose, darkslide = BOARD_GRINDS.find(({ name }) => name === 'darkslide')!.tap.pose
+  const darkslide = BOARD_GRINDS.find(({ name }) => name === 'darkslide')!.tap.pose
   for (const id of ['gym', 'classic', 'apresnight', 'dragonnight']) {
     const bytes = readFileSync(new URL(`../outfits/${id}/skater_${id}_lite.glb`, import.meta.url))
     const { scene } = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '')
@@ -25,7 +25,7 @@ test('crossed arms rest just in front of thin and thick tops, with her bust as i
     })
     const rig = new Rig(scene, bones), body = new Body(rig), ray = new T.Ray(), met = new T.Vector3()
     body.room = armRoom(scene, rig)
-    for (const [name, pose] of Object.entries({ darkslide, coffin, 'coffin to the other side': mirror(coffin) })) {
+    for (const [name, pose] of Object.entries({ darkslide, twirl: TWIRL, 'twirl to the other side': mirror(TWIRL) })) {
       body.solve(pose, 0, 0)
       rig.apply()
       scene.updateMatrixWorld(true)

@@ -85,7 +85,7 @@ export function turnedBoard(share: number): number {
 }
 
 const FOOT_GROUP = 'On foot'
-const LEAP_NAMES = ['Long stride', 'Running leap', 'Cat leap', 'Hurdle']
+const LEAP_NAMES = ['Long stride', 'Running leap', 'Tuck jump', 'Hurdle']
 const SLIDE_NAMES = ['Hip slide', 'Knee slide', 'Out of a roll', 'Lunge slide']
 const RAIL_NAMES = ['Surfing slide', 'Surfing slide, feet together']
 /** Seconds for one leap. */
@@ -150,7 +150,7 @@ export const MOVES: readonly Move[] = [
   ...(['air', 'rail', 'wall', 'slide'] as const).flatMap(stage => STYLES[stage].map(style => tapped(stage, style))),
   running('Run', 10),
   running('Fast run', 17),
-  running('Ninja run', 32),
+  running('Naruto run', 32),
   onFoot('lane', 'Lane change', SIDE_LEAP, { lean: 0.9 }),
   ...LEAPS.map((leap, i): Move => ({ id: `foot-leap-${i + 1}`, name: LEAP_NAMES[i] ?? `Leap ${i + 1}`, group: FOOT_GROUP, seconds: LEAP_SECONDS, shape: leap, speed: ROLLING, foot: true })),
   { ...onFoot('roll', 'Landing roll', BALL), seconds: TRICK_SECONDS, trick: 'front' },

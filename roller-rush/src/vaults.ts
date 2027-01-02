@@ -83,8 +83,8 @@ export const VAULTS: readonly Vault[] = [
   },
   {
     // Over it on both hands with straight legs.
-    name: 'handspring', hands: { L: -0.18, R: 0.18 }, turn: 'over', needs: { before: 0.24, behind: 0.26, from: 0.5 },
-    finish: { name: 'handspring full twist', turn: 'twist', pose: PENCIL },
+    name: 'front walkover', hands: { L: -0.18, R: 0.18 }, turn: 'over', needs: { before: 0.24, behind: 0.26, from: 0.5 },
+    finish: { name: 'walkover full twist', turn: 'twist', pose: PENCIL },
     reach: pose({
       hipY: 0.03, hipPitch: 30, hipYaw: 6, spinePitch: 10, headPitch: -30,
       L: { footX: 0.08, footY: 0.36, footZ: 0.56, footPitch: 64, swing: 150, out: 8, elbow: 8, wrist: 30, fist: 4, shrug: 12 },
@@ -161,8 +161,8 @@ export const VAULTS: readonly Vault[] = [
   },
   {
     // Whoever is small and round gets both hands on the head and the legs to either side.
-    name: 'leapfrog', hands: { L: -0.08, R: 0.08 }, needs: { before: 0.14, behind: 0.16, to: 0.7 },
-    finish: { name: 'leapfrog flip', turn: 'front', pose: TUCK },
+    name: 'straddle vault', hands: { L: -0.08, R: 0.08 }, needs: { before: 0.14, behind: 0.16, to: 0.7 },
+    finish: { name: 'straddle vault flip', turn: 'front', pose: TUCK },
     reach: pose({
       hipY: 0.05, hipPitch: 44, spinePitch: 16, headPitch: -44,
       both: { footX: 0.3, footY: 0.42, footZ: 0.42, footPitch: 54, footYaw: 58, footRoll: -4, knee: 24, swing: 104, out: 4, elbow: 14, wrist: 30, fist: 4, shrug: 6 },
