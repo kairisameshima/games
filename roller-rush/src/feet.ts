@@ -123,11 +123,11 @@ export const RAIL_SLIDES: readonly Pose[] = [
     L: { swing: 77, out: 29, twist: 59, elbow: 71, wrist: 5, palm: -9, footX: -0.016, footY: -0.007, footZ: 0.191, footPitch: 15, footYaw: 94, footRoll: -1, knee: -34, kneel: 0.789 },
     R: { swing: -27, out: 83, twist: -56, elbow: 55, wrist: -2, palm: -14, footX: 0.048, footY: -0.001, footZ: -0.327, footPitch: -4, footYaw: -66, footRoll: -7, knee: 33 },
   }),
-  // Low with one foot far ahead, arms swept back.
+  // The same way round with her feet close together, the arm ahead of her raised.
   pose({
-    hipX: 0, hipY: -0.42, hipZ: 0.08, hipPitch: 30, spinePitch: 16, headPitch: -34,
-    L: { footX: -0.01, footZ: 0.3, footPitch: 34, footYaw: 6, knee: 14, swing: -48, out: 30, elbow: 6, fist: 0, wrist: 6 },
-    R: { footX: -0.01, footZ: -0.4, footPitch: 0, footYaw: 4, knee: 22, swing: -44, out: 34, elbow: 6, fist: 0, wrist: 6 },
+    hipX: 0.059, hipY: -0.138, hipZ: 0.002, hipPitch: 5, hipYaw: 75, hipRoll: 2, spinePitch: 21, spineYaw: -15, spineRoll: 5, headPitch: 28, headYaw: -15, headRoll: -3,
+    L: { swing: 82, out: 19, twist: 78, elbow: 63, wrist: -16, palm: -14, shrug: 11, footX: -0.014, footY: -0.005, footZ: 0.043, footPitch: 15, footYaw: 79, footRoll: 9, knee: -31, kneel: 0.026 },
+    R: { swing: 95, out: 108, twist: 72, elbow: 6, wrist: -17, palm: -9, shrug: 15, footX: 0.044, footY: -0.001, footZ: -0.168, footPitch: -2, footYaw: -60, footRoll: -2, knee: 32, kneel: 0.164 },
   }),
 ]
 

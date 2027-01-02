@@ -223,17 +223,17 @@ export const APEX: readonly Pose[] = [
     L: { footX: 0.2, footY: 0.3, footZ: 0.5, footPitch: 62, footYaw: 14, knee: 10, swing: 34, out: 136, elbow: 10, fist: 6, wrist: -12, shrug: 10 },
     R: { footX: 0.22, footY: 0.46, footZ: -0.08, footPitch: 20, footYaw: 26, knee: 55, swing: -16, out: 72, elbow: 12, fist: 6, wrist: -18 },
   }),
-  // Tuck with both knees high and wide, one hand at a skate and the other arm thrown up.
+  // Tuck jump, after a trainer: both knees up to her chest, arms straight ahead. Turned aside, or her own back would hide it.
+  aside(pose({
+    hipPitch: -10, hipYaw: 2, hipRoll: -1, spinePitch: 47, spineYaw: -8, spineRoll: 2, headPitch: -19, headYaw: 8, headRoll: 5,
+    L: { swing: 98, out: 19, twist: 46, elbow: 24, fist: 10, footX: 0.066, footY: 0.462, footZ: -0.375, footPitch: -2, footYaw: 11, footRoll: 8, knee: 16, kneel: 0.006 },
+    R: { swing: 101, out: 8, twist: 53, elbow: 25, fist: 10, footX: 0.036, footY: 0.456, footZ: -0.378, footPitch: 4, footYaw: 11, footRoll: 6, knee: 3, kneel: 0.002 },
+  }), 35),
+  // Star jump, after a trainer: legs straight and wide apart, arms up and out in the same way.
   pose({
-    hipX: 0.07, hipY: 0, hipZ: -0.02, hipPitch: 0, hipYaw: 5, hipRoll: 26, spinePitch: 10, spineRoll: 21, spineYaw: 5, headPitch: -12,
-    L: { footX: 0.27, footY: 0.53, footZ: 0.105, footPitch: 24, footYaw: 20, knee: 28, swing: 6, out: 17, twist: -50, elbow: 5, shrug: 2, fist: 60, palm: 5, wrist: 11 },
-    R: { footX: 0.27, footY: 0.485, footZ: 0.16, footPitch: 30, footYaw: 20, knee: 21, swing: 28, out: 108, elbow: 18, fist: 8, wrist: -24, shrug: 8 },
-  }),
-  // Wide star, legs apart, chest proud.
-  pose({
-    hipY: 0.03, hipPitch: 8, spinePitch: 4, headPitch: -10,
-    L: { footX: 0.36, footY: 0.33, footZ: -0.12, footPitch: 20, footYaw: 28, knee: 34, swing: 26, out: 98, elbow: 24, fist: 6, wrist: -14, shrug: 8 },
-    R: { footX: 0.36, footY: 0.33, footZ: -0.12, footPitch: 20, footYaw: 28, knee: 34, swing: 26, out: 98, elbow: 24, fist: 6, wrist: -14, shrug: 8 },
+    hipPitch: 7, hipYaw: -2, hipRoll: -3, spinePitch: 1, spineYaw: 3, spineRoll: 5, headPitch: 5, headYaw: -1, headRoll: 1,
+    L: { swing: -4, out: 129, twist: -73, elbow: 23, fist: 4, footX: 0.478, footY: 0.09, footZ: 0.113, footPitch: 17, footYaw: 27, footRoll: 7, knee: -15, kneel: 0.179 },
+    R: { swing: -7, out: 126, twist: -87, elbow: 20, fist: 4, footX: 0.458, footY: 0.075, footZ: 0.083, footPitch: 14, footYaw: 39, footRoll: 11, knee: -21, kneel: 0.096 },
   }),
 ]
 

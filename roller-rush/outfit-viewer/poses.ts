@@ -87,7 +87,7 @@ export function turnedBoard(share: number): number {
 const FOOT_GROUP = 'On foot'
 const LEAP_NAMES = ['Long stride', 'Running leap', 'Cat leap', 'Hurdle']
 const SLIDE_NAMES = ['Hip slide', 'Knee slide', 'Out of a roll', 'Lunge slide']
-const RAIL_NAMES = ['Surfing slide', 'Low slide']
+const RAIL_NAMES = ['Surfing slide', 'Surfing slide, feet together']
 /** Seconds for one leap. */
 const LEAP_SECONDS = 0.85
 
