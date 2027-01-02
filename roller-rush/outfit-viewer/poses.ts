@@ -2,7 +2,7 @@ import { GRINDS } from '../src/clips.ts'
 import { BALL, LEAPS, RAIL_SLIDES, SIDE_LEAP, SLIDES } from '../src/feet.ts'
 import {
   APEX, BOARD_APEX, BOARD_APEX_FAR, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRABS, BOARD_GRINDS, BOARD_LAND, BOARD_POP, BOARD_RIDE_RIGHT, BOARD_RIDE_RIGHT_LOW, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, boardPush, boardPushTime, boardGrabShape,
-  CARVE_RIGHT, DUCK, LAND, LAUNCH, MANUAL, mix, movedOn, NOSE_MANUAL, pose, pushing, RIDE_RIGHT, smooth, STYLES, stride, strideTime, TRICK_NAMES, TRICKS, trickShape, waver, type BoardSpin, type Pose, type Style, type Trick,
+  CARVE_RIGHT, DUCK, LAND, LAUNCH, MANUAL, mix, movedOn, NOSE_MANUAL, pose, pushing, RIDE_RIGHT, smooth, STAND, STYLES, stride, strideTime, TRICK_NAMES, TRICK_TAKES, TRICKS, trickShape, waver, type BoardSpin, type Grab, type Pose, type Style, type Trick,
 } from '../src/moves.ts'
 import type { Stage } from '../src/run.ts'
 import { cadence, sprint, trail } from '../src/sprint.ts'
@@ -10,7 +10,7 @@ import { STUNTS } from '../src/stunts.ts'
 import { VAULTS, vaultShape, type Vault } from '../src/vaults.ts'
 
 /** What the game would report about the run while she does this. */
-type Situation = { speed?: number; lean?: number; tilt?: number; trick?: Trick; style?: Style; board?: Board; foot?: true }
+type Situation = { speed?: number; lean?: number; tilt?: number; trick?: Trick; grab?: Grab; style?: Style; board?: Board; foot?: true }
 
 /** For poses on the skateboard: how the board turns below her, how far her back foot is off it at a time within the round, whether it lies upside down, and whether the round is a jump, in which a board that she takes from her feet comes back. */
 type Board = { spin?: BoardSpin; stepped?: (time: number) => number; over?: boolean; jumps?: true }
@@ -41,11 +41,11 @@ const TAP_GROUPS: Record<Stage, string> = { air: 'Tap tricks', rail: 'Rail trick
 
 /** The trick of a tap. She holds the pose, and for one in which she or the board turns or moves on the bar below runs through it. The floor stands in for the wall. */
 function tapped(stage: Stage, style: Style): Move {
-  const id = `${stage === 'air' ? '' : `${stage}-`}${slug(style.name)}`, name = titled(style.name), { act, turn, trick, far, boardSpin } = style
-  const moving = act ?? (boardSpin ? (share: number) => boardSpin.act(turnedBoard(share)) : far && ((share: number) => movedOn(style.pose, far, share)))
+  const id = `${stage === 'air' ? '' : `${stage}-`}${slug(style.name)}`, name = titled(style.name), { act, turn, trick, far, boardSpin } = style, take = style.take ?? (trick && TRICK_TAKES[trick]), seconds = take ? take.seconds : TRICK_SECONDS
+  const moving = take ? (share: number) => take.shape(share, STAND) : act ?? (boardSpin ? (share: number) => boardSpin.act(turnedBoard(share)) : far && ((share: number) => movedOn(style.pose, far, share)))
   return {
-    ...held(id, name, TAP_GROUPS[stage], style.pose, { style }), ...(turn || trick || moving ? { seconds: TRICK_SECONDS } : {}),
-    ...(moving ? { shape: (time: number) => moving(time / TRICK_SECONDS) } : {}),
+    ...held(id, name, TAP_GROUPS[stage], style.pose, { style }), ...(turn || trick || moving ? { seconds } : {}),
+    ...(moving ? { shape: (time: number) => moving(time / seconds) } : {}),
   }
 }
 
@@ -66,14 +66,16 @@ function onBoard(id: string, name: string, shape: Pose, situation: Situation = {
 }
 
 /** A whole jump on the board, from the pop to the landing, with `top` as her shape in the middle of it. */
-function jumped({ name, pose: top, boardSpin: spin, hold, act, far }: Style): Move {
+function jumped(style: Style): Move {
+  const { name, pose: top, boardSpin: spin, hold, act, far, take } = style, id = `board-${slug(name)}`, group = 'Skateboard, jumps'
+  if (take) return { id, name: titled(name), group, seconds: take.seconds, shape: time => take.shape(time / take.seconds, STAND), speed: ROLLING, board: {}, style }
   const shape = (time: number): Pose => {
     const t = time / TRICK_SECONDS, { top: up, down, landed } = JUMP
     const highest = spin ? spin.act(turnedBoard(t)) : act ? act(turnedBoard(t)) : movedOn(top, far, turnedBoard(t))
     const air = mix(mix(BOARD_POP, highest, smooth(0.08, up, t)), BOARD_EXTEND, smooth(down - 0.14, down, t))
     return mix(mix(BOARD_CROUCH, air, smooth(0, 0.08, t)), mix(BOARD_LAND, BOARD_CROUCH, smooth(landed, 1, t)), smooth(down, landed, t))
   }
-  return { id: `board-${slug(name)}`, name: titled(name), group: 'Skateboard, jumps', seconds: TRICK_SECONDS, shape, speed: ROLLING, board: { spin, jumps: true }, style: hold && { name, pose: top, hold } }
+  return { id, name: titled(name), group, seconds: TRICK_SECONDS, shape, speed: ROLLING, board: { spin, jumps: true }, style: hold && { name, pose: top, hold } }
 }
 
 /** The share of a jump in which the board turns. */
@@ -140,8 +142,8 @@ export const MOVES: readonly Move[] = [
   }))),
   { ...onBoard('wall', 'Board wall ride', BOARD_RIDE_RIGHT, { tilt: 1 }), shape: time => waver(mix(BOARD_RIDE_RIGHT, BOARD_RIDE_RIGHT_LOW, 0.5 - 0.5 * Math.cos(time * 4 * 2 * Math.PI / HELD_SECONDS)), time, 0.35) },
   ...(['wall', 'slide', 'loop'] as const).flatMap(stage => BOARD_STYLES[stage].map(style => ({ ...tapped(stage, style), id: `board-${stage}-${slug(style.name)}`, group: `Skateboard, ${stage}`, board: { spin: style.boardSpin } }))),
-  ...BOARD_GRABS.map(({ trick, name, pose: grab, far }): Move => ({
-    id: `board-${trick}`, name: name.replace('!', ''), group: 'Skateboard, double jumps', seconds: TRICK_SECONDS, shape: time => boardGrabShape(grab, time / TRICK_SECONDS, far), speed: ROLLING, trick, board: {},
+  ...BOARD_GRABS.map((grab): Move => ({
+    id: `board-${grab.trick}`, name: grab.name.replace('!', ''), group: 'Skateboard, double jumps', seconds: TRICK_SECONDS, shape: time => boardGrabShape(grab, time / TRICK_SECONDS), speed: ROLLING, trick: grab.trick, grab, board: {},
   })),
   ...TRICKS.map(flip),
   ...(['air', 'rail', 'wall', 'slide'] as const).flatMap(stage => STYLES[stage].map(style => tapped(stage, style))),

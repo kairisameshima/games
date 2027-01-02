@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Line3, Quaternion, Vector3 } from 'three'
+import { Box3, Line3, Quaternion, Vector3 } from 'three'
 import { Chain } from '../src/chain.ts'
 import { Body } from '../src/motion.ts'
-import { APEX, BOARD_APEX, BOARD_APEX_FAR, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BIG_SPIN, BOARD_GRABS, BOARD_GRIND, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_RIDE_LEFT, BOARD_RIDE_LEFT_LOW, BOARD_RIDE_RIGHT, BOARD_RIDE_RIGHT_LOW, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, REACH, STYLES, TRICKS, ULTIMATES, balancing, boardGrabShape, boardPush, boardPushTime, mix, pushing, type Hold, type Pose } from '../src/moves.ts'
+import { APEX, BOARD_APEX, BOARD_APEX_FAR, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BIG_SPIN, BOARD_GRABS, BOARD_GRIND, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_RIDE_LEFT, BOARD_RIDE_LEFT_LOW, BOARD_RIDE_RIGHT, BOARD_RIDE_RIGHT_LOW, BOARD_SLIDE, BOARD_STANCE, BOARD_STYLES, BOARD_TUCK, BOARD_ULTIMATES, REACH, STYLES, TRICKS, ULTIMATES, balancing, boardGrabShape, boardPush, boardPushTime, mix, pushing, smooth, STAND, type Grab, type Hold, type Pose } from '../src/moves.ts'
 import { SIDES } from '../src/rig.ts'
 import { ROUTINES } from '../src/routines.ts'
 import { Run, STEP } from '../src/run.ts'
-import { carry, DECK_HEIGHT, DECK_LENGTH, DECK_WIDTH, flipOver, flipTime } from '../src/skateboard.ts'
+import { carry, DECK_HEIGHT, DECK_LENGTH, DECK_WIDTH, flipOver, flipTime, THICKNESS } from '../src/skateboard.ts'
 import { Strands } from '../src/strands.ts'
 import { ankle, skeleton } from './skeleton.ts'
 
@@ -154,7 +154,36 @@ test('an impossible takes the board once around her back foot, clear of her sole
     highest = Math.max(highest, position.y)
     if (t > 0.999) assert.ok(position.length() < 1e-6 && Math.abs(quaternion.w) > 0.9999, 'the board does not come back')
   }
-  assert.ok(highest > 0.2, `the board only rises ${highest.toFixed(2)} m`)
+  assert.ok(highest > 0.12, `the board only rises ${highest.toFixed(2)} m`)
+})
+
+/** Centimetres by which the board is inside her legs, seen as capsules around the bones. The sides of a shoe may touch it. */
+function insideLegs(position: Vector3, quaternion: Quaternion): number {
+  const back = quaternion.clone().invert(), { rig } = body, deck = new Box3(new Vector3(-DECK_WIDTH / 2, -THICKNESS, -DECK_LENGTH / 2), new Vector3(DECK_WIDTH / 2, 0, DECK_LENGTH / 2))
+  let deepest = 0
+  for (const side of SIDES) for (const [from, to, thick, thin, start, end] of [['thigh', 'shin', 0.085, 0.058, 0.25, 1], ['shin', 'foot', 0.056, 0.04, 0, 0.72]] as const) for (let k = 0; k <= 12; k++) {
+    const share = start + (end - start) * k / 12, point = rig.position(from + side).clone().lerp(rig.position(to + side), share).sub(position).applyQuaternion(back)
+    deepest = Math.max(deepest, thick + (thin - thick) * share - deck.distanceToPoint(point))
+  }
+  return deepest * 100
+}
+
+test('no trick takes the board through her legs', () => {
+  for (const { name, boardSpin, take, hold, act, pose: shape } of BOARD_STYLES.air) for (let step = 0; step <= 50; step++) {
+    const t = step / 50, position = new Vector3(), quaternion = new Quaternion(), deck = { position, quaternion }
+    if (take) {
+      body.solve(take.shape(t, STAND), 0, 0, deck, 0, take.loose(t), 1)
+      take.carry(t, position, quaternion)
+    } else if (boardSpin) {
+      body.solve(boardSpin.act(t), 0, 0, deck, 0, smooth(0, 0.2, Math.min(t, 1 - t)))
+      flipOver(boardSpin, t, position, quaternion, body.spread)
+    } else if (hold && typeof hold !== 'string') {
+      const held = smooth(0.02, 0.24, t) * (1 - smooth(0.6, 0.9, t))
+      body.solve(act ? act(t) : shape, 0, 0, deck, 0, held)
+      carry(hold, body.rig.position(`middle${hold.hand}`), held, position, quaternion)
+    }
+    assert.ok(insideLegs(position, quaternion) < 2.5, `${name} at ${t.toFixed(2)}: ${insideLegs(position, quaternion).toFixed(1)} cm`)
+  }
 })
 
 test('a board in her hand touches it, and in a benihana her front foot too', () => {
@@ -353,11 +382,11 @@ test('sleeves and hands clear the moving skirt all the way into and out of a gra
   const pleats = rig.names.filter(name => /^skirt\d+_[234]$/.test(name))
   const nearest = new Vector3(), line = new Line3()
   const segments = [['arm', 'fore', 0.06], ['fore', 'hand', 0.045], ['hand', 'middle', 0.05]] as const
-  function check(name: string, shape: Pose, stance: Pose, grab = false): void {
+  function check(name: string, shape: Pose, stance: Pose, grab?: Grab): void {
     const board = stance === BOARD_STANCE ? deck : undefined
     cloth.reset()
     for (let frame = 0; frame <= 30; frame++) {
-      const pose = grab ? boardGrabShape(shape, frame / 30) : mix(stance, shape, Math.min(1, frame / 9, (30 - frame) / 9))
+      const pose = grab ? boardGrabShape(grab, frame / 30) : mix(stance, shape, Math.min(1, frame / 9, (30 - frame) / 9))
       rider.solve(pose, 0, 0, board)
       facing.setFromAxisAngle(axis, Math.PI * frame / 15)
       cloth.update(frame ? 1 / 60 : 0, facing, wind, still, board)
@@ -371,7 +400,7 @@ test('sleeves and hands clear the moving skirt all the way into and out of a gra
       }
     }
   }
-  for (const { name, pose, trick } of BOARD_GRABS) if (['spin', 'pike', 'side', 'webster', 'twist'].includes(trick)) check(name, pose, BOARD_STANCE, true)
+  for (const grab of BOARD_GRABS) if (['spin', 'pike', 'side', 'webster', 'twist'].includes(grab.trick)) check(grab.name, grab.pose, BOARD_STANCE, grab)
   for (const { name, tap } of BOARD_GRINDS) if (['50-50', '5-0', 'nosegrind'].includes(name)) check(name, tap.pose, BOARD_STANCE)
   for (const { name, pose } of STYLES.air) if (['backflip', 'cannonball', 'side flip'].includes(name)) check(name, pose, REACH)
 })

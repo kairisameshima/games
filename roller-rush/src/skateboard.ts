@@ -68,11 +68,13 @@ export function flipTime(left: number): number {
   return T.MathUtils.clamp(left - FLIP_TIME.spare, FLIP_TIME.least, FLIP_TIME.most)
 }
 
-/** Middle of her back foot, which an impossible wraps the board around, as it is in a stance, and how far the board passes in front of her shin when it is above that foot. */
+/** Middle of her back foot, which an impossible wraps the board around, as it is in a stance, and how far the board passes in front of her shin when it is above that foot. It moves there early, because its far end reaches her knee before. */
 const WRAPPED = new T.Vector3(0, 0.06, FOOT_SPREAD)
-const PAST_SHIN = 0.23
+const PAST_SHIN = 0.26
 /** How much further the grip stays from that foot meanwhile, whose toes point down into it. */
 const TOE_ROOM = 0.035
+/** How far those toes point down, and with them the line that the board turns around. Its far end leans away from her knee that way. */
+const TOES_DOWN = 28 * DEG
 
 /** Moves a board that lies below her feet to where it is at the share `t` of a flip. At the end it lies there again, both of its ends being alike. `spread` is how far each foot is from its middle right now. */
 export function flipOver({ roll, yaw, wrap }: Omit<BoardSpin, 'act'>, t: number, position: T.Vector3, quaternion: T.Quaternion, spread = FOOT_SPREAD): void {
@@ -81,8 +83,8 @@ export function flipOver({ roll, yaw, wrap }: Omit<BoardSpin, 'act'>, t: number,
     // Her front foot steps aside, so only the back one still says where the board is. The nose comes up once the other has left it.
     const alone = smoothstep(t, 0, 0.14) * (1 - smoothstep(t, 0.78, 1)), around = 2 * Math.PI * wrap * smoothstep(t, 0.1, 1)
     position.add(basisY.copy(WRAPPED).setZ(spread).applyQuaternion(quaternion))
-    quaternion.slerp(turned.identity(), alone)
-    position.addScaledVector(basisX.copy(ACROSS).applyQuaternion(quaternion), PAST_SHIN * Math.sin(around / 2) ** 2)
+    quaternion.slerp(turned.identity(), alone).multiply(turned.setFromAxisAngle(ALONG, -TOES_DOWN * alone))
+    position.addScaledVector(basisX.copy(ACROSS).applyQuaternion(quaternion), PAST_SHIN * Math.sin(around / 2) ** 0.6)
     quaternion.multiply(turned.setFromAxisAngle(ACROSS, around))
     position.sub(basisY.set(0, WRAPPED.y + TOE_ROOM * alone, lerp(spread, FOOT_SPREAD, alone)).applyQuaternion(quaternion))
     return

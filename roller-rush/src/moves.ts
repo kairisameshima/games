@@ -1,5 +1,8 @@
 import { clamp } from './course.ts'
+import { through, type Key } from './curve.ts'
 import type { Stage } from './run.ts'
+import type { Take } from './take.ts'
+import { TAKES } from './takes.ts'
 
 // Angles are in degrees and distances in metres. `Out` values point away from the body on both sides.
 const BODY = ['hipX', 'hipY', 'hipZ', 'hipPitch', 'hipYaw', 'hipRoll', 'spinePitch', 'spineYaw', 'spineRoll', 'headPitch', 'headYaw', 'headRoll', 'brace', 'hug', 'fold'] as const
@@ -47,8 +50,6 @@ export function smooth(low: number, high: number, x: number): number {
   const t = clamp((x - low) / (high - low))
   return t * t * (3 - 2 * t)
 }
-
-type Key = readonly [time: number, value: number]
 
 /** Periodic cubic through unevenly spaced keys. Time runs 0..1. */
 function loop(keys: readonly Key[]): (time: number) => number {
@@ -451,7 +452,7 @@ export type Carried = { hand?: 'L' | 'R'; at: readonly [x: number, y: number, z:
 /** How she takes the board along, if it does not lie flat below her: away from her feet, or stuck to both soles wherever they are and however they are turned. By the toe edge her front hand closes around that as well. */
 export type Hold = Carried | 'feet' | 'toe edge'
 /** What she shows for a well-timed tap. One with a trick turns like that trick of a double jump, only faster. `hop` is how many metres she leaves curved track for it, and `down` is the hand that she puts on the road. `legs` is the share of the trick after which her legs have joined in, if that is later than the rest of her. They have the longest way, and they draw light into the air. `far` is how far she has moved on in the `pose` before she goes back, where there is no act. */
-export type Style = { name: string; pose: Pose; turn?: Turn; trick?: Trick; hop?: number; boardSpin?: BoardSpin; hold?: Hold; act?: Act; down?: 'L' | 'R'; legs?: number; far?: Pose }
+export type Style = { name: string; pose: Pose; turn?: Turn; trick?: Trick; hop?: number; boardSpin?: BoardSpin; hold?: Hold; act?: Act; down?: 'L' | 'R'; legs?: number; far?: Pose; take?: Take }
 /** Her shape at every share of a trick, for one in which she winds up for the `pose` and moves on in it. Without it she holds the pose still. */
 export type Act = (t: number) => Pose
 /** An act that leads through these poses at these shares of the trick. */
@@ -772,7 +773,7 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
     { name: 'biellmann', legs: 0.42, pose: BIELLMANN, act: acted([0.1, BIELLMANN_FROM], [0.31, BIELLMANN], [0.64, BIELLMANN_FAR]) },
     { name: 'shoot the duck', legs: 0.34, pose: SHOOTING_DUCK, act: acted([0.1, SHOOTING_DUCK_FROM], [0.29, SHOOTING_DUCK], [0.64, SHOOTING_DUCK_FAR]) },
     // Over onto both hands on the rail, legs in a wide split.
-    { name: 'rail handstand', turn: 'plant', pose: pose({
+    { name: 'rail handstand', take: TAKES.handstand, pose: pose({
       hipY: 0.03, hipPitch: -8, hipYaw: -12, spinePitch: -10, spineYaw: -15, headPitch: -30,
       L: { footX: 0.62, footY: 0.36, footZ: -0.1, footPitch: 50, footYaw: 30, knee: 14, swing: 173, out: -1, elbow: 4, wrist: -60, shrug: 14 },
       R: { footX: 0.62, footY: 0.36, footZ: 0.1, footPitch: 50, footYaw: 30, knee: 14, swing: 151, out: -10, elbow: 4, wrist: -60, shrug: 14 },
@@ -787,7 +788,7 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
       R: { footX: 0.24, footY: 0.42, footZ: -0.06, footPitch: 40, footYaw: 40, knee: 60, swing: 174, out: 10, elbow: 4, wrist: -60, shrug: 14 },
     }) },
     { name: 'spiral', legs: 0.4, pose: SPIRAL, act: acted([0.1, SPIRAL_FROM], [0.29, SPIRAL], [0.64, SPIRAL_FAR]) },
-    { name: 'cartwheel', turn: 'wheel', pose: pose({
+    { name: 'cartwheel', take: TAKES.cartwheel, pose: pose({
       hipY: 0.03, hipPitch: -4, spinePitch: -6, headPitch: -8,
       both: { footX: 0.6, footY: 0.2, footZ: 0, footPitch: 40, footYaw: 40, knee: 40, swing: 6, out: 148, elbow: 4, fist: 4, shrug: 16 },
     }) },
@@ -834,18 +835,6 @@ export const FOOT_SPREAD = 0.22
 const DROP = 0.1
 /** How much lower she stands when the belly of the deck lies on a rail instead of its trucks. */
 const RAIL_SINK = 0.085
-/** A smooth line through unevenly spaced keys, level before the first and after the last. It never swings past a key. */
-function through(keys: readonly Key[]): (time: number) => number {
-  const rise = (i: number): number => (keys[i + 1][1] - keys[i][1]) / (keys[i + 1][0] - keys[i][0])
-  const slopes = keys.map((_, i) => i === 0 || i === keys.length - 1 || rise(i - 1) * rise(i) <= 0 ? 0 : 2 * rise(i - 1) * rise(i) / (rise(i - 1) + rise(i)))
-  return time => {
-    const next = keys.findIndex(([at]) => at > time)
-    if (next <= 0) return (next === 0 ? keys[0] : keys[keys.length - 1])[1]
-    const [[from, a], [to, b]] = [keys[next - 1], keys[next]], span = to - from, u = (time - from) / span
-    return a + (b - a) * u * u * (3 - 2 * u) + span * u * (1 - u) * (slopes[next - 1] * (1 - u) - slopes[next] * u)
-  }
-}
-
 /** The moments of a push, first measured from a recorded one, see public/Assets-LICENSE. She stands tall while the leg reaches ahead, drops as it drives, and stays low while it hangs out behind her. `pass` takes the foot from there straight into the next push, `home` back onto the deck. The front knee bends to a right angle, and the arm on the side of the pushing leg comes forward. Behind her the knee hangs below the line from hip to foot and the toes hang from the foot. */
 const MOMENTS = ['stand', 'lift', 'reach', 'plant', 'under', 'leave', 'behind', 'hang', 'pass', 'home'] as const
 type Moment = typeof MOMENTS[number]
@@ -1083,11 +1072,11 @@ export const MELON = pose({
   L: { swing: 5, out: 62, twist: 29, elbow: 42, wrist: 2, fist: 56, shrug: 10, footX: 0.054, footY: 0.358, footZ: -0.219, footPitch: 6, footYaw: -57, footRoll: -3, knee: 36 },
   R: { swing: -30, out: 126, elbow: 10, shrug: 10, footX: -0.044, footY: 0.359, footZ: 0.196, footPitch: 7, footYaw: 87, footRoll: 3, knee: -21, kneel: 0.07 },
 }, BOARD_STANCE)
-/** A melon pulled up behind her back, with her chest pushed out. */
+/** Nearly level in the air, knees bent, the board on edge behind her back and held at the edge by her heels: from the video of `TAKES.method`, before she is upside down. */
 export const METHOD = pose({
-  hipX: 0.099, hipY: -0.241, hipZ: -0.004, hipPitch: -10, hipYaw: -65, hipRoll: 24, spinePitch: -21, spineYaw: 14, spineRoll: -2, headPitch: 2,
-  L: { swing: -47, out: 31, twist: 8, elbow: 0, palm: -3, wrist: -18, fist: 56, shrug: -2, footX: 0.25, footY: 0.346, footZ: -0.164, footPitch: 24, footYaw: -24, footRoll: -18, knee: 56, kneel: -0.008 },
-  R: { swing: 10, out: 138, elbow: 8, shrug: 12, footX: -0.203, footY: 0.454, footZ: 0.091, footPitch: 95, footYaw: 112, footRoll: 78, knee: 14, kneel: -0.076 },
+  hipX: 0.116, hipY: -0.098, hipZ: 0.109, hipPitch: 29, hipYaw: 34, hipRoll: -38, spinePitch: 37, spineYaw: 2, spineRoll: 32, headPitch: -8, headYaw: 29, headRoll: -16,
+  L: { swing: 11, out: 28, twist: -51, elbow: 35, wrist: -30, palm: -30, shrug: 0, footX: 0.316, footY: 1.193, footZ: 0.309, footPitch: 15, footYaw: 107, footRoll: -138, knee: 0, kneel: 0.582 },
+  R: { swing: 83, out: 65, twist: 32, elbow: 76, wrist: 9, palm: 8, shrug: 9, footX: 0.101, footY: 0.901, footZ: 0.635, footPitch: 176, footYaw: 28, footRoll: -29, knee: -85, kneel: 0.632 },
 }, BOARD_STANCE)
 /** Front hand on the nose, which she pulls up to her. */
 const NOSEGRAB = pose({
@@ -1177,7 +1166,7 @@ export const STALEFISH_LOW = pose({
 }, BOARD_STANCE)
 
 /** A turn of her whole body in a double jump, with the grab that holds the board to her feet. */
-export type Grab = { trick: Trick; name: string; pose: Pose; far?: Pose; hold?: Hold }
+export type Grab = { trick: Trick; name: string; pose: Pose; far?: Pose; hold?: Hold; take?: Take }
 // How far she moves on in each of them. The hand stays where it holds the board, so her trunk and that arm are solved for it again.
 /** The front leg pushes the nose down, and the free arm swings up behind her. */
 const INDY_FAR = pose({
@@ -1191,11 +1180,11 @@ const MELON_FAR = pose({
   L: { out: 52, twist: 26, elbow: 37, palm: 0, wrist: -3, shrug: 18, footX: 0.056, footY: 0.443, footZ: -0.215, footPitch: 7, footYaw: -56, footRoll: 0, knee: 34 },
   R: { swing: 24, out: 142, elbow: 4, footY: 0.319, footZ: 0.2, footPitch: 13, footYaw: 91, footRoll: 1, knee: -22, kneel: 0.05 },
 }, MELON)
-/** The board comes further up behind her, and her back bends with it. */
+/** She tips on, and the board comes up over her. */
 const METHOD_FAR = pose({
-  hipX: 0.106, hipY: -0.278, hipZ: 0.009, hipPitch: -2, hipYaw: -55, hipRoll: 8, spinePitch: -17, spineYaw: 10, spineRoll: 11, headPitch: 12,
-  L: { swing: -49, out: 39, twist: 11, elbow: 19, palm: 13, wrist: -31, shrug: 2, footX: 0.243, footY: 0.404, footZ: -0.169, footPitch: 4, footYaw: -12, footRoll: -17, knee: 52, kneel: 0.023 },
-  R: { swing: -24, out: 124, footX: -0.198, footY: 0.504, footZ: 0.068, footPitch: 119, footYaw: 109, footRoll: 90, knee: -27, kneel: -0.023 },
+  hipX: 0.081, hipY: -0.074, hipZ: 0.101, hipPitch: 31, hipYaw: 33, hipRoll: -34, spinePitch: 35, spineYaw: 4, spineRoll: 24, headPitch: -6, headYaw: 25,
+  L: { swing: 6, out: 26, twist: -54, elbow: 31, wrist: -44, palm: -34, footX: 0.27, footY: 1.21, footZ: 0.345, footPitch: 13, footYaw: 105, footRoll: -144, knee: 3, kneel: 1.072 },
+  R: { swing: 79, out: 68, twist: 34, elbow: 73, footX: 0.17, footY: 0.927, footZ: 0.599, footPitch: 173, footYaw: 16, footRoll: -30 },
 }, METHOD)
 /** She pulls the nose up to her, and the back arm rises. */
 const NOSEGRAB_FAR = pose({
@@ -1253,7 +1242,7 @@ const ROASTBEEF_FAR = pose({
 }, ROASTBEEF)
 export const BOARD_GRABS: readonly Grab[] = [
   { trick: 'spin', name: 'Indy 360!', pose: INDY, far: INDY_FAR, hold: 'feet' },
-  { trick: 'back', name: 'Method backflip!', pose: METHOD, far: METHOD_FAR, hold: 'feet' },
+  { trick: 'back', name: 'Method air!', pose: METHOD, far: METHOD_FAR, hold: 'feet', take: TAKES.method },
   { trick: 'side', name: 'Melon side flip!', pose: MELON, far: MELON_FAR, hold: 'feet' },
   { trick: 'front', name: 'Nosegrab front flip!', pose: NOSEGRAB, far: NOSEGRAB_FAR, hold: 'feet' },
   { trick: 'cork', name: 'Stalefish cork 720!', pose: STALEFISH, far: STALEFISH_FAR, hold: 'feet' },
@@ -1273,7 +1262,8 @@ export function grabbing(t: number): number {
   return smooth(0, 0.18, t) * (1 - smooth(0.78, 1, t))
 }
 /** Her shape in one of them, `t` from 0 to 1. */
-export function boardGrabShape(grab: Pose, t: number, far?: Pose): Pose {
+export function boardGrabShape({ pose: grab, far, take }: Grab, t: number): Pose {
+  if (take) return mix(t < 0.5 ? BOARD_TUCK : BOARD_EXTEND, take.shape(t, STAND), take.shown(t))
   return mix(mix(BOARD_TUCK, movedOn(grab, far, t), smooth(0, 0.18, t)), BOARD_EXTEND, smooth(0.78, 1, t))
 }
 
@@ -1508,10 +1498,6 @@ const JAPAN_FROM = pose({
   hipX: 0.02, hipY: 0, hipZ: 0.05, hipPitch: 8, hipYaw: -82, hipRoll: -6, spinePitch: 14, spineYaw: 10, spineRoll: 14, headPitch: -6,
   L: { swing: -38, out: 36, twist: 8, elbow: 4, wrist: 20, palm: 20, shrug: 6, footY: 0.5, footZ: -0.2, knee: 80 }, R: { swing: 20, out: 88, elbow: 24, footY: 0.49, footZ: 0.2, knee: -10 },
 }, MUTE)
-const CHRIST_FROM = pose({ hipY: 0, hipPitch: 20, spinePitch: 34, spineYaw: -10, headPitch: -14, L: { swing: 40, out: 20, elbow: 60 }, R: { swing: 30, out: 20, elbow: 40 } }, CHRIST)
-const CHRIST_FAR = pose({ spinePitch: -16, headPitch: -16, L: { out: 108 }, R: { out: 104 } }, CHRIST)
-const AIRWALK_FROM = pose({ hipYaw: -20, hipPitch: 24, spinePitch: 30, L: { swing: 40, out: 20, elbow: 50 }, R: { swing: 40, out: 40, elbow: 50 } }, AIRWALK)
-const AIRWALK_FAR = pose({ L: { footY: 0.5, footZ: -0.58 }, R: { footY: 0.493, footZ: 0.669, footPitch: 25, out: 142 } }, AIRWALK)
 const BENIHANA_FROM = pose({ hipRoll: 0, spinePitch: 10, spineYaw: -10, L: { swing: -10, out: 50, elbow: 20 }, R: { swing: -30, out: 70, elbow: 20, twist: 0 } }, BENIHANA)
 const BENIHANA_FAR = pose({ L: { swing: 126 }, R: { footX: 0.353, footY: 0.754, footZ: 0.577, footPitch: 28, footYaw: 66, footRoll: -13, knee: -4 } }, BENIHANA)
 /** A trick in which the board turns below her. `far` is how far she has moved on from the `top` before she reaches for the board, as changes to it. */
@@ -1573,12 +1559,10 @@ export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Styl
     flipping('laser flip', { roll: -1, yaw: 1 }, HIGH, {
       hipX: -0.1, hipY: 0.08, hipPitch: 2, hipYaw: -40, hipRoll: 2, spinePitch: 4, spineYaw: 24, headPitch: 20, headYaw: 14, L: { footX: -0.05, footY: 0.64, footZ: -0.34, footPitch: -14, swing: -6, out: 92, elbow: 10 }, R: { swing: 30, out: 100, elbow: 10, footX: -0.064, footY: 0.598, footZ: 0.246, footPitch: 4, footYaw: 105, footRoll: 1, knee: -35 },
     }),
-    { name: 'christ air', pose: CHRIST, act: acted([0.08, CHRIST_FROM], [0.26, CHRIST], [0.64, CHRIST_FAR]), hold: { hand: 'R', at: [0.1, 0, 0], pitch: 0, yaw: 0, roll: 90 } },
-    // The back foot pulls the board around and up with it. Once it has passed, the front foot comes back in above the nose.
-    flipping('impossible', { roll: 0, yaw: 0, wrap: 1 }, WRAPPING, {
-      hipY: 0.09, hipRoll: 6, spinePitch: 28, spineYaw: 4, headYaw: 30, L: { footX: 0.2, footY: 0.64, footZ: -0.27, swing: 40, out: 90, elbow: 10 }, R: { swing: -18, out: 124, elbow: 10, footX: -0.046, footY: 0.53, footZ: 0.202, footPitch: 19, footYaw: 101, footRoll: 5, knee: -34 },
-    }),
-    { name: 'airwalk', pose: AIRWALK, act: acted([0.08, AIRWALK_FROM], [0.26, AIRWALK], [0.64, AIRWALK_FAR]), hold: { hand: 'L', at: [0, 0, -0.37], pitch: 14, yaw: 55, roll: 0 } },
+    { name: 'christ air', pose: CHRIST, hold: { hand: 'R', at: [0.1, 0, 0], pitch: 0, yaw: 0, roll: 90 }, take: TAKES.christ },
+    // The back leg stays nearly straight until the board has gone up past its shin, and only then pulls up with the other.
+    { name: 'impossible', pose: WRAPPING, boardSpin: { roll: 0, yaw: 0, wrap: 1, act: t => TAKES.impossible.shape(t, STAND) } },
+    { name: 'airwalk', pose: AIRWALK, hold: { hand: 'L', at: [0, 0, -0.37], pitch: 14, yaw: 55, roll: 0 }, take: TAKES.airwalk },
     { name: 'benihana', pose: BENIHANA, act: acted([0.1, BENIHANA_FROM], [0.3, BENIHANA], [0.64, BENIHANA_FAR]), hold: { hand: 'R', at: [0, 0, 0.38], pitch: -40, yaw: 0, roll: 0 } },
   ],
   wall: [
@@ -1637,8 +1621,13 @@ export function trickTurn(trick: Trick, t: number): number {
   return turned ** 3 * (10 - 15 * turned + 6 * turned ** 2) - windUp * Math.sin(Math.PI * wound) ** 2
 }
 
+/** Those that were taken from a video. Each also turns her the way that it was done there. */
+export const TRICK_TAKES: Partial<Record<Trick, Take>> = { gainer: TAKES.gainer, layout: TAKES.layout }
+
 /** Shape of the body `t` of the way (0..1) through a trick. */
 export function trickShape(trick: Trick, t: number): Pose {
+  const take = TRICK_TAKES[trick]
+  if (take) return mix(REACH, take.shape(t, STAND), take.shown(t))
   const held = smooth(0.02, 0.2, t) * (1 - smooth(0.72, 0.96, t))
   if (trick === 'spin') return mix(REACH, GRAB, held)
   if (trick === 'back') {

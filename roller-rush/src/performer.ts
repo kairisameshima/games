@@ -5,7 +5,7 @@ import { Body } from './motion.ts'
 import { CAUGHT, Chain } from './chain.ts'
 import {
   acting, APEX, BOARD_APEX, BOARD_APEX_FAR, BOARD_CARVE_LEFT, BOARD_CARVE_RIGHT, BOARD_CROUCH, BOARD_EXTEND, BOARD_GRABS, BOARD_GRINDS, BOARD_LAND, BOARD_LOOPING, BOARD_POP, BOARD_RIDE_LEFT, BOARD_RIDE_LEFT_LOW, BOARD_RIDE_RIGHT, BOARD_RIDE_RIGHT_LOW, BOARD_SLIDE, BOARD_SLIDE_FAR, BOARD_STANCE, BOARD_STYLES, BOARD_THROW, BOARD_ULTIMATES, BOARD_WIND_UP,
-  balancing, boardGrabShape, boardPush, boardPushTime, pushing, CARVE_RIGHT, CHANNELS, DUCK, DUCK_FAR, grabbing, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, movedOn, REACH, RIDE_RIGHT, SAILING, showing, slideInto, smooth, STAND, stride, strideTime, STYLES, THROW, TRICK_NAMES, TRICKS, trickShape, trickTurn, TWIRL, quick, ULTIMATES, waver, WIND_UP,
+  balancing, boardGrabShape, boardPush, boardPushTime, pushing, CARVE_RIGHT, CHANNELS, DUCK, DUCK_FAR, grabbing, IDLE, LAND, LAUNCH, LOOPING, mirror, mix, movedOn, REACH, RIDE_RIGHT, SAILING, showing, slideInto, smooth, STAND, stride, strideTime, STYLES, THROW, TRICK_NAMES, TRICK_TAKES, TRICKS, trickShape, trickTurn, TWIRL, quick, ULTIMATES, waver, WIND_UP,
   type Channel, type Grab, type Hold, type Pose, type Style, type Trick,
 } from './moves.ts'
 import type { Outfit } from './outfits.ts'
@@ -22,6 +22,7 @@ import { Runner } from './runner.ts'
 import { carry, flipOver, flipTime, Flyaway, REAR_WHEELS, steer, upend, type RideModel } from './skateboard.ts'
 import { Strands } from './strands.ts'
 import { MARVELS, STUNTS } from './stunts.ts'
+import type { Take } from './take.ts'
 import { Tumble, type Terrain } from './tumble.ts'
 import { SEA_LEVEL } from './water.ts'
 
@@ -107,6 +108,9 @@ function riseAt(run: Run, deck: Deck, along: number, cosine: number, sine: numbe
   const y = groundAt(deck, run.x + along * cosine * METER)
   return ((run.y - y) / HEIGHT + along * sine) * cosine
 }
+
+/** A move taken from a video, how far she is in it, and -1 as `side` if she does it the other way round. `tap` is one for a well-timed tap, the others are double jumps. */
+type Filmed = { take: Take; share: number; side: number; tap: boolean }
 
 /** Whether a trick with the board needs more than the shortest jump. */
 function slow({ boardSpin, hold }: Style): boolean {
@@ -219,6 +223,8 @@ export class Performer {
   readonly chain = new Chain()
   private routines = 0
   /** The flip of this double jump went into the row of tricks. */
+  /** What she does from a video right now. */
+  private filmed: Filmed | null = null
   private absorbed = false
   /** The next pose has to flow from the one on show, although nothing else has changed. */
   private struck = false
@@ -391,7 +397,7 @@ export class Performer {
     const held = run.grinding || run.riding, roomy = run.loop !== null || (held ? run.holdsFor > LEAVING_TIME * HOPPED : run.spin === 0 && this.remaining(run) > STYLE_TIMES[stage] * TURNED)
     const styles = SHOWN[this.ride][stage]
     const hasty = stage === 'air' && flipTime(this.remaining(run)) < DOUBLE_FLIP_TIME
-    this.style = !styles ? this.boardGrind.tap : this.following(styles, style => (roomy || !style.trick) && !(hasty && this.ride === 'board' && slow(style)))
+    this.style = !styles ? this.boardGrind.tap : this.following(styles, style => (roomy || !style.trick && !style.take) && !(hasty && this.ride === 'board' && slow(style)))
     // A kick comes from the leg that already leads.
     const leads = stage === 'air' && this.ride === 'parkour' && this.style.act ? this.runner.side : this.jump % 2 ? 1 : -1
     this.hand = run.riding?.side ?? (run.grinding ? this.grindSide : leads)
@@ -475,6 +481,7 @@ export class Performer {
     if (this.over > 0) upend(smooth(0, 1, this.over), UPEND_LIFT * Math.sin(Math.PI * this.over), position, quaternion)
     if (this.flipped < 1 && this.style.boardSpin) flipOver(this.style.boardSpin, this.flipped, position, quaternion, this.body.spread)
     if (this.hold && typeof this.hold !== 'string' && this.held > 0.001) carry(this.hold, this.hold.hand ? this.rig.position(`middle${this.hold.hand}`) : this.holder.set(0, 0, 0), this.held, position, quaternion)
+    this.filmed?.take.carry(this.filmed.share, position, quaternion)
     if (this.hold === 'toe edge' && this.held > GRIPS) {
       // The front hand on the edge at her toes, beside the front foot.
       const normal = this.point.copy(Y).applyQuaternion(quaternion), along = this.point2.copy(X).applyQuaternion(quaternion)
@@ -505,7 +512,13 @@ export class Performer {
     if (this.chain.active) return this.chain.figure!.hold ? this.chain.showing : 0
     if (this.state === 'trick') {
       if (this.grab.hold) this.hold = this.grab.hold
-      return this.grab.hold ? grabbing(1 - run.spin) : 0
+      const { hold, take } = this.grab
+      return hold ? (take ? take.shown(1 - run.spin) : grabbing(1 - run.spin)) : 0
+    }
+    if (this.style.take) {
+      // It says by itself when a hand takes the board from her feet.
+      this.hold = 'feet'
+      return this.style.take.shown(this.styled) * this.flair
     }
     if (this.style.hold) this.hold = this.style.hold
     if (this.style.hold === 'feet') return showing(this.style, this.styled) * this.flair
@@ -666,6 +679,7 @@ export class Performer {
     // On curved track the ground goes by at a pace of its own.
     const pace = run.loop ? this.velocity.length() : speed
     if (running && !ready) this.runner.update(run, dt, pace, this.remaining(run), this.body, this.chain)
+    this.filmed = this.follows(run)
     const state = this.choose(run, ready)
     const pulledIn = Math.sin(Math.PI * this.twirl)
     // She changes with her arms folded, and they move to where the new clothes let them rest.
@@ -689,6 +703,7 @@ export class Performer {
     // Knees that are bent all the way have nothing left to give on impact.
     const give = 1 - Math.max(run.crouch, run.grinding || this.chain.active || this.styled < 1 ? smooth(0.3, 0.6, -this.shown.hipY) : 0)
     let free = 0, edge = 0
+    const { filmed } = this
     if (this.board) {
       this.stepped = T.MathUtils.damp(this.stepped, this.stepping(run), 120, dt)
       this.held = T.MathUtils.damp(this.held, this.carrying(run), 60, dt)
@@ -697,7 +712,7 @@ export class Performer {
         if (this.flipped === 1 && this.style.boardSpin && !Number.isInteger(this.style.boardSpin.yaw)) this.reversed = !this.reversed
       }
       edge = typeof this.hold === 'string' ? smooth(0, 0.2, this.held) : 0
-      free = Math.max(this.held - edge, smooth(0, 0.2, Math.min(this.flipped, 1 - this.flipped)))
+      free = Math.max(this.held - edge, smooth(0, 0.2, Math.min(this.flipped, 1 - this.flipped)), filmed?.take.loose(filmed.share) ?? 0)
     }
     const bounce = Math.min(0, this.bounce) * give + 0.4 * Math.max(0, this.bounce)
     this.courseYaw = heading(s)
@@ -732,7 +747,7 @@ export class Performer {
 
   private onFoot(run: Run, state: State, pace: number, time: number): Pose {
     const { runner } = this
-    if (state === 'trick') return trickShape(this.trick, 1 - run.spin)
+    if (state === 'trick') return this.trickPose(run)
     if (state === 'air') return runner.air(run, this.remaining(run), time, this.spent ? this.sailing(this.remaining(run)) : 1)
     if (state === 'grind') return runner.balance(pace, time)
     if (state === 'ride') return runner.round(pace, run.riding?.side ?? 0, time)
@@ -741,13 +756,37 @@ export class Performer {
 
   private shape(run: Run, state: State, drive: number, time: number): Pose {
     if (this.ride === 'board') return this.boardShape(run, state, drive, time)
-    if (state === 'trick') return this.styling(trickShape(this.trick, 1 - run.spin))
+    if (state === 'trick') return this.styling(this.trickPose(run))
     if (state === 'air') return this.styling(this.air(run, time))
     if (state === 'grind') return this.styling(this.grind(run, time))
     if (run.loop) return this.styling(waver({ ...LOOPING }, time, 0.5))
     if (state === 'ride') return this.styling(waver({ ...(run.riding!.side > 0 ? RIDE_RIGHT : RIDE_LEFT) }, time, 0.45))
     const out = this.styling(this.ground(run, drive))
     return state === 'duck' ? waver(out, time, 0.2) : out
+  }
+
+  /** -1 for a double jump that she does the other way round. */
+  private get turnsTo(): number {
+    return this.jump % 2 ? 1 : -1
+  }
+
+  /** The take that she follows right now. On the board a flip alone does not say what she does. */
+  private follows(run: Run): Filmed | null {
+    if (this.chain.active) return null
+    const onBoard = this.ride === 'board'
+    if (run.spin > 0 && !this.absorbed) {
+      const take = onBoard ? this.grab.take : TRICK_TAKES[this.trick]
+      return take ? { take, share: 1 - run.spin, side: onBoard ? 1 : this.turnsTo, tap: false } : null
+    }
+    if (this.styled === 1) return null
+    const { trick, take = trick && !onBoard ? TRICK_TAKES[trick] : undefined } = this.style
+    return take ? { take, share: this.styled, side: this.hand, tap: true } : null
+  }
+
+  /** Her shape in the trick of a double jump. One from a video is not the same on both sides. */
+  private trickPose(run: Run): Pose {
+    const shape = trickShape(this.trick, 1 - run.spin)
+    return this.filmed && this.filmed.side < 0 ? mirror(shape) : shape
   }
 
   private boardShape(run: Run, state: State, drive: number, time: number): Pose {
@@ -758,7 +797,7 @@ export class Performer {
   }
 
   private boardRide(run: Run, state: State, drive: number, time: number): Pose {
-    if (state === 'trick') return boardGrabShape(this.grab.pose, 1 - run.spin, this.grab.far)
+    if (state === 'trick') return boardGrabShape(this.grab, 1 - run.spin)
     if (state === 'air') return this.styling(this.boardAir(run, time))
     if (state === 'grind') return this.styling(waver({ ...this.boardGrind.pose }, time, 0.8))
     if (run.loop) return this.styling(waver({ ...BOARD_LOOPING }, time, 0.4))
@@ -815,6 +854,10 @@ export class Performer {
   /** Adds what she shows for a well-timed tap, or the row of tricks that it belongs to. */
   private styling(base: Pose): Pose {
     if (this.chain.active) return this.chain.shape(base)
+    if (this.filmed?.tap) {
+      const { take, share, side } = this.filmed, shape = take.shape(share, STAND)
+      return mix(base, side > 0 ? shape : mirror(shape), take.shown(share) * this.flair)
+    }
     const share = showing(this.style, this.styled) * this.flair
     if (share === 0) return base
     const { boardSpin, act, far } = this.style, pose = act ? act(this.styled) : boardSpin ? boardSpin.act(this.flipped) : movedOn(this.style.pose, far, this.styled)
@@ -1028,11 +1071,12 @@ export class Performer {
     if (run.loop) this.upright.applyQuaternion(spin)
     if (run.tilt > 0) spin.multiply(new T.Quaternion().setFromAxisAngle(Z, this.wall * RIDE_ANGLE * smooth(0, 1, run.tilt)))
     const pivot = new T.Vector3(0, running ? ON_SOLES : this.chain.planted || (this.style.turn === 'plant' && this.styled < 1) ? HANDSTAND : CENTRE_OF_MASS, 0)
+    const { filmed } = this
     this.root.quaternion.copy(spin)
     this.root.position.copy(this.position)
     if (run.spin > 0 || this.chain.active || (this.styled < 1 && this.flair === 1)) {
-      const turnBy = this.chain.active ? this.turned() : this.flourish()
-      if (run.spin > 0 && !this.absorbed) turnBy.premultiply(this.flip(this.trick, 1 - run.spin, this.jump % 2 ? 1 : -1))
+      const turnBy = this.chain.active ? this.turned() : filmed ? this.taken(filmed) : this.flourish()
+      if (run.spin > 0 && !this.absorbed && !filmed) turnBy.premultiply(this.flip(this.trick, 1 - run.spin, this.turnsTo))
       this.root.position.add(pivot.clone().applyQuaternion(spin)).sub(pivot.clone().applyQuaternion(spin.clone().multiply(turnBy)))
       this.root.quaternion.multiply(turnBy)
     }
@@ -1041,10 +1085,15 @@ export class Performer {
       const way = new T.Vector3(0, this.chain.lift, 0).applyQuaternion(spin)
       this.root.position.add(way)
       this.lifted = way.y
-    } else if (this.styled < 1 && this.style.hop) {
+    } else if (this.styled < 1 && (this.style.hop || filmed?.tap)) {
       // Up from the track, which can be any direction.
-      const t = clamp(this.styled / HOPPED), way = new T.Vector3(0, 1, 0).applyQuaternion(spin).multiplyScalar(this.style.hop * this.flair * 4 * t * (1 - t))
-      this.root.position.add(way)
+      const { hop = 0 } = this.style, t = clamp(this.styled / HOPPED), way = new T.Vector3()
+      if (filmed) {
+        filmed.take.away(filmed.share, way).multiplyScalar(filmed.take.shown(filmed.share))
+        way.x *= filmed.side
+      }
+      way.y += hop * 4 * t * (1 - t)
+      this.root.position.add(way.applyQuaternion(spin).multiplyScalar(this.flair))
       this.lifted = way.y
     } else this.lifted = 0
     this.lifted -= this.below
@@ -1059,6 +1108,14 @@ export class Performer {
     }
     this.lastPosition.copy(this.position)
     this.hasLast = true
+  }
+
+  /** How a take turns her, from how she stands into it and back again. */
+  private taken({ take, share, side }: Filmed): T.Quaternion {
+    const out = take.turn(share, new T.Quaternion()), shown = take.shown(share)
+    if (side < 0) out.set(out.x, -out.y, -out.z, out.w)
+    // After a whole flip she stands again, and turning on to that is the short way.
+    return shown < 1 ? new T.Quaternion(0, 0, 0, out.w < 0 ? -1 : 1).slerp(out, shown) : out
   }
 
   /** Whole-body rotation for a trick, eased so it whips through the middle and spots the landing. */

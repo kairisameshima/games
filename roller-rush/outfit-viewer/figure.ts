@@ -1,7 +1,7 @@
 import * as T from 'three'
 import type { Strands } from '../src/strands.ts'
 import { METER } from '../src/course.ts'
-import { STAND, type Pose, type Style, type Trick } from '../src/moves.ts'
+import { STAND, type Grab, type Pose, type Style, type Trick } from '../src/moves.ts'
 import { OUTFITS, outfitNamed, type Outfit, type OutfitId } from '../src/outfits.ts'
 import { Run } from '../src/run.ts'
 import { RIDES, type Ride } from '../src/ride.ts'
@@ -27,6 +27,8 @@ type Inside = {
     skater: { root: T.Object3D }
     outfit: Outfit
     trick: Trick
+    grab: Grab
+    jump: number
     style: Style
     styled: number
     lasting: number
@@ -176,6 +178,9 @@ export class Figure {
     run.tilt = move.tilt ?? 0
     performer.wall = 1
     if (move.trick) performer.trick = move.trick
+    if (move.grab) performer.grab = move.grab
+    // Those that can be done either way round go the way they are written.
+    performer.jump = 1
     // Only a style that turns moves her as a whole. Its pose is held all the time.
     if (move.style) performer.style = move.style
     if (move.board) performer.style = { pose: STAND, ...move.style, name: move.name, boardSpin: move.board.spin }
@@ -183,7 +188,7 @@ export class Figure {
     performer.reversed = performer.flipped === 1 && !Number.isInteger(move.board?.spin?.yaw ?? 0)
     const share = this.playhead / move.seconds
     // A board that she holds leaves her feet and comes back within a jump. One that she lies on stays there.
-    performer.styled = move.style?.turn || move.style?.trick ? share : !move.style?.hold ? 1 : move.board?.jumps ? turnedBoard(share) : 0.45
+    performer.styled = move.style?.turn || move.style?.trick || move.style?.take ? share : !move.style?.hold ? 1 : move.board?.jumps ? turnedBoard(share) : 0.45
     performer.hand = performer.flair = 1
     run.spin = move.trick ? Math.max(1e-4, 1 - this.playhead / move.seconds) : 0
   }
