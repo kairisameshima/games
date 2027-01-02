@@ -260,12 +260,13 @@ export class Body {
     // reverses the knee. Swing low and out first, then follow the lifted boot.
     const sweep = T.MathUtils.smoothstep(hoist, 0, 0.38) * (1 - T.MathUtils.smoothstep(hoist, 0.48, 1))
     const drop = T.MathUtils.smoothstep(hoist, 0, 0.19) * (1 - T.MathUtils.smoothstep(hoist, 0.33, 0.77))
+    const backX = Math.sin(facing) * 0.52 + Math.cos(facing) * sign * 0.14, backZ = Math.cos(facing) * 0.52 - Math.sin(facing) * sign * 0.14
     const behind = T.MathUtils.smoothstep(y + ankleHeight - hip.y, -0.3, 0.05) * T.MathUtils.smoothstep(z - hip.z, 0.2, 0.5)
     const raised = Math.max(behind, T.MathUtils.smoothstep(hoist, 0.18, 0.48))
     if (raised > 0) knee.lerp(v1.set(0, 0, -1).applyQuaternion(level), raised)
     if (shod || hoist > 0) {
       const leg = v4.set(sign * x, y + ankleHeight, z)
-      if (sweep) leg.set(leg.x + sweep * (hip.x + sign * 0.14 - leg.x), leg.y + drop * (Math.max(ankleHeight + 0.05, hip.y - 0.36) - leg.y), leg.z + sweep * (hip.z + 0.52 - leg.z))
+      if (sweep) leg.set(leg.x + sweep * (hip.x + backX - leg.x), leg.y + drop * (Math.max(ankleHeight + 0.05, hip.y - 0.36) - leg.y), leg.z + sweep * (hip.z + backZ - leg.z))
       leg.sub(hip).normalize()
       // The pole nearly lines up with a leg that is folded behind her, and what is left of it would throw the knee far out to the side. Nor can a skate that goes up behind her lead its knee: it lines up with the leg on its way.
       const lined = shod ? T.MathUtils.smoothstep(-leg.dot(knee.normalize()), 0.5, 0.8) : T.MathUtils.smoothstep(hoist, 0, 0.3)
@@ -285,8 +286,8 @@ export class Body {
       target.sub(v1.set(ankleHeight * Math.sin(roll * DEGREES), 0, 0).applyQuaternion(heading))
       if (sweep) {
         target.y += drop * (Math.max(ankleHeight + 0.05, hip.y - 0.36) - target.y)
-        target.z += sweep * (hip.z + 0.52 - target.z)
-        target.x += sweep * (hip.x + sign * 0.14 - target.x)
+        target.z += sweep * (hip.z + backZ - target.z)
+        target.x += sweep * (hip.x + backX - target.x)
       }
       // A push that is too long for the leg ends sooner, and does not lift the skate off the road.
       const away = v1.set(target.x - hip.x, 0, target.z - hip.z), longest = Math.sqrt(Math.max(0, this.legLength ** 2 - (hip.y - target.y) ** 2))

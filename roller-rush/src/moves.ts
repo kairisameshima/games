@@ -735,15 +735,23 @@ const SIT_SPIN = pose({
 const SIT_SPIN_FROM = pose({ hipY: -0.5, hipPitch: 10, spinePitch: 26, spineYaw: -34, both: { swing: 10, out: 90, elbow: 14, twist: 0, palm: 0, wrist: -10, fist: 6 } }, SIT_SPIN)
 const SIT_SPIN_FAR = pose({ headPitch: -26, L: { swing: 174 } }, SIT_SPIN)
 
-/** Back arched until one skate meets the hand behind her head. Turned aside, as from behind the leg would hide behind her. */
-const SCORPION = aside(pose({
-  hipY: 0.03, hipPitch: 25, spinePitch: -37, headPitch: -34,
-  L: { footX: 0.079, footY: 1.505, footZ: 0.362, footPitch: 150, hoist: 1, swing: 150, out: 40, elbow: 8, fist: 6, shrug: 8 },
-  R: { footX: 0.05, footY: 0.1, footZ: 0.1, footPitch: 56, swing: 158, out: -29, elbow: 110, twist: 40, fist: 40 },
-}), 55)
-/** Curled up over her knees. */
-const SCORPION_FROM = pose({ hipPitch: 30, spinePitch: 30, headPitch: -16, L: { swing: 40, out: 30, elbow: 40 }, R: { swing: 30, out: 20, elbow: 40, twist: 0 } }, SCORPION)
-const SCORPION_FAR = pose({ spinePitch: -43, headPitch: -40, L: { footY: 1.54 } }, SCORPION)
+/** Back arched, one skate pulled up behind her head by the hand on that side, the other arm out ahead. Turned aside, as from behind the leg would hide behind her. */
+const SCORPION = pose({
+  hipX: -0.001, hipY: 0.031, hipZ: 0.001, hipPitch: 33, hipYaw: 85, hipRoll: -43, spinePitch: -3, spineYaw: 4, spineRoll: 18, headPitch: -40, headYaw: -16, headRoll: 11,
+  L: { swing: 200, out: 31, twist: 28, elbow: 75, wrist: -22, palm: 19, shrug: 9, footX: -0.103, footY: 1.546, footZ: -0.227, footPitch: 256, footYaw: 72, footRoll: 36, knee: 14, hoist: 1, kneel: 0.377 },
+  R: { swing: 121, out: 24, twist: 74, elbow: 6, wrist: -17, palm: -9, shrug: 1, footX: -0.098, footZ: -0.036, footPitch: 3, footYaw: -54, footRoll: 24, knee: 38, kneel: 0.147 },
+})
+/** The skate caught behind her, the other arm still down. */
+const SCORPION_FROM = pose({
+  hipX: 0.01, hipY: 0.002, hipZ: -0.004, hipPitch: 12, hipYaw: 68, hipRoll: -25, spinePitch: -2, spineYaw: 10, spineRoll: 28, headPitch: 6, headYaw: -4, headRoll: 5,
+  L: { swing: 170, out: 167, twist: 82, elbow: 107, wrist: 60, palm: -50, shrug: 18, footX: -0.062, footY: 1.408, footZ: 0.089, footPitch: 227, footYaw: -3, footRoll: -21, knee: 56, hoist: 1, kneel: 0.382 },
+  R: { swing: -29, out: -5, twist: 41, elbow: 89, wrist: -17, palm: -9, shrug: 1, footX: 0.016, footZ: 0.043, footPitch: -6, footYaw: -58, footRoll: 15, knee: 38, kneel: 0.157 },
+})
+const SCORPION_FAR = pose({
+  hipY: 0.027, hipZ: 0.001, hipPitch: 33, hipYaw: 86, hipRoll: -44, spinePitch: -2, spineYaw: 5, spineRoll: 18, headPitch: -41, headYaw: -18, headRoll: 11,
+  L: { swing: 200, out: 33, twist: 28, elbow: 70, wrist: -16, palm: 22, shrug: 7, footX: -0.086, footY: 1.529, footZ: -0.242, footPitch: 258, footYaw: 73, footRoll: 34, knee: 13, hoist: 1, kneel: 0.376 },
+  R: { swing: 121, out: 24, twist: 76, elbow: 7, wrist: -17, palm: -9, shrug: 1, footX: -0.103, footY: -0.001, footZ: -0.041, footPitch: 1, footYaw: -53, footRoll: 23, knee: 39, kneel: 0.149 },
+})
 
 /** Both legs straight out to the sides at the height of her hips, and her arms wide. */
 const RUSSIAN = pose({
@@ -1654,7 +1662,7 @@ export function trickTurn(trick: Trick, t: number): number {
 }
 
 /** Those that were taken from a video. Each also turns her the way that it was done there. */
-export const TRICK_TAKES: Partial<Record<Trick, Take>> = { gainer: TAKES.gainer, layout: TAKES.layout }
+export const TRICK_TAKES: Partial<Record<Trick, Take>> = { front: TAKES.front, back: TAKES.back, side: TAKES.side, twist: TAKES.twist, misty: TAKES.misty, cork: TAKES.cork, flat: TAKES.flat, butterfly: TAKES.butterfly, spire: TAKES.spire, pike: TAKES.pike, spin: TAKES.spin, superman: TAKES.superman, gainer: TAKES.gainer, layout: TAKES.layout, webster: TAKES.webster }
 
 /** Shape of the body `t` of the way (0..1) through a trick. */
 export function trickShape(trick: Trick, t: number): Pose {
