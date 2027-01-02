@@ -493,14 +493,7 @@ const PIROUETTING = pose({
   L: { footX: 0.05, footY: 0.04, footZ: 0.02, footPitch: 44, knee: 4, swing: 147, out: 2, elbow: 37, fist: 8, shrug: 12, twist: 28 },
   R: { footX: 0.12, footY: 0.42, footZ: -0.02, footPitch: 30, footYaw: 40, knee: 52, swing: 148, out: 4, elbow: 38, fist: 8, shrug: 12, twist: 34 },
 })
-const TWIRLING: Style = {
-  // She winds her shoulders up against the turn with wide, low arms, and the ring over her head opens as the turn runs out.
-  name: 'twirl', turn: 'spin', legs: 0.3, pose: PIROUETTING, act: acted(
-    [0.1, pose({ hipYaw: -10, spinePitch: 8, spineYaw: -34, headPitch: -6, headYaw: 20, L: { swing: 34, out: 76, elbow: 16, shrug: 0 }, R: { swing: -40, out: 72, elbow: 10, shrug: 0 } }, PIROUETTING)],
-    [0.28, PIROUETTING],
-    [0.64, pose({ spinePitch: -14, both: { out: 26, elbow: 24 }, R: { footX: 0.2, footY: 0.5, knee: 64 } }, PIROUETTING)],
-  ),
-}
+const TWIRLING: Style = { name: 'twirl', turn: 'spin', pose: PIROUETTING, take: TAKES.twirl }
 /** Fist to the sky, one knee up. */
 const STARRING = pose({
   hipY: 0.03, hipPitch: -4, hipRoll: -6, spinePitch: -10, spineRoll: -8, headPitch: -16, headRoll: -6,
@@ -690,9 +683,6 @@ const SIT_SPIN = pose({
   L: { footX: 0.055, footZ: 0.02, knee: 34, swing: 166, out: 12, elbow: 4, fist: 6, shrug: 12 },
   R: { footX: 0.023, footY: 0.267, footZ: -0.593, footPitch: -23, footYaw: 5, knee: 42, hoist: -1, swing: 84, out: 4, elbow: 6, fist: 10 },
 })
-/** Open and turned the other way. */
-const SIT_SPIN_FROM = pose({ hipY: -0.5, hipPitch: 10, spinePitch: 26, spineYaw: -34, both: { swing: 10, out: 90, elbow: 14, twist: 0, palm: 0, wrist: -10, fist: 6 } }, SIT_SPIN)
-const SIT_SPIN_FAR = pose({ headPitch: -26, L: { swing: 174 } }, SIT_SPIN)
 
 /** Back arched until one skate meets the hand behind her head. Turned aside, as from behind the leg would hide behind her. */
 const SCORPION = aside(pose({
@@ -791,7 +781,7 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
   ],
   slide: [
     { name: 'hydroblade', down: 'R', pose: HYDROBLADING, act: acted([0.1, HYDROBLADING_FROM], [0.3, HYDROBLADING], [0.64, HYDROBLADING_FAR]), legs: 0.34 },
-    { name: 'sit spin', turn: 'spin', legs: 0.36, pose: SIT_SPIN, act: acted([0.09, SIT_SPIN_FROM], [0.29, SIT_SPIN], [0.64, SIT_SPIN_FAR]) },
+    { name: 'sit spin', turn: 'spin', pose: SIT_SPIN, take: TAKES.sitspin },
     { name: 'knee slide', pose: KNEELING, take: TAKES.kneeslide },
     { name: 'coffin', pose: LAID_OUT, legs: 0.3, act: acted([0.1, LAID_OUT_FROM], [0.31, LAID_OUT], [0.64, LAID_OUT_FAR]) },
   ],
