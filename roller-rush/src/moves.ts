@@ -1659,7 +1659,7 @@ export function trickTurn(trick: Trick, t: number): number {
 }
 
 /** Those that were taken from a video. Each also turns her the way that it was done there. */
-export const TRICK_TAKES: Partial<Record<Trick, Take>> = { front: TAKES.front, back: TAKES.back, side: TAKES.side, twist: TAKES.twist, misty: TAKES.misty, cork: TAKES.cork, butterfly: TAKES.butterfly, spire: TAKES.spire, pike: TAKES.pike, spin: TAKES.spin, superman: TAKES.superman, gainer: TAKES.gainer, layout: TAKES.layout, webster: TAKES.webster }
+export const TRICK_TAKES: Partial<Record<Trick, Take>> = { front: TAKES.front, back: TAKES.back, side: TAKES.side, twist: TAKES.twist, misty: TAKES.misty, cork: TAKES.cork, flat: TAKES.flat, butterfly: TAKES.butterfly, spire: TAKES.spire, pike: TAKES.pike, spin: TAKES.spin, superman: TAKES.superman, gainer: TAKES.gainer, layout: TAKES.layout, webster: TAKES.webster }
 
 /** Shape of the body `t` of the way (0..1) through a trick. */
 export function trickShape(trick: Trick, t: number): Pose {
