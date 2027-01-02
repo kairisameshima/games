@@ -299,9 +299,9 @@ export const GRAB = pose({
 
 /** Side-on over the rail, looking down the line. Faces the skater's right. She stands about 69 degrees off the rail, so the feet are staggered to meet it. */
 export const GRIND = pose({
-  hipY: -0.25, hipPitch: 12, spinePitch: 14, spineYaw: 28, headYaw: 42, headPitch: -8,
-  L: { footX: 0.27, footZ: -0.105, footYaw: 8, knee: 22, swing: 18, out: 78, elbow: 24, fist: 8, wrist: -16, shrug: 5 },
-  R: { footX: 0.25, footZ: 0.097, footYaw: 10, knee: 22, swing: -20, out: 84, elbow: 38, fist: 8, wrist: -16, shrug: 6 },
+  hipX: 0.047, hipY: -0.034, hipZ: -0.024, hipPitch: 1, hipYaw: -117, hipRoll: 6, spinePitch: 19, spineYaw: -9, spineRoll: -1, headPitch: 29, headYaw: 7, headRoll: -5,
+  L: { swing: 131, out: 117, twist: 95, elbow: 84, wrist: -32, palm: -14, fist: 8, shrug: 16, footX: 0.045, footY: 0.005, footZ: -0.096, footPitch: 34, footYaw: -95, footRoll: 8, knee: 57, kneel: 1.383 },
+  R: { swing: 28, out: 36, twist: -15, elbow: 52, wrist: -33, palm: -9, fist: 8, shrug: 17, footX: 0.546, footZ: 0.209, footYaw: 95, footRoll: 13, knee: -26, kneel: 0.495 },
 })
 
 // The rail runs 1.2 rad to her left, so a skate that is `d` metres along it is 0.932 `d` to the left and 0.362 `d` ahead.
@@ -311,11 +311,11 @@ const SOUL = pose({
   L: { footX: 0.296, footZ: -0.156, footYaw: 66, knee: 4, swing: 34, out: 76, elbow: 16, fist: 8, wrist: -14 },
   R: { footX: 0.17, footZ: 0.066, footYaw: 16, knee: 30, swing: -34, out: 84, elbow: 14, fist: 8, wrist: -14, shrug: 4 },
 })
-/** All her weight on one bent leg, the other skate floating beside the rail. */
+/** All her weight on one bent leg, sat deep into it, the other skate held low and just clear of the rail. */
 const MAKIO = pose({
-  hipX: -0.004, hipY: -0.4, hipZ: 0.128, hipPitch: 14, hipRoll: -10, spinePitch: 29, spineRoll: 4, spineYaw: 18, headYaw: 40, headPitch: -22,
-  L: { footX: 0.095, footY: 0.191, footZ: -0.551, footPitch: -10, footYaw: 15, knee: 29, swing: 20, out: 96, elbow: 10, fist: 6, wrist: -14 },
-  R: { footX: 0, footZ: 0, footYaw: 8, knee: 2, swing: -24, out: 100, elbow: 12, fist: 6, wrist: -14 },
+  hipX: -0.03, hipY: -0.464, hipZ: 0.058, hipPitch: -10, hipYaw: 39, hipRoll: 2, spinePitch: 60, spineYaw: 14, spineRoll: -19, headPitch: -24, headYaw: -22, headRoll: -3,
+  L: { swing: 120, out: 23, twist: 60, elbow: 48, wrist: -16, fist: 8, shrug: 5, footX: 0.106, footY: 0.004, footZ: -0.058, footPitch: 18, footYaw: 30, footRoll: 3, knee: -21, kneel: 0.023 },
+  R: { swing: 44, out: 5, twist: 24, elbow: 22, wrist: -5, palm: -4, fist: 8, footX: -0.205, footY: 0.123, footZ: -0.511, footPitch: -17, footYaw: -19, footRoll: 16, knee: 22, kneel: 0.013 },
 })
 /** Ankles crossed, both skates across the rail, one hand high. */
 const UNITY = pose({
@@ -325,9 +325,9 @@ const UNITY = pose({
 })
 /** Low over the back skate, the front leg stretched out along the rail just above it. */
 const BACKSLIDE = pose({
-  hipX: 0.1, hipY: -0.52, hipZ: 0.14, hipPitch: 28, hipRoll: 6, spinePitch: 22, spineRoll: -8, spineYaw: 14, headYaw: 44, headPitch: -20,
-  L: { footX: 0.72, footY: 0.07, footZ: -0.28, footPitch: -10, footYaw: 40, knee: 20, swing: 40, out: 84, elbow: 6, fist: 6 },
-  R: { footX: 0.11, footZ: 0.043, footYaw: 12, knee: 36, swing: -30, out: 118, elbow: 8, fist: 6, shrug: 8 },
+  hipX: -0.021, hipY: -0.154, hipZ: 0.059, hipPitch: 7, hipYaw: 64, hipRoll: 5, spinePitch: 50, spineYaw: 2, spineRoll: -19, headPitch: -11, headYaw: -30, headRoll: -2,
+  L: { swing: 65, out: 62, twist: 31, elbow: 12, wrist: 2, palm: 11, fist: 8, footX: 0.105, footY: 0.003, footZ: -0.075, footPitch: 3, footYaw: 67, footRoll: 7, knee: -27, kneel: 0.017 },
+  R: { swing: 22, out: -10, twist: 5, elbow: 14, palm: 4, fist: 8, shrug: 9, footX: 0.117, footY: 0.321, footZ: -0.191, footPitch: 32, footYaw: -38, knee: 29, kneel: 0.332 },
 })
 /** Her back to where the rail leads, and her chest to whoever follows her. */
 const REVERSED = pose({
@@ -493,14 +493,7 @@ const PIROUETTING = pose({
   L: { footX: 0.05, footY: 0.04, footZ: 0.02, footPitch: 44, knee: 4, swing: 147, out: 2, elbow: 37, fist: 8, shrug: 12, twist: 28 },
   R: { footX: 0.12, footY: 0.42, footZ: -0.02, footPitch: 30, footYaw: 40, knee: 52, swing: 148, out: 4, elbow: 38, fist: 8, shrug: 12, twist: 34 },
 })
-const TWIRLING: Style = {
-  // She winds her shoulders up against the turn with wide, low arms, and the ring over her head opens as the turn runs out.
-  name: 'twirl', turn: 'spin', legs: 0.3, pose: PIROUETTING, act: acted(
-    [0.1, pose({ hipYaw: -10, spinePitch: 8, spineYaw: -34, headPitch: -6, headYaw: 20, L: { swing: 34, out: 76, elbow: 16, shrug: 0 }, R: { swing: -40, out: 72, elbow: 10, shrug: 0 } }, PIROUETTING)],
-    [0.28, PIROUETTING],
-    [0.64, pose({ spinePitch: -14, both: { out: 26, elbow: 24 }, R: { footX: 0.2, footY: 0.5, knee: 64 } }, PIROUETTING)],
-  ),
-}
+const TWIRLING: Style = { name: 'twirl', turn: 'spin', pose: PIROUETTING, take: TAKES.twirl }
 /** Fist to the sky, one knee up. */
 const STARRING = pose({
   hipY: 0.03, hipPitch: -4, hipRoll: -6, spinePitch: -10, spineRoll: -8, headPitch: -16, headRoll: -6,
@@ -527,15 +520,12 @@ const SWAYED = pose({
 /** The same hold, a little wider still, with the free arm swept back. */
 const TWEAKED_FAR = pose({ L: { swing: -16, out: 150, wrist: -26 } }, TWEAKED)
 
-/** Splits from her front left to her back right, each arm against its leg. */
+/** A daffy: a long step through the air, one leg ahead and one behind, turned aside so that the camera sees both. */
 const STRIDING = pose({
-  hipY: 0.03, hipPitch: 6, spinePitch: 2, headPitch: -10,
-  L: { footX: 0.6, footY: 0.84, footZ: -0.5, footPitch: -10, footYaw: 24, knee: 14, swing: -46, out: 26, elbow: 34, fist: 8, wrist: -12 },
-  R: { footX: 0.52, footY: 0.3, footZ: 0.6, footPitch: 62, footYaw: 24, knee: 14, swing: 62, out: 62, elbow: 10, fist: 8, wrist: -12 },
+  hipX: -0.001, hipY: 0.002, hipZ: -0.001, hipPitch: -6, hipYaw: -33, hipRoll: -17, spinePitch: 18, spineYaw: -22, spineRoll: -3, headPitch: 12, headYaw: -1, headRoll: -2,
+  L: { swing: 112, out: 37, twist: 52, elbow: 37, wrist: 5, palm: -8, footX: 0.705, footY: 0.404, footZ: 0.392, footPitch: 40, footYaw: 39, footRoll: 5, knee: 1, kneel: 0.472 },
+  R: { swing: -28, out: 45, twist: -38, elbow: 52, wrist: -2, palm: -13, footX: 0.521, footY: 0.64, footZ: -0.759, footPitch: -49, footYaw: 71, footRoll: 15, knee: -23, kneel: 0.086 },
 })
-/** Closed like scissors first: bent over, arms crossed in front of her. */
-const STRIDING_FROM = pose({ hipPitch: 20, hipYaw: 12, spinePitch: 24, spineYaw: -18, headPitch: -18, L: { swing: 62, out: -14, elbow: 34 }, R: { swing: 34, out: -12, elbow: 50 } }, STRIDING)
-const STRIDING_FAR = pose({ hipYaw: -8, spinePitch: -6, spineYaw: 14, L: { footX: 0.62, footY: 0.92, swing: -62, out: 32 }, R: { footX: 0.58, footY: 0.36, footZ: 0.64, swing: 74, out: 74 } }, STRIDING)
 
 /** On both knees, bent back until both hands are on her heels. */
 const KNEELING = pose({
@@ -544,14 +534,23 @@ const KNEELING = pose({
   L: { twist: 34 }, R: { twist: -25 },
 })
 
-/** Leaning back over one skate, the other leg kicked up high in front of her, where the camera sees it beside the rail, and both arms down behind. */
+/** A makio with a grab: sat down on one skate, the other leg bent out ahead and its skate in her hand. */
 const ONE_FOOT = pose({
-  hipX: 0.02, hipY: -0.06, hipPitch: -20, spinePitch: 6, spineYaw: 14, headPitch: 6, headYaw: 30,
-  L: { footX: 0.12, footY: 1.0, footZ: -0.78, footPitch: -54, footYaw: 8, knee: 32, hoist: -1, swing: -44, out: 30, elbow: 10, fist: 8, wrist: -12 },
-  R: { footX: 0.02, footZ: 0, footYaw: 10, knee: 12, swing: -52, out: 34, elbow: 10, fist: 8, wrist: -14 },
+  hipY: -0.453, hipZ: -0.006, hipPitch: -7, hipYaw: 4, hipRoll: -4, spinePitch: 59, spineYaw: -17, spineRoll: 23, headPitch: -26, headYaw: 23, headRoll: 4,
+  L: { swing: 45, out: 9, twist: 25, elbow: 28, wrist: -10, palm: -13, shrug: 5, footX: 0.221, footY: 0.146, footZ: -0.59, footPitch: -24, footYaw: 28, footRoll: 15, knee: -1, kneel: 0.045 },
+  R: { swing: 119, out: 29, twist: 56, elbow: 43, footX: -0.019, footY: 0.003, footZ: -0.159, footPitch: 18, footYaw: -5, footRoll: 2, knee: 2, kneel: 0.016 },
 })
-const ONE_FOOT_FROM = pose({ hipY: -0.3, hipPitch: 16, hipRoll: 8, spinePitch: 26, spineYaw: -16, spineRoll: -14, headPitch: -20, L: { swing: 20, out: -6, elbow: 30 }, R: { swing: 30, out: 20, elbow: 40 } }, ONE_FOOT)
-const ONE_FOOT_FAR = pose({ hipPitch: -26, L: { footY: 1.12, footZ: -0.74, swing: -58, out: 40 }, R: { swing: -66, out: 42 } }, ONE_FOOT)
+/** Landing on the rail, already going down. */
+const ONE_FOOT_FROM = pose({
+  hipY: -0.167, hipPitch: -2, hipRoll: 8, spinePitch: 21, spineYaw: -6, spineRoll: -6, headPitch: -2, headRoll: -2,
+  L: { swing: 53, out: 45, twist: 17, elbow: 77, wrist: 5, palm: -9, footX: 0.171, footY: -0.112, footZ: -0.126, footPitch: 24, footYaw: 6, footRoll: 14, knee: 4, kneel: 0.214 },
+  R: { swing: 45, out: 75, twist: 10, elbow: 73, wrist: -2, palm: -15, footX: 0.116, footY: -0.002, footZ: 0.026, footPitch: 38, footYaw: 6, knee: -3, kneel: 0.341 },
+})
+const ONE_FOOT_FAR = pose({
+  hipX: 0.001, hipY: -0.463, hipZ: -0.006, hipPitch: -7, hipYaw: 1, hipRoll: -6, spinePitch: 60, spineYaw: -13, spineRoll: 19, headPitch: -27, headYaw: 25, headRoll: 5,
+  L: { swing: 45, out: 6, twist: 23, elbow: 24, wrist: -3, palm: -15, shrug: 4, footX: 0.223, footY: 0.141, footZ: -0.575, footPitch: -24, footYaw: 23, footRoll: 12, knee: 1, kneel: 0.138 },
+  R: { swing: 118, out: 24, twist: 51, elbow: 42, footX: -0.026, footY: 0.004, footZ: -0.159, footPitch: 15, footYaw: -4, footRoll: 4, knee: 3, kneel: 0.037 },
+})
 /** Knees to her chest, both arms around them. */
 const CANNONBALL = pose({
   hipY: 0.043, hipZ: -0.024, hipPitch: 0, spinePitch: 43, headPitch: 6,
@@ -598,15 +597,23 @@ const HYDROBLADING = pose({
 /** Up on the other side, both arms swung away from the hand that goes down. */
 const HYDROBLADING_FROM = pose({ hipX: -0.06, hipY: -0.5, hipRoll: 14, spinePitch: 30, spineRoll: 22, headRoll: -10, R: { swing: 30, out: 70, elbow: 24, twist: 20, palm: 20, wrist: -10 }, L: { swing: 10, out: 100 } }, HYDROBLADING)
 const HYDROBLADING_FAR = pose({ L: { footX: 0.74, footZ: 0.36, swing: -46, out: 78 } }, HYDROBLADING)
-/** As low as she can get, one hand on her knee, the other arm long and low behind her. */
+/** A backslide with a grab: bent over one skate, the other tucked up behind that knee with her hand on it, the free arm out ahead. */
 const LOW_RIDING = pose({
-  hipX: 0.06, hipY: -0.52, hipZ: 0.1, hipPitch: 10, hipRoll: 8, spinePitch: 35, spineRoll: -15, spineYaw: 20, headYaw: 40, headPitch: -20,
-  L: { footX: 0.36, footZ: -0.13, footYaw: 14, knee: 40, swing: -16, out: 26, elbow: 4, fist: 6, wrist: -10 },
-  R: { footX: 0.22, footZ: 0.1, footYaw: 14, knee: 44, swing: -33, out: 83, elbow: 50, twist: -1, palm: 20, wrist: 44, fist: 30 },
+  hipX: -0.001, hipY: -0.162, hipZ: -0.002, hipPitch: 11, hipYaw: 1, hipRoll: -3, spinePitch: 45, spineYaw: -5, spineRoll: 27, headPitch: -12, headYaw: 42, headRoll: 2,
+  L: { swing: 21, out: -6, twist: 6, elbow: 17, wrist: 9, palm: -5, footX: 0.268, footY: 0.294, footZ: -0.017, footPitch: 25, footYaw: 20, footRoll: -3, knee: -7, kneel: 0.208 },
+  R: { swing: 77, out: 64, twist: 52, elbow: 44, wrist: -12, palm: 1, shrug: 17, footX: -0.057, footY: 0.003, footZ: -0.155, footPitch: 4, footYaw: 4, footRoll: 6, knee: 1, kneel: 0.085 },
 })
-/** Up tall, before she drops. */
-const LOW_RIDING_FROM = pose({ hipX: 0.02, hipY: -0.14, hipZ: 0.04, hipRoll: -6, spinePitch: 8, spineRoll: 16, spineYaw: -10, L: { swing: 60, out: 60, elbow: 30 }, R: { swing: -20, out: 96, elbow: 20 } }, LOW_RIDING)
-const LOW_RIDING_FAR = pose({ hipY: -0.56, spineRoll: -20, L: { swing: -28, out: 32 } }, LOW_RIDING)
+/** Coming onto the rail, arms up. */
+const LOW_RIDING_FROM = pose({
+  hipY: -0.096, hipPitch: 11, hipYaw: 38, hipRoll: -14, spinePitch: 27, spineYaw: -4, spineRoll: -1, headPitch: -11, headYaw: 4, headRoll: -7,
+  L: { swing: 33, out: 52, twist: 30, elbow: 91, footX: 0.268, footY: 0.099, footZ: 0.188, footPitch: 17, footYaw: 46, footRoll: 1, knee: -34, kneel: 0.168 },
+  R: { swing: -24, out: 56, twist: -3, elbow: 58, footX: -0.015, footY: 0.004, footZ: 0.009, footPitch: 15, footYaw: -40, footRoll: 8, knee: 7, kneel: 0.096 },
+})
+const LOW_RIDING_FAR = pose({
+  hipY: -0.163, hipPitch: 9, hipYaw: 1, hipRoll: -4, spinePitch: 47, spineYaw: -4, spineRoll: 24, headPitch: -7, headYaw: 38, headRoll: 3,
+  L: { swing: 22, out: -7, twist: 5, elbow: 15, wrist: 15, palm: 8, footX: 0.294, footY: 0.312, footZ: 0.013, footPitch: 29, footYaw: 23, footRoll: -2, knee: -5, kneel: 0.277 },
+  R: { swing: 56, out: 73, twist: 35, elbow: 13, wrist: -11, palm: 1, shrug: 16, footX: -0.054, footY: 0.003, footZ: -0.152, footPitch: 2, footYaw: 4, footRoll: 6, knee: 3, kneel: 0.202 },
+})
 
 /** Gliding on one skate, chest forward, the other leg straight out behind her at the height of her hips and both arms open. */
 const ARABESQUE = pose({
@@ -776,14 +783,15 @@ const LAID_OUT_FAR = pose({ hipPitch: -60, spineRoll: -44, headPitch: 20, headRo
 export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
   air: [
     // Sitting back in the air with her chest up. The straight legs come up to the hands, which hold the ankles.
-    { name: 'toe touch', pose: pose({
-      hipY: 0.02, hipPitch: 13, spinePitch: 39, headPitch: -40,
-      both: { footX: 0.56, footY: 1.191, footZ: -0.73, footPitch: -76, footYaw: 51, knee: 14, hoist: -1, swing: 90, out: 56, elbow: 12, twist: 27, palm: 56, wrist: -8, fist: 30 },
+    { name: 'toe touch', take: TAKES.toetouch, pose: pose({
+      hipX: -0.008, hipY: -0.023, hipZ: 0.006, hipPitch: 9, hipYaw: -3, hipRoll: 2, spinePitch: 23, spineYaw: -2, spineRoll: 5, headPitch: -12, headYaw: -1, headRoll: -3,
+      L: { swing: 85, out: 51, twist: 32, elbow: 16, wrist: 2, palm: -3, shrug: 8, footX: 0.86, footY: 0.648, footZ: -0.406, footPitch: -31, footYaw: 29, footRoll: 12, knee: -10 },
+      R: { swing: 99, out: 69, twist: 45, elbow: 26, wrist: -1, palm: -5, footX: 0.899, footY: 0.78, footZ: 0.084, footPitch: -18, footYaw: 48, footRoll: 14, knee: -12, kneel: 0.295 },
     }) },
     { name: 'backflip', trick: 'back', pose: TUCK },
     TWIRLING,
     // Splits from her front left to her back right, so that the camera behind her sees both legs.
-    { name: 'daffy', pose: STRIDING, legs: 0.34, act: acted([0.09, STRIDING_FROM], [0.3, STRIDING], [0.64, STRIDING_FAR]) },
+    { name: 'daffy', pose: STRIDING, take: TAKES.daffy },
     { name: 'side flip', trick: 'side', pose: STRADDLE },
     { name: 'cannonball', turn: 'spin', pose: CANNONBALL, act: acted([0.08, CANNONBALL_FROM], [0.27, CANNONBALL], [0.64, CANNONBALL_FAR]), legs: 0.3 },
     { name: 'method', pose: TWEAKED, legs: 0.42, act: acted([0.09, SWAYED], [0.31, TWEAKED], [0.64, TWEAKED_FAR]) },
@@ -807,8 +815,9 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
     { name: 'arabesque', legs: 0.4, pose: ARABESQUE, act: acted([0.08, ARABESQUE_FROM], [0.26, ARABESQUE], [0.64, ARABESQUE_FAR]) },
     { name: 'fishbrain', legs: 0.36, pose: FISHBRAIN, act: acted([0.1, FISHBRAIN_FROM], [0.29, FISHBRAIN], [0.64, FISHBRAIN_FAR]) },
     { name: 'switch-up', turn: 'switch', hop: 0.35, pose: pose({
-      hipY: -0.05, hipPitch: 16, spinePitch: 18, headPitch: -10,
-      both: { footX: 0.12, footY: 0.3, footPitch: 26, knee: 18, swing: 24, out: 70, elbow: 40, fist: 20 },
+      hipX: -0.013, hipY: -0.082, hipZ: 0.08, spinePitch: 18, spineYaw: 10, spineRoll: 1, headPitch: 21, headRoll: 11,
+      L: { swing: -47, out: 50, twist: -71, elbow: 42, footX: -0.048, footY: 0.003, footZ: 0.045, footPitch: 30, footYaw: -33, footRoll: 15, knee: 4, kneel: 0.029 },
+      R: { swing: 86, out: 48, twist: 47, elbow: 81, footX: 0.336, footY: 0.047, footZ: 0.03, footPitch: 37, footYaw: 18, footRoll: 8, knee: -18, kneel: 0.051 },
     }) },
     { name: 'biellmann', legs: 0.42, pose: BIELLMANN, act: acted([0.1, BIELLMANN_FROM], [0.31, BIELLMANN], [0.64, BIELLMANN_FAR]) },
     { name: 'shoot the duck', legs: 0.34, pose: SHOOTING_DUCK, act: acted([0.1, SHOOTING_DUCK_FROM], [0.29, SHOOTING_DUCK], [0.64, SHOOTING_DUCK_FAR]) },
