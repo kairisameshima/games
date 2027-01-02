@@ -1113,11 +1113,11 @@ export const MELON = pose({
   L: { swing: 5, out: 62, twist: 29, elbow: 42, wrist: 2, fist: 56, shrug: 10, footX: 0.054, footY: 0.358, footZ: -0.219, footPitch: 6, footYaw: -57, footRoll: -3, knee: 36 },
   R: { swing: -30, out: 126, elbow: 10, shrug: 10, footX: -0.044, footY: 0.359, footZ: 0.196, footPitch: 7, footYaw: 87, footRoll: 3, knee: -21, kneel: 0.07 },
 }, BOARD_STANCE)
-/** Nearly level in the air, knees bent, the board on edge behind her back and held at the edge by her heels: from the video of `TAKES.method`, before she is upside down. */
+/** Knees bent and below the board, which stands on edge with its underside ahead, her front hand on the edge by her heels and the back arm thrown up: from the video of `TAKES.method`, as she pulls it up. */
 export const METHOD = pose({
-  hipX: 0.116, hipY: -0.098, hipZ: 0.109, hipPitch: 29, hipYaw: 34, hipRoll: -38, spinePitch: 37, spineYaw: 2, spineRoll: 32, headPitch: -8, headYaw: 29, headRoll: -16,
-  L: { swing: 11, out: 28, twist: -51, elbow: 35, wrist: -30, palm: -30, shrug: 0, footX: 0.316, footY: 1.193, footZ: 0.309, footPitch: 15, footYaw: 107, footRoll: -138, knee: 0, kneel: 0.582 },
-  R: { swing: 83, out: 65, twist: 32, elbow: 76, wrist: 9, palm: 8, shrug: 9, footX: 0.101, footY: 0.901, footZ: 0.635, footPitch: 176, footYaw: 28, footRoll: -29, knee: -85, kneel: 0.632 },
+  hipX: -0.055, hipY: -0.098, hipZ: 0.003, hipPitch: 24, hipYaw: -95, hipRoll: -16, spinePitch: 16, spineYaw: 19, spineRoll: 12, headPitch: -3, headYaw: 14,
+  L: { swing: 1, out: 14, twist: 21, elbow: 4, wrist: -1, palm: -10, fist: 14, footX: 0.275, footY: 0.853, footZ: -0.328, footPitch: 20, footYaw: -3, footRoll: -32, knee: -22, kneel: 0.787 },
+  R: { swing: 118, out: 32, twist: 32, elbow: 86, wrist: -8, fist: 14, shrug: 8, footX: -0.559, footY: 0.584, footZ: -0.305, footPitch: 51, footYaw: 82, footRoll: -1, knee: -20, kneel: 0.285 },
 }, BOARD_STANCE)
 /** Front hand on the nose, which she pulls up to her. */
 const NOSEGRAB = pose({
@@ -1221,11 +1221,11 @@ const MELON_FAR = pose({
   L: { out: 52, twist: 26, elbow: 37, palm: 0, wrist: -3, shrug: 18, footX: 0.056, footY: 0.443, footZ: -0.215, footPitch: 7, footYaw: -56, footRoll: 0, knee: 34 },
   R: { swing: 24, out: 142, elbow: 4, footY: 0.319, footZ: 0.2, footPitch: 13, footYaw: 91, footRoll: 1, knee: -22, kneel: 0.05 },
 }, MELON)
-/** She tips on, and the board comes up over her. */
+/** She opens up, and her arm goes higher. */
 const METHOD_FAR = pose({
-  hipX: 0.081, hipY: -0.074, hipZ: 0.101, hipPitch: 31, hipYaw: 33, hipRoll: -34, spinePitch: 35, spineYaw: 4, spineRoll: 24, headPitch: -6, headYaw: 25,
-  L: { swing: 6, out: 26, twist: -54, elbow: 31, wrist: -44, palm: -34, footX: 0.27, footY: 1.21, footZ: 0.345, footPitch: 13, footYaw: 105, footRoll: -144, knee: 3, kneel: 1.072 },
-  R: { swing: 79, out: 68, twist: 34, elbow: 73, footX: 0.17, footY: 0.927, footZ: 0.599, footPitch: 173, footYaw: 16, footRoll: -30 },
+  hipX: -0.033, hipY: -0.125, hipZ: 0.037, hipPitch: 23, hipYaw: -96, hipRoll: -9, spinePitch: 9, spineYaw: 20, spineRoll: 11, headPitch: -4, headYaw: 11, headRoll: -2,
+  L: { swing: -9, out: 29, twist: 20, elbow: 2, wrist: -1, palm: -7, fist: 14, footX: 0.285, footY: 0.796, footZ: -0.28, footPitch: 27, footYaw: -11, footRoll: -41, knee: -22, kneel: 0.751 },
+  R: { swing: 120, out: 38, twist: 35, elbow: 86, wrist: -8, fist: 14, shrug: 13, footX: -0.554, footY: 0.519, footZ: -0.274, footPitch: 57, footYaw: 81, footRoll: 12, knee: -22, kneel: 0.025 },
 }, METHOD)
 /** She pulls the nose up to her, and the back arm rises. */
 const NOSEGRAB_FAR = pose({

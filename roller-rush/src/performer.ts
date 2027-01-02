@@ -512,7 +512,7 @@ export class Performer {
   /** How far the trick on show takes the board from her feet. They are back on it well before it ends. */
   private carrying(run: Run): number {
     if (this.chain.active) return this.chain.figure!.hold ? this.chain.showing : 0
-    if (this.state === 'trick') {
+    if (run.spin > 0 && !this.absorbed) {
       if (this.grab.hold) this.hold = this.grab.hold
       const { hold, take } = this.grab
       return hold ? (take ? take.shown(1 - run.spin) : grabbing(1 - run.spin)) : 0
