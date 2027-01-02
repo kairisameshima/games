@@ -85,8 +85,10 @@ test('each flip of the board clears her soles and ends where it began, turned as
 
 test('her feet are out of the way of a turning board', () => {
   for (const { name, boardSpin } of BOARD_STYLES.air) if (boardSpin && !boardSpin.wrap) for (const t of [0.5, 0.6, 0.7, 0.8]) {
-    const shape = boardSpin.act(t)
-    assert.ok(shape.footYL >= 0.44 && shape.footYR >= 0.44, `${name} at ${t}`)
+    const position = new Vector3(), quaternion = new Quaternion()
+    body.solve(boardSpin.act(t), 0, 0, { position, quaternion }, 0, smooth(0, 0.2, Math.min(t, 1 - t)))
+    flipOver(boardSpin, t, position, quaternion, body.spread)
+    assert.ok(insideLegs(position, quaternion) < 2, `${name} at ${t}`)
   }
 })
 

@@ -1506,19 +1506,13 @@ const KICKFLIP_FAR: Values = {
 export const BOARD_STYLES: Readonly<Record<Exclude<Stage, 'rail'>, readonly Style[]>> = {
   // She rides with her left foot ahead, so the tail that she scoops behind her makes the board turn clockwise, seen from above.
   air: [
-    flipping('kickflip', { roll: 1, yaw: 0 }, BOARD_FLIP_POSE, KICKFLIP_FAR),
+    { name: 'kickflip', pose: BOARD_FLIP_POSE, boardSpin: { roll: 1, yaw: 0, act: t => TAKES.kickflip.shape(t, STAND) } },
     // Her knees open wider, and her hands come up from between them, against the turn of the board.
     flipping('pop shove-it', { roll: 0, yaw: -0.5 }, FROG, {
       hipY: 0.07, spinePitch: 16, spineYaw: 30, headPitch: 16, headYaw: 12, L: { footY: 0.56, knee: 66, swing: 8, out: 86, elbow: 12 }, R: { swing: -12, out: 98, elbow: 14, footX: 0.04, footY: 0.551, footZ: 0.231, footPitch: 3, footYaw: 88, knee: -57 },
     }),
-    // The leg that kicked folds back in, and that brings her chest forward over the board.
-    flipping('heelflip', { roll: -1, yaw: 0 }, KICKED, {
-      hipX: -0.05, hipPitch: 20, spinePitch: 26, headPitch: 6, L: { footX: 0.03, footY: 0.56, footZ: -0.21, footPitch: 6, swing: 18, out: 98 }, R: { swing: -24, out: 86, elbow: 12, footX: -0.038, footY: 0.527, footZ: 0.263, footPitch: 14, footYaw: 106, footRoll: 5, knee: -37 },
-    }),
-    // Front knee up to her chest, both arms lifted.
-    flipping('varial kickflip', { roll: 1, yaw: -0.5 }, WOUND, {
-      hipY: 0.07, hipYaw: -62, spineYaw: 38, headYaw: 20, L: { swing: 8, out: 110, elbow: 12, footX: 0.044, footY: 0.617, footZ: -0.184, footPitch: 2, footYaw: -40, footRoll: 0, knee: 44 }, R: { swing: 2, out: 112, elbow: 8, footX: -0.039, footY: 0.53, footZ: 0.27, footPitch: 21, footYaw: 95, footRoll: 4, knee: -31 },
-    }),
+    { name: 'heelflip', pose: KICKED, boardSpin: { roll: -1, yaw: 0, act: t => TAKES.heelflip.shape(t, STAND) } },
+    { name: 'varial kickflip', pose: WOUND, boardSpin: { roll: 1, yaw: -0.5, act: t => TAKES.varialKickflip.shape(t, STAND) } },
     // The shoulders that were wound up against the board unwind: the back arm swings behind her and the front one ahead, while the foot that scooped comes up behind.
     flipping('frontside shove-it', { roll: 0, yaw: 0.5 }, WOUND, {
       hipY: 0.07, hipYaw: -70, spineYaw: -4, headYaw: 44, L: { footY: 0.52, footZ: -0.2, knee: 52, swing: 38, out: 72, elbow: 14 }, R: { swing: -16, out: 96, elbow: 12, footX: -0.018, footY: 0.561, footZ: 0.31, footPitch: 17, footYaw: 94, footRoll: 0, knee: -31 },
