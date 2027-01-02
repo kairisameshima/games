@@ -683,6 +683,9 @@ const SIT_SPIN = pose({
   L: { footX: 0.055, footZ: 0.02, knee: 34, swing: 166, out: 12, elbow: 4, fist: 6, shrug: 12 },
   R: { footX: 0.023, footY: 0.267, footZ: -0.593, footPitch: -23, footYaw: 5, knee: 42, hoist: -1, swing: 84, out: 4, elbow: 6, fist: 10 },
 })
+/** Open and turned the other way. */
+const SIT_SPIN_FROM = pose({ hipY: -0.5, hipPitch: 10, spinePitch: 26, spineYaw: -34, both: { swing: 10, out: 90, elbow: 14, twist: 0, palm: 0, wrist: -10, fist: 6 } }, SIT_SPIN)
+const SIT_SPIN_FAR = pose({ headPitch: -26, L: { swing: 174 } }, SIT_SPIN)
 
 /** Back arched until one skate meets the hand behind her head. Turned aside, as from behind the leg would hide behind her. */
 const SCORPION = aside(pose({
@@ -781,7 +784,7 @@ export const STYLES: Readonly<Record<Stage, readonly Style[]>> = {
   ],
   slide: [
     { name: 'hydroblade', down: 'R', pose: HYDROBLADING, act: acted([0.1, HYDROBLADING_FROM], [0.3, HYDROBLADING], [0.64, HYDROBLADING_FAR]), legs: 0.34 },
-    { name: 'sit spin', turn: 'spin', pose: SIT_SPIN, take: TAKES.sitspin },
+    { name: 'sit spin', turn: 'spin', legs: 0.36, pose: SIT_SPIN, act: acted([0.09, SIT_SPIN_FROM], [0.29, SIT_SPIN], [0.64, SIT_SPIN_FAR]) },
     { name: 'knee slide', pose: KNEELING, take: TAKES.kneeslide },
     { name: 'coffin', pose: LAID_OUT, legs: 0.3, act: acted([0.1, LAID_OUT_FROM], [0.31, LAID_OUT], [0.64, LAID_OUT_FAR]) },
   ],

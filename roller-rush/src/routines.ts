@@ -50,7 +50,13 @@ const GOLDEN: readonly Routine[] = [
 const TALL = pose({ L: { footX: 0.02, footY: 0, footZ: 0, footPitch: 0 } }, STYLES.air.find(({ name }) => name === 'twirl')!.pose)
 const PIROUETTE: Passage = { name: 'pirouette', through: TALL, least: { spin: 1 }, more: 'spin' }
 const SIT_SPIN: Passage = { name: 'sit spin', through: STYLES.slide.find(({ name }) => name === 'sit spin')!.pose, least: { spin: 1 }, more: 'spin' }
-const AXEL: Passage = { name: 'axel', through: SPIRE, least: { spin: 1 }, more: 'spin', hop: 0.8 }
+/** Ankles and knees crossed tight in the air, both arms pulled in high across the chest. */
+const AXEL_SPIN = pose({
+  hipX: -0.015, hipY: -0.103, hipZ: 0.082, spinePitch: 17, spineYaw: -7, spineRoll: -13, headPitch: -9, headRoll: 2,
+  L: { swing: 96, out: 33, twist: 37, elbow: 115, footX: 0.266, footY: -0.108, footZ: 0.118, footPitch: 28, footYaw: 2, footRoll: 1, knee: -3, kneel: 0.024 },
+  R: { swing: 102, out: 9, twist: 43, elbow: 115, footX: 0.203, footY: 0.274, footZ: -0.087, footPitch: 25, footYaw: 17, footRoll: 7, knee: -23, kneel: 0.121 },
+})
+const AXEL: Passage = { name: 'axel', through: AXEL_SPIN, least: { spin: 1 }, more: 'spin', hop: 0.8 }
 const HOP_CORK: Passage = { ...CORK, hop: 1.1 }
 const HOP_BACK: Passage = { name: 'backflip', through: TUCK, least: { flip: 0.9 }, hop: 1.1 }
 const HOP_FRONT: Passage = { name: 'webster', through: SPLIT, least: { flip: -0.9 }, hop: 1 }
@@ -59,8 +65,9 @@ const WALKOVER: Passage = { name: 'walkover', through: SPLIT, least: { flip: -0.
 
 /** Both skates in one line with their heels together, so she glides sideways with her chest open. */
 const SPREAD_EAGLE = figure('spread eagle', pose({
-  hipY: -0.11, hipPitch: -8, spinePitch: -14, headPitch: -8,
-  both: { footX: 0.42, footYaw: 82, knee: 62, swing: -8, out: 104, elbow: 6, fist: 6, wrist: -12, shrug: 6 },
+  hipX: 0.001, hipPitch: 6, hipYaw: 59, hipRoll: -7, spinePitch: 4, spineYaw: 20, headPitch: 13, headYaw: 44, headRoll: 12,
+  L: { swing: -8, out: 38, twist: -62, elbow: 52, wrist: -17, palm: -14, shrug: 11, footX: 0.161, footY: 0.07, footZ: 0.34, footPitch: 4, footYaw: 95, knee: -28, kneel: 0.841 },
+  R: { swing: 81, out: 31, twist: 6, elbow: 22, wrist: -17, palm: -9, shrug: 16, footX: 0.12, footY: 0.067, footZ: -0.391, footPitch: 1, footYaw: 4, footRoll: 15, knee: 38 },
 }), { spin: 0.25 })
 const HANDSTAND: Figure = { ...from('loop', 'handstand', INVERTED), plant: true }
 
