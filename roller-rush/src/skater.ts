@@ -12,12 +12,13 @@ import type { Dye, Outfit } from './outfits.ts'
 import type { Room } from './moves.ts'
 import { Rig, SIDES } from './rig.ts'
 import { SeatFit, seatCuts } from './seat-fit.ts'
+import { oneSeat } from './seat.ts'
 import type * as SkateShop from './skate-shop.ts'
 import type { Ride } from './ride.ts'
 import type { RideModel } from './skateboard.ts'
 import { drawInBelts } from './belt-fit.ts'
 import { easeGarters, fitWaist, hasSkirt, roundSeat, SkirtFit, tailorSkirt } from './skirt-fit.ts'
-import type { Inset } from './underlayer.ts'
+import type { FittedCut, Inset } from './underlayer.ts'
 
 const WEAVE_TILE = 0.06
 const SEQUIN = 0.008
@@ -185,7 +186,7 @@ export class Skater {
     if (skirted) tailorSkirt(worn.get('cloth')!, ['gear', 'shell'].flatMap(kind => worn.get(kind) ?? []))
     scene.traverse(node => {
       if (node instanceof T.Bone) bones.set(node.name, node)
-      if (!(node instanceof T.SkinnedMesh) || node === fit?.underlayer.shorts) return
+      if (!(node instanceof T.SkinnedMesh) || node === fit?.underlayer.shorts || node === fit?.underlayer.seatShorts) return
       const kind = (node.material as T.Material).name
       node.material = materials[kind]
       if (ride === 'parkour' && kind === 'cloth') {
@@ -428,7 +429,7 @@ function skinMaterial(uniforms: Textures, head: boolean, fit?: HipFit): T.Materi
   })
 }
 
-const inlays = { cheeky: 1, brazilian: 2, thong: 3, 't-back': 4 }
+const inlays = { cheeky: 1, brazilian: 2, thong: 3, 't-back': 4, briefs: 5 }
 
 // Evaluate the openings per fragment too. On the phone mesh a triangle
 // can span both edges, leaving no vertex inside the fabric.
@@ -461,8 +462,18 @@ const insetCut = /* glsl */`
     return min(waistHeight(p, turn) - p.y, roundedJoin(opening, band, scoop ? 0.031 : 0.026));
   }
 
+  // High at the sides, full behind, and up to the same waist as the shorts.
+  float briefsDistance(vec3 p, float turn) {
+    float x = abs(p.x), t = clamp((x - 0.014) / 0.106, 0.0, 1.0);
+    float opening = 0.936 + mix(0.132 * t * t * (3.0 - 2.0 * t), max(0.0, x - 0.021), turn);
+    float steep = mix(7.47 * t * (1.0 - t), smoothstep(0.019, 0.023, x), turn);
+    float waist = mix(1.098, 1.075 + 0.024 * smoothstep(0.0, 0.12, x), turn);
+    return min(waist - p.y, (p.y - opening) / sqrt(1.0 + steep * steep));
+  }
+
   float insetDistance(vec3 p) {
     float turn = 1.0 - smoothstep(-0.088, 0.005, p.z);
+    if (uInlay == ${inlays.briefs}) return briefsDistance(p, turn);
     if (uInlay == ${inlays.cheeky} || uInlay == ${inlays.brazilian}) return panelDistance(p, turn);
     bool tBack = uInlay == ${inlays['t-back']};
     float waist = (tBack ? 1.078 : 1.075) - 0.021 * (1.0 - smoothstep(-0.110, -0.030, p.z));
@@ -485,7 +496,8 @@ const insetCut = /* glsl */`
 `
 function insetMaterial(skin: T.Data3DTexture, weave: T.Texture, print: Fabric): Inset {
   const material = new T.MeshPhysicalMaterial({ ior: 1.42, side: T.DoubleSide })
-  const uBriefs = { value: false }, uInlay = { value: 0 }
+  let cut: FittedCut | undefined
+  const uBriefs = { get value() { return cut === 'briefs' && !oneSeat.value } }, uInlay = { value: 0 }
   material.addEventListener('dispose', print.dispose)
   weather(material, {
     key: 'skater-inset', uniforms: { ...heroFill, uSkin: { value: skin }, uWeave: { value: weave }, ...print.uniforms, uBriefs, uInlay },
@@ -549,8 +561,8 @@ function insetMaterial(skin: T.Data3DTexture, weave: T.Texture, print: Fabric): 
     material,
     select(choice): void {
       print.select(choice)
-      uBriefs.value = choice === 'briefs'
-      uInlay.value = choice === 'briefs' ? 0 : inlays[choice]
+      cut = choice
+      uInlay.value = inlays[choice]
     },
   }
 }

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { SIDES, type Rig } from './rig.ts'
 import type { Outfit } from './outfits.ts'
+import { oneSeat } from './seat.ts'
 import { Underlayer, type Inset } from './underlayer.ts'
 import { hasSkirt, roundSeat } from './skirt-fit.ts'
 import { HoldFit, loadHolds, readFit } from './hold-fit.ts'
@@ -139,6 +140,8 @@ const SEAT_LEAD = 0.012
 
 /** Metres by which shorts and low cuts win over her belly and sides above them, and stockings over the thigh that the low cuts bring. */
 const WAIST_LEAD = 0.040, STOCKING_LEAD = 0.022
+/** Metres by which a top wins over the waist of the shorts. Her belly stays further back than that, so that the shorts still win over it. */
+const TOPS_LEAD = 0.010
 const WAIST_ROOM = `${WAIST_LEAD.toFixed(4)} * (1.0 - 0.7 * smoothstep(0.0, 0.05, position.z))`
 
 /** In a deep bend or in the wind a skirt sinks a few millimetres into her seat, between two of the chains that it hangs on. */
@@ -166,6 +169,11 @@ function coverLap(material: T.Material): void {
  * Less at her back, where the front of the shorts on a raised thigh comes close from inside and would show. */
 function behindWaist(material: T.Material): void {
   addRecession(material, { name: 'waist', metres: `${WAIST_ROOM} * smoothstep(1.02, 1.05, position.y) * (1.0 - smoothstep(1.14, 1.19, position.y)) * step(abs(position.x), 0.20)` })
+}
+
+/** Corsets and tops end below the waist of the shorts and lie over them. */
+function underTops(material: T.Material): void {
+  addRecession(material, { name: 'under', metres: `${TOPS_LEAD.toFixed(4)} * smoothstep(1.015, 1.045, position.y)` })
 }
 
 /** The skin above the low cuts ends on her belly. It goes as far back there as the belly does, or its end would show as a line. */
@@ -232,9 +240,14 @@ export class HipFit {
     this.texture.needsUpdate = true
     this.shade(underlayer.shorts.material, 'shorts')
     this.skirted = hasSkirt(scene)
-    if (this.skirted) {
-      coverSeat(underlayer.shorts.material)
-      coverLap(underlayer.shorts.material)
+    const { seatShorts } = underlayer
+    roundSeat(seatShorts.geometry, 'fitted')
+    holds.shade(seatShorts.material, 'shorts')
+    if (underlayer.thighEnd !== undefined) this.yieldFront(seatShorts.material, 'shorts')
+    if (!this.skirted) underTops(seatShorts.material)
+    for (const { material } of [underlayer.shorts, seatShorts]) if (this.skirted) {
+      coverSeat(material)
+      coverLap(material)
     }
     const used = new Uint8Array(1 + data.panel + data.skin)
     for (const name of ['limbs', 'cloth']) {
@@ -272,14 +285,15 @@ export class HipFit {
     material.onBeforeCompile = (shader, renderer) => {
       compile.call(material, shader, renderer)
       shader.uniforms.uFit = { value: this.texture }
-      shader.vertexShader = `attribute float fitIndex;
+      shader.uniforms.uOneSeat = oneSeat
+      shader.vertexShader = `${surface === 'limbs' ? 'uniform bool uOneSeat;' : ''} attribute float fitIndex;
         uniform highp sampler2D uFit;
         vec3 correction(int part) {
           int i = int(fitIndex);
           return texelFetch(uFit, ivec2(2 * (i % ${PER_ROW}) + part, i / ${PER_ROW}), 0).xyz;
         }\n` + shader.vertexShader
-        .replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\nif (fitIndex > 0.0) objectNormal += correction(1);')
-        .replace('#include <skinning_vertex>', '#include <skinning_vertex>\nif (fitIndex > 0.0) transformed += correction(0);')
+        .replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\nif (!uOneSeat && fitIndex > 0.0) objectNormal += correction(1);')
+        .replace('#include <skinning_vertex>', '#include <skinning_vertex>\nif (!uOneSeat && fitIndex > 0.0) transformed += correction(0);')
     }
     if (surface !== 'briefs' && this.underlayer.thighEnd !== undefined) this.yieldFront(material, surface)
     if (surface === 'limbs') {
@@ -323,6 +337,7 @@ export class HipFit {
   }
 
   update(rig: Rig): void {
+    this.underlayer.show(oneSeat.value)
     const { weights, rotation, data, pixels } = this
     const { pose } = this.holds
     const cut = this.underlayer.clothing
@@ -338,6 +353,7 @@ export class HipFit {
       straight = Math.max(straight, this.axis.set(0, 1, 0).applyQuaternion(this.relative).y)
     }
     this.holds.update(rig, data.keys)
+    if (oneSeat.value) return
     // The straighter knee limits the underlying bend at the leg overlap.
     const bend = 1 - T.MathUtils.smoothstep(straight, -0.10, 0.82)
     // Only the original briefs use the elastic panel and its bindings.

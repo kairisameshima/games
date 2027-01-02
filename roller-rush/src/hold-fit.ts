@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { recede, tellDepth } from './recede.ts'
 import { SEAM } from './seam.ts'
+import { oneSeat } from './seat.ts'
 import type { Rig } from './rig.ts'
 
 // art/skater/holds.py: two hip-relative thigh matrices, six handles per side,
@@ -10,6 +11,8 @@ const FEATURES = 18, SHAPE = 30, HANDLES = SHAPE + 2, STRIDE = FEATURES + HANDLE
  * share of their distance to a plane through the leg, and less where the thigh already lies against her stomach. The plane `starts` a little
  * ahead of the middle of the thigh, in metres. `tilt` turns it, so that the outside of the thigh fills out more than the centre seam. */
 export const FRONT = { fill: 0.70, folded: 0.6, from: 0.30, to: 0.75, starts: -0.012, tilt: 0.35, leg: 0.080 }
+/** The same share on the one seat. The shorts lie further out and need less, or garter straps would sink into them. */
+const SEAT_FILL = { skin: 0.70, shorts: 0.50 }
 const JOINTS = ['hips', 'thighL', 'thighR', 'briefL', 'briefR']
 type Surface = 'shorts' | 'briefs' | 'inset'
 
@@ -80,6 +83,7 @@ export class HoldFit extends HoldShape {
     material.customProgramCacheKey = () => `${key}-hold-${surface}`
     material.onBeforeCompile = (shader, renderer) => {
       compile.call(material, shader, renderer)
+      shader.uniforms.uOneSeat = oneSeat
       shader.uniforms.uJoints = { value: this.frames }
       shader.uniforms.uShape = { value: this.handles.subarray(0, SHAPE) }
       shader.uniforms.uThigh = { value: this.handles.subarray(SHAPE) }
@@ -97,6 +101,7 @@ export class HoldFit extends HoldShape {
 // Evaluate the same continuous field on either side of a UV seam and on every
 // row of a rolled binding. Model coordinates are metres, +Z towards the back.
 const cage = /* glsl */`
+  uniform bool uOneSeat;
   uniform mat4 uJoints[5];
   uniform vec3 uShape[10];
   uniform vec2 uThigh;
@@ -205,6 +210,23 @@ const cage = /* glsl */`
       float ahead = 1.0 * smoothstep(0.20, 0.60, dot(hip[2], hinge)) * smoothstep(0.085, 0.135, abs(p.x));
       float bone = max(aside, ahead) * exp(-squareFit((p.y - 1.018) / 0.062)) * smoothstep(-0.060, 0.010, p.z);
       return vec3(bend.x * squeeze + sign(p.x) * HIP_BONE * bone, arc.x + 0.35 * HIP_BONE * bone, arc.y + bend.y * squeeze);
+    }
+  #endif
+
+  #ifndef HOLD_BRIEFS
+    // The skin in front of the hip hangs on her hips and on her thigh, and sinks in between them when the thigh comes up.
+    vec3 frontFill(vec3 p) {
+      float side = smoothstep(-0.102, 0.102, p.x), t = 1.0 - smoothstep(0.876, 1.116, p.y);
+      mat4 hinge = (1.0 - side) * uJoints[3] + side * uJoints[4];
+      float raised = squareFit(max(0.0, dot(uJoints[0][2].xyz, hinge[1].xyz)));
+      #ifdef HOLD_SHORTS
+        float share = ${SEAT_FILL.shorts.toFixed(3)};
+      #else
+        float share = ${SEAT_FILL.skin.toFixed(3)};
+      #endif
+      float full = share * raised * (1.0 - ${FRONT.folded.toFixed(3)} * smoothstep(${FRONT.from.toFixed(3)}, ${FRONT.to.toFixed(3)}, raised));
+      float ahead = max(0.0, ${FRONT.starts.toFixed(4)} - p.z + ${FRONT.tilt.toFixed(3)} * (abs(p.x) - ${FRONT.leg.toFixed(3)})) * (1.0 - smoothstep(1.050, 1.085, p.y));
+      return -hinge[2].xyz * (full * 4.0 * t * (1.0 - t) * ahead);
     }
   #endif
 
@@ -345,7 +367,10 @@ const sculpt = /* glsl */`
   #else
     fit *= 1.0 - smoothstep(fade, 1.104, position.y);
   #endif
-  if (fit > 0.0) {
+  #ifndef HOLD_BRIEFS
+    if (uOneSeat) transformed += frontFill(position);
+  #endif
+  if (fit > 0.0 && !uOneSeat) {
     #ifdef HOLD_INSET
       vec3 rest = insetRest;
     #else
