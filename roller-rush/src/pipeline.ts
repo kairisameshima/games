@@ -39,8 +39,8 @@ ${trueDepth}
 // Skin that is set back behind clothes would look like a fold here. Depth and alpha have to come from the same pixel, or a steep change leaves a line.
 vec3 placeAt(vec2 uv) {
   vec2 size = vec2(textureSize(uScene, 0));
-  vec2 pixel = clamp(floor(uv * size), vec2(0.0), size - 1.0);
-  return trueDepth(viewAt((pixel + 0.5) / size), texelFetch(uScene, ivec2(pixel), 0).a);
+  vec2 pixel = floor(uv * size);
+  return trueDepth(viewAt((pixel + 0.5) / size), texelFetch(uScene, ivec2(clamp(pixel, vec2(0.0), size - 1.0)), 0).a);
 }
 vec3 normalAt(vec3 p, vec2 uv) {
   vec3 l = placeAt(uv - vec2(uTexel.x, 0.0)), r = placeAt(uv + vec2(uTexel.x, 0.0));
