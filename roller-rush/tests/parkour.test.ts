@@ -255,7 +255,7 @@ test('the fists stay clear of the kicking leg', () => {
 test('down on one foot for the leg sweep, the knee that carries her does not fold past what a knee can', () => {
   const body = new Body(skeleton(), true), { rig } = body, sweep = STUNTS.slide.find(({ name }) => name === 'leg sweep')!
   for (let t = 0; t <= 1; t += 0.03) {
-    body.solve(sweep.act!(t), 0, 0)
+    body.solve(sweep.take!.shape(t, STAND), 0, 0)
     const [hip, knee, foot] = ['thighL', 'shinL', 'footL'].map(joint => rig.position(joint).clone()), bend = knee.clone().sub(hip).angleTo(foot.sub(knee)) * 180 / Math.PI
     assert.ok(bend < 150, `at ${t.toFixed(2)} the knee bends ${bend.toFixed()}°`)
   }

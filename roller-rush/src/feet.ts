@@ -117,11 +117,11 @@ export const SLIDES: readonly { pose: Pose; far: Pose; handed?: true; kicks?: tr
 
 /** Ways along a rail on both soles. She takes them in turn with running along it. */
 export const RAIL_SLIDES: readonly Pose[] = [
-  // Side on like a surfer.
+  // Side on like a surfer, her feet wide apart, one arm out ahead and the other bent before her chest.
   pose({
-    hipX: 0.02, hipY: -0.24, hipPitch: 10, hipYaw: 62, spinePitch: 8, spineYaw: -14, headPitch: -6, headYaw: -44,
-    L: { footX: 0, footZ: 0.24, footYaw: 76, knee: -20, swing: -26, out: 78, elbow: 26, fist: 6, wrist: -14, shrug: 6 },
-    R: { footX: 0, footZ: -0.27, footYaw: -38, knee: 30, swing: 24, out: 80, elbow: 18, fist: 6, wrist: -14 },
+    hipX: 0.062, hipY: -0.132, hipZ: -0.002, hipPitch: 3, hipYaw: 86, hipRoll: 1, spinePitch: 21, spineYaw: -12, spineRoll: 4, headPitch: 28, headYaw: -13, headRoll: -1,
+    L: { swing: 77, out: 29, twist: 59, elbow: 71, wrist: 5, palm: -9, footX: -0.016, footY: -0.007, footZ: 0.191, footPitch: 15, footYaw: 94, footRoll: -1, knee: -34, kneel: 0.789 },
+    R: { swing: -27, out: 83, twist: -56, elbow: 55, wrist: -2, palm: -14, footX: 0.048, footY: -0.001, footZ: -0.327, footPitch: -4, footYaw: -66, footRoll: -7, knee: 33 },
   }),
   // Low with one foot far ahead, arms swept back.
   pose({
