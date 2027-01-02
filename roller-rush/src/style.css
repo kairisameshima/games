@@ -693,6 +693,7 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 @media (max-height: 600px) and (max-aspect-ratio: 1/1) {
   #rest h1 { opacity: 0 }
   #rest .slab:has(#buzz:not([hidden])) #so-far { display: none }
+  #rest .slab { --touch: clamp(33px, (100vh - 86px - .5rem) / (7 + var(--more)), 44px) }
 }
 /* Sideways the lowest ones show no score, and where that is not enough all rows get a little lower. Only the first keeps the height of the buttons beside it. */
 @media (max-height: 312px) and (aspect-ratio > 1) {
