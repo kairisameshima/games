@@ -2,6 +2,7 @@ import * as T from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { atmosphere, skyModel } from './atmosphere.ts'
 import { handheld } from './device.ts'
+import { trueDepth } from './recede.ts'
 import { spread } from './spread.ts'
 import { SEA_LEVEL, seaSlope } from './water.ts'
 
@@ -32,16 +33,24 @@ const occlusionShader = /* glsl */`
 varying vec2 vUv;
 uniform vec2 uTexel;
 uniform float uFocal;
+uniform sampler2D uScene;
 ${geometry}
+${trueDepth}
+// Skin that is set back behind clothes would look like a fold here. Depth and alpha have to come from the same pixel, or a steep change leaves a line.
+vec3 placeAt(vec2 uv) {
+  vec2 size = vec2(textureSize(uScene, 0));
+  vec2 pixel = clamp(floor(uv * size), vec2(0.0), size - 1.0);
+  return trueDepth(viewAt((pixel + 0.5) / size), texelFetch(uScene, ivec2(pixel), 0).a);
+}
 vec3 normalAt(vec3 p, vec2 uv) {
-  vec3 l = viewAt(uv - vec2(uTexel.x, 0.0)), r = viewAt(uv + vec2(uTexel.x, 0.0));
-  vec3 b = viewAt(uv - vec2(0.0, uTexel.y)), t = viewAt(uv + vec2(0.0, uTexel.y));
+  vec3 l = placeAt(uv - vec2(uTexel.x, 0.0)), r = placeAt(uv + vec2(uTexel.x, 0.0));
+  vec3 b = placeAt(uv - vec2(0.0, uTexel.y)), t = placeAt(uv + vec2(0.0, uTexel.y));
   vec3 dx = abs(l.z - p.z) < abs(r.z - p.z) ? p - l : r - p;
   vec3 dy = abs(b.z - p.z) < abs(t.z - p.z) ? p - b : t - p;
   return normalize(cross(dx, dy));
 }
 void main() {
-  vec3 p = viewAt(vUv);
+  vec3 p = placeAt(vUv);
   if (-p.z > 70.0) { gl_FragColor = vec4(1.0, -p.z, 0.0, 1.0); return; }
   vec3 n = normalAt(p, vUv);
   vec3 v = normalize(-p);
@@ -63,7 +72,7 @@ void main() {
       float t = (float(i) + 0.35 + 0.65 * fract(noise * 7.31 + float(s) * 0.5)) / 4.0;
       vec2 offset = dir * reach * t * t * vec2(uTexel.x / uTexel.y, 1.0);
       for (int side = 0; side < 2; side++) {
-        vec3 d = viewAt(vUv + offset * (side == 0 ? 1.0 : -1.0)) - p;
+        vec3 d = placeAt(vUv + offset * (side == 0 ? 1.0 : -1.0)) - p;
         float len = length(d);
         float falloff = clamp(1.0 - len / radius, 0.0, 1.0);
         float c = mix(-1.0, dot(d / max(len, 1e-4), v), falloff);
@@ -182,9 +191,11 @@ uniform sampler2D uOcclusion;
 uniform sampler2D uMirror;
 uniform vec2 uHalfTexel;
 ${geometry}
+${trueDepth}
 void main() {
-  vec3 color = texture2D(uScene, vUv).rgb;
-  float z = -viewAt(vUv).z;
+  vec4 drawn = texture2D(uScene, vUv);
+  vec3 color = drawn.rgb;
+  float z = -trueDepth(viewAt(vUv), drawn.a).z;
   // Depth-aware upsample keeps half-resolution shading from bleeding over silhouettes.
   float ao = 0.0, weight = 1e-4;
   for (int i = 0; i < 4; i++) {
@@ -516,7 +527,7 @@ export class Pipeline {
   /** Size of one pixel at full and at half resolution, in texture coordinates. */
   private readonly texel = new T.Vector2()
   private readonly half = new T.Vector2()
-  private readonly occlusionPass = pass(occlusionShader, { ...this.common, uTexel: { value: this.half }, uFocal: { value: 1 } })
+  private readonly occlusionPass = pass(occlusionShader, { ...this.common, uScene: { value: this.scene.texture }, uTexel: { value: this.half }, uFocal: { value: 1 } })
   private readonly occlusionBlurPass = pass(occlusionBlur, { uSource: { value: null }, uStep: { value: new T.Vector2() } })
   private readonly mirrorPass = pass(mirrorShader, { ...atmosphere, ...this.common, uScene: { value: this.scene.texture }, uWaves: this.waves })
   private readonly mirrorBlurPass = pass(mirrorBlur, { uSource: { value: null }, uStep: { value: new T.Vector2() } })

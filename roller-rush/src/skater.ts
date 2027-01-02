@@ -407,8 +407,9 @@ function skinMaterial(uniforms: Textures, head: boolean, fit?: HipFit): T.Materi
       slopeUv = vAtlas;
       surfaceRoughness = packed.b;
       ${fit ? `
-      if (!uShorts && abs(vSkinPoint.x) < 0.20 && vTall > 0.796 && vTall < 1.145) {
-        float lap = smoothstep(0.796, 0.846, vTall) * (1.0 - smoothstep(1.111, 1.145, vTall));
+      if (!uShorts && abs(vSkinPoint.x) < 0.20 && vTall > 0.796 && vTall < 1.165) {
+        // The skin of the low cuts ends at 1.122. Until there both have the same colour, or its end would show on a bare belly.
+        float lap = smoothstep(0.796, 0.846, vTall) * (1.0 - smoothstep(1.122, 1.165, vTall));
         vec4 skin = skinAtRest();
         diffuseColor.rgb = mix(diffuseColor.rgb, skin.rgb, lap);
         occlusion = mix(occlusion, skin.a, lap);

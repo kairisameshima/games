@@ -139,6 +139,7 @@ const SEAT_LEAD = 0.012
 
 /** Metres by which shorts and low cuts win over her belly and sides above them, and stockings over the thigh that the low cuts bring. */
 const WAIST_LEAD = 0.040, STOCKING_LEAD = 0.022
+const WAIST_ROOM = `${WAIST_LEAD.toFixed(4)} * (1.0 - 0.7 * smoothstep(0.0, 0.05, position.z))`
 
 /** In a deep bend or in the wind a skirt sinks a few millimetres into her seat, between two of the chains that it hangs on. */
 function coverSeat(material: T.Material): void {
@@ -164,10 +165,12 @@ function coverLap(material: T.Material): void {
 /** When she bends to one side, her belly and her side come down over the top of the shorts or the low cuts.
  * Less at her back, where the front of the shorts on a raised thigh comes close from inside and would show. */
 function behindWaist(material: T.Material): void {
-  addRecession(material, {
-    name: 'waist',
-    metres: `${WAIST_LEAD.toFixed(4)} * (1.0 - 0.7 * smoothstep(0.0, 0.05, position.z)) * smoothstep(1.02, 1.05, position.y) * (1.0 - smoothstep(1.14, 1.19, position.y)) * step(abs(position.x), 0.20)`,
-  })
+  addRecession(material, { name: 'waist', metres: `${WAIST_ROOM} * smoothstep(1.02, 1.05, position.y) * (1.0 - smoothstep(1.14, 1.19, position.y)) * step(abs(position.x), 0.20)` })
+}
+
+/** The skin above the low cuts ends on her belly. It goes as far back there as the belly does, or its end would show as a line. */
+function joinWaist(material: T.Material): void {
+  addRecession(material, { name: 'join', metres: `${WAIST_ROOM} * smoothstep(1.100, 1.117, position.y)` })
 }
 
 /** The front of a raised thigh fills out further than stockings on it do. Behind, her seat is so thin in some poses that the front of the
@@ -208,6 +211,7 @@ export class HipFit {
         coverSeat(fitted.material)
         coverLap(fitted.material)
       }
+      joinWaist(fitted.material)
       coverThigh(fitted.material)
       return fitted
     })])

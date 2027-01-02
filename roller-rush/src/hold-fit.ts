@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { recede } from './recede.ts'
+import { recede, tellDepth } from './recede.ts'
 import type { Rig } from './rig.ts'
 
 // art/skater/holds.py: two hip-relative thigh matrices, six handles per side,
@@ -86,6 +86,7 @@ export class HoldFit extends HoldShape {
         shader.uniforms.uSnug = { value: +this.snug }
         shader.vertexShader = shader.vertexShader.replace('#include <skinning_vertex>', `${inlay}\n#include <skinning_vertex>`)
       }
+      if (surface === 'inset') tellDepth(shader)
       shader.vertexShader = `#define HOLD_${surface.toUpperCase()}\n` + cage + shader.vertexShader
         .replace('#include <project_vertex>', `${sculpt}\n#include <project_vertex>${surface === 'inset' ? behindPanel : ''}`)
     }
