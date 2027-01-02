@@ -1,8 +1,9 @@
 import * as T from 'three'
 import { piecesOf } from './belt-fit.ts'
 
+export type Hips = 'classic' | 'new'
 /** Whether her seat bends on her own joints alone, with the shorts as a part of it, or by the older rules in `hold-fit.ts` and `hip-fit.ts`. */
-export const oneSeat = { value: true }
+export const oneSeat = { value: false }
 
 /** Metres that fill the numbers in which the way from her skin out to the shorts is kept. */
 const OUT = 0.03
@@ -38,14 +39,19 @@ const CELL = 0.03
 const EVEN = 0.010
 const BODY = /^(hips|spine|chest|thigh|brief)/
 
-/** The hem of a corset hangs on her hips alone, and sticks out like a plate when her seat moves away below it. So it bends with the seat. */
-export function softenHem(cloth: T.SkinnedMesh, seat: T.SkinnedMesh): void {
+/** Lets a hem bend with the seat, or hang on her hips as it was made. */
+export type HemSwitch = (soft: boolean) => void
+
+/** The hem of a corset hangs on her hips alone, and sticks out like a plate when her seat moves away below it. So it can bend with the seat. */
+export function softenHem(cloth: T.SkinnedMesh, seat: T.SkinnedMesh): HemSwitch {
   const { position, skinIndex, skinWeight } = cloth.geometry.attributes, { position: points, skinIndex: joints, skinWeight: weights } = seat.geometry.attributes
   const pieces = piecesOf(cloth.geometry), lowest = new Map<number, number>(), body = cloth.skeleton.bones.map(({ name }) => BODY.test(name)), cells = new Map<string, number[]>(), cell = (x: number, y: number, z: number): string => `${Math.floor(x / CELL)},${Math.floor(y / CELL)},${Math.floor(z / CELL)}`
   for (let i = 0; i < points.count; i++) {
     const at = cell(points.getX(i), points.getY(i), points.getZ(i))
     cells.set(at, [...cells.get(at) ?? [], i])
   }
+  // Four joints and their weights for each point that changes.
+  const changed: number[] = [], stiff: number[] = [], seated: number[] = []
   for (let i = 0; i < position.count; i++) lowest.set(pieces[i], Math.min(lowest.get(pieces[i]) ?? Infinity, position.getY(i)))
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i), y = position.getY(i), z = position.getZ(i)
@@ -69,14 +75,19 @@ export function softenHem(cloth: T.SkinnedMesh, seat: T.SkinnedMesh): void {
       }
     }
     const strongest = [...mixed].sort((a, b) => b[1] - a[1]).slice(0, 4), all = strongest.reduce((sum, [, weight]) => sum + weight, 0)
-    let left = 255
-    for (let k = 3; k > 0; k--) {
-      const weight = Math.round(255 * (strongest[k]?.[1] ?? 0) / all)
-      skinIndex.setComponent(i, k, strongest[k]?.[0] ?? 0)
-      skinWeight.setComponent(i, k, weight / 255)
-      left -= weight
+    const shares = [1, 2, 3].map(k => Math.round(255 * (strongest[k]?.[1] ?? 0) / all))
+    changed.push(i)
+    for (let k = 0; k < 4; k++) {
+      stiff.push(skinIndex.getComponent(i, k), skinWeight.getComponent(i, k))
+      seated.push(strongest[k]?.[0] ?? 0, (k ? shares[k - 1] : 255 - shares[0] - shares[1] - shares[2]) / 255)
     }
-    skinIndex.setComponent(i, 0, strongest[0][0])
-    skinWeight.setComponent(i, 0, left / 255)
+  }
+  return soft => {
+    const from = soft ? seated : stiff
+    for (const [n, i] of changed.entries()) for (let k = 0; k < 4; k++) {
+      skinIndex.setComponent(i, k, from[8 * n + 2 * k])
+      skinWeight.setComponent(i, k, from[8 * n + 2 * k + 1])
+    }
+    skinIndex.needsUpdate = skinWeight.needsUpdate = true
   }
 }

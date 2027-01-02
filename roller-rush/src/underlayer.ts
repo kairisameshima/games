@@ -4,7 +4,7 @@ import { addLightSurface, castLightly, detailReady, type Counts, type Detail } f
 import { handheld } from './device.ts'
 import { loadModel } from './library.ts'
 import { joinBelly } from './seam.ts'
-import { layShorts, loadShortsOnSeat, oneSeat, type ShortsOnSeat } from './seat.ts'
+import { type HemSwitch, layShorts, loadShortsOnSeat, oneSeat, softenHem, type ShortsOnSeat } from './seat.ts'
 import { roundSeat } from './skirt-fit.ts'
 import type { Outfit } from './outfits.ts'
 
@@ -195,6 +195,8 @@ export class Underlayer {
   private panel!: { geometry: T.BufferGeometry; active: Detail; original: Counts; hidden: Counts }
   private choice: Clothing = 'shorts'
   private onSeat = oneSeat.value
+  private hemmed?: T.SkinnedMesh
+  private hem?: HemSwitch
   private readonly detachable: boolean
   private skirt?: Counts
   private readonly shorter: number
@@ -235,7 +237,20 @@ export class Underlayer {
   show(onSeat: boolean): void {
     if (onSeat === this.onSeat) return
     this.onSeat = onSeat
+    this.bendHem()
     this.dress()
+  }
+
+  /** Lets the hem of a corset or a top bend with the seat, whenever that is shown. */
+  soften(cloth: T.SkinnedMesh): void {
+    this.hemmed = cloth
+    this.bendHem()
+  }
+
+  private bendHem(): void {
+    // It takes a while to work out, so only those wait for it who have the new hips on.
+    if (this.onSeat && this.hemmed) this.hem ??= softenHem(this.hemmed, this.seatShorts)
+    this.hem?.(this.onSeat)
   }
 
   get clothing(): Clothing {

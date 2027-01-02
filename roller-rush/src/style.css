@@ -381,9 +381,11 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 #rest .chip::before { background: var(--plum) }
 #rest :is(.toggle, .selector) { margin-top: .5rem }
 #rest [hidden] { display: none }
-/* How many rows there are beyond six. Phones that can vibrate have one more. */
-#rest .slab { --more: 1 }
-#rest .slab:has(#buzz:not([hidden])) { --more: 2 }
+/* How many rows there are beyond six, and how many where the switches stand in pairs. Phones that can vibrate have one switch more, and the clothing is as high as two. */
+#rest .slab { --more: 2; --pairs: 4 }
+#rest .slab:has(#buzz:not([hidden])) { --more: 3; --pairs: 5 }
+#rest .slab:has(#clothing:not([hidden])) { --pairs: 5 }
+#rest .slab:has(#buzz:not([hidden])):has(#clothing:not([hidden])) { --pairs: 6 }
 #slowness i { font-size: .88rem }
 #clothing { flex: none; grid-row: span 2 }
 #clothing i { display: grid; grid-template-columns: 1.14fr .9fr 1fr; font-size: .95rem; max-width: 17rem; flex: 1 }
@@ -632,9 +634,12 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   #rest .chip { font-size: 1.15rem }
   body[data-mode=paused] #legend { visibility: hidden; opacity: 0 }
 }
-/* Wide ones need the switches in pairs as well. */
+/* Wide ones need the switches in pairs as well, and the lowest of them lower ones. Only the first row keeps the height of the buttons beside it. */
 @media (max-height: 680px) and (min-aspect-ratio: 1/1) {
-  #rest .slab { width: min(100vw, 56rem); grid-template-columns: 1fr 1.12fr; gap: clamp(2px, (100vh - 262px - var(--more) * var(--touch)) / (6 + var(--more)), 1rem) 2rem; padding-right: 4.2rem }
+  #rest .slab {
+    --touch: clamp(28px, (100vh - var(--top) - 64px) / (1 + var(--pairs)), 44px); width: min(100vw, 56rem); grid-template: 44px auto / 1fr 1.12fr;
+    gap: clamp(2px, (100vh - var(--top) - 70px - (1 + var(--pairs)) * var(--touch)) / (3 + var(--pairs)), 1rem) 2rem; padding-right: 4.2rem;
+  }
   #rest :is(.toggle, .selector) { grid-column: auto }
   /* Below the others, so that the longest name stays in the wider column. */
   #buzz { order: 1 }
@@ -675,7 +680,7 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 }
 
 @media (min-height: 681px) and (aspect-ratio > 1) {
-  #rest .slab { gap: clamp(.25rem, (100vh - 21rem - (7 + var(--more)) * var(--touch)) / (9 + var(--more)), .9rem) }
+  #rest .slab { --touch: clamp(44px, (100vh - 24rem) / (7 + var(--more)), 2.9rem); gap: clamp(.25rem, (100vh - 21rem - (7 + var(--more)) * var(--touch)) / (9 + var(--more)), .9rem) }
   #rest :is(.toggle, .selector) { margin-top: 0 }
 }
 /* Where a low wide screen or an upright phone has no room for a row each, both actions share one. */
@@ -688,29 +693,37 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
   #rest .slab { row-gap: clamp(2px, (100vh - 15rem - var(--top) - var(--bottom) - (8 + var(--more)) * var(--touch)) / (7 + var(--more)), .7rem) }
 }
 @media (min-height: 601px) and (max-height: 740px) and (max-aspect-ratio: 1/1) {
-  #rest .slab:has(#buzz:not([hidden])) h1 { margin-top: -3rem; font-size: 3rem }
+  #rest h1 { margin-top: -3rem; font-size: 3rem }
+}
+@media (max-height: 720px) and (max-aspect-ratio: 1/1) {
+  #rest .slab:has(#buzz:not([hidden])) h1 { opacity: 0 }
+}
+@media (max-height: 636px) and (max-aspect-ratio: 1/1) {
+  #rest h1 { opacity: 0 }
+  #rest .slab { --touch: clamp(33px, (100vh - 94px - 6.2rem - var(--bottom)) / (7 + var(--more)), 44px) }
+  #rest .slab:has(#buzz:not([hidden])) #so-far { display: none }
 }
 @media (max-height: 600px) and (max-aspect-ratio: 1/1) {
-  #rest h1 { opacity: 0 }
-  #rest .slab:has(#buzz:not([hidden])) #so-far { display: none }
+  #rest #so-far { display: none }
   #rest .slab { --touch: clamp(33px, (100vh - 86px - .5rem) / (7 + var(--more)), 44px) }
 }
-/* Sideways the lowest ones show no score, and where that is not enough all rows get a little lower. Only the first keeps the height of the buttons beside it. */
-@media (max-height: 312px) and (aspect-ratio > 1) {
-  #rest .slab { --touch: clamp(33px, (100vh - 76px) / 5, 44px); grid-template-rows: 44px }
+/* Sideways the lowest ones show no score. */
+@media (max-height: 320px) and (aspect-ratio > 1) {
   #rest #so-far { display: none }
+}
+@media (max-height: 364px) and (aspect-ratio > 1) {
+  #rest .slab:has(#buzz:not([hidden])) #so-far { display: none }
 }
 
 /* Clothing takes two rows of full-height tap targets. Keep the title clear
    of the navigation bar and count the extra row on short screens. */
 @media (min-height: 681px) and (aspect-ratio > 1) {
-  #rest .slab:has(#clothing:not([hidden])) { display: grid; grid-template-columns: 1.2fr 1fr; align-items: center; gap: clamp(.25rem, (100vh - 18rem - (9 + var(--more)) * var(--touch)) / (10 + var(--more)), .9rem) 1rem }
+  #rest .slab:has(#clothing:not([hidden])) { --touch: clamp(44px, (100vh - 21.2rem) / (9 + var(--more)), 2.9rem); display: grid; grid-template-columns: 1.2fr 1fr; align-items: center; gap: clamp(.25rem, (100vh - 18rem - (9 + var(--more)) * var(--touch)) / (10 + var(--more)), .9rem) 1rem }
   #rest .slab:has(#clothing:not([hidden])) :is(h1, #so-far, .toggle, .selector) { grid-column: 1 / -1 }
   #rest .slab:has(#clothing:not([hidden])) h1 { font-size: 3.6rem }
   #rest .slab:has(#clothing:not([hidden])) .go { font-size: 1.8rem }
 }
 @media (max-height: 680px) and (aspect-ratio > 1) {
-  #rest .slab:has(#clothing:not([hidden])) { padding-top: var(--top); row-gap: clamp(2px, (100vh - var(--top) - (6 + var(--more)) * var(--touch) - 2.5rem) / (6 + var(--more)), 1rem) }
   /* Beside both rows of it. */
   #rest .slab:has(#clothing:not([hidden])) #afloat { order: 1 }
 }
@@ -737,22 +750,27 @@ body.chill #legend ul::before { border-color: #ffffff2e; background: #120b2861 }
 @media (min-aspect-ratio: 47/100) and (max-aspect-ratio: 1/1) {
   #rest .slab:has(#clothing:not([hidden])) h1 { display: none }
 }
-@media (max-height: 700px) and (max-aspect-ratio: 1/1) {
-  #rest .slab:has(#clothing:not([hidden])) { --touch: clamp(33px, (100vh - 86px - 6.2rem - var(--bottom)) / (9 + var(--more)), 44px) }
-  #rest .slab:has(#clothing:not([hidden])) #so-far { display: none }
+@media (max-height: 760px) and (max-aspect-ratio: 1/1) {
+  #rest .slab:has(#clothing:not([hidden])) { --touch: clamp(33px, (100vh - 94px - 6.2rem - var(--bottom)) / (9 + var(--more)), 44px) }
 }
 @media (max-height: 600px) and (max-aspect-ratio: 1/1) {
-  #rest .slab:has(#clothing:not([hidden])) { --touch: clamp(33px, (100vh - 86px - .5rem) / (9 + var(--more)), 44px) }
+  #rest .slab:has(#clothing:not([hidden])) { --touch: clamp(30px, (100vh - 86px - .5rem) / (9 + var(--more)), 44px) }
 }
-/* The same for both rows that not everybody has. */
 @media (max-height: 720px) {
-  #rest .slab:has(#buzz:not([hidden])):has(#clothing:not([hidden])) #so-far { display: none }
+  #rest .slab:has(#clothing:not([hidden])) #so-far { display: none }
 }
 @media (max-height: 680px) and (max-aspect-ratio: 1/1) {
+  #rest .slab:has(#clothing:not([hidden])) h1 { opacity: 0 }
+}
+/* The same for both rows that not everybody has. */
+@media (max-height: 760px) {
+  #rest .slab:has(#buzz:not([hidden])):has(#clothing:not([hidden])) #so-far { display: none }
+}
+@media (max-height: 940px) and (max-aspect-ratio: 1/1) {
   #rest .slab:has(#buzz:not([hidden])):has(#clothing:not([hidden])) h1 { opacity: 0 }
 }
-@media (max-height: 360px) and (aspect-ratio > 1) {
-  #rest .slab:has(#buzz:not([hidden])):has(#clothing:not([hidden])) { --touch: clamp(33px, (100vh - 78px) / 6, 44px); grid-template-rows: 44px }
+@media (min-height: 681px) and (max-height: 820px) and (aspect-ratio > 1) {
+  #rest .slab:has(#buzz:not([hidden])):has(#clothing:not([hidden])) h1 { display: none }
 }
 /* Where the panel reaches up to the buttons at the top, its title moves aside or gives way to them. */
 @media (max-width: 600px) and (max-height: 680px) and (aspect-ratio > 1) {

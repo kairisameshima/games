@@ -17,6 +17,7 @@ import { VENUES, VENUE_NAMES, type Venue } from './route.ts'
 import { clamp } from './course.ts'
 import { comboStage, POINTS, Run, TRICK_TIMES, type TrickTime, STEP, type Crash, type Cue } from './run.ts'
 import { Scores } from './scores.ts'
+import { type Hips, oneSeat } from './seat.ts'
 import { Selector } from './selector.ts'
 import { SlowMotion, type Strength, STRENGTHS } from './slow-motion.ts'
 import { hurry } from './spread.ts'
@@ -107,11 +108,13 @@ const ANGLE_NAMES: Record<Angle, string> = { wide: 'Far', close: 'Near', low: 'L
 const STRENGTH_NAMES: Record<Strength, string> = { off: 'Off', original: 'Original', strong: 'Strong', extreme: 'Extreme' }
 const TIMING_NAMES: Record<Timing, string> = { original: 'Original', hoop: 'Hoop' }
 const TRICK_TIME_NAMES: Record<TrickTime, string> = { top: 'Classic', early: 'Early' }
+const HIPS_NAMES: Record<Hips, string> = { classic: 'Classic', new: 'New' }
 const clothingRow = element('#clothing')
 const lens = new Selector(element('#lens'), ANGLE_NAMES, chooseCamera)
 const slowness = new Selector(element('#slowness'), STRENGTH_NAMES, chooseStrength)
 const timing = new Selector(element('#timing'), TIMING_NAMES, chooseTiming)
 const trickTime = new Selector(element('#trick-time'), TRICK_TIME_NAMES, chooseTrickTime)
+const hips = new Selector(element('#hips'), HIPS_NAMES, chooseHips)
 const cut = new Selector(clothingRow, CLOTHING, chooseClothing)
 const wrap = element('#wrap')
 const tunes = element('#tunes')
@@ -216,6 +219,8 @@ let musical = recall('music') !== 'off'
 let awed = recall('ultimates') !== 'off'
 /** Whether names of tricks and news float in the world, instead of lying flat on the screen. */
 let floating = recall('floating') !== 'off'
+// Before she is loaded, so that she comes with the right ones.
+oneSeat.value = recall('hips') === 'new'
 /** Browsers on computers offer it as well, but have nothing that could vibrate. iPhones do not offer it. */
 const vibration = handheld && 'vibrate' in navigator ? new Vibration(recall('vibration') !== 'off') : null
 let angle: Angle = ANGLES.find(name => name === recall('camera')) ?? 'wide'
@@ -394,6 +399,15 @@ function chooseTrickTime(choice: TrickTime): void {
   trickTime.show(choice)
   sounds.unlock()
   sounds.swish()
+}
+
+function chooseHips(choice: Hips): void {
+  oneSeat.value = choice === 'new'
+  save('hips', choice)
+  hips.show(choice)
+  sounds.unlock()
+  sounds.swish()
+  if (mode === 'paused') render(0)
 }
 
 /** When air tricks are due, as the player likes it. */
@@ -1207,6 +1221,7 @@ wrap.addEventListener('click', () => {
 view.timing = TIMINGS.find(name => name === recall('timing')) ?? view.timing
 timing.show(view.timing)
 trickTime.show(wantedTrickTime())
+hips.show(oneSeat.value ? 'new' : 'classic')
 begin(true)
 await view.compile(run)
 venues.mark(venue, 'ready')
